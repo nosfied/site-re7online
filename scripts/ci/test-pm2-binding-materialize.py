@@ -201,11 +201,21 @@ class ApiFixture(Fixture):
         self.pm2 = self.root / "pm2"
         self.pm2.write_text("#!/bin/sh\nexit 99\n")
         self.pm2.chmod(0o700)
-        self.historical_cwd = "/opt/re7online/current/api"
+        self.historical_cwd = "/opt/re7online/releases/historical-api/api-runtime"
         self.historical_script = self.historical_cwd + "/dist/index.js"
+        self.stable_cwd = "/opt/re7online/current/api"
+        self.stable_script = self.stable_cwd + "/dist/index.js"
         self.base_environment = {
             "APP_AUTH_SECRET": "fixture-private-secret",
             "NODE_ENV": "production",
+        }
+        self.source_environment = {
+            **self.base_environment,
+            "HOME": "/home/deploy", "LANG": "C.UTF-8", "PATH": "/usr/bin",
+            "PM2_HOME": "/home/deploy/.pm2", "PM2_JSON_PROCESSING": "true",
+            "PM2_USAGE": "CLI", "PWD": self.historical_cwd, "USER": "deploy",
+            "re7-whatsapp-agent": "{}", "unique_id": "historical-id",
+            "POSTGRES_BACKUP_ALERT_EMAILS": "historical-only@example.test",
         }
         self.config = self.root / "api-candidate.config.cjs"
         self.config.write_text(
@@ -215,7 +225,7 @@ class ApiFixture(Fixture):
                 "exec_mode": "fork", "instances": 1, "autorestart": True,
                 "node_args": [], "out_file": str(self.root / "api-out.log"),
                 "error_file": str(self.root / "api-error.log"),
-                "stop_exit_codes": [78], "watch": False, "env": self.base_environment,
+                "stop_exit_codes": [78], "watch": False, "env": self.source_environment,
             }]}, sort_keys=True, separators=(",", ":")) + ";\n"
         )
         self.config.chmod(0o600)
@@ -233,7 +243,9 @@ class ApiFixture(Fixture):
         self.closure = self.root / "rotation-closure.private.json"
         private_json(self.closure, {
             "result": "OBS2_PREVIOUS_VALUE_DESTROYED",
-            "activeDefinitionsReferenceCurrentObs2": True, "inventory": [],
+            "activeCandidateUsesCurrentObs2": True,
+            "activeDumpUsesCurrentObs2": True,
+            "inventory": [],
         })
         self.deployment_record = self.root / "template-media-deployment.json"
         self.deployment_record.write_bytes(MODULE.canonical({
@@ -262,7 +274,7 @@ class ApiFixture(Fixture):
 
     def pm2_row(self):
         return {"name": MODULE.API_PROCESS, "pm2_env": {
-            "pm_cwd": self.historical_cwd, "pm_exec_path": self.historical_script,
+            "pm_cwd": self.stable_cwd, "pm_exec_path": self.stable_script,
             "exec_interpreter": "/usr/bin/node", "exec_mode": "fork_mode",
             "instances": 1, "namespace": "default", "autorestart": True,
             "kill_timeout": 1600, "listen_timeout": 3000, "merge_logs": True,
@@ -322,6 +334,15 @@ class MaterializeTests(unittest.TestCase):
                 evidence = json.loads((fixture.output / "binding-evidence.private.json").read_text())
                 self.assertTrue(evidence["pm2IntrospectionUsed"])
                 self.assertEqual("comparison-only", evidence["pm2IntrospectionPurpose"])
+                self.assertEqual(fixture.historical_cwd,
+                                 evidence["historicalConfigTopology"]["cwd"])
+                self.assertEqual(fixture.stable_cwd,
+                                 evidence["fixedCurrentTopology"]["cwd"])
+                self.assertEqual(
+                    sorted(MODULE.API_HISTORICAL_ENV_METADATA |
+                           MODULE.API_HISTORICAL_SOURCE_ONLY_ENV),
+                    evidence["ignoredHistoricalEnvironmentKeys"])
+                self.assertTrue(evidence["historicalSourceOnlyEnvironmentAbsentFromPm2"])
             result = MODULE.run_json([
                 "python3", str(REAL_CONTROL), "validate-pair",
                 "--candidate-request", str(candidate.output / "request.private.json"),
@@ -361,6 +382,30 @@ class MaterializeTests(unittest.TestCase):
         finally:
             fixture.close()
 
+    def test_api_origin_rejects_incomplete_historical_closure_and_non_fixed_current_pm2(self):
+        fixture = ApiFixture()
+        try:
+            closure = json.loads(fixture.closure.read_text())
+            closure["activeDumpUsesCurrentObs2"] = False
+            private_json(fixture.closure, closure)
+            origin = json.loads(fixture.origin.read_text())
+            origin["rotation"]["closure"]["sha256"] = sha(fixture.closure)
+            private_json(fixture.origin, origin)
+            with self.assertRaisesRegex(MODULE.Denied, "api_rotation_closure_authority"):
+                MODULE.materialize(fixture.args())
+
+            closure["activeDumpUsesCurrentObs2"] = True
+            private_json(fixture.closure, closure)
+            origin["rotation"]["closure"]["sha256"] = sha(fixture.closure)
+            private_json(fixture.origin, origin)
+            row = fixture.pm2_row()
+            row["pm2_env"]["pm_exec_path"] = fixture.historical_script
+            with mock.patch.object(MODULE, "pm2_row", return_value=row):
+                with self.assertRaisesRegex(MODULE.Denied, "api_pm2_fixed_current_topology"):
+                    MODULE.materialize(fixture.args())
+        finally:
+            fixture.close()
+
     def test_api_origin_rejects_authorized_but_non_allowlisted_environment(self):
         fixture = ApiFixture()
         try:
@@ -379,6 +424,40 @@ class MaterializeTests(unittest.TestCase):
                 with self.assertRaisesRegex(
                         MODULE.Denied, "api_configuration_environment_allowlist"):
                     MODULE.materialize(fixture.args())
+        finally:
+            fixture.close()
+
+    def test_api_origin_rejects_reactivated_historical_source_only_environment(self):
+        fixture = ApiFixture()
+        try:
+            row = fixture.pm2_row()
+            row["pm2_env"]["env"]["POSTGRES_BACKUP_ALERT_EMAILS"] = "reactivated"
+            with mock.patch.object(MODULE, "pm2_row", return_value=row):
+                with self.assertRaisesRegex(
+                        MODULE.Denied, "api_pm2_historical_source_only_environment_active"):
+                    MODULE.materialize(fixture.args())
+        finally:
+            fixture.close()
+
+    def test_schema_two_release_requires_and_forwards_exact_durable_request(self):
+        fixture = ApiFixture()
+        try:
+            manifest = json.loads((fixture.release / "manifest.json").read_text())
+            manifest["schemaVersion"] = 2
+            (fixture.release / "manifest.json").write_bytes(MODULE.canonical(manifest))
+            with mock.patch.object(MODULE, "pm2_row", return_value=fixture.pm2_row()):
+                with self.assertRaisesRegex(
+                        MODULE.Denied, "release_durable_persistence_request_required"):
+                    MODULE.materialize(fixture.args())
+
+            request = fixture.root / "durable-gate.private.json"
+            private_json(request, {"kind": "fixture-durable-gate"})
+            args = fixture.args()
+            args.durable_persistence_request = request
+            args.durable_persistence_request_sha256 = sha(request)
+            with mock.patch.object(MODULE, "pm2_row", return_value=fixture.pm2_row()):
+                result = MODULE.materialize(args)
+            self.assertEqual("PM2_BINDING_MATERIALIZED", result["result"])
         finally:
             fixture.close()
 

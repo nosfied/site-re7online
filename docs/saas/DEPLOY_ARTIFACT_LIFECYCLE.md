@@ -1790,6 +1790,21 @@ Git`: nenhuma custódia pode ser classificada como pronta enquanto o produtor
 terminal não publicar a autoridade consumível pelo `_control_head()` e o teste
 integrado não executar o driver a partir dessa própria custódia.
 
+Também é negativa obrigatória `configuração PM2 histórica release-local → definição
+fixed-current sem autenticar a transição`. A prova integrada deve usar os campos
+reais da closure OBS2, separar metadados e variáveis exclusivamente históricas,
+exigir `/opt/re7online/current/api` no PM2 vivo e atravessar o materializador real,
+`validate-pair`, Gate V3, runtime V6, preflight, aggregate, rollback e finalize.
+Para manifesto schema 2, a mesma passagem deve entregar a request Gate V5 ao
+verificador da release; fixture schema 1 ou produtor que ignora esse binding não
+qualifica a interface produtiva.
+
+O encerramento correspondente preserva releases, receipts, journals, backup/restore
+e autoridades privadas; fecha control plane e builder somente pelos lifecycles e
+retira worktree/fixtures locais ou VPS apenas após terminal comprovado, por lista de
+caminhos exatos da própria prova e nunca por glob. CB, 41D e o rollback durável não
+são resíduos e exigem retirement próprio e autorizado.
+
 Também é negativa obrigatória `Gate V5 sela path do ThinkPad → driver VPS abre
 o mesmo path`. A única continuidade aceita é uma relocation versionada e
 fechada do campo `reconciliation.authorization`, com SHA byte-exato, receipt de

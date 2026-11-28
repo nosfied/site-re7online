@@ -760,14 +760,22 @@ def materialize_authenticated_api_pair(case, gate_path, pm2, pm2_home, node):
     media_root = "/opt/re7online/content/template-campaign-media"
     persistent = Path(json.loads(gate_path.read_text())["persistentRoot"]["path"])
     stable = case.stable["api"]
+    historical = case.base / "historical-api-release" / "api-runtime"
     config = custody / "api-candidate.config.cjs"
+    historical_environment = {
+        "NODE_ENV": "production", "HOME": "/home/deploy", "LANG": "C.UTF-8",
+        "PATH": "/usr/bin", "PM2_HOME": "/home/deploy/.pm2",
+        "PM2_JSON_PROCESSING": "true", "PM2_USAGE": "CLI",
+        "PWD": str(historical), "USER": "deploy", "re7-whatsapp-agent": "{}",
+        "unique_id": "historical-fixture", "POSTGRES_BACKUP_ALERT_EMAILS": "historical-only",
+    }
     config.write_text("module.exports=" + json.dumps({"apps": [{
-        "name": DEPLOY.PROCESS_NAMES["api"], "script": str(stable / "dist/index.js"),
-        "args": [], "cwd": str(stable), "interpreter": str(node), "exec_mode": "fork",
+        "name": DEPLOY.PROCESS_NAMES["api"], "script": str(historical / "dist/index.js"),
+        "args": [], "cwd": str(historical), "interpreter": str(node), "exec_mode": "fork",
         "instances": 1, "autorestart": True, "node_args": [],
         "out_file": str(case.base / "api.out.log"),
         "error_file": str(case.base / "api.err.log"), "stop_exit_codes": [78],
-        "watch": False, "env": {"NODE_ENV": "production"},
+        "watch": False, "env": historical_environment,
     }]}, sort_keys=True, separators=(",", ":")) + ";\n")
     config.chmod(0o600)
     records = {}
@@ -778,7 +786,8 @@ def materialize_authenticated_api_pair(case, gate_path, pm2, pm2_home, node):
         "execution": {"result": "OBS2_PREVIOUS_VALUE_DESTROYED", "state": "API_STABLE",
             "finalChecks": {"apiOnline": True, "apiCwdPreserved": True}},
         "closure": {"result": "OBS2_PREVIOUS_VALUE_DESTROYED",
-            "activeDefinitionsReferenceCurrentObs2": True, "inventory": []},
+            "activeCandidateUsesCurrentObs2": True,
+            "activeDumpUsesCurrentObs2": True, "inventory": []},
     }
     for name, value in values.items():
         records[name] = custody / f"rotation-{name}.private.json"
@@ -808,14 +817,18 @@ def materialize_authenticated_api_pair(case, gate_path, pm2, pm2_home, node):
                                      ("rollback", case.rollback, "c" * 40)):
         release_root = case.releases / release_id
         output = custody / role
-        completed = subprocess.run([sys.executable, str(MATERIALIZER), "--role", role,
+        command = [sys.executable, str(MATERIALIZER), "--role", role,
             "--component", "api", "--target", target, "--release-id", release_id,
             "--release-root", str(release_root), "--producer", str(producer),
             "--producer-sha256", sha(producer), "--control", str(CONTROL),
             "--control-sha256", sha(CONTROL), "--api-origin", str(origin),
             "--api-origin-sha256", sha(origin), "--persistent-root", str(persistent),
             "--scope", "isolated-test", "--node", str(node), "--pm2", str(pm2),
-            "--pm2-home", str(pm2_home), "--output", str(output)],
+            "--pm2-home", str(pm2_home), "--output", str(output)]
+        if role == "candidate":
+            command.extend(("--durable-persistence-request", str(gate_path),
+                            "--durable-persistence-request-sha256", sha(gate_path)))
+        completed = subprocess.run(command,
             check=False, text=True, capture_output=True)
         if completed.returncode:
             raise AssertionError(f"api_materializer_failed:{role}:{completed.stderr.strip()}")
@@ -870,6 +883,11 @@ def run_real_read_state_cutover(pm2, node, *, outcome="rollback"):
             manifest_path.chmod(0o644)
             DEPLOY_TEST.put(manifest_path, manifest, 0o444)
         gate_path = fixture.enable_read_state_cutover(predecessor_release=predecessor)
+        candidate_manifest = fixture.releases / fixture.candidate / "manifest.json"
+        candidate_manifest_value = json.loads(candidate_manifest.read_text())
+        candidate_manifest_value["schemaVersion"] = 2
+        candidate_manifest.chmod(0o644)
+        DEPLOY_TEST.put(candidate_manifest, candidate_manifest_value, 0o444)
         synthetic_host = fixture.host
         host.cutover_sealer = synthetic_host.cutover_sealer
         host.cutover_publications = synthetic_host.cutover_publications
