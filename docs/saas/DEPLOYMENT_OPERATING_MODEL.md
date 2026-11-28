@@ -289,6 +289,22 @@ Toda definição nova usa o contrato versionado de
 - somente definições privadas regulares `0600`, criadas em destinos novos, podem ser
   consumidas.
 
+Para a API do primeiro cutover durável, a fonte executável histórica autenticada
+pode continuar release-local: ela é autoridade de estrutura e ambiente, não o
+destino a executar. O produtor projeta candidata e rollback para
+`/opt/re7online/current/api` e exige que o PM2 vivo já use exatamente esse caminho
+estável. A closure OBS2 histórica é aceita somente quando os dois vínculos reais
+`activeCandidateUsesCurrentObs2=true` e `activeDumpUsesCurrentObs2=true` estão
+presentes (ou quando a geração posterior fornece o vínculo agregado equivalente).
+Metadados históricos fechados são registrados por nome e excluídos da projeção;
+variáveis declaradas como apenas da fonte histórica devem estar ausentes no PM2
+vivo. Chave desconhecida ou reaparecimento de variável retirada é `DENY`.
+
+O produtor também respeita a versão do manifesto instalado. Schema 2 exige a
+request de persistência durável privada e seu SHA-256, e encaminha ambos ao
+`converta-release.py verify`; schema 1 nega esse argumento. Assim, autenticar a
+fonte PM2 nunca contorna Gate V5 nem reduz a verificação física da candidata.
+
 Os precedentes são cumulativos: PR #199 separou estrutura/ambiente/proveniência;
 #200 fechou allowlists por papel; #207 autenticou manifesto privado e fontes; #231
 materializou bindings; #233 dispensou bindings quando não há substituição de

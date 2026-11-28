@@ -25,11 +25,17 @@ ROLES = {"candidate", "rollback"}
 COMPONENTS = {"api", "frontend", "worker"}
 API_PROCESS = "re7-whatsapp-agent"
 API_ENTRY = PurePosixPath("dist/index.js")
+API_PRODUCTION_STABLE_ROOT = Path("/opt/re7online/current/api")
 API_ORIGIN_KIND = "CONVERTA_PM2_API_SOURCE_ORIGIN_V1"
 API_ORIGIN_KEYS = {
     "schemaVersion", "kind", "processName", "canonicalConfig", "rotation",
     "functionalOverlay", "persistentRoot",
 }
+API_HISTORICAL_ENV_METADATA = {
+    "HOME", "LANG", "PATH", "PM2_HOME", "PM2_JSON_PROCESSING", "PM2_USAGE",
+    "PWD", "USER", "re7-whatsapp-agent", "unique_id",
+}
+API_HISTORICAL_SOURCE_ONLY_ENV = {"POSTGRES_BACKUP_ALERT_EMAILS"}
 FILE_BINDING_KEYS = {"path", "sha256"}
 WORKER_PROCESS = "re7-whatsapp-web-worker"
 WORKER_STABLE_ROOT = Path("/opt/re7online/current/worker")
@@ -229,8 +235,15 @@ def project_api_source(args: argparse.Namespace) -> tuple[bytes, dict[str, Any],
         item.get("path") for item in closure.get("inventory", []) if isinstance(item, dict) and
         item.get("finalDisposition") == "REMOVED"
     }
+    generic_current = closure.get("activeDefinitionsReferenceCurrentObs2")
+    historical_current = (
+        closure.get("activeCandidateUsesCurrentObs2") is True and
+        closure.get("activeDumpUsesCurrentObs2") is True
+    )
+    if generic_current is not None and generic_current is not True:
+        deny("api_rotation_closure_authority")
     if (closure.get("result") != "OBS2_PREVIOUS_VALUE_DESTROYED" or
-            closure.get("activeDefinitionsReferenceCurrentObs2") is not True or
+            not (generic_current is True or historical_current) or
             str(config_path) in removed):
         deny("api_rotation_closure_authority")
 
@@ -267,9 +280,9 @@ def project_api_source(args: argparse.Namespace) -> tuple[bytes, dict[str, Any],
         deny("api_configuration_entry_outside_cwd")
     if PurePosixPath(source_entry.as_posix()) != API_ENTRY:
         deny("api_configuration_entry")
-    stable_root = Path(str(original.get("cwd", "")))
+    historical_root = Path(str(original.get("cwd", "")))
     interpreter = Path(str(original.get("interpreter", "")))
-    if (not stable_root.is_absolute() or not interpreter.is_absolute() or
+    if (not historical_root.is_absolute() or not interpreter.is_absolute() or
             original.get("exec_mode") not in {"fork", "fork_mode"} or
             original.get("instances") != 1 or original.get("autorestart") is not True or
             original.get("args") != [] or original.get("node_args") != [] or
@@ -283,7 +296,9 @@ def project_api_source(args: argparse.Namespace) -> tuple[bytes, dict[str, Any],
         api_roles.get("rollbackCompatibility", []))
     if not allowed or "INBOX_READ_STATE_ROOT" not in allowed or "TEMPLATE_MEDIA_ROOT" not in allowed:
         deny("api_allowlist_identity")
-    if set(environment) - allowed:
+    historical_nonfunctional = set(environment) - allowed
+    if historical_nonfunctional - (
+            API_HISTORICAL_ENV_METADATA | API_HISTORICAL_SOURCE_ONLY_ENV):
         deny("api_configuration_environment_allowlist")
     if not isinstance(original.get("out_file"), str) or not isinstance(
             original.get("error_file"), str):
@@ -294,17 +309,24 @@ def project_api_source(args: argparse.Namespace) -> tuple[bytes, dict[str, Any],
 
     row = pm2_row(args.pm2, args.pm2_home, API_PROCESS)
     loaded = row["pm2_env"]
+    stable_root = (API_PRODUCTION_STABLE_ROOT if args.scope == "production" else
+                   Path(str(loaded.get("pm_cwd", ""))))
+    stable_script = stable_root / API_ENTRY
+    if (not stable_root.is_absolute() or
+            Path(str(loaded.get("pm_cwd", ""))) != stable_root or
+            Path(str(loaded.get("pm_exec_path", ""))) != stable_script):
+        deny("api_pm2_fixed_current_topology")
     live_environment = loaded.get("env")
     if not isinstance(live_environment, dict):
         deny("api_pm2_environment")
+    if set(live_environment) & API_HISTORICAL_SOURCE_ONLY_ENV:
+        deny("api_pm2_historical_source_only_environment_active")
     expected_live = {key: value for key, value in selected_environment.items()
                      if key != "INBOX_READ_STATE_ROOT"}
     observed_live = {key: str(value) for key, value in live_environment.items() if key in allowed}
     if expected_live != observed_live or "INBOX_READ_STATE_ROOT" in live_environment:
         deny("api_pm2_functional_environment_drift")
-    if (loaded.get("pm_cwd") != str(original.get("cwd")) or
-            loaded.get("pm_exec_path") != str(original.get("script")) or
-            loaded.get("exec_interpreter") != original.get("interpreter") or
+    if (loaded.get("exec_interpreter") != original.get("interpreter") or
             loaded.get("exec_mode") != "fork_mode" or
             int(loaded.get("instances") or 1) != 1 or loaded.get("namespace") != "default" or
             loaded.get("autorestart") is not True or int(loaded.get("kill_timeout")) != 1600 or
@@ -332,6 +354,13 @@ def project_api_source(args: argparse.Namespace) -> tuple[bytes, dict[str, Any],
         "originSha256": digest(origin_raw),
         "canonicalConfigSha256": digest(config_raw),
         "canonicalConfigIdentity": physical_identity(config_path),
+        "historicalConfigTopology": {
+            "cwd": str(historical_root), "script": str(original.get("script")),
+            "relativeEntry": source_entry.as_posix(),
+        },
+        "fixedCurrentTopology": {
+            "cwd": str(stable_root), "script": str(stable_script),
+        },
         "rotationAuthorities": {
             "preparation": {"path": str(preparation_path), "sha256": rotation["preparation"]["sha256"]},
             "execution": {"path": str(execution_path), "sha256": rotation["execution"]["sha256"]},
@@ -341,6 +370,8 @@ def project_api_source(args: argparse.Namespace) -> tuple[bytes, dict[str, Any],
                                          "sha256": overlay["deploymentRecord"]["sha256"]},
         "pm2Version": "6.0.14", "pm2ComparisonOnly": True,
         "observedFunctionalEnvironmentKeys": sorted(observed_live),
+        "ignoredHistoricalEnvironmentKeys": sorted(historical_nonfunctional),
+        "historicalSourceOnlyEnvironmentAbsentFromPm2": True,
         "absentOptionalEnvironmentKeys": sorted((allowed - set(selected_environment))),
     }
     return canonical(request), definition, evidence
@@ -348,13 +379,28 @@ def project_api_source(args: argparse.Namespace) -> tuple[bytes, dict[str, Any],
 
 def component_identity(release_root: Path, release_id: str, target: str,
                        producer: Path, component: str,
-                       deployed_marker_sha256: str | None = None) -> tuple[dict[str, Any], dict[str, Any]]:
+                       deployed_marker_sha256: str | None = None,
+                       durable_persistence_request: Path | None = None,
+                       durable_persistence_request_sha256: str | None = None,
+                       ) -> tuple[dict[str, Any], dict[str, Any]]:
     manifest_path = release_root / "manifest.json"
     legacy_worker = component == "worker" and not manifest_path.exists()
     if legacy_worker:
         manifest_path = release_root / "release-manifest.json"
     manifest_raw = stable_regular(manifest_path, private=False)
     manifest = json_object(manifest_raw, "manifest")
+    if manifest.get("schemaVersion") == 2:
+        if durable_persistence_request is None or durable_persistence_request_sha256 is None:
+            deny("release_durable_persistence_request_required")
+        if not durable_persistence_request.is_absolute():
+            deny("release_durable_persistence_request_path")
+        request_raw = stable_regular(durable_persistence_request, private=True)
+        if digest(request_raw) != expected_digest(
+                durable_persistence_request_sha256,
+                "durable_persistence_request_sha256"):
+            deny("release_durable_persistence_request_sha256_mismatch")
+    elif durable_persistence_request is not None or durable_persistence_request_sha256 is not None:
+        deny("release_durable_persistence_request_unexpected")
     components = manifest.get("components")
     if components not in (["api", "frontend"], ["api", "frontend", "worker"]):
         deny("release_manifest_components")
@@ -371,6 +417,11 @@ def component_identity(release_root: Path, release_id: str, target: str,
         command = [sys.executable, str(producer), "verify", "--release-root", str(release_root),
                    "--target", target, "--release-id", release_id,
                    "--components", ",".join(components)]
+        if durable_persistence_request is not None:
+            command.extend(("--durable-persistence-request",
+                            str(durable_persistence_request),
+                            "--durable-persistence-request-sha256",
+                            str(durable_persistence_request_sha256)))
         if deployed_marker_sha256 is not None:
             command.extend(("--deployed-marker-sha256", deployed_marker_sha256))
         first = run_json(command, "release_verify_before")
@@ -600,7 +651,9 @@ def materialize(args: argparse.Namespace) -> dict[str, Any]:
 
     release_evidence, release = component_identity(
         args.release_root.resolve(strict=True), args.release_id, args.target,
-        args.producer, component, args.deployed_marker_sha256)
+        args.producer, component, args.deployed_marker_sha256,
+        getattr(args, "durable_persistence_request", None),
+        getattr(args, "durable_persistence_request_sha256", None))
     if component == "api":
         relative_entry = Path(API_ENTRY.as_posix())
     elif legacy_worker:
@@ -719,6 +772,8 @@ def parser() -> argparse.ArgumentParser:
     value.add_argument("--release-id", required=True)
     value.add_argument("--release-root", type=Path, required=True)
     value.add_argument("--deployed-marker-sha256")
+    value.add_argument("--durable-persistence-request", type=Path)
+    value.add_argument("--durable-persistence-request-sha256")
     value.add_argument("--producer", type=Path, required=True)
     value.add_argument("--producer-sha256", required=True)
     value.add_argument("--control", type=Path, required=True)
