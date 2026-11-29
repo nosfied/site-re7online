@@ -107,6 +107,59 @@ class PersistenceGateTest(unittest.TestCase):
         with self.assertRaisesRegex(GATE.Denied, "reconciliation_receipt_semantics"):
             GATE.validate(self.request(reconciliation=reconciliation))
 
+    def test_live_destination_denies_reintroduced_anonymized_key(self):
+        tenant = "tenant-a"
+        tenant_root = self.root / tenant
+        tenant_root.mkdir(mode=0o700)
+        destination = tenant_root / "shared.json"
+        destination.write_bytes(GATE.canonical({
+            "lastReadAtByConversationKey": {"anonymized-key": "2026-11-29T12:00:00.000Z"},
+            "manuallyUnreadByConversationKey": {},
+        }))
+        destination.chmod(0o600)
+        privacy_path = self.base / "privacy.private.json"
+        privacy_sha = put(privacy_path, {
+            "schemaVersion": 1,
+            "kind": "CONVERTA_PRIVACY_ANONYMIZED_CONVERSATION_KEYS",
+            "tenantId": tenant,
+            "conversationKeys": ["anonymized-key"],
+        })
+        receipt_path = self.base / "receipt.private.json"
+        request_path = self.base / "reconciliation-request.private.json"
+        root_info = self.root.lstat()
+        request_sha = put(request_path, {
+            "schemaVersion": 2,
+            "kind": "CONVERTA_INBOX_READ_STATE_RECONCILIATION_V2",
+            "operationId": "live-read-state",
+            "tenantId": tenant,
+            "scope": {"type": "shared"},
+            "persistentRoot": {
+                "path": str(self.root), "device": root_info.st_dev,
+                "inode": root_info.st_ino, "ownerUid": root_info.st_uid,
+                "groupGid": root_info.st_gid, "mode": "0700",
+            },
+            "custodyRoot": str(self.base),
+            "sourceRoots": [],
+            "sources": [],
+            "destination": {"path": str(destination), "expectedExistingSha256": None},
+            "anonymizationAuthority": {"path": str(privacy_path), "sha256": privacy_sha},
+            "journalPath": str(self.base / "journal.private.json"),
+            "receiptPath": str(receipt_path),
+        })
+        entry = {
+            "tenantId": tenant,
+            "scope": {"type": "shared"},
+            "destinationPath": str(destination),
+            "requestSha256": request_sha,
+            "receiptPath": str(receipt_path),
+            "anonymizationAuthoritySha256": privacy_sha,
+        }
+        manifest_entry = {**entry, "requestPath": str(request_path)}
+        individual = {"operationId": "live-read-state"}
+        with self.assertRaisesRegex(GATE.Denied, "reconciliation_live_anonymized_key"):
+            GATE._authenticate_live_destination(
+                entry, manifest_entry, individual, self.request()["persistentRoot"])
+
     def test_ambiguous_or_absent_source_is_fail_closed_by_contract(self):
         request = self.request(reconciliation={"required": True, "state": "PENDING", "receipt": None, "receiptSha256": None, "operationId": "op", "tenantId": "tenant-a", "scope": {"type": "shared"}, "destinationPath": str(self.root / "tenant-a/shared.json")})
         with self.assertRaisesRegex(GATE.Denied, "reconciliation_state"): GATE.validate(request)

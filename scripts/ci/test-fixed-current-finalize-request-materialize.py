@@ -49,7 +49,8 @@ def private_json(path: Path, value: object) -> None:
 
 
 class ProducerFixture:
-    def __init__(self, test: unittest.TestCase, profile: str = "api_frontend"):
+    def __init__(self, test: unittest.TestCase, profile: str = "api_frontend",
+                 *, live_read_state: bool = False):
         self.test = test
         self.deploy = deploy_tests.DeployFixture(methodName="runTest")
         self.deploy.setUp()
@@ -66,6 +67,8 @@ class ProducerFixture:
         for name in (
             "converta-deploy.py", "fixed-current-finalization-continuation.py",
             "fixed-current-finalize-request-materialize.py",
+            "durable_persistence_enforcement.py",
+            "durable-runtime-persistence-gate.py",
             "pm2-definition-env-allowlist.v1.json", "pm2-definition-control.py",
         ):
             shutil.copyfile(ROOT / "scripts" / name, scripts / name)
@@ -90,9 +93,32 @@ class ProducerFixture:
 
         self.deploy.host.run = real_checkout  # type: ignore[method-assign]
         self._bind_control_plane(self.original_head)
+        live_proof = (self.deploy.rolled_back_cutover_successor()
+                      if live_read_state else None)
         self.deploy.driver.preflight()
         self.deploy.driver.activate()
-        self.deploy.acceptance()
+        if live_proof is None:
+            self.deploy.acceptance()
+        else:
+            authorization = json.loads(
+                Path(live_proof["successorAuthorization"]).read_text())
+            destination = Path(authorization["entries"][0]["destinationPath"])
+            evolved = {
+                "lastReadAtByConversationKey": {
+                    "conversation-a": "2026-11-29T12:00:00.000Z"},
+                "manuallyUnreadByConversationKey": {"conversation-a": True},
+            }
+            replacement = destination.with_suffix(".live.tmp")
+            replacement.write_text(json.dumps(evolved, indent=2))
+            replacement.chmod(0o600)
+            old_inode = destination.stat().st_ino
+            os.replace(replacement, destination)
+            test.assertNotEqual(old_inode, destination.stat().st_ino)
+            materializer, acceptance_request = \
+                self.deploy.acceptance_materializer_request()
+            completed = self.deploy.run_acceptance_materializer(
+                materializer, acceptance_request)
+            test.assertEqual(0, completed.returncode, completed.stderr)
         self.custody = self.base / "finalize-custody"
         self.custody.mkdir(mode=0o700)
         self.input = self.custody / "materialization-request.private.json"
@@ -233,7 +259,7 @@ class ProducerFixture:
 
 class FixedCurrentFinalizeRequestMaterializerTests(unittest.TestCase):
     def test_reusable_initial_cache_materializer_wrapper_driver_chain(self) -> None:
-        fixture = ProducerFixture(self, "api_frontend")
+        fixture = ProducerFixture(self, "api_frontend", live_read_state=True)
         try:
             cache_output, journal_output = fixture.prepare_initial_runtime_cache()
             loaded = producer.load_request(fixture.input, digest(fixture.input))

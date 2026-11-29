@@ -5141,11 +5141,33 @@ if config_path:
         aggregate = Path(json.loads(
             Path(proof["successorAuthorization"]).read_text())["aggregateReceiptPath"])
         self.assertEqual("VERIFIED", json.loads(aggregate.read_text())["state"])
+        # Runtime writes replace the file atomically after the aggregate has
+        # become historical evidence.  Activation must still compare the
+        # aggregate bytes, while later phases authenticate the committed
+        # transaction and the live read-state contract.
+        evolved = {
+            "lastReadAtByConversationKey": {
+                "conversation-a": "2026-11-29T12:00:00.000Z"},
+            "manuallyUnreadByConversationKey": {"conversation-a": True},
+        }
+        replacement = destination.with_suffix(".live.tmp")
+        replacement.write_text(json.dumps(evolved, indent=2))
+        replacement.chmod(0o600)
+        prior_inode = destination.stat().st_ino
+        os.replace(replacement, destination)
+        self.assertNotEqual(prior_inode, destination.stat().st_ino)
+        with self.assertRaisesRegex(
+                persistence_gate.Denied, "reconciliation_destination_readback"):
+            persistence_gate.validate(successor_request, "activation")
         for phase in ("acceptance", "finalize", "retirement"):
             phase_report = persistence_gate.validate(successor_request, phase)
             self.assertEqual("VERIFIED", phase_report["reconciliation"])
             self.assertEqual([], phase_report["unreconciledReleaseDependencies"])
-        self.acceptance()
+            self.assertEqual("CANDIDATE_API_HEALTHY",
+                             phase_report["liveReadStateAuthority"]["boundary"])
+        materializer, acceptance_request = self.acceptance_materializer_request()
+        completed = self.run_acceptance_materializer(materializer, acceptance_request)
+        self.assertEqual(0, completed.returncode, completed.stderr)
         self.driver.finalize()
         terminal = self.driver._journal_read()
         self.assertEqual("DEPLOYED_SANITIZED", terminal["state"])
@@ -5166,6 +5188,96 @@ if config_path:
                 "administrative_succession_successor_transaction"):
             other_driver._validate_temporal_persistence_authority(runtime, request)
         self.assertFalse(other_transaction.exists())
+
+    def test_committed_cutover_live_read_state_remains_fail_closed(self):
+        proof = self.rolled_back_cutover_successor()
+        request = json.loads(Path(proof["successorGate"]).read_text())
+        authorization = json.loads(Path(proof["successorAuthorization"]).read_text())
+        self.driver.preflight(); self.driver.activate()
+        destination = Path(authorization["entries"][0]["destinationPath"])
+        valid = {
+            "lastReadAtByConversationKey": {
+                "conversation-a": "2026-11-29T12:00:00.000Z"},
+            "manuallyUnreadByConversationKey": {},
+        }
+
+        def replace(value: object, mode: int = 0o600) -> None:
+            temporary = destination.with_suffix(".negative.tmp")
+            temporary.write_text(json.dumps(value, indent=2))
+            temporary.chmod(mode); os.replace(temporary, destination)
+
+        replace(valid)
+        self.assertEqual("VERIFIED",
+                         persistence_gate.validate(request, "acceptance")["reconciliation"])
+
+        journal_path = self.inputs.transaction_root / "transaction.v1.private.json"
+        journal = json.loads(journal_path.read_text())
+        committed = journal["readStateCutover"].pop("durableCommit")
+        put(journal_path, journal)
+        with self.assertRaisesRegex(
+                persistence_gate.Denied, "reconciliation_live_transaction_commit"):
+            persistence_gate.validate(request, "acceptance")
+        journal["readStateCutover"]["durableCommit"] = committed
+        put(journal_path, journal)
+
+        preserved = destination.with_suffix(".preserved")
+        destination.rename(preserved)
+        with self.assertRaisesRegex(
+                persistence_gate.Denied, "reconciliation_live_destination_absent"):
+            persistence_gate.validate(request, "acceptance")
+        preserved.rename(destination)
+
+        preserved = destination.with_suffix(".preserved")
+        destination.rename(preserved); destination.symlink_to(preserved)
+        with self.assertRaisesRegex(
+                persistence_gate.Denied, "reconciliation_live_destination_absent"):
+            persistence_gate.validate(request, "acceptance")
+        destination.unlink(); preserved.rename(destination)
+
+        destination.chmod(0o640)
+        with self.assertRaisesRegex(
+                persistence_gate.Denied, "reconciliation_live_destination_identity"):
+            persistence_gate.validate(request, "acceptance")
+        destination.chmod(0o600)
+
+        replace({"unexpected": {}})
+        with self.assertRaisesRegex(
+                persistence_gate.Denied, "reconciliation_live_destination_schema"):
+            persistence_gate.validate(request, "acceptance")
+        replace(valid)
+
+        entry = json.loads(Path(
+            authorization["entries"][0]["requestPath"]).read_text())
+
+        receipt = Path(authorization["entries"][0]["receiptPath"])
+        receipt_raw = receipt.read_bytes(); receipt.write_bytes(b"{}\n")
+        with self.assertRaisesRegex(persistence_gate.Denied, "request_sha256"):
+            persistence_gate.validate(request, "acceptance")
+        receipt.write_bytes(receipt_raw); receipt.chmod(0o600)
+
+        aggregate = json.loads(Path(
+            authorization["aggregateReceiptPath"]).read_text())
+        manifest = json.loads(Path(authorization["manifestPath"]).read_text())
+        aggregate_entry = aggregate["entries"][0]
+        manifest_entry = manifest["entries"][0]
+        outside = self.base / "outside.json"
+        outside.write_text(json.dumps(valid)); outside.chmod(0o600)
+        outside_request = json.loads(json.dumps(entry))
+        outside_request["destination"]["path"] = str(outside)
+        outside_request_path = self.base / "outside-request.private.json"
+        put(outside_request_path, outside_request)
+        outside_entry = json.loads(json.dumps(aggregate_entry))
+        outside_entry["destinationPath"] = str(outside)
+        outside_entry["requestSha256"] = sha(outside_request_path)
+        outside_manifest_entry = json.loads(json.dumps(manifest_entry))
+        outside_manifest_entry["destinationPath"] = str(outside)
+        outside_manifest_entry["requestPath"] = str(outside_request_path)
+        outside_manifest_entry["requestSha256"] = sha(outside_request_path)
+        with self.assertRaisesRegex(
+                persistence_gate.Denied, "reconciliation_live_destination_boundary"):
+            persistence_gate._authenticate_live_destination(
+                outside_entry, outside_manifest_entry,
+                json.loads(receipt.read_text()), request["persistentRoot"])
 
     def test_rolled_back_cutover_successor_denies_reuse_missing_authority_and_expansion(self):
         proof = self.rolled_back_cutover_successor()

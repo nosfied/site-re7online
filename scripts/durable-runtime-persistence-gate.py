@@ -55,6 +55,160 @@ def canonical(value: Any) -> bytes:
     return (json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n").encode()
 
 
+def _stable_live_read_state(path: Path, root_value: dict[str, Any]) -> dict[str, Any]:
+    """Read one atomically-replaced runtime file without pinning its inode."""
+    raw = b""
+    for _ in range(8):
+        try:
+            before = path.lstat()
+            fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        except OSError:
+            deny("reconciliation_live_destination_absent")
+        try:
+            opened = os.fstat(fd)
+            if stat.S_ISLNK(before.st_mode) or not stat.S_ISREG(opened.st_mode):
+                deny("reconciliation_live_destination_identity")
+            if (before.st_dev, before.st_ino) != (opened.st_dev, opened.st_ino):
+                # The canonical writer publishes with rename(2).  Retry when
+                # that replacement wins the lstat/open race; never bless the
+                # old inode as the current path.
+                continue
+            if (
+                    (opened.st_uid, opened.st_gid) !=
+                    (root_value["ownerUid"], root_value["groupGid"]) or
+                    stat.S_IMODE(opened.st_mode) != 0o600 or opened.st_nlink != 1):
+                deny("reconciliation_live_destination_identity")
+            chunks: list[bytes] = []
+            while block := os.read(fd, 1024 * 1024):
+                chunks.append(block)
+            after = os.fstat(fd)
+        finally:
+            os.close(fd)
+        identity = lambda value: (value.st_dev, value.st_ino, value.st_mode,
+                                  value.st_uid, value.st_gid, value.st_size,
+                                  value.st_mtime_ns, value.st_ctime_ns, value.st_nlink)
+        try:
+            current = path.lstat()
+        except OSError:
+            continue
+        if identity(opened) == identity(after) == identity(current):
+            raw = b"".join(chunks)
+            if len(raw) != opened.st_size:
+                deny("reconciliation_live_destination_changed")
+            break
+    else:
+        deny("reconciliation_live_destination_changed")
+    try:
+        value = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        deny("reconciliation_live_destination_json")
+    keys = {"lastReadAtByConversationKey", "manuallyUnreadByConversationKey"}
+    if not isinstance(value, dict) or set(value) != keys:
+        deny("reconciliation_live_destination_schema")
+    last_read = value["lastReadAtByConversationKey"]
+    manually_unread = value["manuallyUnreadByConversationKey"]
+    if (not isinstance(last_read, dict) or not isinstance(manually_unread, dict) or
+            any(not isinstance(key, str) or not key or not isinstance(item, str)
+                for key, item in last_read.items()) or
+            any(not isinstance(key, str) or not key or type(item) is not bool
+                for key, item in manually_unread.items())):
+        deny("reconciliation_live_destination_schema")
+    return value
+
+
+def _sanitize_read_state_part(value: str) -> str:
+    return re.sub(r"[^a-zA-Z0-9._-]", "_", value)
+
+
+def _authenticate_live_destination(
+    entry: dict[str, Any], manifest_entry: dict[str, Any], individual: dict[str, Any],
+    root_value: dict[str, Any],
+) -> None:
+    root = Path(root_value["path"])
+    request = private_json(Path(str(manifest_entry.get("requestPath", ""))),
+                           str(entry.get("requestSha256", "")))
+    request_keys = {"schemaVersion", "kind", "operationId", "tenantId", "scope",
+                    "persistentRoot", "custodyRoot", "sourceRoots", "sources",
+                    "destination", "anonymizationAuthority", "journalPath", "receiptPath"}
+    tenant = request.get("tenantId")
+    scope = request.get("scope")
+    destination_binding = request.get("destination")
+    anonymization_binding = request.get("anonymizationAuthority")
+    request_root = request.get("persistentRoot")
+    try:
+        root_info = root.lstat()
+    except OSError:
+        deny("reconciliation_live_root")
+    expected_request_root = {
+        "path": str(root), "device": root_info.st_dev, "inode": root_info.st_ino,
+        "ownerUid": root_value["ownerUid"], "groupGid": root_value["groupGid"],
+        "mode": "0700",
+    }
+    if (set(request) != request_keys or request.get("schemaVersion") != 2 or
+            request.get("kind") != "CONVERTA_INBOX_READ_STATE_RECONCILIATION_V2" or
+            request_root != expected_request_root or
+            request.get("operationId") != individual.get("operationId") or
+            not isinstance(tenant, str) or not tenant or
+            not isinstance(scope, dict) or
+            not isinstance(destination_binding, dict) or
+            set(destination_binding) != {"path", "expectedExistingSha256"} or
+            not isinstance(anonymization_binding, dict) or
+            set(anonymization_binding) != {"path", "sha256"} or
+            request.get("receiptPath") != entry.get("receiptPath") or
+            tenant != entry.get("tenantId") or canonical(scope) != canonical(entry.get("scope")) or
+            destination_binding.get("path") != entry.get("destinationPath") or
+            anonymization_binding.get("sha256") !=
+            entry.get("anonymizationAuthoritySha256")):
+        deny("reconciliation_live_request_semantics")
+    tenant_part = _sanitize_read_state_part(tenant)
+    if tenant_part in {".", ".."}:
+        deny("reconciliation_live_destination_boundary")
+    if scope.get("type") == "shared" and set(scope) == {"type"}:
+        expected = root / tenant_part / "shared.json"
+    elif (scope.get("type") == "assigned" and
+          set(scope) == {"type", "assignedUserId"} and
+          isinstance(scope.get("assignedUserId"), str) and scope["assignedUserId"]):
+        assigned_part = _sanitize_read_state_part(scope["assignedUserId"])
+        if assigned_part in {".", ".."}:
+            deny("reconciliation_live_destination_boundary")
+        expected = root / tenant_part / "assigned" / f"{assigned_part}.json"
+    else:
+        deny("reconciliation_live_scope")
+    destination = Path(str(entry.get("destinationPath", "")))
+    if destination != expected:
+        deny("reconciliation_live_destination_boundary")
+    for directory in [destination.parent, *destination.parent.parents]:
+        if directory == root.parent:
+            break
+        try:
+            info = directory.lstat()
+        except OSError:
+            deny("reconciliation_live_destination_parent")
+        if (directory.is_symlink() or not stat.S_ISDIR(info.st_mode) or
+                (info.st_uid, info.st_gid) !=
+                (root_value["ownerUid"], root_value["groupGid"]) or
+                stat.S_IMODE(info.st_mode) != 0o700):
+            deny("reconciliation_live_destination_parent")
+    value = _stable_live_read_state(destination, root_value)
+    anonymization = private_json(Path(str(anonymization_binding.get("path", ""))),
+                                 str(anonymization_binding.get("sha256", "")))
+    if (set(anonymization) != {"schemaVersion", "kind", "tenantId", "conversationKeys"} or
+            anonymization.get("schemaVersion") != 1 or
+            anonymization.get("kind") !=
+            "CONVERTA_PRIVACY_ANONYMIZED_CONVERSATION_KEYS" or
+            anonymization.get("tenantId") != tenant or
+            not isinstance(anonymization.get("conversationKeys"), list) or
+            any(not isinstance(key, str) or not key
+                for key in anonymization["conversationKeys"]) or
+            len(set(anonymization["conversationKeys"])) !=
+            len(anonymization["conversationKeys"])):
+        deny("reconciliation_live_anonymization_authority")
+    observed = (set(value["lastReadAtByConversationKey"]) |
+                set(value["manuallyUnreadByConversationKey"]))
+    if observed.intersection(anonymization["conversationKeys"]):
+        deny("reconciliation_live_anonymized_key")
+
+
 def private_json(path: Path, expected_sha256: str) -> dict[str, Any]:
     if not path.is_absolute() or not SHA256.fullmatch(expected_sha256):
         deny("request_binding")
@@ -446,6 +600,87 @@ def resolve_administrative_succession(
         successor_transaction_root=transaction_root)
 
 
+def _authenticated_live_transaction(
+    request: dict[str, Any], transaction_root: Path | None,
+    reconciliation: dict[str, Any], aggregate_sha256: str,
+) -> dict[str, Any]:
+    """Bind mutable runtime readback to the transaction that committed it."""
+    identity: dict[str, Any] | None = None
+    declared_root: Path | None = transaction_root
+    succession_binding = request.get("administrativeSuccession")
+    relocation_binding = request.get("authorizationRelocation")
+    if succession_binding is not None:
+        if not isinstance(succession_binding, dict) or set(succession_binding) != {"path", "sha256"}:
+            deny("reconciliation_live_transaction_authority")
+        authority = private_json(Path(str(succession_binding.get("path", ""))),
+                                 str(succession_binding.get("sha256", "")))
+        successor = authority.get("successor")
+        identity = authority.get("candidateIdentity")
+        if not isinstance(successor, dict):
+            deny("reconciliation_live_transaction_authority")
+        authority_root = Path(str(successor.get("transactionRoot", "")))
+        if declared_root is None:
+            declared_root = authority_root
+        elif declared_root != authority_root:
+            deny("reconciliation_live_transaction_root")
+    elif relocation_binding is not None:
+        if not isinstance(relocation_binding, dict) or set(relocation_binding) != {"path", "sha256"}:
+            deny("reconciliation_live_transaction_authority")
+        relocation = private_json(Path(str(relocation_binding.get("path", ""))),
+                                  str(relocation_binding.get("sha256", "")))
+        identity = relocation.get("candidateIdentity")
+        authority_root = Path(str(relocation.get("transactionRoot", "")))
+        if declared_root is None:
+            declared_root = authority_root
+        elif declared_root != authority_root:
+            deny("reconciliation_live_transaction_root")
+    if declared_root is None or not declared_root.is_absolute():
+        deny("reconciliation_live_transaction_authority")
+    try:
+        root_info = declared_root.lstat()
+    except OSError:
+        deny("reconciliation_live_transaction_root")
+    if (declared_root.is_symlink() or not stat.S_ISDIR(root_info.st_mode) or
+            stat.S_IMODE(root_info.st_mode) != 0o700):
+        deny("reconciliation_live_transaction_root")
+    journal_path = declared_root / "transaction.v1.private.json"
+    try:
+        journal_sha = hashlib.sha256(journal_path.read_bytes()).hexdigest()
+    except OSError:
+        deny("reconciliation_live_transaction_journal")
+    journal = private_json(journal_path, journal_sha)
+    binding = journal.get("binding")
+    transition = journal.get("readStateCutover")
+    durable_commit = transition.get("durableCommit") if isinstance(transition, dict) else None
+    persistence = binding.get("durablePersistence") if isinstance(binding, dict) else None
+    if (journal.get("schemaVersion") != 1 or
+            journal.get("state") not in {"AWAITING_ACCEPTANCE", "FINALIZING",
+                                         "DEPLOYED_SANITIZED",
+                                         "DEPLOYED_RETENTION_INCOMPLETE"} or
+            not isinstance(binding, dict) or
+            binding.get("transactionRoot") != str(declared_root) or
+            not isinstance(persistence, dict) or
+            set(persistence) != {"request", "requestSha256"} or
+            private_json(Path(str(persistence.get("request", ""))),
+                         str(persistence.get("requestSha256", ""))) != request or
+            not isinstance(transition, dict) or
+            transition.get("state") != "AGGREGATE_VERIFIED" or
+            transition.get("operationId") != reconciliation.get("operationId") or
+            transition.get("aggregateReceiptSha256") != aggregate_sha256 or
+            not isinstance(durable_commit, dict) or
+            durable_commit.get("state") != "COMMITTED" or
+            durable_commit.get("boundary") != "CANDIDATE_API_HEALTHY" or
+            durable_commit.get("releaseId") != binding.get("release") or
+            (identity is not None and
+             (not isinstance(identity, dict) or
+              identity.get("generationId") != binding.get("release") or
+              identity.get("targetCommit") != binding.get("target")))):
+        deny("reconciliation_live_transaction_commit")
+    return {"transactionRoot": str(declared_root),
+            "journalSha256": journal_sha,
+            "boundary": "CANDIDATE_API_HEALTHY"}
+
+
 def confined_outside(root: Path, release_roots: list[Path]) -> None:
     if not root.is_absolute() or root == Path("/"):
         deny("persistent_root_absolute")
@@ -523,7 +758,8 @@ def validate_external_admission_authority(binding: Any, root_value: dict[str, An
 
 def validate_aggregate_materialization(reconciliation: dict[str, Any], manifest_sha: str,
                                        receipt_value: dict[str, Any] | None,
-                                       cutover: bool) -> None:
+                                       cutover: bool, *, live_evolution: bool = False,
+                                       root_value: dict[str, Any] | None = None) -> None:
     manifest = private_json(Path(str(reconciliation.get("manifest", ""))), manifest_sha)
     if (manifest.get("schemaVersion") != 1 or manifest.get("kind") != "CONVERTA_INBOX_READ_STATE_RECONCILIATION_MANIFEST_V1"
             or manifest.get("operationId") != reconciliation["operationId"] or not isinstance(manifest.get("entries"), list)
@@ -551,6 +787,11 @@ def validate_aggregate_materialization(reconciliation: dict[str, Any], manifest_
         receipt_entries = {(entry.get("tenantId"), canonical(entry.get("scope")), entry.get("destinationPath"), entry.get("requestSha256"), entry.get("receiptPath"), canonical(entry.get("sourceAuthorities")), entry.get("anonymizationAuthoritySha256")) for entry in receipt_value["entries"] if isinstance(entry, dict)}
         if len(manifest_entries) != len(manifest["entries"]) or manifest_entries != receipt_entries:
             deny("reconciliation_receipt_completeness")
+        manifest_by_identity = {
+            (entry.get("tenantId"), canonical(entry.get("scope")),
+             entry.get("destinationPath"), entry.get("requestSha256")): entry
+            for entry in manifest["entries"] if isinstance(entry, dict)
+        }
         for entry in receipt_value["entries"]:
             individual = private_json(Path(str(entry.get("receiptPath", ""))), str(entry.get("receiptSha256", "")))
             if (individual.get("schemaVersion") != 2 or individual.get("kind") != "CONVERTA_INBOX_READ_STATE_RECONCILIATION_RECEIPT_V2"
@@ -558,7 +799,17 @@ def validate_aggregate_materialization(reconciliation: dict[str, Any], manifest_
                     or individual.get("scope") != entry.get("scope") or individual.get("destinationPath") != entry.get("destinationPath")
                     or individual.get("requestSha256") != entry.get("requestSha256")):
                 deny("reconciliation_individual_receipt_semantics")
-            if cutover:
+            if cutover and live_evolution:
+                if root_value is None:
+                    deny("reconciliation_live_root")
+                manifest_entry = manifest_by_identity.get(
+                    (entry.get("tenantId"), canonical(entry.get("scope")),
+                     entry.get("destinationPath"), entry.get("requestSha256")))
+                if not isinstance(manifest_entry, dict):
+                    deny("reconciliation_live_manifest_entry")
+                _authenticate_live_destination(entry, manifest_entry, individual,
+                                               root_value)
+            elif cutover:
                 destination = Path(str(entry.get("destinationPath", "")))
                 try:
                     destination_raw = destination.read_bytes()
@@ -593,7 +844,8 @@ def validate_pending_compiled_bindings(request: dict[str, Any]) -> None:
             deny(f"cutover_{label}_pending_binding")
 
 
-def validate(request: dict[str, Any], invoked_phase: str | None = None) -> dict[str, Any]:
+def validate(request: dict[str, Any], invoked_phase: str | None = None, *,
+             transaction_root: Path | None = None) -> dict[str, Any]:
     common = {"schemaVersion", "kind", "surface", "persistentRoot", "releaseRoots",
               "reconciliation", "unreconciledReleaseDependencies"}
     legacy = request.get("schemaVersion") == 1
@@ -723,8 +975,16 @@ def validate(request: dict[str, Any], invoked_phase: str | None = None) -> dict[
                 elif final_phase:
                     deny("reconciliation_snapshot_seal_absent")
             if manifest_sha:
+                live_transaction = None
+                if (cutover and receipt_value is not None and
+                        phase in {"acceptance", "finalize", "retirement"}):
+                    receipt_sha = hashlib.sha256(receipt.read_bytes()).hexdigest()
+                    live_transaction = _authenticated_live_transaction(
+                        request, transaction_root, reconciliation, receipt_sha)
                 validate_aggregate_materialization(reconciliation, manifest_sha,
-                                                   receipt_value, cutover)
+                                                   receipt_value, cutover,
+                                                   live_evolution=live_transaction is not None,
+                                                   root_value=root_value)
     elif any(reconciliation.get(key) is not None for key in set(reconciliation) - {"required", "state"}):
         deny("reconciliation_unnecessary")
 
@@ -802,6 +1062,8 @@ def validate(request: dict[str, Any], invoked_phase: str | None = None) -> dict[
         report["administrativeSuccession"] = {
             "state": "VERIFIED", **succession_report,
         }
+    if 'live_transaction' in locals() and live_transaction is not None:
+        report["liveReadStateAuthority"] = live_transaction
     if external:
         report["observationSource"] = (
             "AUTHENTICATED_REMOTE_PROVISION_RECEIPT" if phase == "admission" else
