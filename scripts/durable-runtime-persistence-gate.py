@@ -225,6 +225,7 @@ def _source_identity(source: dict[str, Any]) -> tuple[str, str, str]:
 def validate_administrative_succession_authority(
     authority: dict[str, Any], *, request: dict[str, Any] | None = None,
     require_fresh_snapshot: bool = False,
+    successor_transaction_root: Path | None = None,
 ) -> dict[str, Any]:
     """Authenticate a reduced administrative retry after a terminal rollback.
 
@@ -267,6 +268,9 @@ def validate_administrative_succession_authority(
     if (not prior_root.is_absolute() or not successor_root.is_absolute() or
             prior_root == successor_root or successor.get("policy") != "CB_ONLY"):
         deny("administrative_succession_transaction")
+    if (successor_transaction_root is not None and
+            successor_root != successor_transaction_root):
+        deny("administrative_succession_successor_transaction")
 
     journal = private_json(Path(prior["journal"]["path"]), prior["journal"]["sha256"])
     binding = journal.get("binding")
@@ -381,8 +385,11 @@ def validate_administrative_succession_authority(
             for item in planned.get("sources", []) if isinstance(item, dict)
         }
         if (not current_sources or not current_sources <= old_sources or
-                current_sources != planned_sources or
-                current.get("anonymizationAuthority", {}).get("sha256") !=
+                current_sources != planned_sources):
+            deny("administrative_succession_entry_reduction")
+        if {source[0] for source in current_sources} != successor_releases:
+            deny("administrative_succession_entry_source_release")
+        if (current.get("anonymizationAuthority", {}).get("sha256") !=
                 old.get("anonymizationAuthority", {}).get("sha256") or
                 planned.get("anonymizationAuthority", {}).get("sha256") !=
                 current.get("anonymizationAuthority", {}).get("sha256")):
@@ -416,6 +423,7 @@ def validate_administrative_succession_authority(
                 sorted(successor_releases)):
             deny("administrative_succession_runtime_binding")
     return {"predecessorReleaseId": predecessor,
+            "successorTransactionRoot": str(successor_root),
             "destinationCount": len(successor_entries),
             "authorizedSourceReleases": sorted(successor_releases),
             "priorOperationId": prior["operationId"],
@@ -424,6 +432,7 @@ def validate_administrative_succession_authority(
 
 def resolve_administrative_succession(
     request: dict[str, Any], *, require_fresh_snapshot: bool = False,
+    transaction_root: Path | None = None,
 ) -> dict[str, Any] | None:
     binding = request.get("administrativeSuccession")
     if binding is None:
@@ -433,7 +442,8 @@ def resolve_administrative_succession(
     authority = private_json(Path(str(binding.get("path", ""))),
                              str(binding.get("sha256", "")))
     return validate_administrative_succession_authority(
-        authority, request=request, require_fresh_snapshot=require_fresh_snapshot)
+        authority, request=request, require_fresh_snapshot=require_fresh_snapshot,
+        successor_transaction_root=transaction_root)
 
 
 def confined_outside(root: Path, release_roots: list[Path]) -> None:
@@ -721,7 +731,7 @@ def validate(request: dict[str, Any], invoked_phase: str | None = None) -> dict[
     dependencies = request.get("unreconciledReleaseDependencies")
     if not isinstance(dependencies, list) or not all(isinstance(item, str) and item for item in dependencies):
         deny("release_dependencies_schema")
-    if phase == "retirement" and dependencies:
+    if phase == "retirement" and dependencies and receipt_value is None:
         deny("release_persistent_dependency")
 
     observation = None
@@ -779,6 +789,8 @@ def validate(request: dict[str, Any], invoked_phase: str | None = None) -> dict[
               "persistentRoot": str(root), "observation": observation,
               "reconciliation": ("VERIFIED" if receipt_value is not None else
                                  reconciliation["state"]),
+              "unreconciledReleaseDependencies": (
+                  [] if receipt_value is not None else dependencies),
               "cutoverMode": request.get("cutover", {}).get("mode"),
               "enforcementState": enforcement}
     if pending_compiled:

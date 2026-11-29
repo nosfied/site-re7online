@@ -3524,7 +3524,8 @@ class Driver:
         helper = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(helper)
         succession = helper.validate_administrative_succession(
-            runtime_request, deny, base=helper_path.parent)
+            runtime_request, deny, base=helper_path.parent,
+            transaction_root=self.inputs.transaction_root)
         if not isinstance(succession, dict):
             deny("administrative_succession_authority")
         predecessor_releases = manifest.get("predecessorReleases")

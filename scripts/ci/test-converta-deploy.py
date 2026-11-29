@@ -5113,10 +5113,18 @@ if config_path:
     def test_rolled_back_cutover_accepts_only_authenticated_cb_only_successor(self):
         proof = self.rolled_back_cutover_successor()
         authority = json.loads(Path(proof["successionAuthority"]).read_text())
+        successor_request = json.loads(Path(proof["successorGate"]).read_text())
         report = persistence_gate.validate_administrative_succession_authority(
-            authority, request=json.loads(Path(proof["successorGate"]).read_text()))
+            authority, request=successor_request,
+            successor_transaction_root=self.inputs.transaction_root)
         self.assertEqual(proof["predecessor"], report["predecessorReleaseId"])
         self.assertEqual(1, report["destinationCount"])
+        self.assertEqual(str(self.inputs.transaction_root),
+                         report["successorTransactionRoot"])
+        self.assertEqual(
+            [proof["predecessor"]],
+            persistence_gate.validate(successor_request, "preflight")[
+                "unreconciledReleaseDependencies"])
 
         self.driver.preflight()
         self.assertEqual("PREFLIGHT_PASS", self.driver._journal_read()["state"])
@@ -5133,6 +5141,10 @@ if config_path:
         aggregate = Path(json.loads(
             Path(proof["successorAuthorization"]).read_text())["aggregateReceiptPath"])
         self.assertEqual("VERIFIED", json.loads(aggregate.read_text())["state"])
+        for phase in ("acceptance", "finalize", "retirement"):
+            phase_report = persistence_gate.validate(successor_request, phase)
+            self.assertEqual("VERIFIED", phase_report["reconciliation"])
+            self.assertEqual([], phase_report["unreconciledReleaseDependencies"])
         self.acceptance()
         self.driver.finalize()
         terminal = self.driver._journal_read()
@@ -5140,6 +5152,20 @@ if config_path:
         self.assertEqual(1, terminal["saveCount"])
         self.assertEqual(1, self.host.save_calls)
         self.assertEqual(1, self.host.retirement_calls)
+
+    def test_rolled_back_cutover_successor_authority_is_transaction_bound(self):
+        proof = self.rolled_back_cutover_successor()
+        runtime = self.driver._authenticated_runtime_manifest()
+        request = json.loads(Path(proof["successorGate"]).read_text())
+        other_transaction = self.base / "different-successor-transaction"
+        self.inputs = dataclasses.replace(
+            self.inputs, transaction_root=other_transaction)
+        other_driver = self._driver()
+        with self.assertRaisesRegex(
+                deploy.Denied,
+                "administrative_succession_successor_transaction"):
+            other_driver._validate_temporal_persistence_authority(runtime, request)
+        self.assertFalse(other_transaction.exists())
 
     def test_rolled_back_cutover_successor_denies_reuse_missing_authority_and_expansion(self):
         proof = self.rolled_back_cutover_successor()
@@ -5180,6 +5206,51 @@ if config_path:
                 privacy_drift_authority)
 
         historical = proof["historical"]
+        source_mismatch_plan = json.loads(json.dumps(plan))
+        source_mismatch_authorization = json.loads(json.dumps(authorization))
+        prior_gate = json.loads(Path(proof["priorGate"]).read_text())
+        prior_authorization = json.loads(Path(
+            prior_gate["reconciliation"]["authorization"]).read_text())
+        historical_source = next(
+            source for source in prior_authorization["entries"][0]["sources"]
+            if source["releaseId"] == historical)
+        source_mismatch_authorization["entries"][0]["sources"].append(
+            historical_source)
+        source_mismatch_plan["entries"][0]["sources"].append({
+            "releaseId": historical,
+            "path": historical_source["path"],
+            "rootPath": historical_source["root"]["path"],
+            "privateCopyPath": historical_source["privateCopyPath"],
+        })
+        source_mismatch_plan_path = expanded_root / "source-mismatch-plan.private.json"
+        put(source_mismatch_plan_path, source_mismatch_plan)
+        source_mismatch_owner = json.loads(Path(
+            authorization["administrativeAuthority"]["path"]).read_text())
+        source_mismatch_owner["planSha256"] = sha(source_mismatch_plan_path)
+        source_mismatch_owner_path = expanded_root / "source-mismatch-owner.private.json"
+        put(source_mismatch_owner_path, source_mismatch_owner)
+        source_mismatch_authorization["administrativeAuthority"] = {
+            "path": str(source_mismatch_owner_path),
+            "sha256": sha(source_mismatch_owner_path),
+        }
+        source_mismatch_authorization_path = (
+            expanded_root / "source-mismatch-authorization.private.json")
+        put(source_mismatch_authorization_path, source_mismatch_authorization)
+        source_mismatch = json.loads(json.dumps(authority))
+        source_mismatch["successor"]["plan"] = {
+            "path": str(source_mismatch_plan_path),
+            "sha256": sha(source_mismatch_plan_path),
+        }
+        source_mismatch["successor"]["authorization"] = {
+            "path": str(source_mismatch_authorization_path),
+            "sha256": sha(source_mismatch_authorization_path),
+        }
+        with self.assertRaisesRegex(
+                persistence_gate.Denied,
+                "administrative_succession_entry_source_release"):
+            persistence_gate.validate_administrative_succession_authority(
+                source_mismatch)
+
         extra_source = json.loads(json.dumps(authorization["entries"][0]["sources"][0]))
         extra_source["releaseId"] = historical
         extra_source["privateCopyPath"] = str(expanded_root / "historical.json")
@@ -5215,9 +5286,6 @@ if config_path:
 
         reused_snapshot_authorization = json.loads(
             Path(proof["successorAuthorization"]).read_text())
-        prior_gate = json.loads(Path(proof["priorGate"]).read_text())
-        prior_authorization = json.loads(
-            Path(prior_gate["reconciliation"]["authorization"]).read_text())
         for key in ("manifestPath", "sealReceiptPath", "aggregateReceiptPath"):
             reused_snapshot_authorization[key] = prior_authorization[key]
         reused_snapshot_path = expanded_root / "reused-snapshot-authorization.private.json"
@@ -5253,6 +5321,20 @@ if config_path:
         with self.assertRaisesRegex(
                 deploy.Denied, "durable_persistence_compiled_artifact:runner"):
             self.driver.preflight()
+        self.assertFalse(self.transaction.exists())
+
+    def test_rolled_back_cutover_successor_preserves_original_admission_binding(self):
+        proof = self.rolled_back_cutover_successor()
+        runtime = self.driver._authenticated_runtime_manifest()
+        request = json.loads(Path(proof["successorGate"]).read_text())
+        candidate_manifest = self.releases / self.candidate / "manifest.json"
+        value = json.loads(candidate_manifest.read_text())
+        value["durablePersistence"]["sourceAdmissionRequestSha256"] = "0" * 64
+        candidate_manifest.chmod(0o644)
+        put(candidate_manifest, value, 0o444)
+        with self.assertRaisesRegex(
+                deploy.Denied, "durable_persistence_compiled_authority"):
+            self.driver._validate_temporal_persistence_authority(runtime, request)
         self.assertFalse(self.transaction.exists())
 
     def test_read_state_cutover_seals_legitimate_final_cb_write_after_quiesce(self):

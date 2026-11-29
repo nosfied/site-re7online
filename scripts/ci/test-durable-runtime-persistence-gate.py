@@ -64,6 +64,27 @@ class PersistenceGateTest(unittest.TestCase):
         request["reconciliation"]["receiptSha256"] = "0" * 64
         with self.assertRaisesRegex(GATE.Denied, "request_sha256"): GATE.validate(request)
 
+    def test_verified_reconciliation_resolves_dependency_for_retirement(self):
+        receipt = self.base / "retirement-receipt.json"
+        destination = str(self.root / "tenant-a/shared.json")
+        receipt_value = {
+            "schemaVersion": 2,
+            "kind": "CONVERTA_INBOX_READ_STATE_RECONCILIATION_RECEIPT_V2",
+            "state": "VERIFIED", "operationId": "retirement-op",
+            "tenantId": "tenant-a", "scope": {"type": "shared"},
+            "destinationPath": destination,
+        }
+        receipt_sha = put(receipt, receipt_value)
+        request = self.request(
+            "retirement", ["immutable-cb/.data/app-read-state"],
+            {"required": True, "state": "VERIFIED", "receipt": str(receipt),
+             "receiptSha256": receipt_sha, "operationId": "retirement-op",
+             "tenantId": "tenant-a", "scope": {"type": "shared"},
+             "destinationPath": destination})
+        report = GATE.validate(request)
+        self.assertEqual("VERIFIED", report["reconciliation"])
+        self.assertEqual([], report["unreconciledReleaseDependencies"])
+
     def test_aggregate_reconciliation_requires_complete_individual_receipts(self):
         individual_path = self.base / "individual.json"
         destination = str(self.root / "tenant-a/shared.json")

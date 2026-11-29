@@ -64,6 +64,7 @@ def resolve_cutover_authorization(
 
 def validate_administrative_succession(
     request: dict[str, Any], deny: Callable[[str], None], *, base: Path,
+    transaction_root: Path,
 ) -> dict[str, Any] | None:
     """Authenticate an administrative retry through the canonical gate module."""
     gate_path = base / "durable-runtime-persistence-gate.py"
@@ -74,6 +75,7 @@ def validate_administrative_succession(
     gate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gate)
     try:
-        return gate.resolve_administrative_succession(request)
+        return gate.resolve_administrative_succession(
+            request, transaction_root=transaction_root)
     except (gate.Denied, OSError, ValueError) as error:
         deny(f"durable_persistence:{error}")

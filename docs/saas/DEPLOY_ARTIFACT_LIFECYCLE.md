@@ -1829,7 +1829,9 @@ journal terminal, Gate V5, runtime anterior, plano V2 e V3; exige aggregate
 anterior ausente, predecessora recuperada, nova operação, mesmos destinos e
 tenants, fontes em subconjunto estrito, anonimização preservada e novos caminhos
 de snapshot/seal/aggregate. O consumidor mantém igualdade exata de candidata,
-rollback, raiz, PM2 e hashes compilados. A prova integrada deve atravessar
+rollback, raiz, PM2 e hashes compilados, vincula o root sucessor ao root efetivo
+do driver e exige que cada fonte pertença à release CB-only declarada. A prova
+integrada deve manter a dependência até o aggregate verificado e atravessar
 preflight, CAS dos destinos parciais, aggregate completo, activation, rollback,
 acceptance, finalize, retirement e toda a cadeia até closure, e negar reuso da
 transação ou da fotografia terminal, ausência de autorização, ampliação de fontes
