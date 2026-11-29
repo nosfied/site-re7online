@@ -1,32 +1,64 @@
 # Estado canônico do Converta
 
-## A+B instalada e inativa; bloqueios de backup e preflight corrigidos localmente — 27/11/2026
+## A+B ativa, aceita e com retenção encerrada — 29/11/2026
 
-**`A_B_BLOCKERS_LOCAL_CORRECTION_VALIDATED / NOT_INSTALLED / NOT_DEPLOYED`.** A
-produção continua em CB3721D4 para API/frontend, ED74 no worker e 41D como
-rollback histórico. A candidata A+B
-`immutable-5c67aee4-external-20261125T211634Z` e o rollback durável #444
-`immutable-c2829640-rollback-external-20261125T124933Z` estão instalados e
-inativos; a raiz `/opt/re7online/runtime-data/inbox-read-state` está
-provisionada e vazia, sem aggregate produtivo. O retirement zero-action está
-autorizado e `EXTERNAL_RETIREMENT_READY`, com `approvedPaths=[]` e zero comandos.
+**`A_B_DEPLOYED / ACCEPTED / RETENTION_CLOSED / PRODUCTION_PRESERVED`.** API e
+frontend usam `immutable-5c67aee4-external-20261125T211634Z`; o worker ED74 foi
+preservado e o rollback durável #444 continua instalado e protegido. O primeiro
+cutover durável terminou com aggregate CB-only 17/17 verificado, nove aceites
+humanos e quatro complementos técnicos PASS. O registro verificável vigente é
+[CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json](releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json).
 
-A extensão P1 V2 foi instalada, mas as execuções agendadas de 25, 26 e
-27/11 falharam no preflight: o cron executa como `deploy` e o contrato não
-sensível `/etc/re7online/backup-read-state.v2.json` foi publicado `root:root
-0600`. A correção local sela o mesmo payload `root:deploy 0640` e admite como
-predecessor somente os bytes V2 exatos em `root:root 0600`; ela ainda não foi
-instalada. O snapshot protegido `20260812T011558Z` permanece `RETAIN_REQUIRED`.
+Readback vigente: target `5c67aee49ace8d16a4f69b6c7a4379bfa92a1f56`,
+API `/opt/re7online/current/api`, frontend `/opt/re7online/current/frontend`,
+API entry SHA-256 `304ef14eb3db321a4380af768534750ac0a6823438bdae6fb3cb265b5d11bff1`,
+BUILD_ID `CLHGA2Frg9voBv6HPHPX3`, marker DEPLOYED
+`53462596971607efddaa7d01c36dcb4017d19d78db1a2ba117b1baa90d4b20d7`,
+frontend `fork_mode` e dump PM2 atual
+`58c2198e2b9475adb135de59a99282972d7f8ac49d12e5304290c5b59e5f609b`.
+O dump predecessor preservado é
+`02402c127c328f088a36d2663b547297f0f4a337a5324ce63611d58236e43ade`.
 
-O preflight A+B também não foi executado. O driver tratava a allowlist PM2 como
-lista obrigatória completa e a fixture ocultava a incompatibilidade fabricando
-valores para nove chaves ausentes. A correção local usa apenas o conjunto efetivo
-autenticado, exige `INBOX_READ_STATE_ROOT` e igualdade das chaves de candidata e
-rollback. Gate V3, runtime V6 e binding produtivos ainda não foram publicados.
-Os checkpoints históricos abaixo permanecem evidência de suas datas, mas não
+A raiz `/opt/re7online/runtime-data/inbox-read-state` está vigente com aggregate
+CB-only 17/17 verificado. Persistência durável e atribuição humana estão
+implantadas e aceitas; o aceite consolidado separa nove verificações humanas de
+quatro complementos técnicos. O backup P1 V2 possui snapshot real
+`20261127T222651Z`, manifesto
+`6259ff96e1613a4932440955a94f713b39c45de32b405862d3dbf2b7622f0ff5`,
+checksums `bbf0deaca82da9079b42804a3828806d2dd6d28553a5ab2cd7a36edb82b5df6d`
+e restore isolado autenticado. B3 permanece `PREEXISTING_MITIGATED` no backlog.
+
+**Invariante permanente do Inbox:** deploy, atualização, restart, reload, troca de
+release, rollback e recuperação preservam leitura/não leitura, `lastReadAt`,
+`manuallyUnread`, dot, escopos, estados operacionais, atribuições/destinos,
+anonimização, RBAC e tenants. A raiz externa permanece a autoridade viva; futuras
+releases compatíveis não repetem CB-only nem importam 41D/CB3721D4. Operações
+funcionais legítimas continuam podendo evoluir o estado depois da ativação.
+
+O journal produtivo histórico permanece byte-exato em
+`DEPLOYED_RETENTION_INCOMPLETE`, SHA-256 `16144029…74b`; ele não foi reescrito.
+A dívida posterior foi fechada por receipts complementares: builder A+B
+`SANITIZED/CLOSURE_RECORDED`, receipt `3c3e184f…1ea7`, lifecycle
+`121b7ad6…ec8`, journal `326d2c2d…bbb`; raiz e registro Git estão ausentes e a
+custódia exportada permanece. Os control planes `45bac`, `530af`, `666599` e
+`9177fa7b` também possuem closures terminais autenticadas. O retirement
+zero-action A+B é autenticado pelo receipt
+`9b2a02fd1736bbbf98e91a9d947c23cab863f07b4e0fd609f189c09be3efa927`.
+
+O saneamento administrativo Git retirou exatamente 231 registros prunable após
+custodiar seus metadados e preservar 57 HEADs destacados em refs de auditoria.
+Receipt `3ce0e353…d6c4`; manifesto `d027119a…731`; 23 registros legítimos, sete
+worktrees dirty e dois stashes permaneceram. Nenhuma branch foi excluída. O
+manifesto nominal vigente está em
+[GIT_ADMINISTRATIVE_SANITATION_2026-11-29.json](GIT_ADMINISTRATIVE_SANITATION_2026-11-29.json).
+
+Os checkpoints históricos abaixo descrevem o estado de suas datas e não
 substituem este estado físico mais recente.
 
 ## Contrato mínimo de provisionamento read-state — 23/11/2026
+
+**CHECKPOINT HISTÓRICO SUPERADO.** As ausências e pendências descritas nesta
+seção eram verdadeiras em 23/11 e não descrevem a produção A+B vigente.
 
 **`PROVISION_CONTRACT_LOCAL_VALIDATED / PR_REVIEW_REQUIRED / NOT_DEPLOYED`.**
 O baseline integrado da branch operacional é
@@ -48,6 +80,9 @@ autoridade do Owner e não autoriza `mkdir`, reconciliação, geração ou deplo
 
 ## Fechamento local da durabilidade A — 22/11/2026
 
+**CHECKPOINT HISTÓRICO SUPERADO.** Este texto preserva a qualificação local de
+22/11; raiz, reconciliação, aggregate e deploy foram concluídos posteriormente.
+
 **`CONVERTA_READSTATE_CANONICAL_CUTOVER_IMPLEMENTED_LOCAL / PR_REVIEW_REQUIRED / NOT_DEPLOYED`.** Sobre o baseline canônico pós-#442 `8c855a7526c662c017461ff88e8155a367e29ba4` / árvore `f6bb89abc8da8cc08b6715f4448ac9d19358e1fc`, uma branch isolada estende o driver existente com o cutover journaled e o gate V3 `PENDING → VERIFIED`: quiesce da API antiga, prova de ausência do writer, recaptura de fontes seladas, reconciliador V2/aggregate, readback físico, activation e retomada sem repetição. O contrato também exige rollback mínimo compatível com a raiz durável; CB/41D históricas não são aceitas silenciosamente. Nada foi integrado ou implantado.
 
 O baseline composto anterior integra #440 (merge `39fb64f5`) e #441 (merge `b8f45210`), HEAD histórico `b8f45210665d9657b607ab91355c3f646f9079d9`, árvore `e333b74a074cd8e934aba40b38da5af02f9f5af8`. Os escritores reais e o reconciliador estão fechados sobre lock autenticado recuperável e writes com `fsync` de arquivo/diretório; testes cobrem escritor ativo, autoridade desconhecida, `SIGKILL`, retomada e replay.
@@ -55,6 +90,9 @@ O baseline composto anterior integra #440 (merge `39fb64f5`) e #441 (merge `b8f4
 O primeiro cutover produtivo permanece condicionado a revisão/integração desse delta, provisionamento autorizado da raiz, autoridades finais de inventário/fontes/exclusões, release candidata e rollback mínimo compatível. A raiz `/opt/re7online/runtime-data/inbox-read-state` continua ausente, sem backup/restore P1 e sem reconciliação produtiva. Detalhes no [contrato especializado](DURABLE_RUNTIME_PERSISTENCE_2026-11-21.md).
 
 ## Frentes A+B reconciliadas na árvore efetiva — 22/11/2026
+
+**CHECKPOINT HISTÓRICO SUPERADO.** `NOT_DEPLOYED`, CB ativa e rollback 41D são
+atributos daquela fotografia, não autoridades do estado operacional vigente.
 
 **`CONVERTA_A_B_EFFECTIVE_TREE_RESTORED / MERGED / NOT_DEPLOYED / OWNER_VALIDATION_PENDING`.** A branch `review/campaign-recovery-20260926` incorpora #435 (merge `2634bb46261dab97ef6157420d31b7f60bec07a7`), #436 (merge `41a420540f1309b58b404eb3abe41080960e1054`), #437 (merge `611ecadfed0398e4158474e8ce3760a6ed02c487`) e a reconciliação corretiva #438 (merge `b6bfbc5b3b7375aa209ab4638558396a95efab0f`, árvore `754582eeb17ed4ff4dcecc4581c2b084eea7a7d3`). A CI do #438 executou **4/4 PASS** no HEAD `62b53f8824c592d72efb2ca6273ae497a84e5237`, inclusive a nova guarda `scripts/ci/verify-converta-ab-effective-tree.py`. Readback pós-merge provou igualdade da árvore efetiva com a revisada. A guarda verifica presença simultânea dos componentes das duas frentes, sem substituir testes comportamentais.
 
@@ -80,6 +118,9 @@ O primeiro cutover produtivo permanece condicionado a revisão/integração dess
 
 ## P1 — Backup composto protegido instalado; validação do cron adiada — 21/11/2026
 
+**CHECKPOINT HISTÓRICO SUPERADO.** A espera pelo primeiro cron foi encerrada por
+snapshot P1 V2 real e restore isolado autenticado; não repetir essas operações.
+
 **Estado confirmado: `CONVERTA_P1_BACKUP_PROTECTED_RETENTION_INSTALLED / AWAITING_SCHEDULED_JOB_VALIDATION`.** O instalador canônico do PR #432 (merge `5ad85d7ad0e47b500260813238503dcd4f932986`) publicou contrato `root:root 0600`, observador privilegiado `root:root 0500`, sudoers fechado `root:root 0440` e rotina `root:deploy 0750`. Receipt privado de instalação: `2b394d97175dfbbeaba2045e570e45f39c2d27190241337303952b0db0626a31`. Readback `visudo`/ `bash -n` PASS; atestação `VERIFIED / SHA256SUMS_PASS / RETAIN_REQUIRED`, SHA `9cc6fb53a246840217977f215c4a985eaa62172c6763e5e22e058736da810b6b`. O PR #433 (merge `24000d2b415bef92dc39a2bbdb128c8e23b3ded6`) documentou a separação entre backup protegido, lifecycle e limpeza extraordinária P00.
 
 **Ainda não foi comprovado sucesso nem falha do primeiro cron após instalação.** Última observação: 21/11 às 20:32 de Fortaleza, instalação às 19:54, cron diário `02:40 UTC` (23:40 do dia anterior em Fortaleza), backup ativo 0; snapshot mais recente `20261121T024001Z` foi produzido **antes** da instalação. Cron SHA `2e83a6778e25fe0a7edcaaea0178804ef5ce68821fe8f14da697665f7d9699fb`. Não afirmar novo snapshot sem readback. O primeiro cron elegível será 22/11/2026 02:40 UTC, correspondente a 21/11 23:40 em Fortaleza; se a retomada ocorrer mais tarde, verificar a primeira execução realmente ocorrida após a instalação, não disparar outra.
@@ -92,6 +133,10 @@ Snapshot histórico `/opt/re7online/backups/converta-persistent/snapshots/202608
 
 
 ## CB3721D4 ativa e finalizada; builder encerrado; retenção VPS incompleta — 21/11/2026
+
+**FOTOGRAFIA HISTÓRICA SUPERADA PELA A+B.** CB3721D4 e 41D permanecem
+precedentes autenticados, mas não representam a seleção nem o rollback imediato
+atuais.
 
 **DEPLOYED_RETENTION_INCOMPLETE / PRODUCTION HEALTHY / BUILDER
 SANITIZED/CLOSURE_RECORDED.** API e frontend selecionam
@@ -1479,14 +1524,11 @@ ok=true/db=ok. Mídia, campanha e evidências preservadas, sem build/deploy/rest
 Aceite IMAGE e VIDEO controlados: PASS. Não repetir os testes nem reabrir a guarda.
 Agendamento/multilote e aceites específicos não são inferidos desses resultados;
 preparar o próximo escopo conforme [roteiro](CAMPAIGN_OPERATIONS_READINESS.md).
-# Atualização operacional — 29/11/2026
+# Atualização operacional complementar — 29/11/2026
 
-A+B está ativa; API/frontend e ED74 permanecem saudáveis, o rollback #444 e a
-raiz durável seguem protegidos. Os control planes finalizadores `530af3c10fa5`
-e `66659988e49c` foram encerrados. Restam duas dívidas de lifecycle, ainda não
-sanitizadas: o builder A+B em `RETENTION_DEBT/RETIREMENT_INTERRUPTED` antes de
-qualquer comando e o control plane `45bac40b5867` em
-`RETENTION_DEBT/CLOSURE_RECORDED` após negativa pré-cópia. A correção versionada
-qualifica as continuações, mas nenhuma disposição física ocorre por documentação
-ou merge. O inventário individual vigente está em
-`LIFECYCLE_DEBT_RECOVERY_ADMIN_INVENTORY_2026-11-29.json`.
+As duas dívidas registradas na fotografia anterior foram encerradas sem repetir
+deploy: `45bac40b5867` pelo receipt de resolução `90500331…08d` e o builder A+B
+pelo receipt terminal `3c3e184f…1ea7`. O control plane sucessor `9177fa7b13c9`
+também terminou `SANITIZED/CLOSURE_RECORDED`. O inventário histórico permanece em
+`LIFECYCLE_DEBT_RECOVERY_ADMIN_INVENTORY_2026-11-29.json`; seu resultado vigente e
+as classificações administrativas estão no manifesto de saneamento Git.

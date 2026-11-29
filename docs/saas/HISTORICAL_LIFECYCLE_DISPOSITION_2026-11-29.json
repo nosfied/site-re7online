@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "kind": "CONVERTA_HISTORICAL_CONTROL_LIFECYCLE_DISPOSITION_V1",
+  "observedDate": "2026-11-29",
+  "sourceClassificationManifest": "docs/saas/GIT_ADMINISTRATIVE_SANITATION_2026-11-29.json",
+  "sourceClassificationManifestSha256": "7317341b27e1d97073870e267b8a3e3120e97462a538753380dd87671c0bc3f7",
+  "state": "PRESERVATION_JUSTIFIED_NO_REMOVAL_AUTHORIZED",
+  "dispositions": [
+    {
+      "control": "23a7c0a9725d",
+      "classification": "PRESERVE_JUSTIFIED",
+      "authorityRole": "EXTERNAL_ADMISSION_AUTHORITY",
+      "reason": "The staging remains an authenticated external-admission authority and provenance checkpoint.",
+      "futureReleaseCondition": "An individual canonical closure or archival receipt must prove that no live or historical consumer depends on its physical authority before any removal may be proposed.",
+      "operationAuthorized": "NONE"
+    },
+    {
+      "control": "433b407d796d",
+      "classification": "PRESERVE_JUSTIFIED",
+      "authorityRole": "FIRST_CUTOVER_PREFLIGHT_EVIDENCE",
+      "reason": "The staging authenticates the first-cutover preflight evidence and the transition boundary later consumed by the A+B history.",
+      "futureReleaseCondition": "An individual canonical closure or archival receipt must bind the complete transaction evidence and prove absence of remaining consumers before removal may be proposed.",
+      "operationAuthorized": "NONE"
+    },
+    {
+      "control": "88a5e8b721f1",
+      "classification": "PRESERVE_JUSTIFIED",
+      "authorityRole": "FA10_PREFLIGHT_EVIDENCE",
+      "reason": "The staging remains historical FA10 preflight evidence used by the proven deployment lineage.",
+      "futureReleaseCondition": "An individual canonical closure or archival receipt must preserve the FA10 evidence chain and prove absence of remaining consumers before removal may be proposed.",
+      "operationAuthorized": "NONE"
+    },
+    {
+      "control": "dda6fad64e9c",
+      "classification": "PRESERVE_JUSTIFIED",
+      "authorityRole": "FIRST_CUTOVER_TEMPORAL_EVIDENCE",
+      "reason": "The staging authenticates the temporal evidence for the first durable cutover and its recovery history.",
+      "futureReleaseCondition": "An individual canonical closure or archival receipt must bind the succession and rollback evidence and prove absence of remaining consumers before removal may be proposed.",
+      "operationAuthorized": "NONE"
+    }
+  ],
+  "administrativeConclusion": "These controls are preserved authorities or evidence with explicit release conditions, not unowned administrative debt.",
+  "productionMutationAuthorized": false,
+  "removalAuthorized": false
+}

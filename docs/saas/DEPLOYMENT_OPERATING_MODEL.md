@@ -1,24 +1,26 @@
 # Modelo operacional canônico de implantação do Converta
 
-**Status: CANÔNICO / API+FRONTEND CB3721D4 / WORKER ED74 / BUILDER DURÁVEL PRODUTIVO COM CLOSURE**
+**Status: CANÔNICO / API+FRONTEND A+B 5C67AEE4 / WORKER ED74 / ROLLBACK DURÁVEL #444 / RETENÇÃO ENCERRADA POR RECEIPTS COMPLEMENTARES**
 
 Este modelo deriva dos [princípios fundamentais de trabalho](WORKING_PRINCIPLES.md),
 define a arquitetura e os princípios vigentes para sua aplicação à implantação.
 A única instrução executável permanece o [runbook](DEPLOY_RUNBOOK.md). O estado
-produtivo reconciliado em 21/11/2026 está em [CURRENT_STATE.md](CURRENT_STATE.md)
+produtivo reconciliado em 29/11/2026 está em [CURRENT_STATE.md](CURRENT_STATE.md)
 e no registro ativo
-[PRIVACY_CB3721D4_2026-11-21_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json](releases/PRIVACY_CB3721D4_2026-11-21_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json),
+[CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json](releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json),
 com recibos e limites de inferência em
 [CAPACITY_INVENTORY_AND_EXTERNAL_RELEASE_STANDARD_2026-11-13.md](CAPACITY_INVENTORY_AND_EXTERNAL_RELEASE_STANDARD_2026-11-13.md).
 
-**Fotografia de fechamento, sem nova coleta:** API/frontend CB3721D4 e worker
-ED74 estão selecionados; a 41D é rollback protegido; BUILD_ID
-`bOUQ9jqNzeIyNWBatLW6L`, um `pm2 save`, marker `DEPLOYED` e lock liberado. O
-builder CB3721D4 encerrou
-`SANITIZED/CLOSURE_RECORDED` com receipt legítimo. O retirement da VPS teve zero
-comandos, mas o staging autenticado permanece `EVIDENCE_REQUIRED/RETAIN`; por
-isso o deploy continua `DEPLOYED_RETENTION_INCOMPLETE`, não
-`DEPLOYED_SANITIZED`.
+**Fotografia vigente, sem nova coleta:** API/frontend A+B
+`immutable-5c67aee4-external-20261125T211634Z` e worker ED74 estão selecionados;
+o rollback imediato é a release durável #444. O frontend tem BUILD_ID
+`CLHGA2Frg9voBv6HPHPX3`; houve um único `pm2 save`, marker `DEPLOYED`, lock
+liberado e aggregate CB-only 17/17 verificado na raiz externa. O journal
+produtivo original permanece imutável em `DEPLOYED_RETENTION_INCOMPLETE`; builder
+e control planes foram encerrados posteriormente por receipts complementares.
+Essa closure administrativa não reescreve nem reclassifica retroativamente o
+journal. CB3721D4 e 41D permanecem precedentes históricos comprovados, não a
+seleção nem o rollback imediatos atuais.
 
 **Fechamento do padrão em 18/11/2026:** os PRs #417–#420 integraram política de
 raiz durável, schema compartilhado admissão→retirement e observador privilegiado
@@ -54,11 +56,19 @@ vigente; não criar mecanismo paralelo nem fazer experimentos no runtime ativo.
 
 **Persistência operacional entre releases:** toda superfície mutável alcançada
 por uma release deve ser classificada antes da ativação. Para o read-state da
-Inbox, o contrato local validado exige raiz externa privada, reconciliação
-autenticada e gates automatizados até retirement; detalhes e matriz estão em
+Inbox, o contrato implantado exige raiz externa privada e gates recorrentes até
+retirement; detalhes e matriz estão em
 [Persistência durável de runtime](DURABLE_RUNTIME_PERSISTENCE_2026-11-21.md).
 Um `.data` preservado dentro da release continua dependência, não solução
 durável, e impede retirar sua única cópia recuperável.
+
+O estado operacional do Inbox é invariante permanente de promoção. Releases
+compatíveis autenticam a mesma raiz `INBOX_READ_STATE_ROOT`, candidata e rollback,
+sem repetir o cutover CB-only, importar 41D/CB3721D4, zerar marcações ou restaurar
+fotografia antiga. Depois da ativação, os arquivos vivos podem evoluir somente por
+operações legítimas da aplicação; não se exige igualdade byte-exata com receipts
+históricos. Mudança indispensável de formato exige plano, retorno, autorização e
+qualificação próprios antes da janela.
 
 ## Topologia canônica
 
@@ -471,7 +481,29 @@ privilegiada; negativa pré-efeito não devolve a autorização ao operador. A
 resolução de `consume` publica tentativa antes da normalização e retoma por seus
 checkpoints físicos até receipt e closure.
 
-Os control planes `530af3c10fa5` e `66659988e49c` possuem closure terminal
-autenticada. O builder A+B e `45bac40b5867` permanecem dívidas até seus receipts
-reais de resolução; integração de código, fixture ou autorização prospectiva
-não altera esse estado.
+Os control planes `530af3c10fa5`, `66659988e49c`, `45bac40b5867` e
+`9177fa7b13c9` possuem closure terminal autenticada. O builder A+B também terminou
+`SANITIZED/CLOSURE_RECORDED`; seu receipt real complementa o journal produtivo
+histórico sem reescrevê-lo.
+## Compatibilidade ponta a ponta e fechamento administrativo
+
+Uma fase só está qualificada quando sua saída física satisfaz o consumidor real
+da fase seguinte. A prova deve atravessar materialize → consume → driver privado
+→ preflight → activate → acceptance → finalize → closure; marcadores de schema ou
+testes isolados não substituem essa passagem. Estado operacional vigente, plano
+futuro, tentativa journaled e estado posterior ao commit são autoridades
+distintas.
+
+O deployment A+B confirmou três regras permanentes: o grafo histórico não antecipa
+papéis futuros; o control plane consumido precisa de identidade independente de
+`.git`; e uma transação terminal só admite sucessão administrativa explicitamente
+autorizada, sem alterar artefatos compilados. A recuperação de lifecycle deve
+consumir `AUTHORIZE_ONCE` antes do observador privilegiado, sobreviver a negativa
+pré-efeito e negar replay, drift ou efeito parcial.
+
+Closure operacional e saneamento Git são fases separadas. Custódias, receipts,
+refs de auditoria, worktrees dirty, stashes, branches não integradas e lifecycles
+históricos permanecem até disposição específica. O estado corrente e os hashes
+terminais estão no
+[registro A+B](releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json)
+e no manifesto administrativo de 29/11/2026.

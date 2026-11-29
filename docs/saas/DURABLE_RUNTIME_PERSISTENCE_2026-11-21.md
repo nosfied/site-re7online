@@ -1,11 +1,13 @@
 # Persistência durável de runtime entre releases
 
-**Estado:** `PROVISION_CONTRACT_LOCAL_VALIDATED / CUTOVER_CONTRACT_QUALIFIED / NOT_DEPLOYED / OWNER_REVIEW_REQUIRED`.
+**Estado vigente:** `DEPLOYED_VERIFIED / PERMANENT_INBOX_CONTINUITY_INVARIANT / CB_ONLY_INITIAL_CUTOVER_CLOSED`.
 
-**Baseline composto autenticado:** branch `review/campaign-recovery-20260926`,
-HEAD `6a5839e7078fde0926829e542da69852118c1ca6`, árvore
-`38baff99c1208497b956c742c593b0c8c44b2561`; Frentes A+B e contratos dos
-PRs #436–#443, #445 e #446 integrados, sem efeito produtivo nesta qualificação.
+**Autoridade operacional vigente:** A+B
+`immutable-5c67aee4-external-20261125T211634Z`, rollback durável #444, raiz
+`/opt/re7online/runtime-data/inbox-read-state` e aggregate CB-only 17/17
+verificado. O cabeçalho anterior `NOT_DEPLOYED / OWNER_REVIEW_REQUIRED` e as
+seções de preparação do primeiro cutover permanecem checkpoints históricos,
+explicitamente superados pela implantação e pelo aceite de 29/11/2026.
 
 Este contrato especializa o modelo de releases imutáveis. Código, pacote e cache
 continuam pertencendo à release; estado operacional necessário à continuidade
@@ -47,8 +49,23 @@ preservados; isso não autoriza copiá-los.
   `VERIFIED` não depende apenas do page cache.
 - Restart, candidata e rollback recebem a mesma raiz pelo ambiente PM2
   autenticado. A raiz não integra intents de retirement da release.
+- O deploy não altera conversas. Continuidade inclui leitura/não leitura,
+  `lastReadAt`, `manuallyUnread`, dot, `shared`/`assigned`, estado operacional,
+  responsáveis/departamentos, atribuições/destinos, anonimização, RBAC e tenants.
+  Escritas legítimas da aplicação continuam permitidas e não são drift.
 
-## Reconciliação única
+## Atualizações futuras após o primeiro cutover
+
+Releases compatíveis reabrem e autenticam a mesma raiz e o contrato
+`INBOX_READ_STATE_ROOT`, comprovam candidata e rollback compatíveis e preservam o
+estado vivo. A reconciliação CB-only foi extraordinária e terminal: não deve ser
+repetida, nem pode importar 41D/CB3721D4, zerar marcações ou substituir a raiz por
+fotografia antiga. Mudança de formato exige plano versionado específico,
+compatibilidade de retorno, autorização e qualificação prévia. Componentes que não
+escrevem essa superfície ainda precisam provar preservação da dependência, sem
+introduzir mutação artificial.
+
+## Reconciliação única — checkpoint histórico do primeiro cutover
 
 O executor `readStateReconciliation.ts` recebe request privado autenticado por
 SHA-256, roots com identidade física, fontes confinadas, tenant, scope e destino
@@ -66,8 +83,9 @@ anonimização autenticada; journal e receipt ficam confinados à custódia. Ele
    somente retorna `REPLAY_VERIFIED` após readback do destino.
 
 Falha parcial preserva journal e destino. Não há rollback por cópia antiga: a
-continuação autentica request, journal e hash do destino. Nenhuma reconciliação
-produtiva foi executada por esta entrega.
+continuação autentica request, journal e hash do destino. Na data original deste
+checkpoint nenhuma reconciliação produtiva havia sido executada; posteriormente o
+cutover CB-only concluiu 17/17 e essa operação não deve ser repetida.
 
 ## Gates recorrentes
 
@@ -159,10 +177,57 @@ A rota V3 `frontend` continua válida sem autoridade de read-state.
 
 O gate não altera receipts históricos de 41D/CB3721D4: schemas 1–3 continuam
 autenticáveis somente como autoridades históricas previamente seladas, sem receber retroativamente o estado
-`CANONICALLY_ENFORCED`. Produção continua com a dívida conhecida até autorização
-de provisionamento, reconciliação e deploy.
+`CANONICALLY_ENFORCED`. A dívida descrita nesse checkpoint foi encerrada pelo
+provisionamento, cutover CB-only, aggregate 17/17, aceite e deploy A+B; os receipts
+históricos continuam imutáveis.
 
-## Provisionamento físico separado do cutover
+## Matriz permanente de gates e regressões existentes
+
+| Requisito | Gate/consumidor existente | Prova automatizada nominal | Cobertura atual |
+| --- | --- | --- | --- |
+| qualification e admission | `deploy-preparation-admission.py` + Gate V4/V5 | `test_v3_invokes_qualification_and_admission_and_copies_enforcement`, `test_v3_external_builder_admission_uses_authenticated_remote_authority_only` | enforced |
+| preflight | `converta-deploy.py::_enforce_durable_persistence` | `test_durable_persistence_schema4_is_enforced_across_real_deploy_consumers`, `test_durable_persistence_missing_root_denies_before_transaction` | enforced |
+| activation | driver + Gate V3/V5 + journal | `test_read_state_cutover_quiesces_reconciles_and_preserves_unselected_components`, `test_read_state_cutover_partial_or_divergent_aggregate_never_activates` | enforced |
+| acceptance | `fixed-current-acceptance-materialize.py` + binding durável | cadeia real A+B e verificador de effective tree | enforced; aceite humano continua separado |
+| finalize | request materializer + driver + cache V2 | `test_committed_cutover_live_read_state_remains_fail_closed` e regressões de finalize request | enforced sem exigir bytes vivos históricos |
+| retirement | `generation-retirement.py::enforce_durable_persistence` | `test_real_retirement_consumer_invokes_gate_before_disposition`, `test_retirement_denies_unreconciled_dependency` | enforced |
+| rollback compatível | journal/driver e definição PM2 #444 | `test_first_cutover_failure_after_aggregate_recovers_durable_rollback`, `test_first_cutover_durable_rollback_resumes_without_repeating_restored_component` | protegido pelo driver; não existe fase nominal `rollback` no Gate |
+| leitura, não leitura, `lastReadAt`, `manuallyUnread`, aliases | `readStateStore.ts` | `readStateStore.test.ts`: shared, assigned, tenant isolation, troca de autoridade, aliases, noop e reconciliação temporal | comportamento automatizado |
+| troca de release/restart/rollback | raiz externa + PM2 candidata/rollback | `durable root remains stable across candidate, rollback and restart cwd changes`; negativas de paridade PM2 no primeiro cutover | automatizado |
+| concorrência, CAS, replay e anonimização | reconciliador e locks por destino | `readStateReconciliation.test.ts`; `test_live_destination_denies_reintroduced_anonymized_key`; batch CB-only 17 destinos | automatizado |
+| atribuição, destino, RBAC e tenants | invariantes de runtime/HTTP | `automationConversations.test.ts`, `messageVisibility.test.ts`, `SIMAE acceptance conversation flow preserves RBAC, departments, queues and tenant isolation` | automatizado |
+| dot verde | projeção UI derivada do read-state | aceite humano A+B 5/5 da Frente A | comprovado em produção; sem teste automatizado UI dedicado |
+| deploy não altera conversas | gates + ausência de mutação fora do cutover autorizado | regressões integradas de preflight/activation e aceite A+B | não há checklist automatizado universal único para as 14 condições |
+
+### Matriz funcional permanente 1–14
+
+| # | Comportamento obrigatório | Evidência existente | Situação |
+| --- | --- | --- | --- |
+| 1 | lida permanece lida | `read state is shared across users in the same tenant`; `read-state mutation noop detects redundant read` | automatizado + aceite humano A+B |
+| 2 | não lida permanece não lida | `shared read updates do not clear assigned unread state` | automatizado + aceite humano A+B |
+| 3 | dot verde não reaparece | projeção deriva do read-state | aceite humano A+B; lacuna de teste UI dedicado |
+| 4 | `manuallyUnread` preservado | `reconciliation keeps the newest read timestamp and effective manual unread`; batch CB-only | automatizado + aceite humano A+B |
+| 5 | `shared` e `assigned` preservados | testes `shared`, `assigned`, troca de autoridade e visibilidade | automatizado + aceite humano A+B |
+| 6 | nova mensagem/atividade altera corretamente | `markInboxConversationUnreadFromActivity` exercitado nos testes shared/assigned | writer automatizado; sem regressão UI ponta a ponta dedicada |
+| 7 | concorrência legítima de escritores | `active writer lock, path substitution and unauthenticated anonymization are denied`; CAS/replay | automatizado |
+| 8 | persistência após reload/reinicialização | `durable root remains stable across candidate, rollback and restart cwd changes` | automatizado + aceite humano reload |
+| 9 | troca de release | mesma prova de root estável + Gate V5/V3 e primeiro cutover | automatizado |
+| 10 | rollback compatível | regressões `failure_after_aggregate` e `durable_rollback_resumes` | automatizado no driver; fase nominal ausente no Gate |
+| 11 | isolamento entre tenants | `shared read state remains tenant isolated`, Gate por tenant/scope e SIMAE | automatizado |
+| 12 | anonimizações preservadas | exclusões autenticadas no reconciliador e `test_live_destination_denies_reintroduced_anonymized_key` | automatizado + aceite humano A+B |
+| 13 | atribuição e destino preservados | `automationConversations.test.ts`, `messageVisibility.test.ts` e SIMAE claim/transfer | automatizado + complemento técnico A+B |
+| 14 | deploy não altera estados de conversa | gates sem mutação no preflight e journal restrito aos efeitos autorizados | princípio vinculante; falta checklist automatizado universal único |
+
+**Lacunas reais, sem mudança funcional nesta rodada:** o Gate enumera
+`qualification`, `admission`, `preflight`, `activation`, `acceptance`, `finalize` e
+`retirement`, mas não uma fase nominal `rollback`; rollback permanece autenticado
+pelo driver/journal e pelas regressões #444. Também falta uma regressão UI isolada
+dedicada ao dot e um checklist de acceptance obrigatório que agregue as 14 condições
+para toda release. A menor correção futura é estender os mecanismos existentes —
+fase `rollback` no mesmo gate e perfil permanente no acceptance — sem criar novo
+subsistema. Isso requer decisão arquitetural e implementação própria.
+
+## Provisionamento físico separado do cutover — procedimento histórico concluído
 
 O provisionamento da raiz vazia não concede autoridade para inventariar,
 reconciliar ou ativar. `read-state-cutover-authority.py` possui um plano mínimo
@@ -192,7 +257,7 @@ não referenciado por esse pedido autenticado não concede autoridade.
 O fluxo V1 do #446 permanece disponível exclusivamente para autoridades já
 seladas; a separação não cria lifecycle alternativo nem autoriza efeitos.
 
-## Contrato de cutover no driver canônico
+## Contrato histórico do primeiro cutover no driver canônico
 
 ### Inventário transversal de caminhos entre hosts
 
@@ -300,7 +365,7 @@ prova de ausência do PID/start ticks antigo e aggregate verificado. O journal r
 perda abrupta adota apenas o próprio lock autenticado e reconcilia receipts, sem
 segunda mutação cega. Não criar outro controlador.
 
-## Rollback da primeira transição
+## Rollback da primeira transição — precedente histórico
 
 | Alternativa | Resultado | Custo/risco |
 | --- | --- | --- |

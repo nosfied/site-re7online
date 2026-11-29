@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 4,
+  "kind": "CONVERTA_AB_DEPLOYMENT_RETENTION_CLOSURE_RECORD_V1",
+  "recordType": "IMMUTABLE_RELEASE_DEPLOYMENT",
+  "status": "DEPLOYED_VERIFIED",
+  "result": "DEPLOYED_FIXED_CURRENT_RUNTIME_ESTABLISHED_PRODUCTION_HEALTHY",
+  "state": "DEPLOYED_RETENTION_CLOSED",
+  "baseCommit": "23a7c0a9725d9c0fac2acbc9f235506cfac96612",
+  "releaseId": "immutable-5c67aee4-external-20261125T211634Z",
+  "targetCommit": "5c67aee49ace8d16a4f69b6c7a4379bfa92a1f56",
+  "targetTree": "097f50f856a010ab3984ed59bb3b0ea82e311cdb",
+  "buildId": "CLHGA2Frg9voBv6HPHPX3",
+  "packageSha256": "0e353d9d93cb0fd101c2bb83a60b43f40344b3d30fa78ee717041c7293d0da1f",
+  "deployedMarkerSha256": "53462596971607efddaa7d01c36dcb4017d19d78db1a2ba117b1baa90d4b20d7",
+  "retirementZeroActionReceiptSha256": "9b2a02fd1736bbbf98e91a9d947c23cab863f07b4e0fd609f189c09be3efa927",
+  "acceptanceSha256": "1427ff7dd23e5a1059295fa400bc9f5d9def1c7d8395ff54a2cb3c47d238de7a",
+  "lockReleased": true,
+  "components": ["api", "frontend"],
+  "build": {
+    "location": "OFF_HOST",
+    "platform": "linux",
+    "architecture": "x86_64",
+    "nodeVersion": "v20.20.0",
+    "npmVersion": "10.8.2"
+  },
+  "artifacts": {
+    "packageSha256": "0e353d9d93cb0fd101c2bb83a60b43f40344b3d30fa78ee717041c7293d0da1f",
+    "manifestSha256": "1836921e0f8bcf322e63d628878f918bc71ad6abeb291cd7ab59db4a7eae1efd",
+    "indexSha256": "8216370235d145799bc6530636fd6b2da0a1846d90d4d8d23bd20eb7f061c7dc",
+    "releasePath": "/opt/re7online/releases/immutable-5c67aee4-external-20261125T211634Z",
+    "api": {
+      "stablePath": "/opt/re7online/current/api",
+      "entrySha256": "304ef14eb3db321a4380af768534750ac0a6823438bdae6fb3cb265b5d11bff1"
+    },
+    "frontend": {
+      "stablePath": "/opt/re7online/current/frontend",
+      "buildId": "CLHGA2Frg9voBv6HPHPX3",
+      "execMode": "fork_mode",
+      "instances": 1,
+      "entrypoint": "node_modules/next/dist/bin/next",
+      "args": ["start", "-p", "3000"]
+    },
+    "worker": {
+      "preserved": true
+    }
+  },
+  "deploymentOrder": ["api", "frontend"],
+  "verification": {
+    "api": {
+      "samples": 3,
+      "socketPort": 3001,
+      "pid": 3738693,
+      "startTicks": 311521245,
+      "socketOwnerPid": 3738693,
+      "socketOwnerRelation": "DIRECT",
+      "socketOwnerChain": [3738693]
+    },
+    "frontend": {
+      "samples": 3,
+      "socketPort": 3000,
+      "pid": 3738781,
+      "startTicks": 311521931,
+      "socketOwnerPid": 3738781,
+      "socketOwnerRelation": "DIRECT",
+      "socketOwnerChain": [3738781]
+    },
+    "worker": {
+      "preserved": true,
+      "restartCount": 0,
+      "pid": 656293,
+      "startTicks": 193740408
+    },
+    "smoke": "GET_ONLY"
+  },
+  "migration": {
+    "classification": "NOT_APPLICABLE_NO_SCHEMA_CHANGE"
+  },
+  "persistentStorage": {
+    "templateMediaRoot": "/opt/re7online/content/template-campaign-media",
+    "readStateRoot": "/opt/re7online/runtime-data/inbox-read-state",
+    "readStateState": "CB_ONLY_AGGREGATE_17_OF_17_VERIFIED",
+    "directoryMode": "0700"
+  },
+  "pm2": {
+    "dumpSha256": "58c2198e2b9475adb135de59a99282972d7f8ac49d12e5304290c5b59e5f609b",
+    "rollbackSha256": "02402c127c328f088a36d2663b547297f0f4a337a5324ce63611d58236e43ade",
+    "savedExactlyOnce": true,
+    "dumpMode": "0600",
+    "saveCount": 1,
+    "saveExitCode": 0,
+    "dumpOwner": "deploy",
+    "dumpGroup": "deploy"
+  },
+  "windowMutations": {
+    "databaseMigrations": 0,
+    "tenantMutations": 0
+  },
+  "workerPreservedRelease": "immutable-ed74c483-external-20261115T162015Z",
+  "durableRollbackRelease": "immutable-c2829640-rollback-external-20261125T124933Z",
+  "readStatePolicy": "CB_ONLY",
+  "aggregateSha256": "b1ccea3f52569038344d3817449b328ec88ce57fbe5667ef4021e42865438a11",
+  "aggregateEntriesVerified": 17,
+  "acceptanceHumanPassed": 9,
+  "acceptanceTechnicalPassed": 4,
+  "acceptanceScope": {
+    "human": "9_OWNER_EXECUTED_PASS",
+    "technicalComplement": "4_EXECUTOR_PROVED_PASS",
+    "failuresObserved": 0
+  },
+  "residualB3": "PREEXISTING_MITIGATED",
+  "historicalDeploymentJournalSha256": "16144029b3fba59543da6539876df093ef3c92aaab5c5a3ffe4662c8f840c74b",
+  "historicalDeploymentJournalState": "DEPLOYED_RETENTION_INCOMPLETE",
+  "historicalJournalRewritten": false,
+  "builderClosure": {
+    "state": "SANITIZED_CLOSURE_RECORDED",
+    "helperV3InstallationReceiptSha256": "e6d41e3bd3e1d02f57b93f8ac6ea299ad3c9530da01fe656ecec03a948a7b9e6",
+    "recoveryConsumptionReceiptSha256": "586dea3dd5ac3d848471566bb15863612eb0436a105ca1943b38125905ef193f",
+    "terminalReceiptSha256": "3c3e184f5d63ba30c332fcf12d211a5713736fa7cf85c7d63f62b44863471ea7",
+    "lifecycleSha256": "121b7ad6bdde51f9e1822ba690b596aca91c4430cbcad22046086ee851786ec8",
+    "journalSha256": "326d2c2d0f8b575fbfcac19e2012c69215bcc69b2056458aa650271118a18bbb",
+    "completedCommands": 2,
+    "retiredBytes": 2511151104,
+    "retiredInodes": 75733,
+    "rootAbsent": true,
+    "worktreeRegistrationAbsent": true,
+    "exportedCustodyPreserved": true
+  },
+  "controlPlaneClosures": {
+    "45bac40b5867": {
+      "resolutionReceiptSha256": "9050033149cc041812efcc9046c72bb5a062220239793dba2400bb7b6f48108d",
+      "lifecycleSha256": "560cf363bb26c8f0dd30bfebb571df79ce66a879e8fa922da4bd3b49ac460ed6"
+    },
+    "530af3c10fa5": {
+      "terminalReceiptSha256": "309a83f375281e214b91ce099478b81910f92dbdfcb1d0b1183c904e759fe891",
+      "lifecycleSha256": "678f04990db6c8bfec472621f74ac4c80212c635834aa8d17d9d74a794d662eb"
+    },
+    "66659988e49c": {
+      "terminalReceiptSha256": "192c8d5b6e306930b851117ebf2cfffb2083b30a813634dce344cc3150967f42",
+      "lifecycleSha256": "2ed4c72bfb31cab44a0ede2a4d2f7e9532cfbc4cdbe34acd03a202e2cff4515f"
+    },
+    "9177fa7b13c9": {
+      "terminalReceiptSha256": "666f0429eb8c1a3915e90a835a3aa01258b9c69e36f2d931e1d2373abd621fab",
+      "lifecycleSha256": "438e4c0ff655323242d58450d6b0b95bd18015f1a5a2a6befcd34c8d4e334b40"
+    }
+  },
+  "gitAdministrativeSanitation": {
+    "receiptSha256": "3ce0e3534569ba1cb9a7caa7a3f35be4ae0d39d1389c43d2fa9f81f8f3ffd6c4",
+    "custodyManifestSha256": "d027119a5bbad9f457905e550b898dbb41cd862361c9d5eebaa41d2982805731",
+    "postInventorySha256": "640838686be0197cb6cb492c3b4d4abb0d89a4b93f4dc6af1bf3ce78c6639caf",
+    "prunedAdministrativeRecords": 231,
+    "auditReferencesCreated": 57,
+    "branchesDeleted": 0
+  },
+  "administrativeOrganization": {
+    "classificationManifest": "docs/saas/GIT_ADMINISTRATIVE_SANITATION_2026-11-29.json",
+    "classificationManifestSha256": "7317341b27e1d97073870e267b8a3e3120e97462a538753380dd87671c0bc3f7",
+    "branchOrganizationPlan": "docs/saas/GIT_BRANCH_ORGANIZATION_AUTHORIZATION_2026-11-29.json",
+    "branchOrganizationPlanSha256": "f959c226a9183524746d5c502565b7334bf92d6fb9f305bcb5133a29cf3577de",
+    "branchOrganizationOwnerAuthorizationRequest": "docs/saas/GIT_BRANCH_ORGANIZATION_OWNER_AUTHORIZATION_2026-11-29.json",
+    "branchOrganizationOwnerAuthorizationRequestSha256": "1889306e234df93277b0ba6b3da4abccb759e781f4eddd5a3e32f81612eddb43",
+    "branchOrganizationPlanState": "AWAITING_OWNER_AUTHORIZE_ONCE",
+    "historicalLifecycleDisposition": "docs/saas/HISTORICAL_LIFECYCLE_DISPOSITION_2026-11-29.json",
+    "historicalLifecycleDispositionSha256": "48cc2db06b5970a10127ae380b187cf26011c28bbd004443be6beb8768748bdb",
+    "historicalLifecyclesPreservedWithDisposition": 4,
+    "historicalAdministrativeJournalRewritten": false
+  },
+  "productionPreserved": true,
+  "productionMutationAuthorizedByThisRecord": false
+}

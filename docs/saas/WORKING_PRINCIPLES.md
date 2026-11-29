@@ -137,6 +137,20 @@ ambiente de experimentação, depuração improvisada ou validação destrutiva.
 Nenhuma entrega é considerada correta se resolver a novidade quebrando um fluxo que já
 funcionava ou reduzindo a segurança da produção viva.
 
+### Invariante permanente do estado operacional do Inbox
+
+O deploy não é uma operação funcional sobre conversas. Toda implantação, atualização,
+troca de release, restart, reload, rollback ou recuperação deve preservar o estado
+vigente de leitura/não leitura, `lastReadAt`, `manuallyUnread`, dot visual, escopos
+`shared`/`assigned`, responsáveis, departamentos, estados operacionais, atribuições,
+destinos humanos, autoridades de anonimização, RBAC e isolamento multitenant.
+
+Essa preservação não congela a operação normal: novas mensagens, leitura humana,
+marcação manual, claim, atribuição, transferência e encerramento autorizados continuam
+evoluindo o estado vivo. Ausência de autoridade, retorno incompatível, risco de perda,
+quebra de isolamento ou restauração histórica indevida bloqueia a promoção. Testes de
+deploy não podem fabricar mutações em conversas produtivas para produzir evidência.
+
 ## Qualificação do procedimento antes de produção
 
 Os princípios também se aplicam ao próprio control plane. Antes de recomendar uma
@@ -197,6 +211,9 @@ Cumprir um gate local não justifica violar um princípio superior.
 - O [runbook](DEPLOY_RUNBOOK.md) transforma-os em gates executáveis.
 - O [lifecycle de artefatos](DEPLOY_ARTIFACT_LIFECYCLE.md) impede retrabalho e dívida
   de disco por geração.
+- A [persistência durável do runtime](DURABLE_RUNTIME_PERSISTENCE_2026-11-21.md)
+  aplica o invariante permanente do Inbox a qualification, admission, deploy,
+  acceptance, rollback e retirement.
 - A [prontidão de Campanhas](CAMPAIGN_OPERATIONS_READINESS.md) aplica isolamento,
   auditoria e autorização às operações multitenant e à Meta.
 - O [estado canônico](CURRENT_STATE.md) define o ponto de continuidade e o que não
@@ -207,4 +224,5 @@ Cumprir um gate local não justifica violar um princípio superior.
 > Respeitar o multitenancy; consultar o código e o estado reais; auditar antes de
 > agir para reutilizar o que já existe; evitar retrabalho, desperdício e repetição;
 > não quebrar o que funciona e proteger a produção viva; e documentar o resultado
-> para que a próxima execução continue do ponto correto.
+> para que a próxima execução continue do ponto correto. O deploy nunca é operação
+> funcional sobre conversas e deve preservar o estado operacional vigente do Inbox.
