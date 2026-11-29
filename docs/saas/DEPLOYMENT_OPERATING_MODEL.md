@@ -1,24 +1,26 @@
 # Modelo operacional canônico de implantação do Converta
 
-**Status: CANÔNICO / API+FRONTEND CB3721D4 / WORKER ED74 / BUILDER DURÁVEL PRODUTIVO COM CLOSURE**
+**Status: CANÔNICO / API+FRONTEND A+B 5C67AEE4 / WORKER ED74 / ROLLBACK DURÁVEL #444 / RETENÇÃO ENCERRADA POR RECEIPTS COMPLEMENTARES**
 
 Este modelo deriva dos [princípios fundamentais de trabalho](WORKING_PRINCIPLES.md),
 define a arquitetura e os princípios vigentes para sua aplicação à implantação.
 A única instrução executável permanece o [runbook](DEPLOY_RUNBOOK.md). O estado
-produtivo reconciliado em 21/11/2026 está em [CURRENT_STATE.md](CURRENT_STATE.md)
+produtivo reconciliado em 29/11/2026 está em [CURRENT_STATE.md](CURRENT_STATE.md)
 e no registro ativo
-[PRIVACY_CB3721D4_2026-11-21_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json](releases/PRIVACY_CB3721D4_2026-11-21_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json),
+[CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json](releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json),
 com recibos e limites de inferência em
 [CAPACITY_INVENTORY_AND_EXTERNAL_RELEASE_STANDARD_2026-11-13.md](CAPACITY_INVENTORY_AND_EXTERNAL_RELEASE_STANDARD_2026-11-13.md).
 
-**Fotografia de fechamento, sem nova coleta:** API/frontend CB3721D4 e worker
-ED74 estão selecionados; a 41D é rollback protegido; BUILD_ID
-`bOUQ9jqNzeIyNWBatLW6L`, um `pm2 save`, marker `DEPLOYED` e lock liberado. O
-builder CB3721D4 encerrou
-`SANITIZED/CLOSURE_RECORDED` com receipt legítimo. O retirement da VPS teve zero
-comandos, mas o staging autenticado permanece `EVIDENCE_REQUIRED/RETAIN`; por
-isso o deploy continua `DEPLOYED_RETENTION_INCOMPLETE`, não
-`DEPLOYED_SANITIZED`.
+**Fotografia vigente, sem nova coleta:** API/frontend A+B
+`immutable-5c67aee4-external-20261125T211634Z` e worker ED74 estão selecionados;
+o rollback imediato é a release durável #444. O frontend tem BUILD_ID
+`CLHGA2Frg9voBv6HPHPX3`; houve um único `pm2 save`, marker `DEPLOYED`, lock
+liberado e aggregate CB-only 17/17 verificado na raiz externa. O journal
+produtivo original permanece imutável em `DEPLOYED_RETENTION_INCOMPLETE`; builder
+e control planes foram encerrados posteriormente por receipts complementares.
+Essa closure administrativa não reescreve nem reclassifica retroativamente o
+journal. CB3721D4 e 41D permanecem precedentes históricos comprovados, não a
+seleção nem o rollback imediatos atuais.
 
 **Fechamento do padrão em 18/11/2026:** os PRs #417–#420 integraram política de
 raiz durável, schema compartilhado admissão→retirement e observador privilegiado

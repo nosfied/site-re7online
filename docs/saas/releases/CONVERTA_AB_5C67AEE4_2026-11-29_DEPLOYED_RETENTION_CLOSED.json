@@ -11,6 +11,10 @@
   "targetTree": "097f50f856a010ab3984ed59bb3b0ea82e311cdb",
   "buildId": "CLHGA2Frg9voBv6HPHPX3",
   "packageSha256": "0e353d9d93cb0fd101c2bb83a60b43f40344b3d30fa78ee717041c7293d0da1f",
+  "deployedMarkerSha256": "53462596971607efddaa7d01c36dcb4017d19d78db1a2ba117b1baa90d4b20d7",
+  "retirementZeroActionReceiptSha256": "9b2a02fd1736bbbf98e91a9d947c23cab863f07b4e0fd609f189c09be3efa927",
+  "acceptanceSha256": "1427ff7dd23e5a1059295fa400bc9f5d9def1c7d8395ff54a2cb3c47d238de7a",
+  "lockReleased": true,
   "components": ["api", "frontend"],
   "build": {
     "location": "OFF_HOST",
@@ -73,6 +77,8 @@
   },
   "persistentStorage": {
     "templateMediaRoot": "/opt/re7online/content/template-campaign-media",
+    "readStateRoot": "/opt/re7online/runtime-data/inbox-read-state",
+    "readStateState": "CB_ONLY_AGGREGATE_17_OF_17_VERIFIED",
     "directoryMode": "0700"
   },
   "pm2": {
@@ -96,6 +102,12 @@
   "aggregateEntriesVerified": 17,
   "acceptanceHumanPassed": 9,
   "acceptanceTechnicalPassed": 4,
+  "acceptanceScope": {
+    "human": "9_OWNER_EXECUTED_PASS",
+    "technicalComplement": "4_EXECUTOR_PROVED_PASS",
+    "failuresObserved": 0
+  },
+  "residualB3": "PREEXISTING_MITIGATED",
   "historicalDeploymentJournalSha256": "16144029b3fba59543da6539876df093ef3c92aaab5c5a3ffe4662c8f840c74b",
   "historicalDeploymentJournalState": "DEPLOYED_RETENTION_INCOMPLETE",
   "historicalJournalRewritten": false,
@@ -138,6 +150,19 @@
     "prunedAdministrativeRecords": 231,
     "auditReferencesCreated": 57,
     "branchesDeleted": 0
+  },
+  "administrativeOrganization": {
+    "classificationManifest": "docs/saas/GIT_ADMINISTRATIVE_SANITATION_2026-11-29.json",
+    "classificationManifestSha256": "7317341b27e1d97073870e267b8a3e3120e97462a538753380dd87671c0bc3f7",
+    "branchOrganizationPlan": "docs/saas/GIT_BRANCH_ORGANIZATION_AUTHORIZATION_2026-11-29.json",
+    "branchOrganizationPlanSha256": "f959c226a9183524746d5c502565b7334bf92d6fb9f305bcb5133a29cf3577de",
+    "branchOrganizationOwnerAuthorizationRequest": "docs/saas/GIT_BRANCH_ORGANIZATION_OWNER_AUTHORIZATION_2026-11-29.json",
+    "branchOrganizationOwnerAuthorizationRequestSha256": "1889306e234df93277b0ba6b3da4abccb759e781f4eddd5a3e32f81612eddb43",
+    "branchOrganizationPlanState": "AWAITING_OWNER_AUTHORIZE_ONCE",
+    "historicalLifecycleDisposition": "docs/saas/HISTORICAL_LIFECYCLE_DISPOSITION_2026-11-29.json",
+    "historicalLifecycleDispositionSha256": "48cc2db06b5970a10127ae380b187cf26011c28bbd004443be6beb8768748bdb",
+    "historicalLifecyclesPreservedWithDisposition": 4,
+    "historicalAdministrativeJournalRewritten": false
   },
   "productionPreserved": true,
   "productionMutationAuthorizedByThisRecord": false

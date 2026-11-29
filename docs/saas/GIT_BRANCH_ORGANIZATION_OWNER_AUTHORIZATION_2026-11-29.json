@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "kind": "CONVERTA_GIT_BRANCH_ORGANIZATION_OWNER_AUTHORIZATION_REQUEST_V1",
+  "state": "AWAITING_OWNER_AUTHORIZE_ONCE",
+  "authorizationId": "converta-git-branch-organization-f959c226-20261129-v1",
+  "manifest": "docs/saas/GIT_BRANCH_ORGANIZATION_AUTHORIZATION_2026-11-29.json",
+  "manifestSha256": "f959c226a9183524746d5c502565b7334bf92d6fb9f305bcb5133a29cf3577de",
+  "authorizedLogicalBranches": 192,
+  "authorizedNamespaceOperations": 375,
+  "decisionRequired": "AUTHORIZE_ONCE",
+  "ownerDeclaration": "Na condição de Owner da Converta, autorizo AUTHORIZE_ONCE exclusivamente para as 192 branches lógicas e 375 operações de namespace classificadas como ELIGIBLE_FOR_EXPLICIT_OWNER_AUTHORIZATION no manifesto SHA-256 f959c226a9183524746d5c502565b7334bf92d6fb9f305bcb5133a29cf3577de. Cada operação deverá revalidar SHA, ancestralidade, ausência de checkout, ausência de PR aberto e ausência de dependência operacional imediatamente antes do efeito; qualquer divergência nega somente o item afetado, sem força, substituição ou retry automático. Preservar as 15 branches excluídas por drift, as 45 não integradas, duas operacionais, doze vinculadas a checkout, uma referência de evidência, 57 refs de auditoria, sete worktrees dirty e dois stashes. Esta autorização não abrange git gc, reflog expire, git clean, git worktree prune, remoção forçada, alteração de produção ou retirada de lifecycles.",
+  "operationsAuthorizedAfterOwnerDecision": [
+    "git branch -d -- <exact-local-name>",
+    "git push origin --delete <exact-remote-name>"
+  ],
+  "operationsExecutedByThisDocument": 0
+}

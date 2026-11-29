@@ -11,17 +11,19 @@
 
 - [Registro ativo A+B e closure integral](releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json) — API/frontend A+B ativos e aceitos, worker ED74 e rollback durável #444 preservados; builder e control planes encerrados por receipts complementares sem reescrever o journal produtivo histórico.
 - [Saneamento administrativo Git e classificação nominal](GIT_ADMINISTRATIVE_SANITATION_2026-11-29.json) — 231 registros prunable retirados após custódia, 57 refs de auditoria, branches e lifecycles classificados sem exclusão adicional.
+- [Plano nominal de organização das branches](GIT_BRANCH_ORGANIZATION_AUTHORIZATION_2026-11-29.json) e [solicitação consolidada ao Owner](GIT_BRANCH_ORGANIZATION_OWNER_AUTHORIZATION_2026-11-29.json) — 192 branches lógicas/375 operações de namespace elegíveis; 15 branches com drift excluídas; nenhuma exclusão executada.
+- [Disposição formal dos lifecycles históricos](HISTORICAL_LIFECYCLE_DISPOSITION_2026-11-29.json) — quatro controles classificados individualmente como preservação justificada, cada um com condição futura explícita de liberação e sem autorização de remoção.
 - [Reconciliação A+B do merge #438 — estado efetivo e prevenção](../reviews/CONVERTA_AB_EFFECTIVE_TREE_RECONCILIATION_2026-11-22.md) — restauração da Frente A perdida na árvore do #437, preservação integral da Frente B, nova guarda de CI e pendências produtivas, sem autorização de deploy.
 
-- [Prioridades arquitetural e funcional 21/11: persistência durável e atribuição humana com setor/fila](CURRENT_STATE.md#registro-histórico-de-prioridades-arquitetural-e-funcional--21112026) — checkpoint histórico de escopo, anterior ao enforcement V2; consultar o contrato especializado do #436 para o estado de implementação. Conversa 3209 não alterada; P1 backup segue suspensa.
+- [Prioridades arquitetural e funcional 21/11: persistência durável e atribuição humana com setor/fila](CURRENT_STATE.md#registro-histórico-de-prioridades-arquitetural-e-funcional--21112026) — checkpoint histórico de escopo, anterior à implantação A+B; persistência durável e atribuição humana estão implantadas e aceitas no registro ativo. Conversa 3209 permaneceu fora do escopo.
 
-- [P1 backup protegido instalado, validação do cron pendente](CURRENT_STATE.md#p1--backup-composto-protegido-instalado-validação-do-cron-adiada--21112026) — receipt instalado e snapshot histórico `RETAIN_REQUIRED`; retomar somente leitura da primeira execução agendada, sem novo backup nem limpeza. Exceção e P00 estão separados pelos PRs #432/#433.
+- [P1 backup protegido](CURRENT_STATE.md#p1--backup-composto-protegido-instalado-validação-do-cron-adiada--21112026) — precedente histórico da instalação; o estado vigente inclui snapshot real `20261127T222651Z`, checksums e restore isolado autenticado. Não repetir backup ou restore para atualizar documentação.
 
 - [Consolidação definitiva do builder externo (17–18/11/2026)](../reviews/CONVERTA_EXTERNAL_BUILDER_CONSOLIDATION_2026-11-17.md) — precedentes A838/FA10/ED74, PRs #375–#420, PR #415 draft histórico e closure sintética durável real.
 - [Padrão preferencial de build externo e ledger VPS + builder (13/11/2026)](CAPACITY_INVENTORY_AND_EXTERNAL_RELEASE_STANDARD_2026-11-13.md) — **começar aqui** para capacidade, histórico já retirado, categorias preservadas, dívidas, geração falha, restrições e futura automação; não autoriza exclusões.
-- [Registro ativo CB3721D4 Privacidade](releases/PRIVACY_CB3721D4_2026-11-21_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — API/frontend CB ativos e aceitos; worker ED74 preservado; rollback 41D protegido; builder encerrado canonicamente e retenção VPS separada.
-- [Registro histórico 41D Meta DB-first](releases/META_DBFIRST_41D70B53_2026-11-20_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente produtivo durável e rollback imediato de API/frontend; seu builder permanece terminal.
-- [Registro histórico ED74](releases/INBOX_ED74C483_2026-11-17_DEPLOYED_RETENTION_INCOMPLETE.json) — fotografia anterior 3/3; hoje autentica o worker ativo, enquanto a 41D é o rollback imediato de API/frontend; a ausência externa de seu builder não equivale a sanitização canônica.
+- [Registro histórico CB3721D4 Privacidade](releases/PRIVACY_CB3721D4_2026-11-21_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente que antecedeu A+B; preserva a seleção CB/rollback 41D daquele momento e não descreve a topologia vigente.
+- [Registro histórico 41D Meta DB-first](releases/META_DBFIRST_41D70B53_2026-11-20_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente produtivo durável; não é o rollback imediato vigente depois da promoção A+B.
+- [Registro histórico ED74](releases/INBOX_ED74C483_2026-11-17_DEPLOYED_RETENTION_INCOMPLETE.json) — fotografia anterior 3/3 que hoje autentica somente o worker ED74 preservado; o rollback imediato de API/frontend é #444.
 - [Registro terminal de fa10f4f5: deploy + closure do builder](releases/INBOX_FA10F4F5_2026-11-13_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente histórico de closure canônica; não substitui os receipts privados.
 - [Estado canônico atualizado](CURRENT_STATE.md) e [snapshot verificável](CURRENT_STATE.json) — API/frontend A+B, worker ED74, rollback durável #444 e retenção A+B encerrada por receipts reais.
 - [Inventário VPS de 24/10](VPS_CAPACITY_AUDIT_2026-10-24.md), [inventário de 26/10](VPS_CAPACITY_AUDIT_2026-10-26.md) e [política com receipts P00](CAPACITY_RECOVERY_POLICY.md) — **históricos reaproveitáveis**, lotes terminais irrepetíveis. Não reiniciar coleta massiva; qualificar apenas delta de candidatos pendentes.
@@ -29,12 +31,13 @@
 ## Estado ativo
 
 - [Invariante de destino da atribuição humana](HUMAN_ASSIGNMENT_DESTINATION_INVARIANT_2026-11-21.md)
-  — correção funcional local validada para claim/assign; reparação produtiva da
-  conversa 3209 permanece separada e não autorizada.
+  — atribuição humana implantada e aceita em A+B; a reparação dirigida da
+  conversa 3209 permaneceu separada e não foi executada por esse deploy.
 
 - [Persistência durável de runtime entre releases](DURABLE_RUNTIME_PERSISTENCE_2026-11-21.md)
-  — contrato local validado para read-state, reconciliação autenticada e gates
-  recorrentes; ainda não implantado nem executado em dados produtivos.
+  — contrato implantado: raiz externa, reconciliação CB-only específica da
+  recuperação do primeiro cutover, aggregate 17/17 e rollback durável #444.
+  CB-only não é política universal para futuras implantações.
 
 - [Princípios fundamentais de trabalho](WORKING_PRINCIPLES.md) — autoridade superior
   para decisões: multitenancy, não retrabalho, código/estado verdade, auditoria,
