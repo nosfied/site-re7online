@@ -56,11 +56,19 @@ vigente; não criar mecanismo paralelo nem fazer experimentos no runtime ativo.
 
 **Persistência operacional entre releases:** toda superfície mutável alcançada
 por uma release deve ser classificada antes da ativação. Para o read-state da
-Inbox, o contrato local validado exige raiz externa privada, reconciliação
-autenticada e gates automatizados até retirement; detalhes e matriz estão em
+Inbox, o contrato implantado exige raiz externa privada e gates recorrentes até
+retirement; detalhes e matriz estão em
 [Persistência durável de runtime](DURABLE_RUNTIME_PERSISTENCE_2026-11-21.md).
 Um `.data` preservado dentro da release continua dependência, não solução
 durável, e impede retirar sua única cópia recuperável.
+
+O estado operacional do Inbox é invariante permanente de promoção. Releases
+compatíveis autenticam a mesma raiz `INBOX_READ_STATE_ROOT`, candidata e rollback,
+sem repetir o cutover CB-only, importar 41D/CB3721D4, zerar marcações ou restaurar
+fotografia antiga. Depois da ativação, os arquivos vivos podem evoluir somente por
+operações legítimas da aplicação; não se exige igualdade byte-exata com receipts
+históricos. Mudança indispensável de formato exige plano, retorno, autorização e
+qualificação próprios antes da janela.
 
 ## Topologia canônica
 

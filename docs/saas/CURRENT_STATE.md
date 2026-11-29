@@ -28,6 +28,13 @@ quatro complementos técnicos. O backup P1 V2 possui snapshot real
 checksums `bbf0deaca82da9079b42804a3828806d2dd6d28553a5ab2cd7a36edb82b5df6d`
 e restore isolado autenticado. B3 permanece `PREEXISTING_MITIGATED` no backlog.
 
+**Invariante permanente do Inbox:** deploy, atualização, restart, reload, troca de
+release, rollback e recuperação preservam leitura/não leitura, `lastReadAt`,
+`manuallyUnread`, dot, escopos, estados operacionais, atribuições/destinos,
+anonimização, RBAC e tenants. A raiz externa permanece a autoridade viva; futuras
+releases compatíveis não repetem CB-only nem importam 41D/CB3721D4. Operações
+funcionais legítimas continuam podendo evoluir o estado depois da ativação.
+
 O journal produtivo histórico permanece byte-exato em
 `DEPLOYED_RETENTION_INCOMPLETE`, SHA-256 `16144029…74b`; ele não foi reescrito.
 A dívida posterior foi fechada por receipts complementares: builder A+B

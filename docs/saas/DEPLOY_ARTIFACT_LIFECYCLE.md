@@ -1,6 +1,6 @@
 # Ciclo de vida dos artefatos de implantação
 
-## Gate de persistência operacional entre releases — local, não implantado
+## Gate de persistência operacional entre releases — implantado e permanente
 
 Novas gerações devem declarar superfícies persistentes afetadas. O gate
 versionado de [persistência durável](DURABLE_RUNTIME_PERSISTENCE_2026-11-21.md)
@@ -8,6 +8,13 @@ nega preflight sem raiz externa autenticada e nega retirement enquanto houver
 dependência não reconciliada na release. O read-state é o primeiro caso
 comprovado; outras entradas de `.data` permanecem preservadas e inconclusivas
 até classificação própria. Receipts históricos não são reinterpretados.
+
+A raiz `/opt/re7online/runtime-data/inbox-read-state` é dependência operacional
+protegida, externa às releases e inelegível para intents de retirada. Build,
+retirement e closure preservam a raiz, seus dados vivos, autoridades e backup. Uma
+release futura compatível prova continuidade de `INBOX_READ_STATE_ROOT`; não repete
+a reconciliação CB-only nem importa fontes históricas. A evolução legítima posterior
+à ativação não é drift de artefato e não autoriza restaurar bytes antigos.
 
 ## Fronteira entre retenção de snapshots e retirada de artefatos — 21/11/2026
 

@@ -35,9 +35,10 @@
   conversa 3209 permaneceu separada e não foi executada por esse deploy.
 
 - [Persistência durável de runtime entre releases](DURABLE_RUNTIME_PERSISTENCE_2026-11-21.md)
-  — contrato implantado: raiz externa, reconciliação CB-only específica da
-  recuperação do primeiro cutover, aggregate 17/17 e rollback durável #444.
-  CB-only não é política universal para futuras implantações.
+  — contrato implantado e invariante permanente do Inbox: raiz externa,
+  aggregate 17/17 e rollback durável #444; inclui matriz nominal de gates/testes
+  e lacunas reais. CB-only foi específica do primeiro cutover e não deve ser
+  repetida ou generalizada para futuras implantações.
 
 - [Princípios fundamentais de trabalho](WORKING_PRINCIPLES.md) — autoridade superior
   para decisões: multitenancy, não retrabalho, código/estado verdade, auditoria,
