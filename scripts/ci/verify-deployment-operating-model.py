@@ -114,6 +114,26 @@ def validate_first_cutover_document_set(documents):
     if positions != sorted(positions) or "É regressão P00-D exigir" not in backlog:
         raise ValueError("P00-D backlog does not preserve the four photographs")
 
+    succession_markers = {
+        "durable": ("ADMINISTRATIVE_SUCCESSION_V1", "aggregate anterior ausente",
+                    "subconjunto estrito", "root efetivo do driver",
+                    "aggregate `VERIFIED`", "fotografia final anterior é proibida"),
+        "runbook": ("journal `ROLLED_BACK/RECOVERED`", "fontes estritamente reduzidas",
+                    "transaction root idêntico", "cada fonte pertencente",
+                    "novos caminhos de snapshot/seal/aggregate"),
+        "model": ("autoridade administrativa autenticada", "destinos parciais",
+                  "root sucessor é o root efetivo", "aggregate verificado",
+                  "aggregate anteriores não são reutilizáveis"),
+        "lifecycle": ("transação ROLLED_BACK", "CAS dos destinos parciais",
+                      "root sucessor ao root efetivo", "cada fonte pertença",
+                      "toda a cadeia até closure"),
+        "backlog": ("igualdade literal entre o plano",
+                    "V2/V3 sucessores", "toda a cadeia até closure"),
+    }
+    for name, markers in succession_markers.items():
+        if not all(marker in documents[name] for marker in markers):
+            raise ValueError(f"rolled-back administrative succession incomplete:{name}")
+
 
 def validate_first_cutover_rollback_windows(documents):
     """Reject release-local recovery after aggregate, including outside A-D."""

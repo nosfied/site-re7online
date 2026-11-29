@@ -107,6 +107,25 @@ A rota V3 `frontend` continua válida sem autoridade de read-state.
   derivado para preflight. O driver aceita a derivação somente quando target,
   geração, raiz, cutover, autorização, rollback e hashes compilados concordam.
   Preflight e fases posteriores nunca aceitam `PENDING_BUILD_VERIFY`.
+- **Sucessão administrativa após rollback:** uma transação `ROLLED_BACK` é
+  terminal e nunca é reaberta. A mesma candidata instalada pode usar um plano
+  sucessor somente por
+  `CONVERTA_DURABLE_READ_STATE_ADMINISTRATIVE_SUCCESSION_V1`, produzido pelo
+  controlador canônico. A autoridade reabre o journal terminal e prova
+  `RECOVERED`, aggregate anterior ausente, predecessora restaurada, Gate V5 e
+  autoridade compilada originais, nova operação, plano V2 e autorização V3
+  correspondentes. Destinos e tenants devem ser idênticos; fontes podem apenas
+  formar subconjunto estrito da autoridade anterior e, no perfil CB-only,
+  coincidir individualmente com a predecessora. O transaction root sucessor
+  deve ser exatamente o root efetivo do driver; a autoridade não é reutilizável
+  em outra transação. Candidata, rollback, raiz, hashes compilados,
+  anonimização e identidade física permanecem imutáveis. Manifesto, seal e
+  aggregate usam caminhos novos e a fotografia final anterior é proibida.
+  Preflight exige saídas ainda ausentes; activate/finalize autenticam as saídas
+  novas sem reinterpretar a tentativa terminal. A lista de dependências permanece
+  vinculada até o aggregate `VERIFIED`; esse receipt resolve a dependência para
+  acceptance, finalize, retirement zero-action e closure, mas sua ausência ainda
+  nega retirement.
 - **Portabilidade fechada da autorização V3:** o Gate V5 preserva o caminho
   ThinkPad originalmente autenticado; nenhum consumidor o substitui por
   convenção. O request V3 pode acrescentar somente

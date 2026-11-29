@@ -149,6 +149,19 @@ coerência interna do grafo histórico, a seleção física corrente e as autori
 do plano. Journal e estado operacional sucessor só passam a provar novos papéis
 depois dos respectivos efeitos canônicos.
 
+Rollback terminal não converte o Gate V5 nem o manifesto compilado em autoridade
+descartável. Uma tentativa sucessora preserva esses bytes e publica somente uma
+autoridade administrativa autenticada: journal anterior `ROLLED_BACK/RECOVERED`,
+aggregate ausente, predecessora restaurada, operação nova, plano V2 e V3 novos,
+mesmos destinos/tenants e fontes estritamente reduzidas. Fotografia, seal e
+aggregate anteriores não são reutilizáveis. Essa sucessão é negada se ampliar
+escopo, alterar artefatos, raiz, rollback ou anonimização; o reconciliador usa
+CAS sobre destinos parciais e mantém receipts da tentativa anterior históricos.
+O root sucessor é o root efetivo do driver, cada fonte pertence à release global
+autorizada e a dívida de dependência só se encerra pelo aggregate verificado;
+assim acceptance, finalize, retirement zero-action e closure consomem a mesma
+prova, sem editar o Gate V5 ou a autoridade compilada.
+
 Contrato temporal de recuperação: antes de `AGGREGATE_VERIFIED`, CB somente
 quando segura; de `AGGREGATE_VERIFIED` até `CANDIDATE_API_HEALTHY`, #444 sem
 retorno release-local; depois de `CANDIDATE_API_HEALTHY`, somente rollback

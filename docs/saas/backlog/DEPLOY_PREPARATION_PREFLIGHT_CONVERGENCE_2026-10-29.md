@@ -738,6 +738,14 @@ histórico de CB, autentica CB fisicamente como predecessora, A+B como candidata
 inerte e #444 por sua compatibilidade durável, atravessando preflight, aggregate,
 commit, rollback e retomada sem reescrever o grafo antes do efeito.
 
+É também regressão P00-D exigir igualdade literal entre o plano administrativo
+original e um sucessor depois de rollback terminal, ou relaxar essa igualdade sem
+autoridade específica. O contrato correto preserva Gate V5, autoridade compilada,
+artefatos, raiz e rollback; autentica journal `ROLLED_BACK/RECOVERED`, aggregate
+ausente, nova operação, V2/V3 sucessores, escopo não ampliado, fontes reduzidas e
+fotografia final nova. A passagem integrada deve usar CAS nos destinos parciais e
+provar toda a cadeia até closure antes de qualificar os novos bytes do driver.
+
 ## Correção dirigida de modos físicos — 24/11/2026
 
 A materialização do control plane `37232a67e5c9` reproduziu uma fronteira P00-D

@@ -46,6 +46,43 @@ test("aggregate manifest proves every tenant/scope receipt and resumes after int
   await fs.rm(f.root, { recursive: true, force: true });
 });
 
+test("CB-only successor CAS reconciles sixteen partial destinations, creates the seventeenth, and removes fifteen historical markers", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "read-state-cb-only-successor-"));
+  const persistent = path.join(root, "persistent"), custody = path.join(root, "custody"), sources = path.join(root, "cb-sources");
+  await Promise.all([persistent, custody, sources].map((item) => fs.mkdir(item, { recursive: true, mode: 0o700 })));
+  const persistentAuthority = await authority(persistent), custodyAuthority = await authority(custody), sourceAuthority = await authority(sources);
+  const entries: FixtureEntry[] = [];
+  for (let index = 0; index < 17; index += 1) {
+    const tenantId = `tenant-${Math.floor(index / 6)}`;
+    const scope: FixtureScope = index % 6 === 0 ? { type: "shared" } : { type: "assigned", assignedUserId: `user-${index}` };
+    const source = path.join(sources, `source-${index}.json`);
+    const sourceValue = { lastReadAtByConversationKey: { [`current-${index}`]: "2026-11-29T00:00:00.000Z" }, manuallyUnreadByConversationKey: index % 2 ? { [`current-${index}`]: true } : {} };
+    const sourceRaw = canonical(sourceValue); await fs.writeFile(source, sourceRaw, { mode: 0o600 });
+    const privacy = path.join(custody, `privacy-${index}.json`), privacyRaw = canonical({ schemaVersion: 1, kind: "CONVERTA_PRIVACY_ANONYMIZED_CONVERSATION_KEYS", tenantId, conversationKeys: [] });
+    await fs.writeFile(privacy, privacyRaw, { mode: 0o600 });
+    const operation = path.join(custody, `operation-${index}`); await fs.mkdir(operation, { mode: 0o700 });
+    const destination = scope.type === "shared" ? path.join(persistent, tenantId, "shared.json") : path.join(persistent, tenantId, "assigned", `${scope.assignedUserId}.json`);
+    let expectedExistingSha256: string | null = null;
+    if (index < 16) {
+      const partialValue = structuredClone(sourceValue) as { lastReadAtByConversationKey: Record<string, string>; manuallyUnreadByConversationKey: Record<string, boolean> };
+      if (index < 15) partialValue.lastReadAtByConversationKey[`historical-${index}`] = "2026-11-18T00:00:00.000Z";
+      const partialRaw = canonical(partialValue); await fs.mkdir(path.dirname(destination), { recursive: true, mode: 0o700 }); await fs.writeFile(destination, partialRaw, { mode: 0o600 }); expectedExistingSha256 = hash(partialRaw);
+    }
+    const request = { schemaVersion: 2, kind: "CONVERTA_INBOX_READ_STATE_RECONCILIATION_V2", operationId: `cb-only-${index}`, tenantId, scope, persistentRoot: persistentAuthority, custodyRoot: custodyAuthority, sourceRoots: [sourceAuthority], sources: [{ path: source, sha256: hash(sourceRaw) }], destination: { path: destination, expectedExistingSha256 }, anonymizationAuthority: { path: privacy, sha256: hash(privacyRaw) }, journalPath: path.join(operation, "journal.jsonl"), receiptPath: path.join(operation, "receipt.json") };
+    const requestRaw = canonical(request), requestPath = path.join(operation, "request.json"); await fs.writeFile(requestPath, requestRaw, { mode: 0o600 });
+    entries.push({ requestPath, requestSha256: hash(requestRaw), tenantId, scope, destinationPath: destination, receiptPath: request.receiptPath, sourceAuthorities: [{ releaseId: "immutable-cb", sha256: hash(sourceRaw) }], anonymizationAuthoritySha256: hash(privacyRaw) });
+  }
+  const destinations = entries.map(({ tenantId, scope, destinationPath, sourceAuthorities, anonymizationAuthoritySha256 }) => ({ tenantId, scope, destinationPath, sourceAuthorities, anonymizationAuthoritySha256 }));
+  const inventory = { schemaVersion: 1, kind: "CONVERTA_INBOX_READ_STATE_AUTHORIZED_DESTINATION_INVENTORY_V1", inventoryId: "cb-only-successor", authorizedSourceReleases: ["immutable-cb"], destinations };
+  const inventoryRaw = canonical(inventory), inventoryPath = path.join(custody, "inventory.json"); await fs.writeFile(inventoryPath, inventoryRaw, { mode: 0o600 });
+  const manifest = { schemaVersion: 1, kind: "CONVERTA_INBOX_READ_STATE_RECONCILIATION_MANIFEST_V1", operationId: "cb-only-successor", custodyRoot: custodyAuthority, inventoryAuthority: { path: inventoryPath, sha256: hash(inventoryRaw) }, entries, aggregateReceiptPath: path.join(custody, "aggregate", "receipt.json") };
+  const manifestRaw = canonical(manifest), manifestPath = path.join(custody, "manifest.json"); await fs.writeFile(manifestPath, manifestRaw, { mode: 0o600 });
+  const result = await reconcileInboxReadStateManifest(manifestPath, hash(manifestRaw)); assert.equal(result.state, "VERIFIED"); assert.equal(result.entryCount, 17);
+  for (let index = 0; index < entries.length; index += 1) { const state = JSON.parse(await fs.readFile(entries[index].destinationPath, "utf8")); assert.equal(state.lastReadAtByConversationKey[`current-${index}`], "2026-11-29T00:00:00.000Z"); assert.equal(state.lastReadAtByConversationKey[`historical-${index}`], undefined); assert.equal(Boolean(state.manuallyUnreadByConversationKey[`current-${index}`]), index % 2 === 1); }
+  const aggregate = JSON.parse(await fs.readFile(manifest.aggregateReceiptPath, "utf8")); assert.equal(aggregate.entries.length, 17); assert.equal((await reconcileInboxReadStateManifest(manifestPath, hash(manifestRaw))).state, "REPLAY_VERIFIED");
+  await fs.rm(root, { recursive: true, force: true });
+});
+
 test("aggregate manifest denies duplicate tenant/scope and destination authority", async () => {
   const f = await fixture();const duplicate = { ...f.manifest, entries: [f.manifest.entries[0], { ...f.manifest.entries[0], requestPath: f.manifest.entries[1].requestPath, requestSha256: f.manifest.entries[1].requestSha256, receiptPath: f.manifest.entries[1].receiptPath }] };
   const raw = canonical(duplicate);await fs.writeFile(f.manifestPath, raw, { mode: 0o600 });
