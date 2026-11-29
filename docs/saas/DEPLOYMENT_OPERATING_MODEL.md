@@ -455,3 +455,23 @@ cancelada, com o ordinal 588 em `unknown`. O plano `afaf9831…` foi aplicado
 e a tarefa arquivada. A reabertura geral foi executada por CAS separado e a
 guarda está aberta na geração 47. O [registro de campanhas](CAMPAIGN_OPERATIONS_READINESS.md#campanha-teste-nov03--resultado-de-submissão-desconhecido)
 documenta os efeitos de cada etapa.
+# Fronteira de recuperação de lifecycle
+
+Um estado de dívida não é uma autorização implícita de retry. O produtor que
+aceita `RETENTION_DEBT` deve demonstrar que seu consumidor privilegiado aceita
+o mesmo estado. A sucessão V2→V3 do observador fecha essa interface apenas para
+a negativa pré-efeito da A+B e mantém o caminho normal comprovado pela
+CB3721D4. Da mesma forma, uma falha terminal de `consume` é resolvida por uma
+operação versionada própria, nunca por replay do efeito original.
+
+A sucessão não reescreve o comando selado pelo executor exportado: uma
+autoridade separada liga executor histórico, consumidor sucessor e argv exato.
+A autorização de retomada é consumida duravelmente antes da observação
+privilegiada; negativa pré-efeito não devolve a autorização ao operador. A
+resolução de `consume` publica tentativa antes da normalização e retoma por seus
+checkpoints físicos até receipt e closure.
+
+Os control planes `530af3c10fa5` e `66659988e49c` possuem closure terminal
+autenticada. O builder A+B e `45bac40b5867` permanecem dívidas até seus receipts
+reais de resolução; integração de código, fixture ou autorização prospectiva
+não altera esse estado.

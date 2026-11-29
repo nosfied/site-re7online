@@ -1479,3 +1479,14 @@ ok=true/db=ok. Mídia, campanha e evidências preservadas, sem build/deploy/rest
 Aceite IMAGE e VIDEO controlados: PASS. Não repetir os testes nem reabrir a guarda.
 Agendamento/multilote e aceites específicos não são inferidos desses resultados;
 preparar o próximo escopo conforme [roteiro](CAMPAIGN_OPERATIONS_READINESS.md).
+# Atualização operacional — 29/11/2026
+
+A+B está ativa; API/frontend e ED74 permanecem saudáveis, o rollback #444 e a
+raiz durável seguem protegidos. Os control planes finalizadores `530af3c10fa5`
+e `66659988e49c` foram encerrados. Restam duas dívidas de lifecycle, ainda não
+sanitizadas: o builder A+B em `RETENTION_DEBT/RETIREMENT_INTERRUPTED` antes de
+qualquer comando e o control plane `45bac40b5867` em
+`RETENTION_DEBT/CLOSURE_RECORDED` após negativa pré-cópia. A correção versionada
+qualifica as continuações, mas nenhuma disposição física ocorre por documentação
+ou merge. O inventário individual vigente está em
+`LIFECYCLE_DEBT_RECOVERY_ADMIN_INVENTORY_2026-11-29.json`.
