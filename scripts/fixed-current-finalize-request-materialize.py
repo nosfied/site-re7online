@@ -259,6 +259,45 @@ def authenticate_retirement(binding: Any, lock: Path) -> list[str]:
     ]
 
 
+def authenticate_consumed_control_plane(
+        binding: Any, control_tree: Any, *, control_plane: str,
+        runtime_manifest: Path, runtime_manifest_sha256: str,
+        transaction_root: Path) -> list[str]:
+    if (not SHA40.fullmatch(str(control_tree or "")) or
+            not isinstance(binding, dict) or
+            set(binding) != {"authority", "authoritySha256"} or
+            not SHA256.fullmatch(str(binding.get("authoritySha256", "")))):
+        raise Denied("consumed_control_plane_binding")
+    path = absolute(binding.get("authority"), "consumed_control_plane_path")
+    raw = bound_regular(path, binding["authoritySha256"], modes={0o600})
+    execution = json_object(raw, path.name)
+    required = {
+        "schemaVersion", "kind", "controlCommit", "controlTree", "driver",
+        "controlPlaneSuccession", "runtimeManifest", "transactionRoot",
+    }
+    if (set(execution) != required or execution.get("schemaVersion") != 1 or
+            execution.get("kind") != "CONVERTA_CONSUMED_CONTROL_PLANE_EXECUTION_V1" or
+            execution.get("controlCommit") != control_plane or
+            execution.get("controlTree") != control_tree or
+            execution.get("transactionRoot") != str(transaction_root) or
+            execution.get("runtimeManifest") != {
+                "path": str(runtime_manifest), "sha256": runtime_manifest_sha256}):
+        raise Denied("consumed_control_plane_execution")
+    for name in ("driver", "controlPlaneSuccession"):
+        item = execution.get(name)
+        if (not isinstance(item, dict) or set(item) != {"path", "sha256"} or
+                not SHA256.fullmatch(str(item.get("sha256", "")))):
+            raise Denied(f"consumed_control_plane_execution:{name}")
+        bound_regular(absolute(item.get("path"),
+                               f"consumed_control_plane_execution:{name}"),
+                      item["sha256"], modes={0o600})
+    return [
+        "--control-plane-tree", str(control_tree),
+        "--consumed-control-plane-execution", str(path),
+        "--consumed-control-plane-execution-sha256", binding["authoritySha256"],
+    ]
+
+
 def optional_argument(request: dict[str, Any], name: str, flag: str) -> list[str]:
     binding = request["optionalAuthorities"].get(name)
     if binding is None:
@@ -344,7 +383,9 @@ def derive(request: dict[str, Any]) -> dict[str, Any]:
     required_binding = {"release", "target", "controlPlane", "components",
                         "runtimeManifest", "transactionRoot", "runtimeManifestSha256",
                         "generationRetirement"}
-    optional_binding = {"retirementSentinelClosure", "controlPlaneSuccession", "durablePersistence"}
+    optional_binding = {"retirementSentinelClosure", "controlPlaneSuccession",
+                        "durablePersistence", "controlPlaneTree",
+                        "consumedControlPlaneExecution"}
     if (not isinstance(binding, dict) or not required_binding.issubset(binding) or
             not set(binding).issubset(required_binding | optional_binding) or
             binding.get("components") not in PROFILES or
@@ -353,6 +394,8 @@ def derive(request: dict[str, Any]) -> dict[str, Any]:
                      "transactionRoot", "runtimeManifestSha256")) or
             not SHA40.fullmatch(binding["target"]) or
             not SHA40.fullmatch(binding["controlPlane"]) or
+            (("controlPlaneTree" in binding) !=
+             ("consumedControlPlaneExecution" in binding)) or
             binding["transactionRoot"] != str(root)):
         raise Denied("journal_binding")
     if (journal.get("schemaVersion") != 1 or journal.get("state") != "AWAITING_ACCEPTANCE" or
@@ -397,6 +440,12 @@ def derive(request: dict[str, Any]) -> dict[str, Any]:
         "--transaction-root", str(root),
     ]
     argv.extend(authenticate_retirement(binding["generationRetirement"], lock))
+    if "consumedControlPlaneExecution" in binding:
+        argv.extend(authenticate_consumed_control_plane(
+            binding["consumedControlPlaneExecution"], binding["controlPlaneTree"],
+            control_plane=binding["controlPlane"], runtime_manifest=runtime_manifest,
+            runtime_manifest_sha256=binding["runtimeManifestSha256"],
+            transaction_root=root))
     for name, flag in (("privateDataReconciliation", "--private-data-reconciliation"),
                        ("runtimeCacheReconciliation", "--runtime-cache-reconciliation")):
         argv.extend(optional_argument(request, name, flag))

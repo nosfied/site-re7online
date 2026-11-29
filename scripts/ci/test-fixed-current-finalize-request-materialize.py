@@ -50,7 +50,8 @@ def private_json(path: Path, value: object) -> None:
 
 class ProducerFixture:
     def __init__(self, test: unittest.TestCase, profile: str = "api_frontend",
-                 *, live_read_state: bool = False):
+                 *, live_read_state: bool = False,
+                 consumed_control_plane: bool = False):
         self.test = test
         self.deploy = deploy_tests.DeployFixture(methodName="runTest")
         self.deploy.setUp()
@@ -92,7 +93,12 @@ class ProducerFixture:
             return original_run(command, timeout=timeout, pass_fds=pass_fds, env=env)
 
         self.deploy.host.run = real_checkout  # type: ignore[method-assign]
-        self._bind_control_plane(self.original_head)
+        if consumed_control_plane:
+            self.deploy.driver = self.deploy._consumed_driver()
+            self.deploy.inputs = self.deploy.driver.inputs
+            self.original_head = self.deploy.inputs.control_plane
+        else:
+            self._bind_control_plane(self.original_head)
         live_proof = (self.deploy.rolled_back_cutover_successor()
                       if live_read_state else None)
         self.deploy.driver.preflight()
@@ -259,7 +265,9 @@ class ProducerFixture:
 
 class FixedCurrentFinalizeRequestMaterializerTests(unittest.TestCase):
     def test_reusable_initial_cache_materializer_wrapper_driver_chain(self) -> None:
-        fixture = ProducerFixture(self, "api_frontend", live_read_state=True)
+        fixture = ProducerFixture(
+            self, "api_frontend",
+            consumed_control_plane=True)
         try:
             cache_output, journal_output = fixture.prepare_initial_runtime_cache()
             loaded = producer.load_request(fixture.input, digest(fixture.input))
@@ -279,14 +287,22 @@ class FixedCurrentFinalizeRequestMaterializerTests(unittest.TestCase):
             self.assertEqual(request["action"], "finalize")
             self.assertEqual(request["finalizeArgv"].count(
                 "--runtime-cache-reconciliation"), 1)
+            journal = json.loads((fixture.deploy.transaction /
+                                  "transaction.v1.private.json").read_text())
+            consumed = journal["binding"]["consumedControlPlaneExecution"]
+            argv = request["finalizeArgv"]
+            self.assertEqual(argv[argv.index("--control-plane-tree") + 1],
+                             journal["binding"]["controlPlaneTree"])
+            self.assertEqual(argv[argv.index(
+                "--consumed-control-plane-execution") + 1], consumed["authority"])
+            self.assertEqual(argv[argv.index(
+                "--consumed-control-plane-execution-sha256") + 1],
+                consumed["authoritySha256"])
 
-            fixture.deploy.inputs = replace(
-                fixture.deploy.inputs,
-                runtime_cache_reconciliation=cache_output,
-                runtime_cache_reconciliation_sha256=digest(cache_output),
-            )
             fixture.deploy.host.control_plane = fixture.head()
-            fixture.deploy.driver = fixture.deploy._driver(fixture.repo)
+            class SuccessorFixtureDriver(deploy_tests.deploy.Driver):
+                def _ticks(self, pid: int) -> int:
+                    return pid * 100
             worker_before = fixture.deploy.host.rows["re7-whatsapp-web-worker"].copy()
             save_before = fixture.deploy.host.save_calls
             lock_fd = continuation.acquire_lock(fixture.deploy.lock)
@@ -295,6 +311,19 @@ class FixedCurrentFinalizeRequestMaterializerTests(unittest.TestCase):
                 previous = os.environ.get(continuation.LOCK_ENV)
                 os.environ[continuation.LOCK_ENV] = kwargs["env"][continuation.LOCK_ENV]
                 try:
+                    with patch.object(sys, "argv", [argv[2], *argv[3:]]):
+                        command, parsed_inputs = deploy_tests.deploy.parse()
+                    self.assertEqual(command, "finalize")
+                    self.assertEqual(parsed_inputs.control_plane_tree,
+                                     journal["binding"]["controlPlaneTree"])
+                    self.assertEqual(
+                        str(parsed_inputs.consumed_control_plane_execution.authority),
+                        consumed["authority"])
+                    fixture.deploy.driver = SuccessorFixtureDriver(
+                        parsed_inputs, host=fixture.deploy.host, repo=fixture.repo,
+                        releases=fixture.deploy.releases, stable=fixture.deploy.stable,
+                        lock=fixture.deploy.lock, dump=fixture.deploy.dump,
+                        pm2=fixture.deploy.pm2, clock=lambda: 1234567890.0)
                     fixture.deploy.driver.finalize()
                 finally:
                     if previous is None:
@@ -320,6 +349,75 @@ class FixedCurrentFinalizeRequestMaterializerTests(unittest.TestCase):
             self.assertTrue((fixture.deploy.releases / fixture.deploy.candidate /
                              "DEPLOYED").exists())
             self.assertFalse(fixture.deploy.lock.exists())
+        finally:
+            fixture.close()
+
+    def test_consumed_control_plane_finalize_rejects_incomplete_or_divergent_authority(
+            self) -> None:
+        for variant in ("missing_execution", "missing_tree", "tree", "authority",
+                        "transaction"):
+            with self.subTest(variant=variant):
+                fixture = ProducerFixture(
+                    self, "api_frontend", consumed_control_plane=True)
+                try:
+                    cache_output, journal_output = fixture.prepare_initial_runtime_cache()
+                    journal_path = fixture.deploy.transaction / "transaction.v1.private.json"
+                    journal = json.loads(journal_path.read_text())
+                    binding = journal["binding"]
+                    if variant == "missing_execution":
+                        binding.pop("consumedControlPlaneExecution")
+                    elif variant == "missing_tree":
+                        binding.pop("controlPlaneTree")
+                    elif variant == "tree":
+                        binding["controlPlaneTree"] = "0" * 40
+                    else:
+                        execution_binding = binding["consumedControlPlaneExecution"]
+                        execution_path = Path(execution_binding["authority"])
+                        execution = json.loads(execution_path.read_text())
+                        if variant == "authority":
+                            execution["controlPlaneSuccession"]["sha256"] = "0" * 64
+                        else:
+                            execution["transactionRoot"] = str(
+                                fixture.deploy.transaction) + "-other"
+                        private_json(execution_path, execution)
+                        execution_binding["authoritySha256"] = digest(execution_path)
+                    private_json(journal_path, journal)
+                    fixture.value["transactionJournalSha256"] = digest(journal_path)
+                    private_json(fixture.input, fixture.value)
+                    loaded = producer.load_request(fixture.input, digest(fixture.input))
+                    with patch.object(producer, "RELEASES_ROOT", fixture.deploy.releases):
+                        journal_raw, cache = producer.derive_initial_cache_manifest(loaded)
+                    journal_output.write_bytes(journal_raw); journal_output.chmod(0o600)
+                    private_json(cache_output, cache)
+                    bound = dict(loaded)
+                    bound.pop("cacheManifestOutput"); bound.pop("acceptanceJournalOutput")
+                    bound["optionalAuthorities"] = {"runtimeCacheReconciliation": {
+                        "path": str(cache_output), "sha256": digest(cache_output)}}
+                    with patch.object(producer, "RELEASES_ROOT", fixture.deploy.releases), \
+                            self.assertRaises(producer.Denied):
+                        producer.derive(bound)
+                    self.assertFalse(fixture.output.exists())
+                finally:
+                    fixture.close()
+
+    def test_driver_parser_rejects_consumed_execution_without_control_tree(self) -> None:
+        fixture = ProducerFixture(
+            self, "api_frontend", consumed_control_plane=True)
+        try:
+            cache_output, _ = fixture.prepare_initial_runtime_cache()
+            loaded = producer.load_request(fixture.input, digest(fixture.input))
+            with patch.object(producer, "RELEASES_ROOT", fixture.deploy.releases):
+                result = producer.publish_initial_cache_finalize(loaded)
+            request_path = Path(result["request"]["path"])
+            with patch.object(continuation, "RELEASES_ROOT", fixture.deploy.releases):
+                request = continuation.load_request(request_path, digest(request_path))
+            argv = list(request["finalizeArgv"])
+            index = argv.index("--control-plane-tree")
+            del argv[index:index + 2]
+            with patch.object(sys, "argv", [str(fixture.driver), *argv[3:]]), \
+                    self.assertRaisesRegex(deploy_tests.deploy.Denied,
+                                           "consumed_control_plane_tree"):
+                deploy_tests.deploy.parse()
         finally:
             fixture.close()
 

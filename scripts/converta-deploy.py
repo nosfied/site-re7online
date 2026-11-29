@@ -1106,7 +1106,7 @@ class Driver:
             deny(f"consumed_control_plane:{label}:canonical")
         return path, value, raw
 
-    def _consumed_control_plane_head(self) -> None:
+    def _consumed_control_plane_head(self, *, executing_driver_is_consumed: bool = True) -> None:
         binding = self.inputs.consumed_control_plane_execution
         if binding is None:
             deny("consumed_control_plane_binding")
@@ -1163,7 +1163,11 @@ class Driver:
                 not execution_path.is_relative_to(root)):
             deny("consumed_control_plane_custody")
         driver_binding = authority.get("driver")
-        driver_path = Path(__file__).resolve()
+        # A cache-finalize continuation executes the authenticated successor
+        # blob, while this chain must still authenticate the consumed original.
+        driver_path = (Path(__file__).resolve() if executing_driver_is_consumed else
+                       Path(str(driver_binding.get("path", "")))
+                       if isinstance(driver_binding, dict) else Path())
         driver_raw, driver_info = stable_regular_bytes(driver_path, required_mode=0o600)
         if (not isinstance(driver_binding, dict) or
                 driver_binding != {"path": str(driver_path),
@@ -1262,11 +1266,15 @@ class Driver:
                 self.inputs.worker_rollback_continuation is not None):
             deny("continuation_binding_conflict")
         if self.inputs.consumed_control_plane_execution is not None:
-            if (self.inputs.runtime_cache_reconciliation is not None or
-                    self.inputs.worker_rollback_continuation is not None):
+            if self.inputs.worker_rollback_continuation is not None:
                 deny("consumed_control_plane_continuation_conflict")
-            self._consumed_control_plane_head()
-            return
+            self._consumed_control_plane_head(
+                executing_driver_is_consumed=
+                self.inputs.runtime_cache_reconciliation is None)
+            if self.inputs.runtime_cache_reconciliation is None:
+                return
+            # Continue into the existing cache authority checks to authenticate
+            # the distinct successor checkout and its executing driver bytes.
         result = self.host.run(["git", "-C", str(self.repo), "rev-parse", "HEAD"])
         if result.returncode:
             deny("control_plane_identity")
