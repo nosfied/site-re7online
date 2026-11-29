@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 5,
   "kind": "CONVERTA_AB_DEPLOYMENT_RETENTION_CLOSURE_RECORD_V1",
   "status": "DEPLOYED_SANITIZED",
   "state": "DEPLOYED_RETENTION_CLOSED",
@@ -9,6 +9,29 @@
   "buildId": "CLHGA2Frg9voBv6HPHPX3",
   "packageSha256": "0e353d9d93cb0fd101c2bb83a60b43f40344b3d30fa78ee717041c7293d0da1f",
   "components": ["api", "frontend"],
+  "artifacts": {
+    "api": {
+      "entrySha256": "304ef14eb3db321a4380af768534750ac0a6823438bdae6fb3cb265b5d11bff1"
+    },
+    "frontend": {
+      "buildId": "CLHGA2Frg9voBv6HPHPX3"
+    },
+    "worker": {
+      "preserved": true,
+      "releaseId": "immutable-ed74c483-external-20261115T162015Z"
+    }
+  },
+  "migration": {
+    "classification": "NOT_APPLICABLE_NO_SCHEMA_CHANGE"
+  },
+  "persistentStorage": {
+    "templateMediaRoot": "/opt/re7online/content/template-campaign-media",
+    "directoryMode": "0700"
+  },
+  "pm2": {
+    "dumpSha256": "58c2198e2b9475adb135de59a99282972d7f8ac49d12e5304290c5b59e5f609b",
+    "saveCount": 1
+  },
   "workerPreservedRelease": "immutable-ed74c483-external-20261115T162015Z",
   "durableRollbackRelease": "immutable-c2829640-rollback-external-20261125T124933Z",
   "readStatePolicy": "CB_ONLY",
