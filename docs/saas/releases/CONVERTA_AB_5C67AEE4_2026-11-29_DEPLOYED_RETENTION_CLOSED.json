@@ -1,25 +1,72 @@
 {
-  "schemaVersion": 5,
+  "schemaVersion": 4,
   "kind": "CONVERTA_AB_DEPLOYMENT_RETENTION_CLOSURE_RECORD_V1",
-  "status": "DEPLOYED_SANITIZED",
+  "recordType": "IMMUTABLE_RELEASE_DEPLOYMENT",
+  "status": "DEPLOYED_VERIFIED",
+  "result": "DEPLOYED_FIXED_CURRENT_RUNTIME_ESTABLISHED_PRODUCTION_HEALTHY",
   "state": "DEPLOYED_RETENTION_CLOSED",
+  "baseCommit": "23a7c0a9725d9c0fac2acbc9f235506cfac96612",
   "releaseId": "immutable-5c67aee4-external-20261125T211634Z",
   "targetCommit": "5c67aee49ace8d16a4f69b6c7a4379bfa92a1f56",
   "targetTree": "097f50f856a010ab3984ed59bb3b0ea82e311cdb",
   "buildId": "CLHGA2Frg9voBv6HPHPX3",
   "packageSha256": "0e353d9d93cb0fd101c2bb83a60b43f40344b3d30fa78ee717041c7293d0da1f",
   "components": ["api", "frontend"],
+  "build": {
+    "location": "OFF_HOST",
+    "platform": "linux",
+    "architecture": "x86_64",
+    "nodeVersion": "v20.20.0",
+    "npmVersion": "10.8.2"
+  },
   "artifacts": {
+    "packageSha256": "0e353d9d93cb0fd101c2bb83a60b43f40344b3d30fa78ee717041c7293d0da1f",
+    "manifestSha256": "1836921e0f8bcf322e63d628878f918bc71ad6abeb291cd7ab59db4a7eae1efd",
+    "indexSha256": "8216370235d145799bc6530636fd6b2da0a1846d90d4d8d23bd20eb7f061c7dc",
+    "releasePath": "/opt/re7online/releases/immutable-5c67aee4-external-20261125T211634Z",
     "api": {
+      "stablePath": "/opt/re7online/current/api",
       "entrySha256": "304ef14eb3db321a4380af768534750ac0a6823438bdae6fb3cb265b5d11bff1"
     },
     "frontend": {
-      "buildId": "CLHGA2Frg9voBv6HPHPX3"
+      "stablePath": "/opt/re7online/current/frontend",
+      "buildId": "CLHGA2Frg9voBv6HPHPX3",
+      "execMode": "fork_mode",
+      "instances": 1,
+      "entrypoint": "node_modules/next/dist/bin/next",
+      "args": ["start", "-p", "3000"]
+    },
+    "worker": {
+      "preserved": true
+    }
+  },
+  "deploymentOrder": ["api", "frontend"],
+  "verification": {
+    "api": {
+      "samples": 3,
+      "socketPort": 3001,
+      "pid": 3738693,
+      "startTicks": 311521245,
+      "socketOwnerPid": 3738693,
+      "socketOwnerRelation": "DIRECT",
+      "socketOwnerChain": [3738693]
+    },
+    "frontend": {
+      "samples": 3,
+      "socketPort": 3000,
+      "pid": 3738781,
+      "startTicks": 311521931,
+      "socketOwnerPid": 3738781,
+      "socketOwnerRelation": "DIRECT",
+      "socketOwnerChain": [3738781]
     },
     "worker": {
       "preserved": true,
-      "releaseId": "immutable-ed74c483-external-20261115T162015Z"
-    }
+      "restartCount": 0,
+      "pid": 656293,
+      "startTicks": 193740408
+    },
+    "smoke": "GET_ONLY"
   },
   "migration": {
     "classification": "NOT_APPLICABLE_NO_SCHEMA_CHANGE"
@@ -30,7 +77,17 @@
   },
   "pm2": {
     "dumpSha256": "58c2198e2b9475adb135de59a99282972d7f8ac49d12e5304290c5b59e5f609b",
-    "saveCount": 1
+    "rollbackSha256": "02402c127c328f088a36d2663b547297f0f4a337a5324ce63611d58236e43ade",
+    "savedExactlyOnce": true,
+    "dumpMode": "0600",
+    "saveCount": 1,
+    "saveExitCode": 0,
+    "dumpOwner": "deploy",
+    "dumpGroup": "deploy"
+  },
+  "windowMutations": {
+    "databaseMigrations": 0,
+    "tenantMutations": 0
   },
   "workerPreservedRelease": "immutable-ed74c483-external-20261115T162015Z",
   "durableRollbackRelease": "immutable-c2829640-rollback-external-20261125T124933Z",
