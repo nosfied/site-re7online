@@ -66,6 +66,13 @@ assert GENERATION_TEST_SPEC and GENERATION_TEST_SPEC.loader
 generation_fixture = importlib.util.module_from_spec(GENERATION_TEST_SPEC)
 GENERATION_TEST_SPEC.loader.exec_module(generation_fixture)
 
+PERSISTENCE_GATE_SPEC = importlib.util.spec_from_file_location(
+    "durable_persistence_gate_succession_fixture",
+    ROOT / "scripts/durable-runtime-persistence-gate.py")
+assert PERSISTENCE_GATE_SPEC and PERSISTENCE_GATE_SPEC.loader
+persistence_gate = importlib.util.module_from_spec(PERSISTENCE_GATE_SPEC)
+PERSISTENCE_GATE_SPEC.loader.exec_module(persistence_gate)
+
 
 def sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -126,8 +133,10 @@ class FakeHost(deploy.Host):
         self.cutover_seal_result: dict[str, Any] | None = None
         self.cutover_result: dict[str, Any] | None = None
         self.cutover_fail = False
+        self.cutover_fail_after_publications = False
         self.cutover_omit_aggregate = False
         self.cutover_divergent_aggregate = False
+        self.cutover_replace_existing_destination = False
         self.lingering_processes: set[int] = set()
 
     def run(self, command: list[str], *, timeout: float = 40,
@@ -186,9 +195,17 @@ class FakeHost(deploy.Host):
                     command, 0, json.dumps(self.cutover_seal_result) + "\n", "")
             if action != "reconcile":
                 raise AssertionError(f"unexpected cutover action: {action}")
-            for path, payload in self.cutover_publications[-3:]:
+            if self.cutover_fail_after_publications:
+                for path, payload in self.cutover_publications[-3:-1]:
+                    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                    if not path.exists():
+                        path.write_bytes(payload); path.chmod(0o600)
+                return subprocess.CompletedProcess(
+                    command, 2, "", "injected reconciliation failure after partial publication\n")
+            for index, (path, payload) in enumerate(self.cutover_publications[-3:]):
                 path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-                if not path.exists():
+                if (not path.exists() or
+                        (index == 0 and self.cutover_replace_existing_destination)):
                     path.write_bytes(payload); path.chmod(0o600)
             return subprocess.CompletedProcess(
                 command, 0, json.dumps(self.cutover_result) + "\n", "")
@@ -1039,6 +1056,426 @@ class DeployFixture(unittest.TestCase):
         }
         self.driver = self._driver()
         return gate_request
+
+    def bind_compiled_temporal_authority(self, runtime_gate_path: Path) -> Path:
+        """Bind the fixture candidate bytes to the original admission Gate V5."""
+        runtime_request = json.loads(runtime_gate_path.read_text())
+        candidate_root = self.releases / self.candidate
+        admission_request = json.loads(json.dumps(runtime_request))
+        admission_request.update(
+            schemaVersion=5,
+            kind="CONVERTA_DURABLE_RUNTIME_PERSISTENCE_GATE_V5",
+            candidateIdentity={"generationId": self.candidate,
+                               "targetCommit": self.target},
+            externalAdmissionAuthority={
+                "path": str(self.base / "external-admission.private.json"),
+                "sha256": "1" * 64, "operationId": "provision",
+                "provisionReceiptSha256": "2" * 64,
+                "ownerAuthorizationSha256": "3" * 64,
+                "materializationRequestSha256": "4" * 64,
+                "materializerSha256": "5" * 64,
+            },
+        )
+        relative_paths = {
+            "runner": "api-runtime/dist/inbox/readStateReconciliationBatch.js",
+            "candidateStorage": "api-runtime/dist/inbox/readStateStore.js",
+        }
+        for label, relative in relative_paths.items():
+            admission_request["cutover"][label] = {
+                "path": str(candidate_root / relative), "relativePath": relative,
+                "state": "PENDING_BUILD_VERIFY",
+            }
+        admission_path = self.base / "durable-persistence-admission-v5.private.json"
+        put(admission_path, admission_request)
+
+        candidate_manifest_path = candidate_root / "manifest.json"
+        candidate_manifest = json.loads(candidate_manifest_path.read_text())
+        candidate_manifest["schemaVersion"] = 2
+        candidate_manifest["durablePersistence"] = {
+            "schemaVersion": 1,
+            "kind": "CONVERTA_DURABLE_READ_STATE_COMPILED_AUTHORITY_V1",
+            "sourceAdmissionRequestSha256": sha(admission_path),
+            "artifacts": {
+                label: {"path": str(candidate_root / relative),
+                        "relativePath": relative,
+                        "sha256": sha(candidate_root / relative)}
+                for label, relative in relative_paths.items()
+            },
+        }
+        candidate_manifest_path.chmod(0o644)
+        put(candidate_manifest_path, candidate_manifest, 0o444)
+        candidate_pm2 = runtime_request["cutover"]["pm2"]["candidate"]
+        source_path = Path(candidate_pm2["sourceArtifact"])
+        source_value = json.loads(source_path.read_text())
+        source_value["releaseIdentity"]["releaseManifestSha256"] = sha(
+            candidate_manifest_path)
+        put(source_path, source_value)
+        candidate_pm2["sourceSha256"] = sha(source_path)
+        put(runtime_gate_path, runtime_request)
+
+        runtime_manifest = json.loads(self.runtime_manifest.read_text())
+        runtime_manifest["schemaVersion"] = 6
+        runtime_manifest["durablePersistence"] = {
+            "request": str(runtime_gate_path), "requestSha256": sha(runtime_gate_path)}
+        runtime_manifest["durablePersistenceAdmission"] = {
+            "request": str(admission_path), "requestSha256": sha(admission_path)}
+        put(self.runtime_manifest, runtime_manifest)
+        self.inputs = dataclasses.replace(
+            self.inputs, runtime_manifest_sha256=sha(self.runtime_manifest))
+        self.driver = self._driver()
+        return admission_path
+
+    def rolled_back_cutover_successor(self) -> dict[str, Any]:
+        """Create a terminal mixed-source attempt and a CB-only successor."""
+        predecessor = self.configure_first_cutover_topology()
+        prior_gate_path = self.enable_read_state_cutover(
+            predecessor_release=predecessor)
+        prior_gate = json.loads(prior_gate_path.read_text())
+        prior_authorization_path = Path(prior_gate["reconciliation"]["authorization"])
+        prior_authorization = json.loads(prior_authorization_path.read_text())
+        historical = "immutable-historical-41d"
+        original_source = prior_authorization["entries"][0]["sources"][0]
+        historical_source = json.loads(json.dumps(original_source))
+        historical_source["releaseId"] = historical
+        historical_source["privateCopyPath"] = str(
+            prior_authorization_path.parent / "legacy-sources" / historical /
+            "tenant-a/shared.json")
+        prior_authorization["authorizedSourceReleases"] = [historical, predecessor]
+        prior_authorization["entries"][0]["sources"].insert(0, historical_source)
+        put(prior_authorization_path, prior_authorization)
+        prior_gate["reconciliation"]["authorizationSha256"] = sha(
+            prior_authorization_path)
+        prior_gate["unreconciledReleaseDependencies"] = [historical, predecessor]
+        put(prior_gate_path, prior_gate)
+        admission_path = self.bind_compiled_temporal_authority(prior_gate_path)
+        prior_gate = json.loads(prior_gate_path.read_text())
+        prior_runtime_path = self.runtime_manifest
+        prior_runtime_sha = sha(prior_runtime_path)
+        prior_gate_sha = sha(prior_gate_path)
+
+        self.driver.preflight()
+        self.host.cutover_fail_after_publications = True
+        with self.assertRaises((deploy.Denied, FileNotFoundError)):
+            self.driver.activate()
+        prior_journal = self.driver._journal_read()
+        self.assertEqual("ROLLED_BACK", prior_journal["state"])
+        self.assertEqual("RECOVERED", prior_journal["readStateCutover"]["state"])
+        self.assertFalse(Path(prior_gate["reconciliation"]["receipt"]).exists())
+        partial_destination = Path(prior_authorization["entries"][0]["destinationPath"])
+        partial_value = json.loads(partial_destination.read_text())
+        partial_value["lastReadAtByConversationKey"]["historical-only"] = (
+            "2026-11-18T00:00:00.000Z")
+        partial_destination.write_text(json.dumps(partial_value, indent=2) + "\n")
+        partial_destination.chmod(0o600)
+
+        successor_root = self.base / "successor-cutover"
+        successor_root.mkdir(mode=0o700)
+        operation = "cutover-aggregate-cb-only-successor"
+        successor_authorization_path = successor_root / "authorization-v3.private.json"
+        successor_plan_path = successor_root / "plan-v2.private.json"
+        successor_owner_path = successor_root / "owner.private.json"
+        successor_transaction = self.base / "successor-transaction"
+        current_source = original_source
+        destination = prior_authorization["entries"][0]["destinationPath"]
+        privacy = prior_authorization["entries"][0]["anonymizationAuthority"]
+        entry_operation = "tenant-a-shared-cb-only-successor"
+        current_private_copy = str(successor_root / "legacy-sources" / predecessor /
+                                   "tenant-a/shared.json")
+        plan_entry = {
+            "operationId": entry_operation, "tenantId": "tenant-a",
+            "scope": {"type": "shared"}, "destinationPath": destination,
+            "sources": [{"releaseId": predecessor, "path": current_source["path"],
+                         "rootPath": current_source["root"]["path"],
+                         "privateCopyPath": current_private_copy}],
+            "anonymizationAuthority": privacy,
+            "requestPath": str(successor_root / "tenant-a/request.private.json"),
+            "journalPath": str(successor_root / "tenant-a/journal.private.jsonl"),
+            "receiptPath": str(successor_root / "tenant-a/receipt.private.json"),
+        }
+        plan = {
+            "schemaVersion": 2, "kind": "CONVERTA_READ_STATE_CUTOVER_ADMIN_PLAN_V2",
+            "operationId": operation,
+            "persistentRoot": prior_authorization["persistentRoot"],
+            "custodyRoot": self._root_authority(successor_root),
+            "authorizedSourceReleases": [predecessor], "entries": [plan_entry],
+            "privacyBatchAuthority": {
+                "path": str(successor_root / "privacy-batch.private.json"),
+                "sha256": "1" * 64, "inventorySha256": "2" * 64,
+                "journalSha256": "3" * 64, "custodyManifestSha256": "4" * 64,
+                "verifiedCount": 34,
+            },
+            "provisionReceiptAuthority": {
+                "path": str(successor_root / "provision-receipt.private.json"),
+                "sha256": "5" * 64, "provisionIntentSha256": "6" * 64,
+            },
+            "outputs": {
+                "materializationRequestPath": str(successor_root / "materialize.private.json"),
+                "authorizationPath": str(successor_authorization_path),
+            },
+        }
+        put(successor_plan_path, plan)
+        put(successor_owner_path, {
+            "schemaVersion": 1,
+            "kind": "CONVERTA_READ_STATE_CUTOVER_AUTHORIZE_ONCE_V1",
+            "decision": "AUTHORIZE_ONCE", "planSha256": sha(successor_plan_path),
+            "provisionIntentSha256": "6" * 64,
+            "approvedPersistentRoot": plan["persistentRoot"]["path"],
+            "approvedTenants": ["tenant-a"], "owner": "fixture owner",
+        })
+        successor_authorization = {
+            "schemaVersion": 3,
+            "kind": "CONVERTA_INBOX_READ_STATE_CUTOVER_AUTHORIZATION_V3",
+            "operationId": operation,
+            "administrativeAuthority": {"path": str(successor_owner_path),
+                                          "sha256": sha(successor_owner_path)},
+            "custodyRoot": self._root_authority(successor_root),
+            "persistentRoot": prior_authorization["persistentRoot"],
+            "authorizedSourceReleases": [predecessor],
+            "entries": [{
+                "operationId": entry_operation, "tenantId": "tenant-a",
+                "scope": {"type": "shared"}, "destinationPath": destination,
+                "sources": [{**current_source, "privateCopyPath": current_private_copy}],
+                "anonymizationAuthority": privacy,
+                "requestPath": plan_entry["requestPath"],
+                "journalPath": plan_entry["journalPath"],
+                "receiptPath": plan_entry["receiptPath"],
+            }],
+            "inventoryPath": str(successor_root / "inventory.private.json"),
+            "manifestPath": str(successor_root / "manifest.private.json"),
+            "aggregateReceiptPath": str(successor_root / "aggregate/receipt.private.json"),
+            "sealReceiptPath": str(successor_root / "snapshot-seal.private.json"),
+        }
+        put(successor_authorization_path, successor_authorization)
+
+        def build_successor_snapshot(_authorization_path: Path):
+            source_path = Path(current_source["path"])
+            source_sha = sha(source_path)
+            private_copy_path = Path(current_private_copy)
+            request_path = Path(plan_entry["requestPath"])
+            receipt_path = Path(plan_entry["receiptPath"])
+            destination_path = Path(destination)
+            desired = {
+                "lastReadAtByConversationKey": {
+                    "conversation-a": "2026-11-22T00:00:00.000Z"},
+                "manuallyUnreadByConversationKey": {},
+            }
+            destination_raw = (json.dumps(desired, indent=2) + "\n").encode()
+            request_value = {
+                "schemaVersion": 2,
+                "kind": "CONVERTA_INBOX_READ_STATE_RECONCILIATION_V2",
+                "operationId": entry_operation, "tenantId": "tenant-a",
+                "scope": {"type": "shared"},
+                "persistentRoot": successor_authorization["persistentRoot"],
+                "custodyRoot": successor_authorization["custodyRoot"],
+                "sourceRoots": [current_source["root"]],
+                "sources": [{"path": str(private_copy_path), "sha256": source_sha}],
+                "destination": {"path": destination,
+                                "expectedExistingSha256": sha(destination_path)},
+                "anonymizationAuthority": privacy,
+                "journalPath": plan_entry["journalPath"],
+                "receiptPath": plan_entry["receiptPath"],
+            }
+            request_raw = (json.dumps(request_value, sort_keys=True,
+                                      separators=(",", ":")) + "\n").encode()
+            source_authorities = [{"releaseId": predecessor, "sha256": source_sha}]
+            destination_authority = {
+                "tenantId": "tenant-a", "scope": {"type": "shared"},
+                "destinationPath": destination,
+                "sourceAuthorities": source_authorities,
+                "anonymizationAuthoritySha256": privacy["sha256"],
+            }
+            inventory_path = Path(successor_authorization["inventoryPath"])
+            inventory_value = {
+                "schemaVersion": 1,
+                "kind": "CONVERTA_INBOX_READ_STATE_AUTHORIZED_DESTINATION_INVENTORY_V1",
+                "inventoryId": operation,
+                "authorizedSourceReleases": [predecessor],
+                "destinations": [destination_authority],
+            }
+            inventory_raw = (json.dumps(inventory_value, sort_keys=True,
+                                        separators=(",", ":")) + "\n").encode()
+            manifest_path = Path(successor_authorization["manifestPath"])
+            aggregate_path = Path(successor_authorization["aggregateReceiptPath"])
+            manifest_entry = {
+                "requestPath": str(request_path),
+                "requestSha256": hashlib.sha256(request_raw).hexdigest(),
+                "receiptPath": str(receipt_path), **destination_authority,
+            }
+            manifest_value = {
+                "schemaVersion": 1,
+                "kind": "CONVERTA_INBOX_READ_STATE_RECONCILIATION_MANIFEST_V1",
+                "operationId": operation,
+                "custodyRoot": successor_authorization["custodyRoot"],
+                "inventoryAuthority": {
+                    "path": str(inventory_path),
+                    "sha256": hashlib.sha256(inventory_raw).hexdigest()},
+                "entries": [manifest_entry],
+                "aggregateReceiptPath": str(aggregate_path),
+            }
+            manifest_raw = (json.dumps(manifest_value, sort_keys=True,
+                                       separators=(",", ":")) + "\n").encode()
+            manifest_sha = hashlib.sha256(manifest_raw).hexdigest()
+            seal_path = Path(successor_authorization["sealReceiptPath"])
+            seal_value = {
+                "schemaVersion": 1,
+                "kind": "CONVERTA_INBOX_READ_STATE_FINAL_SNAPSHOT_SEAL_V1",
+                "state": "SEALED", "operationId": operation,
+                "authorizationSha256": sha(successor_authorization_path),
+                "inventoryPath": str(inventory_path),
+                "inventorySha256": hashlib.sha256(inventory_raw).hexdigest(),
+                "manifestPath": str(manifest_path), "manifestSha256": manifest_sha,
+                "aggregateReceiptPath": str(aggregate_path),
+                "entries": [{
+                    "tenantId": "tenant-a", "scope": {"type": "shared"},
+                    "destinationPath": destination, "requestPath": str(request_path),
+                    "requestSha256": hashlib.sha256(request_raw).hexdigest(),
+                    "sourceAuthorities": source_authorities,
+                    "sourceSnapshots": [{
+                        "releaseId": predecessor,
+                        "origin": {"path": str(source_path), "sha256": source_sha,
+                                   "device": source_path.lstat().st_dev,
+                                   "inode": source_path.lstat().st_ino,
+                                   "ownerUid": source_path.lstat().st_uid,
+                                   "groupGid": source_path.lstat().st_gid,
+                                   "mode": "0644"},
+                        "privateCopy": {"path": str(private_copy_path),
+                                        "sha256": source_sha, "device": 0, "inode": 0,
+                                        "ownerUid": successor_root.lstat().st_uid,
+                                        "groupGid": successor_root.lstat().st_gid,
+                                        "mode": "0600"}}],
+                    "anonymizationAuthoritySha256": privacy["sha256"],
+                }],
+            }
+            seal_raw = (json.dumps(seal_value, sort_keys=True,
+                                   separators=(",", ":")) + "\n").encode()
+            individual = {
+                "schemaVersion": 2,
+                "kind": "CONVERTA_INBOX_READ_STATE_RECONCILIATION_RECEIPT_V2",
+                "operationId": entry_operation,
+                "requestSha256": hashlib.sha256(request_raw).hexdigest(),
+                "tenantId": "tenant-a", "scope": {"type": "shared"},
+                "state": "VERIFIED", "destinationPath": destination,
+                "destinationSha256": hashlib.sha256(destination_raw).hexdigest(),
+                "sourceSha256": [source_sha],
+                "anonymizationAuthoritySha256": privacy["sha256"],
+            }
+            individual_raw = (json.dumps(individual, sort_keys=True,
+                                         separators=(",", ":")) + "\n").encode()
+            aggregate_entry = {
+                **destination_authority,
+                "requestSha256": hashlib.sha256(request_raw).hexdigest(),
+                "receiptPath": str(receipt_path),
+                "receiptSha256": hashlib.sha256(individual_raw).hexdigest(),
+            }
+            aggregate_value = {
+                "schemaVersion": 1,
+                "kind": "CONVERTA_INBOX_READ_STATE_RECONCILIATION_AGGREGATE_RECEIPT_V1",
+                "operationId": operation, "manifestSha256": manifest_sha,
+                "inventorySha256": hashlib.sha256(inventory_raw).hexdigest(),
+                "state": "VERIFIED", "entries": [aggregate_entry],
+            }
+            aggregate_raw = (json.dumps(aggregate_value, sort_keys=True,
+                                        separators=(",", ":")) + "\n").encode()
+            publications = [
+                (private_copy_path, source_path.read_bytes()),
+                (request_path, request_raw), (inventory_path, inventory_raw),
+                (manifest_path, manifest_raw), (seal_path, seal_raw),
+                (destination_path, destination_raw), (receipt_path, individual_raw),
+                (aggregate_path, aggregate_raw),
+            ]
+            return ({"state": "SEALED",
+                     "sealReceiptSha256": hashlib.sha256(seal_raw).hexdigest(),
+                     "manifestPath": str(manifest_path),
+                     "manifestSha256": manifest_sha, "entryCount": 1}, publications)
+
+        self.host.cutover_sealer = build_successor_snapshot
+        self.host.cutover_seal_result, self.host.cutover_publications = (
+            build_successor_snapshot(successor_authorization_path))
+        self.host.cutover_result = {
+            "state": "VERIFIED",
+            "receiptSha256": hashlib.sha256(
+                self.host.cutover_publications[-1][1]).hexdigest(),
+            "entryCount": 1,
+        }
+        succession_request_path = successor_root / "succession-request.private.json"
+        succession_authority_path = successor_root / "succession.private.json"
+        succession_request = {
+            "schemaVersion": 1,
+            "kind": "CONVERTA_DURABLE_READ_STATE_ADMINISTRATIVE_SUCCESSION_REQUEST_V1",
+            "candidateIdentity": {"generationId": self.candidate,
+                                  "targetCommit": self.target},
+            "persistentRoot": plan["persistentRoot"]["path"],
+            "priorAttempt": {
+                "transactionRoot": str(self.transaction),
+                "journal": {"path": str(self.driver.journal),
+                            "sha256": sha(self.driver.journal)},
+                "runtimeManifest": {"path": str(prior_runtime_path),
+                                    "sha256": prior_runtime_sha},
+                "gate": {"path": str(prior_gate_path), "sha256": prior_gate_sha},
+                "operationId": prior_gate["reconciliation"]["operationId"],
+                "aggregateReceiptPath": prior_gate["reconciliation"]["receipt"],
+            },
+            "successor": {
+                "transactionRoot": str(successor_transaction),
+                "plan": {"path": str(successor_plan_path),
+                         "sha256": sha(successor_plan_path)},
+                "authorization": {"path": str(successor_authorization_path),
+                                  "sha256": sha(successor_authorization_path)},
+                "operationId": operation, "policy": "CB_ONLY",
+            },
+            "outputPath": str(succession_authority_path),
+        }
+        put(succession_request_path, succession_request)
+        result = subprocess.run([
+            sys.executable, str(ROOT / "scripts/read-state-cutover-authority.py"),
+            "materialize-administrative-succession", str(succession_request_path),
+            sha(succession_request_path),
+        ], check=False, capture_output=True, text=True)
+        self.assertEqual(0, result.returncode, result.stderr)
+        materialization = json.loads(result.stdout)
+
+        successor_gate = json.loads(json.dumps(prior_gate))
+        successor_gate.pop("authorizationRelocation", None)
+        successor_gate["reconciliation"] = {
+            "required": True, "state": "PENDING",
+            "receipt": successor_authorization["aggregateReceiptPath"],
+            "operationId": operation,
+            "manifest": successor_authorization["manifestPath"],
+            "authorization": str(successor_authorization_path),
+            "authorizationSha256": sha(successor_authorization_path),
+            "sealReceipt": successor_authorization["sealReceiptPath"],
+            "destinationCount": 1,
+        }
+        successor_gate["unreconciledReleaseDependencies"] = [predecessor]
+        successor_gate["administrativeSuccession"] = {
+            "path": str(succession_authority_path),
+            "sha256": materialization["administrativeSuccessionSha256"],
+        }
+        successor_gate_path = successor_root / "gate-v3.private.json"
+        put(successor_gate_path, successor_gate)
+        successor_runtime = json.loads(prior_runtime_path.read_text())
+        successor_runtime["durablePersistence"] = {
+            "request": str(successor_gate_path), "requestSha256": sha(successor_gate_path)}
+        successor_runtime_path = successor_root / "runtime-v6.private.json"
+        put(successor_runtime_path, successor_runtime)
+        self.transaction = successor_transaction
+        self.inputs = dataclasses.replace(
+            self.inputs, transaction_root=successor_transaction,
+            runtime_manifest=successor_runtime_path,
+            runtime_manifest_sha256=sha(successor_runtime_path))
+        self.host.cutover_fail_after_publications = False
+        self.host.cutover_replace_existing_destination = True
+        self.driver = self._driver()
+        return {
+            "predecessor": predecessor, "historical": historical,
+            "priorGate": prior_gate_path, "priorJournal": succession_request["priorAttempt"]["journal"],
+            "successorGate": successor_gate_path,
+            "successorAuthorization": successor_authorization_path,
+            "successorPlan": successor_plan_path,
+            "successionAuthority": succession_authority_path,
+            "successionRequest": succession_request_path,
+            "materialization": materialization,
+        }
 
     def terminal_retirement_sentinel(self) -> tuple[Path, bytes]:
         """Bind a real canonical closure to a removed synthetic release sentinel."""
@@ -4672,6 +5109,151 @@ if config_path:
         journal = self.driver._journal_read()
         self.assertEqual(journal["state"], "ROLLED_BACK")
         self.assertEqual(journal["rollback"]["releaseRole"], "durableRollback")
+
+    def test_rolled_back_cutover_accepts_only_authenticated_cb_only_successor(self):
+        proof = self.rolled_back_cutover_successor()
+        authority = json.loads(Path(proof["successionAuthority"]).read_text())
+        report = persistence_gate.validate_administrative_succession_authority(
+            authority, request=json.loads(Path(proof["successorGate"]).read_text()))
+        self.assertEqual(proof["predecessor"], report["predecessorReleaseId"])
+        self.assertEqual(1, report["destinationCount"])
+
+        self.driver.preflight()
+        self.assertEqual("PREFLIGHT_PASS", self.driver._journal_read()["state"])
+        self.driver.activate()
+        journal = self.driver._journal_read()
+        self.assertEqual("AWAITING_ACCEPTANCE", journal["state"])
+        self.assertEqual("AGGREGATE_VERIFIED", journal["readStateCutover"]["state"])
+        self.assertEqual(1, journal["readStateCutover"]["runnerInvocations"])
+        destination = Path(json.loads(
+            Path(proof["successorAuthorization"]).read_text())["entries"][0]["destinationPath"])
+        state = json.loads(destination.read_text())
+        self.assertNotIn("historical-only", state["lastReadAtByConversationKey"])
+        self.assertIn("conversation-a", state["lastReadAtByConversationKey"])
+        aggregate = Path(json.loads(
+            Path(proof["successorAuthorization"]).read_text())["aggregateReceiptPath"])
+        self.assertEqual("VERIFIED", json.loads(aggregate.read_text())["state"])
+        self.acceptance()
+        self.driver.finalize()
+        terminal = self.driver._journal_read()
+        self.assertEqual("DEPLOYED_SANITIZED", terminal["state"])
+        self.assertEqual(1, terminal["saveCount"])
+        self.assertEqual(1, self.host.save_calls)
+        self.assertEqual(1, self.host.retirement_calls)
+
+    def test_rolled_back_cutover_successor_denies_reuse_missing_authority_and_expansion(self):
+        proof = self.rolled_back_cutover_successor()
+        authority = json.loads(Path(proof["successionAuthority"]).read_text())
+        reused = json.loads(json.dumps(authority))
+        reused["successor"]["transactionRoot"] = reused["priorAttempt"]["transactionRoot"]
+        with self.assertRaisesRegex(
+                persistence_gate.Denied, "administrative_succession_transaction"):
+            persistence_gate.validate_administrative_succession_authority(reused)
+
+        missing = json.loads(json.dumps(authority))
+        missing["successor"]["authorization"]["sha256"] = "0" * 64
+        with self.assertRaisesRegex(persistence_gate.Denied, "request_sha256"):
+            persistence_gate.validate_administrative_succession_authority(missing)
+
+        expanded_root = self.base / "expanded-successor"
+        expanded_root.mkdir(mode=0o700)
+        prior_aggregate = Path(authority["priorAttempt"]["aggregateReceiptPath"])
+        prior_aggregate.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        put(prior_aggregate, {"state": "VERIFIED"})
+        with self.assertRaisesRegex(
+                persistence_gate.Denied, "administrative_succession_prior_aggregate"):
+            persistence_gate.validate_administrative_succession_authority(authority)
+        prior_aggregate.unlink()
+
+        plan = json.loads(Path(proof["successorPlan"]).read_text())
+        authorization = json.loads(Path(proof["successorAuthorization"]).read_text())
+        privacy_drift = json.loads(json.dumps(authorization))
+        privacy_drift["entries"][0]["anonymizationAuthority"]["sha256"] = "0" * 64
+        privacy_drift_path = expanded_root / "privacy-drift-authorization.private.json"
+        put(privacy_drift_path, privacy_drift)
+        privacy_drift_authority = json.loads(json.dumps(authority))
+        privacy_drift_authority["successor"]["authorization"] = {
+            "path": str(privacy_drift_path), "sha256": sha(privacy_drift_path)}
+        with self.assertRaisesRegex(
+                persistence_gate.Denied, "administrative_succession_entry_reduction"):
+            persistence_gate.validate_administrative_succession_authority(
+                privacy_drift_authority)
+
+        historical = proof["historical"]
+        extra_source = json.loads(json.dumps(authorization["entries"][0]["sources"][0]))
+        extra_source["releaseId"] = historical
+        extra_source["privateCopyPath"] = str(expanded_root / "historical.json")
+        authorization["authorizedSourceReleases"] = [historical, proof["predecessor"]]
+        authorization["entries"][0]["sources"].append(extra_source)
+        plan_source = {
+            "releaseId": historical, "path": extra_source["path"],
+            "rootPath": extra_source["root"]["path"],
+            "privateCopyPath": extra_source["privateCopyPath"],
+        }
+        plan["authorizedSourceReleases"] = [historical, proof["predecessor"]]
+        plan["entries"][0]["sources"].append(plan_source)
+        expanded_plan = expanded_root / "plan.private.json"
+        put(expanded_plan, plan)
+        owner_path = Path(authorization["administrativeAuthority"]["path"])
+        owner = json.loads(owner_path.read_text())
+        owner["planSha256"] = sha(expanded_plan)
+        expanded_owner = expanded_root / "owner.private.json"
+        put(expanded_owner, owner)
+        authorization["administrativeAuthority"] = {
+            "path": str(expanded_owner), "sha256": sha(expanded_owner)}
+        expanded_authorization = expanded_root / "authorization.private.json"
+        put(expanded_authorization, authorization)
+        expanded = json.loads(json.dumps(authority))
+        expanded["successor"]["plan"] = {
+            "path": str(expanded_plan), "sha256": sha(expanded_plan)}
+        expanded["successor"]["authorization"] = {
+            "path": str(expanded_authorization),
+            "sha256": sha(expanded_authorization)}
+        with self.assertRaisesRegex(
+                persistence_gate.Denied, "administrative_succession_source_reduction"):
+            persistence_gate.validate_administrative_succession_authority(expanded)
+
+        reused_snapshot_authorization = json.loads(
+            Path(proof["successorAuthorization"]).read_text())
+        prior_gate = json.loads(Path(proof["priorGate"]).read_text())
+        prior_authorization = json.loads(
+            Path(prior_gate["reconciliation"]["authorization"]).read_text())
+        for key in ("manifestPath", "sealReceiptPath", "aggregateReceiptPath"):
+            reused_snapshot_authorization[key] = prior_authorization[key]
+        reused_snapshot_path = expanded_root / "reused-snapshot-authorization.private.json"
+        put(reused_snapshot_path, reused_snapshot_authorization)
+        reused_snapshot = json.loads(json.dumps(authority))
+        reused_snapshot["successor"]["authorization"] = {
+            "path": str(reused_snapshot_path), "sha256": sha(reused_snapshot_path)}
+        with self.assertRaisesRegex(
+                persistence_gate.Denied, "administrative_succession_fresh_snapshot"):
+            persistence_gate.validate_administrative_succession_authority(reused_snapshot)
+
+    def test_rolled_back_cutover_successor_uses_durable_rollback_after_aggregate(self):
+        self.rolled_back_cutover_successor()
+        self.driver.preflight()
+        self.driver.failpoints.add("read_state_cutover_after_aggregate")
+        with self.assertRaisesRegex(
+                deploy.Denied, "injected:read_state_cutover_after_aggregate"):
+            self.driver.activate()
+        journal = self.driver._journal_read()
+        self.assertEqual("ROLLED_BACK", journal["state"])
+        self.assertEqual("durableRollback", journal["rollback"]["releaseRole"])
+        for component in deploy.COMPONENTS:
+            self.assertEqual(self.rollback,
+                             self.driver._selection_snapshot(component)["releaseId"])
+
+    def test_rolled_back_cutover_successor_preserves_compiled_artifact_identity(self):
+        self.rolled_back_cutover_successor()
+        candidate_manifest = self.releases / self.candidate / "manifest.json"
+        value = json.loads(candidate_manifest.read_text())
+        value["durablePersistence"]["artifacts"]["runner"]["sha256"] = "0" * 64
+        candidate_manifest.chmod(0o644)
+        put(candidate_manifest, value, 0o444)
+        with self.assertRaisesRegex(
+                deploy.Denied, "durable_persistence_compiled_artifact:runner"):
+            self.driver.preflight()
+        self.assertFalse(self.transaction.exists())
 
     def test_read_state_cutover_seals_legitimate_final_cb_write_after_quiesce(self):
         gate = self.enable_read_state_cutover()

@@ -721,8 +721,55 @@ def materialize_authorization_relocation(request_path: Path, request_sha256: str
             "relocationSha256": relocation_sha, "destinationSha256": source["sha256"]}
 
 
+def materialize_administrative_succession(request_path: Path,
+                                          request_sha256: str) -> dict:
+    request = private_json(request_path, request_sha256)
+    keys = {"schemaVersion", "kind", "candidateIdentity", "persistentRoot",
+            "priorAttempt", "successor", "outputPath"}
+    if (set(request) != keys or request.get("schemaVersion") != 1 or
+            request.get("kind") !=
+            "CONVERTA_DURABLE_READ_STATE_ADMINISTRATIVE_SUCCESSION_REQUEST_V1"):
+        raise RuntimeError("administrative_succession_request_schema")
+    output = Path(str(request.get("outputPath", "")))
+    if not output.is_absolute() or not output.parent.is_dir():
+        raise RuntimeError("administrative_succession_output")
+    parent = output.parent.lstat()
+    if (output.parent.is_symlink() or not stat.S_ISDIR(parent.st_mode) or
+            stat.S_IMODE(parent.st_mode) != 0o700 or
+            (parent.st_uid, parent.st_gid) != (os.geteuid(), os.getegid())):
+        raise RuntimeError("administrative_succession_custody")
+    gate_path = Path(__file__).with_name("durable-runtime-persistence-gate.py")
+    spec = importlib.util.spec_from_file_location(
+        "read_state_administrative_succession_gate", gate_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("administrative_succession_gate_load")
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    authority = {key: value for key, value in request.items() if key != "outputPath"}
+    authority["kind"] = gate.ADMINISTRATIVE_SUCCESSION_KIND
+    try:
+        report = gate.validate_administrative_succession_authority(
+            authority, require_fresh_snapshot=True)
+    except gate.Denied as error:
+        raise RuntimeError(str(error)) from error
+    authority_sha = publish(output, authority)
+    published = private_json(output, authority_sha)
+    try:
+        readback = gate.validate_administrative_succession_authority(
+            published, require_fresh_snapshot=True)
+    except gate.Denied as error:
+        raise RuntimeError(str(error)) from error
+    if readback != report:
+        raise RuntimeError("administrative_succession_readback")
+    return {"state": "ADMINISTRATIVE_SUCCESSION_MATERIALIZED",
+            "administrativeSuccessionSha256": authority_sha,
+            "priorOperationId": report["priorOperationId"],
+            "successorOperationId": report["successorOperationId"],
+            "destinationCount": report["destinationCount"]}
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(); parser.add_argument("action", choices=("prepare-provision", "provision", "prepare", "materialize", "materialize-external-admission-authority", "materialize-authorization-relocation")); parser.add_argument("path"); parser.add_argument("sha256")
+    parser = argparse.ArgumentParser(); parser.add_argument("action", choices=("prepare-provision", "provision", "prepare", "materialize", "materialize-external-admission-authority", "materialize-authorization-relocation", "materialize-administrative-succession")); parser.add_argument("path"); parser.add_argument("sha256")
     parser.add_argument("--owner-authorization"); parser.add_argument("--owner-authorization-sha256")
     args = parser.parse_args()
     if args.action == "prepare-provision": result = prepare_provision(Path(args.path), args.sha256)
@@ -731,6 +778,8 @@ def main() -> None:
         result = materialize_external_admission_authority(Path(args.path), args.sha256)
     elif args.action == "materialize-authorization-relocation":
         result = materialize_authorization_relocation(Path(args.path), args.sha256)
+    elif args.action == "materialize-administrative-succession":
+        result = materialize_administrative_succession(Path(args.path), args.sha256)
     else:
         if not args.owner_authorization or not args.owner_authorization_sha256: raise RuntimeError("owner_authorization_required")
         if args.action == "provision":

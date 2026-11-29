@@ -1823,6 +1823,18 @@ rebuild quando autentica separadamente target/release, Gate V5, autoridade
 compilada e driver sucessor; o runtime manifest vincula esse control plane e usa
 o novo papel temporal sem editar o pacote instalado.
 
+Também é negativa obrigatória `transação ROLLED_BACK → alteração administrativa
+tratada como nova autoridade compilada`. O produtor canônico da sucessão reabre
+journal terminal, Gate V5, runtime anterior, plano V2 e V3; exige aggregate
+anterior ausente, predecessora recuperada, nova operação, mesmos destinos e
+tenants, fontes em subconjunto estrito, anonimização preservada e novos caminhos
+de snapshot/seal/aggregate. O consumidor mantém igualdade exata de candidata,
+rollback, raiz, PM2 e hashes compilados. A prova integrada deve atravessar
+preflight, CAS dos destinos parciais, aggregate completo, activation, rollback,
+acceptance, finalize, retirement e toda a cadeia até closure, e negar reuso da
+transação ou da fotografia terminal, ausência de autorização, ampliação de fontes
+e drift dos artefatos instalados.
+
 No primeiro cutover, a matriz separa quatro autoridades temporais: (A) o grafo
 histórico vigente, no qual CB/ED74 estão selecionados e 41D é o rollback imediato
 da última ativação concluída; (B) o plano futuro, no qual CB é predecessora, A+B

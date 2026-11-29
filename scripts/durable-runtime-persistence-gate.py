@@ -35,6 +35,12 @@ AUTHORIZATION_RELOCATION_CONSUMERS = [
     "converta-deploy.py::_read_state_snapshot_authorization",
     "converta-deploy.py::_seal_read_state_snapshot",
 ]
+ADMINISTRATIVE_SUCCESSION_KIND = (
+    "CONVERTA_DURABLE_READ_STATE_ADMINISTRATIVE_SUCCESSION_V1"
+)
+ADMINISTRATIVE_SUCCESSION_REQUEST_KIND = (
+    "CONVERTA_DURABLE_READ_STATE_ADMINISTRATIVE_SUCCESSION_REQUEST_V1"
+)
 
 
 class Denied(RuntimeError):
@@ -177,6 +183,257 @@ def resolve_cutover_authorization(
             receipt.get("destination") != source or receipt.get("bytes") != len(raw)):
         deny("authorization_relocation_receipt")
     return destination_path, source_sha, relocation
+
+
+def _entry_identity(entry: dict[str, Any]) -> tuple[str, str, str]:
+    scope = entry.get("scope")
+    if not isinstance(scope, dict) or scope.get("type") not in {"shared", "assigned"}:
+        deny("administrative_succession_entry_scope")
+    expected_scope = ({"type"} if scope.get("type") == "shared"
+                      else {"type", "assignedUserId"})
+    if set(scope) != expected_scope:
+        deny("administrative_succession_entry_scope")
+    return (str(entry.get("tenantId", "")),
+            json.dumps(scope, sort_keys=True, separators=(",", ":")),
+            str(entry.get("destinationPath", "")))
+
+
+def _authorization_entries(value: dict[str, Any], predicate: str) -> dict[tuple[str, str, str], dict[str, Any]]:
+    entries = value.get("entries")
+    if not isinstance(entries, list) or not entries:
+        deny(predicate)
+    indexed: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            deny(predicate)
+        identity = _entry_identity(entry)
+        if not identity[0] or not identity[2] or identity in indexed:
+            deny(predicate)
+        indexed[identity] = entry
+    return indexed
+
+
+def _source_identity(source: dict[str, Any]) -> tuple[str, str, str]:
+    root = source.get("root")
+    if (not isinstance(root, dict) or not isinstance(root.get("path"), str) or
+            not isinstance(source.get("releaseId"), str) or
+            not isinstance(source.get("path"), str)):
+        deny("administrative_succession_source")
+    return source["releaseId"], source["path"], root["path"]
+
+
+def validate_administrative_succession_authority(
+    authority: dict[str, Any], *, request: dict[str, Any] | None = None,
+    require_fresh_snapshot: bool = False,
+) -> dict[str, Any]:
+    """Authenticate a reduced administrative retry after a terminal rollback.
+
+    The immutable candidate and its compiled Gate V5 remain the authority for
+    executable bytes.  This authority may only replace the administrative
+    reconciliation attempt with a new, owner-bound strict source reduction.
+    """
+    keys = {"schemaVersion", "kind", "candidateIdentity", "persistentRoot",
+            "priorAttempt", "successor"}
+    if (set(authority) != keys or authority.get("schemaVersion") != 1 or
+            authority.get("kind") != ADMINISTRATIVE_SUCCESSION_KIND):
+        deny("administrative_succession_schema")
+    candidate = authority.get("candidateIdentity")
+    if (not isinstance(candidate, dict) or
+            set(candidate) != {"generationId", "targetCommit"} or
+            not isinstance(candidate.get("generationId"), str) or
+            not re.fullmatch(r"[0-9a-f]{40}", str(candidate.get("targetCommit", "")))):
+        deny("administrative_succession_candidate")
+    root = authority.get("persistentRoot")
+    if not isinstance(root, str) or not Path(root).is_absolute():
+        deny("administrative_succession_root")
+    prior = authority.get("priorAttempt")
+    successor = authority.get("successor")
+    prior_keys = {"transactionRoot", "journal", "runtimeManifest", "gate",
+                  "operationId", "aggregateReceiptPath"}
+    successor_keys = {"transactionRoot", "plan", "authorization", "operationId",
+                      "policy"}
+    binding_keys = {"path", "sha256"}
+    if (not isinstance(prior, dict) or set(prior) != prior_keys or
+            not isinstance(successor, dict) or set(successor) != successor_keys or
+            any(not isinstance(prior.get(name), dict) or
+                set(prior[name]) != binding_keys
+                for name in ("journal", "runtimeManifest", "gate")) or
+            any(not isinstance(successor.get(name), dict) or
+                set(successor[name]) != binding_keys
+                for name in ("plan", "authorization"))):
+        deny("administrative_succession_binding")
+    prior_root = Path(str(prior.get("transactionRoot", "")))
+    successor_root = Path(str(successor.get("transactionRoot", "")))
+    if (not prior_root.is_absolute() or not successor_root.is_absolute() or
+            prior_root == successor_root or successor.get("policy") != "CB_ONLY"):
+        deny("administrative_succession_transaction")
+
+    journal = private_json(Path(prior["journal"]["path"]), prior["journal"]["sha256"])
+    binding = journal.get("binding")
+    transition = journal.get("readStateCutover")
+    previous_releases = journal.get("previous", {}).get("releases")
+    if (journal.get("state") != "ROLLED_BACK" or not isinstance(binding, dict) or
+            binding.get("release") != candidate["generationId"] or
+            binding.get("target") != candidate["targetCommit"] or
+            binding.get("transactionRoot") != str(prior_root) or
+            not isinstance(transition, dict) or transition.get("state") != "RECOVERED" or
+            transition.get("operationId") != prior.get("operationId") or
+            journal.get("rollback", {}).get("releaseRole") != "predecessor" or
+            not isinstance(previous_releases, dict) or
+            set(previous_releases) != {"api", "frontend"} or
+            len(set(previous_releases.values())) != 1):
+        deny("administrative_succession_terminal_journal")
+    predecessor = previous_releases["api"]
+
+    prior_runtime = private_json(Path(prior["runtimeManifest"]["path"]),
+                                 prior["runtimeManifest"]["sha256"])
+    if binding.get("runtimeManifest") != prior["runtimeManifest"]["path"]:
+        deny("administrative_succession_prior_runtime_path")
+    if (binding.get("runtimeManifestSha256") != prior["runtimeManifest"]["sha256"] or
+            journal.get("preflight", {}).get("runtimeManifestSha256") !=
+            prior["runtimeManifest"]["sha256"]):
+        deny("administrative_succession_prior_runtime_sha256")
+    if prior_runtime.get("durablePersistence") != {
+            "request": prior["gate"]["path"],
+            "requestSha256": prior["gate"]["sha256"],
+    }:
+        deny("administrative_succession_prior_gate_binding")
+    admission_binding = prior_runtime.get("durablePersistenceAdmission")
+    if (not isinstance(admission_binding, dict) or
+            set(admission_binding) != {"request", "requestSha256"}):
+        deny("administrative_succession_admission")
+    admission = private_json(Path(admission_binding["request"]),
+                             admission_binding["requestSha256"])
+    if (admission.get("schemaVersion") != 5 or admission.get("kind") != KIND_V5 or
+            admission.get("candidateIdentity") != candidate):
+        deny("administrative_succession_admission")
+    prior_gate = private_json(Path(prior["gate"]["path"]), prior["gate"]["sha256"])
+    if (prior_gate.get("schemaVersion") != 3 or prior_gate.get("kind") != KIND_V3 or
+            prior_gate.get("persistentRoot", {}).get("path") != root or
+            prior_gate.get("reconciliation", {}).get("operationId") !=
+            prior.get("operationId") or
+            prior_gate.get("reconciliation", {}).get("receipt") !=
+            prior.get("aggregateReceiptPath")):
+        deny("administrative_succession_prior_gate")
+    prior_aggregate = Path(str(prior.get("aggregateReceiptPath", "")))
+    if (not prior_aggregate.is_absolute() or prior_aggregate.exists() or
+            prior_aggregate.is_symlink()):
+        deny("administrative_succession_prior_aggregate")
+    prior_authorization_path, prior_authorization_sha, _ = resolve_cutover_authorization(
+        prior_gate, admission=admission, candidate_identity=candidate,
+        transaction_root=prior_root)
+    prior_authorization = private_json(prior_authorization_path,
+                                       prior_authorization_sha)
+
+    plan = private_json(Path(successor["plan"]["path"]), successor["plan"]["sha256"])
+    authorization = private_json(Path(successor["authorization"]["path"]),
+                                 successor["authorization"]["sha256"])
+    operation = successor.get("operationId")
+    if (not isinstance(operation, str) or not operation or
+            operation == prior.get("operationId") or
+            plan.get("schemaVersion") != 2 or plan.get("kind") !=
+            "CONVERTA_READ_STATE_CUTOVER_ADMIN_PLAN_V2" or
+            plan.get("operationId") != operation or
+            plan.get("persistentRoot", {}).get("path") != root or
+            authorization.get("schemaVersion") != 3 or authorization.get("kind") !=
+            "CONVERTA_INBOX_READ_STATE_CUTOVER_AUTHORIZATION_V3" or
+            authorization.get("operationId") != operation or
+            authorization.get("persistentRoot", {}).get("path") != root):
+        deny("administrative_succession_successor_authority")
+    owner_binding = authorization.get("administrativeAuthority")
+    if not isinstance(owner_binding, dict) or set(owner_binding) != binding_keys:
+        deny("administrative_succession_owner_binding")
+    owner = private_json(Path(owner_binding["path"]), owner_binding["sha256"])
+    tenants = sorted({entry.get("tenantId") for entry in plan.get("entries", [])
+                      if isinstance(entry, dict)})
+    if (owner.get("schemaVersion") != 1 or owner.get("kind") !=
+            "CONVERTA_READ_STATE_CUTOVER_AUTHORIZE_ONCE_V1" or
+            owner.get("decision") != "AUTHORIZE_ONCE" or
+            owner.get("planSha256") != successor["plan"]["sha256"] or
+            owner.get("approvedPersistentRoot") != root or
+            owner.get("approvedTenants") != tenants or
+            not isinstance(owner.get("owner"), str) or not owner["owner"].strip()):
+        deny("administrative_succession_owner_authorization")
+
+    prior_entries = _authorization_entries(
+        prior_authorization, "administrative_succession_prior_entries")
+    successor_entries = _authorization_entries(
+        authorization, "administrative_succession_successor_entries")
+    plan_entries = _authorization_entries(plan, "administrative_succession_plan_entries")
+    if set(successor_entries) != set(prior_entries) or set(plan_entries) != set(prior_entries):
+        deny("administrative_succession_scope_expansion")
+    prior_releases = set(prior_authorization.get("authorizedSourceReleases", []))
+    successor_releases = set(authorization.get("authorizedSourceReleases", []))
+    if (not prior_releases or successor_releases != {predecessor} or
+            not successor_releases < prior_releases or
+            plan.get("authorizedSourceReleases") != sorted(successor_releases) or
+            authorization.get("authorizedSourceReleases") != sorted(successor_releases)):
+        deny("administrative_succession_source_reduction")
+    for identity in sorted(prior_entries):
+        old = prior_entries[identity]
+        current = successor_entries[identity]
+        planned = plan_entries[identity]
+        old_sources = {_source_identity(item) for item in old.get("sources", [])}
+        current_sources = {_source_identity(item) for item in current.get("sources", [])}
+        planned_sources = {
+            (str(item.get("releaseId", "")), str(item.get("path", "")),
+             str(item.get("rootPath", "")))
+            for item in planned.get("sources", []) if isinstance(item, dict)
+        }
+        if (not current_sources or not current_sources <= old_sources or
+                current_sources != planned_sources or
+                current.get("anonymizationAuthority", {}).get("sha256") !=
+                old.get("anonymizationAuthority", {}).get("sha256") or
+                planned.get("anonymizationAuthority", {}).get("sha256") !=
+                current.get("anonymizationAuthority", {}).get("sha256")):
+            deny("administrative_succession_entry_reduction")
+    if (authorization.get("manifestPath") == prior_authorization.get("manifestPath") or
+            authorization.get("sealReceiptPath") == prior_authorization.get("sealReceiptPath") or
+            authorization.get("aggregateReceiptPath") ==
+            prior_authorization.get("aggregateReceiptPath")):
+        deny("administrative_succession_fresh_snapshot")
+    if (require_fresh_snapshot and any(
+                Path(str(authorization.get(name, ""))).exists() or
+                Path(str(authorization.get(name, ""))).is_symlink()
+                for name in ("manifestPath", "sealReceiptPath", "aggregateReceiptPath"))):
+        deny("administrative_succession_fresh_snapshot")
+    if request is not None:
+        request_reconciliation = request.get("reconciliation", {})
+        if (request.get("persistentRoot", {}).get("path") != root or
+                request_reconciliation.get("operationId") != operation or
+                request_reconciliation.get("authorization") !=
+                successor["authorization"]["path"] or
+                request_reconciliation.get("authorizationSha256") !=
+                successor["authorization"]["sha256"] or
+                request_reconciliation.get("manifest") !=
+                authorization.get("manifestPath") or
+                request_reconciliation.get("receipt") !=
+                authorization.get("aggregateReceiptPath") or
+                request_reconciliation.get("sealReceipt") !=
+                authorization.get("sealReceiptPath") or
+                request_reconciliation.get("destinationCount") != len(successor_entries) or
+                request.get("unreconciledReleaseDependencies") !=
+                sorted(successor_releases)):
+            deny("administrative_succession_runtime_binding")
+    return {"predecessorReleaseId": predecessor,
+            "destinationCount": len(successor_entries),
+            "authorizedSourceReleases": sorted(successor_releases),
+            "priorOperationId": prior["operationId"],
+            "successorOperationId": operation}
+
+
+def resolve_administrative_succession(
+    request: dict[str, Any], *, require_fresh_snapshot: bool = False,
+) -> dict[str, Any] | None:
+    binding = request.get("administrativeSuccession")
+    if binding is None:
+        return None
+    if not isinstance(binding, dict) or set(binding) != {"path", "sha256"}:
+        deny("administrative_succession_binding")
+    authority = private_json(Path(str(binding.get("path", ""))),
+                             str(binding.get("sha256", "")))
+    return validate_administrative_succession_authority(
+        authority, request=request, require_fresh_snapshot=require_fresh_snapshot)
 
 
 def confined_outside(root: Path, release_roots: list[Path]) -> None:
@@ -335,8 +592,10 @@ def validate(request: dict[str, Any], invoked_phase: str | None = None) -> dict[
                (external and "cutover" in request))
     pending_compiled = request.get("schemaVersion") == 5
     relocation = request.get("authorizationRelocation") is not None
-    required = common | ({"phase"} if legacy else {"requiredPhases"}) | ({"cutover"} if cutover else set()) | ({"externalAdmissionAuthority"} if external else set()) | ({"candidateIdentity"} if pending_compiled else set()) | ({"authorizationRelocation"} if relocation else set())
+    succession = request.get("administrativeSuccession") is not None
+    required = common | ({"phase"} if legacy else {"requiredPhases"}) | ({"cutover"} if cutover else set()) | ({"externalAdmissionAuthority"} if external else set()) | ({"candidateIdentity"} if pending_compiled else set()) | ({"authorizationRelocation"} if relocation else set()) | ({"administrativeSuccession"} if succession else set())
     if (set(request) != required or (relocation and request.get("schemaVersion") != 3) or
+            (succession and request.get("schemaVersion") != 3) or
             (legacy and request.get("kind") != KIND) or
             (not legacy and not cutover and not external and
              (request.get("schemaVersion") != 2 or request.get("kind") != KIND_V2)) or
@@ -354,6 +613,9 @@ def validate(request: dict[str, Any], invoked_phase: str | None = None) -> dict[
     phase = invoked_phase or declared_phases[0]
     if phase not in PHASES or phase not in declared_phases:
         deny("request_phase")
+    succession_report = (resolve_administrative_succession(
+        request, require_fresh_snapshot=phase in {"qualification", "admission", "preflight"})
+        if succession else None)
     if request.get("surface") != "INBOX_READ_STATE_V1":
         deny("request_surface")
     root_value = request.get("persistentRoot")
@@ -524,6 +786,10 @@ def validate(request: dict[str, Any], invoked_phase: str | None = None) -> dict[
         report["compiledArtifactState"] = PENDING_COMPILED_STATE
     if relocation:
         report["authorizationRelocation"] = "VERIFIED"
+    if succession_report is not None:
+        report["administrativeSuccession"] = {
+            "state": "VERIFIED", **succession_report,
+        }
     if external:
         report["observationSource"] = (
             "AUTHENTICATED_REMOTE_PROVISION_RECEIPT" if phase == "admission" else

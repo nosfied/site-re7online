@@ -3510,7 +3510,40 @@ class Driver:
                     runtime_binding != {"path": str(physical), "sha256": physical_sha}):
                 deny(f"durable_persistence_compiled_artifact:{label}")
             expected["cutover"][label] = runtime_binding
-        if runtime_request != expected:
+        if "administrativeSuccession" not in runtime_request:
+            if runtime_request != expected:
+                deny("durable_persistence_temporal_derivation")
+            return
+
+        helper_path = Path(__file__).resolve().with_name(
+            "durable_persistence_enforcement.py")
+        spec = importlib.util.spec_from_file_location(
+            "durable_persistence_succession_enforcement", helper_path)
+        if spec is None or spec.loader is None:
+            deny("administrative_succession_helper")
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+        succession = helper.validate_administrative_succession(
+            runtime_request, deny, base=helper_path.parent)
+        if not isinstance(succession, dict):
+            deny("administrative_succession_authority")
+        predecessor_releases = manifest.get("predecessorReleases")
+        if (not isinstance(predecessor_releases, dict) or
+                {value.get("releaseId") for value in predecessor_releases.values()
+                 if isinstance(value, dict)} !=
+                {succession.get("predecessorReleaseId")}):
+            deny("administrative_succession_predecessor")
+
+        # The candidate, compiled artifacts, persistent root, rollback and PM2
+        # authorities remain byte-for-byte derived from Gate V5.  Only the
+        # explicitly authenticated administrative attempt may change.
+        mutable = {"reconciliation", "unreconciledReleaseDependencies",
+                   "authorizationRelocation", "administrativeSuccession"}
+        immutable_runtime = {key: value for key, value in runtime_request.items()
+                             if key not in mutable}
+        immutable_expected = {key: value for key, value in expected.items()
+                              if key not in mutable}
+        if immutable_runtime != immutable_expected:
             deny("durable_persistence_temporal_derivation")
 
     def _effective_cutover_authorization(
