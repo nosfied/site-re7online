@@ -1,0 +1,2785 @@
+{
+  "schemaVersion": 1,
+  "kind": "CONVERTA_LIFECYCLE_DEBT_RECOVERY_ADMINISTRATIVE_INVENTORY_V1",
+  "observedDate": "2026-11-29",
+  "productionState": "A+B_ACTIVE_PRODUCTION_PRESERVED",
+  "prunableWorktreeRecords": [
+    {
+      "name": "re7-deploy-artifact-lifecycle",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-doc-joint-retention-20261027",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-builder-install-5958f197",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-ops-9614",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-two-fronts-base",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-retirement-lock-fix",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-front-a",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-channel-plan-2410771",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-campaign-recipient-continuity",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-demo-meta-app-id-docs",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-36b-terminal-record",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-lock-adoption",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-privacy-34-prep-20261120",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-e15-attestation-fix",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-doc-video-previdencia-20261024",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-base-check",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-template-media-ux-hardening",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-meta-inbound-readiness-console",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-readiness-gate",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-cra-final-status",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-meta-upload-session-signature",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-a62-deploy-reconcile",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pm2-definition-contamination",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-template-media-campaigns",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-control-5ea7fa45",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pr374-operational",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-generation-retirement-map-copy",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p00-release-0fdec8b0",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pr371-operational",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-deploy-prep-ec2a9fde",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-readstate-cutover-driver",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-finalize-reconcile-3a4c",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-capacity-policy-911a",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-capacity-audit-9e251046",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-minimal-deploy-driver-v1",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-contacts-phone-hardening",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p00d-existing-standard-post409",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-template-admin-sync-ordering",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-durable-proc-v1",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-doc-media-deploy",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-b58ed195-preservation",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-campaign-terminal-state",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-doc-reactivation-5c339b2e",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p00-ten-terminal-docs",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-legacy-bootstrap-436ef22b",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-ufrn6306-fix",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pr370-pilot",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-meta-homologation-audit-ce29c1c3",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-worker-package-audit-operation",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-p00d-staging-mode-contract",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-crm-helper-install-proof-recovery",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p0-worker-pm2-log-identity",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-docs-c085-deployed",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-doc-cleanup-batch-20261025",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-b96-sentinel-finalize",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-doc-d7de-capacity-20261024",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-builder-authority-base",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-41d-canonical-docs-20261120",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-external-readstate-authority-20261125",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-prep-3630e16",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pr388-control",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-f160-control-plane",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-prep-d436239e",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-dynamic-crm-e2e",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pr351-base",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-release-role-reconciliation",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-vercel-lineage-audit",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p00d-schema-parity-functional",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-a959-overlay-contract",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-preparation-artifact-lifecycle",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-health-route-fix-69fdf2dc",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-privacy-hardening-20261120",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-meta-backfill-7339b143",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-pr435",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p00-historical-five",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-capacity-three-archives-successor-complete",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-three-component-acceptance",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-capacity-execute-terminal-deny",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-a959-merge-0d532f0b",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-pr-cache-41d70b53",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-control-bd83b8b5",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-three-component-pipeline",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-campaign-draft-recovery-pagination",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p0-real-pm2-integration",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-36b-runtime-cache-finalize",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-campaign-nov03-incident",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-campaign-131049",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-contacts-campaigns-prod-delivery",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-postmerge-7e968da7",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-generation-lifecycle-2cfde5f",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pr367-integrated",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-rollback-preparation-lifecycle-17cc",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-crm-staging-audit-package",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-capacity-recovery-control-plane",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-immutable-control-6e10975",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-privacy-34-closure-docs",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-vercel-hygiene",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-worker-package-audit-binding",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-frontend-only-executor",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pr195-baseline-311efd7",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-control-custody-sanitized",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-fa10-runtime-cache-finalize",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pm2-role-scoped-allowlist",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pr199-postmerge-3a87c7e0",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-fixed-release-f5028de1-source",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-capacity-execute-containment",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-control-8db7090d",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-capacity-36b-volume",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-vercel-main-hygiene",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-ab-readstate-backup",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-baseline-fa507",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p00-five-terminal-docs",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-readstate-durability",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-a959-receipt-628",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "source2",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-ab-readstate-authorities",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-fixed-current-driver",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-privacy-finalize-cache-cb3721d4",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-campaign-flow-integrity",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "source3",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-docs-17cc-deployed",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-overlay-contract",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p0-external-requalification",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p00d-existing-standard-reconciliation",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-anonymization-counters",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-builder-authority-20261120",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-campaign-suspension-scope",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-crm-rich-graph-projection",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-campaign-deploy-911a",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-frontend-merge-35c583cb",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-update-pipeline-standard",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p00-six-generation-chain",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-a838-builder-proc-review",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-privacy-frontend-20261120",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-prep-ef7db111",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-cb-ci-base",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-template-media-upload-diagnostics",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p00-five-prod-qualification",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-integrated-4e55c9d",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-api-runtime-env-reconcile",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pr248-merged",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-b96-absent-role-reconciliation",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-multibatch-setbased-500",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-crm-campaign-inbox-followup",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-external-builder-consolidation",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-a959-merge-628",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-postmerge-e2e-e2e7f17",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-control-69fdf2dc",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pr195-singleflight-hotfix",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p00-workers-campaign-docs",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-zero-eligible-crm",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-fixed-current-acceptance-successor",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-release-producer-7e968da7",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-pr427-operational",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-docs-external-3-component-20261115",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-doc-video-v2-homologation",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-multibatch-homologation",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-retirement-tenant-scope",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pr198-postmerge-5c339b2e",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-external-builder-docs-20261118",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-campaign-audience-integral-draft",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "source",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-contacts-campaigns-ux",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-config-contract-a62",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-crm-helper-proof-permission",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pm2-dump-env-pr",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-ef7-audit-terminal",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pr195-postmerge-311efd7d",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-preventive-clean-46c85627",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-deploy-control-worktree-lifecycle",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-ab-rollback-compatible",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-b96-sentinel-closure",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p00-b96-reconciliation-review",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-template-submission-reconcile",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-release-36b94c6",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-capacity-cardinality-9e251046",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-worker-package-materializer-parity",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-e1-2b",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-a838-failed-build-disposition",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-capacity-manifest-disposition",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "source1",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pr372-operational",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-front-b",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-meta-dbfirst-fix-20261118",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-campaign-911a-deployed-docs",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-empty-transaction-helper-proof",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-ed74-runtime-cache-reconciliation",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pr401-integrated",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-b96-prior-evidence-materialization",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-123ba7-prep-control",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p00-nine-prepare",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-campaign-cancelled-reconciliation",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-reconciliation-v5",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-retention-closure-203b3fe4",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-p1-backup-remediation",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-provision-contract-6a5839e",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-retirement-check-0c0a307a",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-b96-sanitized-docs",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-enable-workflow-dispatch-main",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-tenant-meta-app-id",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-d7-retirement-pilot",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p00-b96-reconciliation-package",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-prep-688d25e5",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p00d-schema-parity-proposal",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-postmerge-a62da468",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-campaign-flow-followup",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-cb3721d4-docs",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-prep-d7de6453",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-finalize-request-materializer",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p00-handoff-confirmation",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-p00-four-terminal",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-worker-package-tree-auth",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-channel-account-prerequisite",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-e3f4-baseline",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pr308-review",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-inactive-crm-staging-disposition",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-capacity-c58dcb7a",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-lead-only-exclusion",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-release-b8d",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-durable-builder-root-p0",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pr373-operational",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-e1-2b-base",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-capacity-ef7-disposition",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "converta-pr444-ci-filter-20261125",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-a959-v4-control",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-deploy-control-copy-disposition",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-deploy-c085e53f",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-control-32a1f1cc",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-cra-final-ops",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-pr399-audit",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    },
+    {
+      "name": "re7-campaign-785-deployed-docs",
+      "classification": "ELIGIBLE_FOR_CANONICAL_GIT_PRUNE",
+      "reason": "gitdir file points to non-existent location",
+      "authorized": false
+    }
+  ],
+  "historicalLifecycles": [
+    {
+      "control": "23a7c0a9725d",
+      "classification": "REQUIRES_REVIEW",
+      "reason": "external admission staging"
+    },
+    {
+      "control": "41d70b5368bc",
+      "classification": "PRESERVE",
+      "reason": "historical rollback authority; bytecode cache present"
+    },
+    {
+      "control": "433b407d796d",
+      "classification": "REQUIRES_REVIEW",
+      "reason": "first-cutover preflight staging"
+    },
+    {
+      "control": "5ad85d7ad0e4",
+      "classification": "PRESERVE",
+      "reason": "P1 backup installation authority"
+    },
+    {
+      "control": "88a5e8b721f1",
+      "classification": "REQUIRES_REVIEW",
+      "reason": "FA10 preflight staging"
+    },
+    {
+      "control": "b8d284b6b2e2",
+      "classification": "PRESERVE",
+      "reason": "private untracked control evidence"
+    },
+    {
+      "control": "c0216eca6691",
+      "classification": "PRESERVE",
+      "reason": "FA10 finalization continuation"
+    },
+    {
+      "control": "dda6fad64e9c",
+      "classification": "REQUIRES_REVIEW",
+      "reason": "first-cutover temporal staging"
+    },
+    {
+      "control": "f847825969b4",
+      "classification": "PRESERVE",
+      "reason": "privacy finalization staging"
+    }
+  ],
+  "branches": [
+    {
+      "name": "campaign-composer-result-truth-clean-20260918",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "campaign-flow-followup-local",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "campaign-flow-integrity-20260921",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "campaign-result-truth-12-13-hotfix-20260918",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "canonical-identity-p1-delivery-20260917",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "chore/deploy-vps-hardening",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "chore/deploy-vps-health-retry",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "chore/prisma-noise-reduction",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "chore/rate-limit-webhook-admin",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "codex/p00d-staging-mode-contract-20261124",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "compat/cb3721d4-ci-base",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "contacts-campaigns-clean-delivery-20260918",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "contacts-campaigns-dynamic-prod-delivery-20260919",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "contacts-campaigns-integration-20260918",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "contacts-campaigns-ux-refinement-20260919",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "contacts-csv-phone-integrity-20260919",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "cra-crm-import-canonical-20260917",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "cra-crm-import-corrective-20260917",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "cra-pr-final-status-20260918",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "cra-pr-final-status-docs-20260918",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "crm-origin-csv-campaign-guards-20260923",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "develop",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/36b-control-custody-sanitized",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/36b94c6d-deployed-sanitized",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/41d-canonical-state-post-reboot-20261120",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/b96-sanitized-20261103",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/campaign-17cc-deployed-sanitized",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/campaign-785-deployed-sanitized",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/campaign-911a-deployed-sanitized",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/capacity-36b-deny-volume",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "docs/capacity-execute-terminal-deny",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/capacity-three-archives-successor-complete",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/cb3721d4-release-consolidation",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/crm-contacts-c085-deployed-20261021",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/crm-contacts-deployed-20261020",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/d7-retirement-pilot-20261106",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/d7de6453-deploy-capacity-20261024",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "docs/demo-converta-meta-app-id-configured-20261024",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/ef7db111-audit-terminal-20261101",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/external-3-component-operational-clarity-20261115",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/external-builder-canonical-closure-20261118",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/external-builder-consolidation-20261117",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/external-pipeline-requalification-20261115",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/inbox-read-state-human-assignment-priorities-20261121",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/joint-retention-regularized-20261027",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/ops-env-e2e-notes",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/p00-b96-reconciliation-review",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/p00-ef7db111-qualification",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "docs/p00-five-terminal-20261114",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/p00-four-release-terminal-20261107",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "docs/p00-ten-terminal-20261114",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/p00-terminal-closure-and-project-handoff-20261114",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/p00-workers-campaign-continuity-20261114",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/p00d-existing-standard-post409-20261116",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "docs/p00d-existing-standard-reconciliation-20261116",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "docs/p00d-schema-parity-proposal-20261118",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/privacy-34-closure-20261121",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/reactivation-5c339b2e-20261022",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/template-media-technical-deploy-20261021",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/video-previdencia-homologation-20261024",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/video-previdencia-v2-homologation-20261024",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/vps-cleanup-batch-20261025",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "docs/whatsapp-agent-baseline-validation",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "dynamic-crm-real-e2e-20260919",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "feat/ab-readstate-authorities",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "feat/ab-readstate-backup",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "feat/ab-rollback-compatible",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "feat/canonical-external-release-producer",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "feat/canonical-update-pipeline",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "feat/conv-state-shadow",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "feat/crm-contacts-cursor-loading",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "feat/p00d-admission-retirement-schema-parity-20261118",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "feat/readstate-provision-contract-v2",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "feat/template-media-campaigns",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "feat/template-media-ux-hardening",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "feat/tenant-config",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "feat/tenant-onboarding-isolation",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "feat/tenant-runtime-min",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/36b-runtime-cache-finalize",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/a838bd33-builder-proc-observer",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/a959-literal-retention-journal-contract",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/a959-private-data-overlay-contract",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/a959-retention-receipt-reconciliation",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/ab-backup-pm2-blockers-20261127",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/ab-final-operational-path",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/ab-rolledback-temporal-succession-20261129",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/admin-messages-order",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/admin-messages-ordering",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/adopt-empty-canonical-deploy-lock",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/api-runtime-env-allowlist",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/b58ed195-aborted-preflight-preservation",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/b96-absent-role-reconciliation",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/b96-prior-evidence-materialization",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/build-add-types-node",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/build-add-types-node-whatsapp-agent",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/build-tsconfig-node-types",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/builder-authority-continuity-20261120",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/campaign-131049-recipient-continuity",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/campaign-audience-integral-draft",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/campaign-cancelled-crm-reconciliation",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/campaign-draft-recovery-pagination",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/campaign-human-return-inbox-gating",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/campaign-multibatch-setbased-500",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/campaign-nov03-incident",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/campaign-recipient-continuity",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "fix/campaign-suspension-scope",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/campaign-terminal-state-presentation",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/canonical-capacity-recovery-control-plane",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/canonical-immutable-release-20261020",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "fix/canonical-public-api-health-route",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/capacity-cardinality-bounds",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/capacity-ef7-deploy-control-disposition",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/capacity-execute-containment",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/capacity-proc-failure-evidence",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/capacity-worker-package-symlink-auth",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/channel-account-selected-batch",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/ci-tailwind-postcss",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/clear-quote-flow-on-lead-capture",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/closed-preparation-manifest-disposition",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/consume-driver-authority",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/contract-derived-capacity-gate",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "fix/conv-state-clientid-uuid",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/converta-deploy-fixed-current",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/crm-contacts-read-model-set-based",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/crm-helper-install-proof-recovery",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/crm-helper-proof-permission",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/crm-rich-graph-projection",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/cross-host-cutover-authority",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/db-first-channel-account-prerequisite",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/demo-flow-context-coherence",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/demo-flow-priority-no-ai-loop",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/demo-reentry-after-schedule",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/deploy-artifact-lifecycle",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/deploy-control-private-copy-disposition",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/deploy-control-worktree-lifecycle",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/disposable-builder-durable-proc-v1-20261118",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/disposable-builder-observer-attestation-binding",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/durable-builder-root-p0-20261117",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/durable-readstate-release-persistence-20261121",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/e1-2b-inbox-search",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/e2e-attendant-retry",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/e2e-guardrail-bypass",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/e2e-reset-admin-conversation",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/e2e-reset-conversation-state",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/e2e-stability-admin-latency",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/e2e-stability-admin-latency-v2",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/e2e-stepc-flush",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/e2e-stepc-handoff-correlation",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/e2e-stepc-poll",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/e2e-unbound-stepc-vars",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/e2e-wait-lead-open",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/ed74-runtime-cache-reconciliation",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/empty-transaction-helper-proof-profile",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/enable-ci-workflow-dispatch-main",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "fix/external-handoff-three-components-20261115",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/external-handoff-v5-verifier",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/external-readstate-admission-authority-20261125",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/f160-frontend-release-control-plane",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/fa10-runtime-cache-finalize",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/failed-build-worktree-disposition-a838",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/finalize-b96-bound-sentinel",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/finalize-consumed-control-plane-20261129",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/finalize-retirement-sentinel-closure",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/first-cutover-historical-graph-boundary-20261126",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/first-cutover-temporal-identities-20261125",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/fixed-current-acceptance-materialization",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/fixed-current-api-only",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/fixed-current-external-lock-continuation",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/fixed-current-finalize-materializer",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/frontend-draft-selection-release-bound",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "fix/frontend-finalize-pm2-env-precedence",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/generation-retirement-map-copy",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/generation-retirement-prepare-materializer",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/human-assignment-destination-invariant-20261121",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/inactive-crm-staging-disposition",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/ios-inbox-mobile-lab",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "fix/legacy-123ba-contract-bootstrap",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/legacy-a959-v1-preserve-contract",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/legacy-d436-f160-retention-debt",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/lifecycle-debt-recovery-20261129",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/live-readstate-finalize-boundary-20261129",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/mandatory-generation-retirement",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/meta-dbfirst-channel-account-lifecycle-20261118",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/meta-dbfirst-finalize-cache-41d70b53-20261119",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/meta-inbound-readiness-console",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/meta-upload-session-signature",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/minimal-deploy-driver-v1",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/optional-staging-root-policy",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/p0-worker-pm2-log-identity",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/p00-af26-successor-custody-closure",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "fix/p00-capacity-override-impact-matrix",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/p00-handoff-confirmation-runtime-fence",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/p00-historical-five-qualification",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/p00-nine-observation-attempt-02",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/p1-backup-retention-terminal",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/pm2-definition-contamination",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/pm2-role-scoped-env-allowlist",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/preparation-artifact-lifecycle",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/privacy-finalize-cache-contract-cb3721d4",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/privacy-frontend-pending-contract-20261120",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/privacy-subject-anonymization-hardening-20261120",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/readstate-canonical-cutover",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/readstate-durability-cutover",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/release-package-resume-fa639",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "fix/release-producer-private-failure-evidence",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/release-producer-uploads-deploy-reconcile",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/release-role-reconciliation",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/release-runtime-private-data-overlay",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/retention-collector-incident-hardening",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/retirement-autonomous-lock-after-rollback",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/retirement-prepare-batch-cardinality",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/rollback-preparation-lifecycle-adoption",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/summary-quota-uuid-cast",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/template-admin-sync-ordering",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/template-media-upload-diagnostics",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/template-submission-unknown-reconciliation",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/tenant-operational-config-selected-batch",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/tenant-retirement-selected-scope",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/tenant-scoped-meta-app-id",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/three-component-acceptance-materializer",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/three-component-external-pipeline",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/versioned-frontend-only-activation",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/versioned-readiness-gate",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/window-closed-warn-to-info",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/worker-package-audit-closed-binding",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "fix/worker-package-audit-materializer-parity",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "fix/worker-pm2-successor-control-20261115",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "flow-executor-phase1",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "flow-executor-phase2-1",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "flow-executor-quote-hardening",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "hardening/process-global-handlers",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "hardening/rate-limit",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "hotfix/converta-config-manifest-contract",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "hotfix/template-media-single-flight-p2002",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "hybrid-identity-fix",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "hybrid-routing-docs",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "hybrid-routing-passive-fix",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "lead-only-operational-exclusion-20260920",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "lead-only-operational-exclusion-20260921",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "local/pm2-api-source-authority-20261128",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "main",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "onboarding-script",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "operational-queue-domain-20260917",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "operational-queue-domain-rollout-20260918",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "ops-demo-9614-repair-readiness-20260918",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "ops-wrapper-only",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "ops/crm-staging-audit-package",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "ops/worker-package-audit-audit-package",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "pr-11",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "privacy-subject-clean-delivery-20260920",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "quota-hard-cap-mvp",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "quotas-soft",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "rbac-hardening-final",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "review-pr345-merge",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "review-pr351-merge",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "review/campaign-recovery-20260926",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "review/campaign-service-recovery-20260926",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "saas-operational-model",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "tenants-summary",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "tenants-summary-rbac",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "test/three-component-real-pm2-integration",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "token-rotation",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    },
+    {
+      "name": "vercel-deployment-hygiene-20260918",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "vercel-main-hygiene-20260919",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "vercel-production-lineage-audit-20260919",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "wip-flow-builder-ux-deferred-88i6b9",
+      "classification": "PRESERVE_UNMERGED",
+      "authorized": false
+    },
+    {
+      "name": "zero-eligible-crm-eligibility-20260923",
+      "classification": "MERGED_CANDIDATE_FOR_ADMINISTRATIVE_REVIEW",
+      "authorized": false
+    }
+  ],
+  "preservations": [
+    "checkout principal",
+    "seven dirty worktrees",
+    "two stashes",
+    "audit refs",
+    "exclusive commits"
+  ]
+}

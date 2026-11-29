@@ -50,9 +50,9 @@ PRIVILEGED_OBSERVER_SHA256 = "f154dcfebc3d767cbb319dc2c30cf2b125c178401af3775c4d
 DURABLE_PRIVILEGED_OBSERVER_COMMAND = "collect-disposable-builder-durable-v1"
 # Updated after the successor helper and installer are finalized. Keeping the
 # command literal means the installed sudoers rule does not broaden.
-DURABLE_PRIVILEGED_OBSERVER_SHA256 = "d20eb96455af1ecec274f43035acc9d983ee3533fb780bd018a39531fafbda72"
-DURABLE_PRIVILEGED_INSTALLER_SHA256 = "e8c3c62d3a9f208390837df295b11ad72dd59b3fafb30c5469e107330b7d72e0"
-DURABLE_PRIVILEGED_INSTALLATION_KIND = "DISPOSABLE_BUILDER_DURABLE_PROC_V2_INSTALLATION"
+DURABLE_PRIVILEGED_OBSERVER_SHA256 = "a234a141a08397599c263d341bcb9dd448a5e4c5f4d5ef57ae515557dbaf87a1"
+DURABLE_PRIVILEGED_INSTALLER_SHA256 = "ca562def0151e0b56c45ba6046b8e0003f18ef3beda4f8c8587a68f85ce2af2f"
+DURABLE_PRIVILEGED_INSTALLATION_KIND = "DISPOSABLE_BUILDER_DURABLE_PROC_V3_INSTALLATION"
 DURABLE_ROOT_POLICY_SHA256 = "405d613026ce4b65c665f6bd9bdc07d14abc562489460d0417a96878307f4f8c"
 DURABLE_ROOT_CLASS = "DURABLE_LOCAL_EXPLICIT_LIFECYCLE_RETIREMENT"
 DURABLE_ROOT_RETENTION = "PRESERVE_ACROSS_BOOT_UNTIL_EXPLICIT_LIFECYCLE_RETIREMENT"
@@ -955,7 +955,8 @@ def _lock_binding(contract: dict[str, Any], descriptors: list[int]) -> list[dict
 def privileged_process_observation(args: argparse.Namespace, contract: dict[str, Any],
                                    contract_raw: bytes, lifecycle: dict[str, Any],
                                    lifecycle_raw: bytes, descriptors: list[int],
-                                   phase: str) -> dict[str, Any]:
+                                   phase: str,
+                                   recovery: dict[str, Any] | None = None) -> dict[str, Any]:
     observer = getattr(args, "process_observer", None)
     observer_sha = getattr(args, "process_observer_sha256", None)
     installation = getattr(args, "process_observer_installation_report", None)
@@ -985,6 +986,12 @@ def privileged_process_observation(args: argparse.Namespace, contract: dict[str,
         "root": lifecycle["rootIdentity"], "worktree": contract["worktreePath"],
         "locks": _lock_binding(contract, descriptors), "maxAgeSeconds": maximum,
     }
+    if (lifecycle.get("state") == "RETENTION_DEBT" and
+            lifecycle.get("failurePredicate") ==
+            "disposable_privileged_observer_execution"):
+        require(isinstance(recovery, dict),
+                "disposable_retirement_recovery_consumption_required")
+        request["retirementRecovery"] = recovery
     continuation = load_authority_continuation(
         args, contract, contract_raw, lifecycle, lifecycle_raw)
     if continuation is not None:
@@ -1263,7 +1270,112 @@ def authorization(args: argparse.Namespace, intent_sha: str) -> dict[str, Any]:
     return value
 
 
-def expected_commands(contract: dict[str, Any], intent: dict[str, Any]) -> list[dict[str, Any]]:
+def executor_succession(args: argparse.Namespace, contract: dict[str, Any],
+                         contract_raw: bytes, lifecycle_raw: bytes,
+                         intent: dict[str, Any], intent_raw: bytes) -> tuple[Path, str | None]:
+    commands = intent.get("commands")
+    require(isinstance(commands, list) and commands,
+            "disposable_executor_succession_commands")
+    dispose = next((item for item in commands if isinstance(item, dict) and
+                    item.get("kind") == "dispose-root"), None)
+    require(isinstance(dispose, dict) and isinstance(dispose.get("argv"), list) and
+            len(dispose["argv"]) == 3, "disposable_executor_succession_commands")
+    historical = Path(str(dispose["argv"][0]))
+    successor = Path(__file__).resolve()
+    if historical == successor:
+        require(getattr(args, "executor_succession", None) is None and
+                getattr(args, "executor_succession_sha256", None) is None,
+                "disposable_executor_succession_unexpected")
+        return successor, None
+    path = getattr(args, "executor_succession", None)
+    expected_sha = getattr(args, "executor_succession_sha256", None)
+    require(path == Path(contract["custodyRoot"]) /
+            "disposable-builder.executor-succession.private.json" and
+            is_digest(expected_sha), "disposable_executor_succession_required")
+    value, raw = stable_json(path, expected_sha, "disposable_executor_succession")
+    required = {"schemaVersion", "kind", "state", "generationId", "targetCommit",
+                "contractSha256", "lifecycleSha256", "intentSha256",
+                "authorizationSha256", "historicalExecutor", "successorExecutor",
+                "historicalDisposeCommand", "automaticSubstitution"}
+    require(set(value) == required and value.get("schemaVersion") == 1 and
+            value.get("kind") == "DISPOSABLE_BUILDER_EXECUTOR_SUCCESSION_V1" and
+            value.get("state") == "SEALED_FOR_RETIREMENT_RECOVERY" and
+            value.get("generationId") == contract["generationId"] and
+            value.get("targetCommit") == contract["targetCommit"] and
+            value.get("contractSha256") == digest(contract_raw) and
+            value.get("lifecycleSha256") == digest(lifecycle_raw) and
+            value.get("intentSha256") == digest(intent_raw) and
+            value.get("authorizationSha256") == args.authorization_sha256 and
+            value.get("historicalDisposeCommand") == dispose and
+            value.get("automaticSubstitution") is False,
+            "disposable_executor_succession_binding")
+    historical_binding = value.get("historicalExecutor")
+    successor_binding = value.get("successorExecutor")
+    require(isinstance(historical_binding, dict) and
+            set(historical_binding) == {"path", "sha256"} and
+            historical_binding.get("path") == str(historical) and
+            stable_file_hash(historical, historical_binding.get("sha256", ""),
+                             "disposable_historical_executor", mode=0o600) and
+            isinstance(successor_binding, dict) and
+            set(successor_binding) == {"path", "sha256"} and
+            successor_binding.get("path") == str(successor) and
+            stable_file_hash(successor, successor_binding.get("sha256", ""),
+                             "disposable_successor_executor"),
+            "disposable_executor_succession_identity")
+    require(canonical(value) == raw, "disposable_executor_succession_canonical")
+    return historical, digest(raw)
+
+
+def retirement_recovery_authorization(args: argparse.Namespace, lifecycle_raw: bytes,
+                                      intent_raw: bytes) -> tuple[dict[str, Any], bytes]:
+    value, raw = stable_json(args.retirement_recovery_authorization,
+                             args.retirement_recovery_authorization_sha256,
+                             "disposable_retirement_recovery_authorization")
+    required = {"schemaVersion", "kind", "decision", "authorizationId", "owner",
+                "lifecycleSha256", "intentSha256", "authorizationSha256",
+                "automaticRetry"}
+    require(set(value) == required and value.get("schemaVersion") == 1 and
+            value.get("kind") == "DISPOSABLE_BUILDER_RETIREMENT_RECOVERY_AUTHORIZE_ONCE" and
+            value.get("decision") == "AUTHORIZE_ONCE" and
+            isinstance(value.get("authorizationId"), str) and value["authorizationId"].strip() and
+            isinstance(value.get("owner"), str) and value["owner"].strip() and
+            value.get("lifecycleSha256") == digest(lifecycle_raw) and
+            value.get("intentSha256") == digest(intent_raw) and
+            value.get("authorizationSha256") == args.authorization_sha256 and
+            value.get("automaticRetry") is False and canonical(value) == raw,
+            "disposable_retirement_recovery_authorization_binding")
+    return value, raw
+
+
+def consume_retirement_recovery(args: argparse.Namespace, contract: dict[str, Any],
+                                lifecycle_raw: bytes, intent_raw: bytes,
+                                executor_succession_sha: str) -> tuple[dict[str, Any], str]:
+    value, raw = retirement_recovery_authorization(args, lifecycle_raw, intent_raw)
+    auth_sha = digest(raw)
+    custody = Path(contract["custodyRoot"])
+    path = custody / f"disposable-builder.retirement-recovery-consumption.{auth_sha}.private.json"
+    require(not path.exists() and not path.is_symlink(),
+            "disposable_retirement_recovery_authorization_consumed")
+    require(not journal_path(contract).exists() and
+            not (custody / "disposable-builder.terminal-receipt.private.json").exists(),
+            "disposable_retirement_recovery_pre_effect")
+    consumption = {"schemaVersion": 1,
+        "kind": "DISPOSABLE_BUILDER_RETIREMENT_RECOVERY_CONSUMED_V1",
+        "generationId": contract["generationId"], "targetCommit": contract["targetCommit"],
+        "lifecycleSha256": digest(lifecycle_raw), "intentSha256": digest(intent_raw),
+        "authorizationSha256": auth_sha,
+        "historicalAuthorizationSha256": args.authorization_sha256,
+        "executorSuccessionSha256": executor_succession_sha,
+        "authorizationId": value["authorizationId"], "owner": value["owner"],
+        "automaticRetry": False}
+    consumption_raw = canonical(consumption)
+    exclusive_bytes(path, consumption_raw, "disposable_retirement_recovery_consumption")
+    return {**value, "consumptionSha256": digest(consumption_raw),
+            "executorSuccessionSha256": executor_succession_sha}, digest(consumption_raw)
+
+
+def expected_commands(contract: dict[str, Any], intent: dict[str, Any],
+                      executor: Path | None = None) -> list[dict[str, Any]]:
     root = Path(contract["disposableRoot"])
     worktree = Path(contract["worktreePath"])
     repository = Path(contract["repository"])
@@ -1279,7 +1391,8 @@ def expected_commands(contract: dict[str, Any], intent: dict[str, Any]) -> list[
         result.append({"ordinal": 1, "kind": "git-worktree-remove", "path": str(worktree),
                        "argv": ["git", "-C", str(repository), "worktree", "remove", str(worktree)]})
     result.append({"ordinal": len(result) + 1, "kind": "dispose-root", "path": str(root),
-                   "argv": [str(Path(__file__).resolve()), "internal-dispose-root", str(root)]})
+                   "argv": [str(executor or Path(__file__).resolve()),
+                            "internal-dispose-root", str(root)]})
     return result
 
 
@@ -1639,11 +1752,25 @@ def execute(args: argparse.Namespace) -> dict[str, Any]:
             intent.get("rootStorage") == lifecycle.get("rootStorage"),
             "disposable_intent_binding")
     auth = authorization(args, digest(intent_raw))
+    command_executor, executor_succession_sha = executor_succession(
+        args, contract, contract_raw, lifecycle_raw, intent, intent_raw)
     commands = intent.get("commands")
-    require(isinstance(commands, list) and commands == expected_commands(contract, intent) and
+    require(isinstance(commands, list) and
+            commands == expected_commands(contract, intent, command_executor) and
             auth["approvedPaths"] == [item["path"] for item in commands],
             "disposable_authorization_scope")
     validate_export_receipt(contract, intent["exportReceiptSha256"])
+    if (lifecycle["state"] == "RETENTION_DEBT" and
+            lifecycle.get("failurePredicate") ==
+            "disposable_privileged_observer_execution"):
+        require(lifecycle.get("event") == "RETIREMENT_INTERRUPTED" and
+                lifecycle.get("failurePredicate") ==
+                "disposable_privileged_observer_execution" and
+                lifecycle.get("terminalReceiptSha256") is None and
+                not journal_path(contract).exists() and
+                not (Path(contract["custodyRoot"]) /
+                     "disposable-builder.terminal-receipt.private.json").exists(),
+                "disposable_retirement_recovery_pre_effect")
     if lifecycle["state"] == "SANITIZED":
         receipt_path = Path(contract["custodyRoot"]) / "disposable-builder.terminal-receipt.private.json"
         receipt_sha = lifecycle.get("terminalReceiptSha256")
@@ -1658,9 +1785,28 @@ def execute(args: argparse.Namespace) -> dict[str, Any]:
                 "lifecycleSha256": args.lifecycle_sha256,
                 "attemptedCommands": receipt["attemptedCommands"],
                 "completedCommands": receipt["completedCommands"], "replayed": True}
+    recovery_requested = (lifecycle.get("state") == "RETENTION_DEBT" and
+                          lifecycle.get("failurePredicate") ==
+                          "disposable_privileged_observer_execution")
     descriptors = acquire_locks(contract); root = Path(contract["disposableRoot"])
     journal = journal_path(contract); attempted = completed = 0
+    recovery_context = None; recovery_consumption_sha = None; recovery_attempts = []
     try:
+        locked_contract, locked_contract_raw = contract_from_args(args)
+        locked_lifecycle, locked_lifecycle_raw = read_lifecycle(contract, args.lifecycle_sha256)
+        locked_intent, locked_intent_raw = stable_json(
+            args.intent, args.intent_sha256, "disposable_intent")
+        locked_auth = authorization(args, digest(locked_intent_raw))
+        locked_executor, locked_executor_succession_sha = executor_succession(
+            args, locked_contract, locked_contract_raw, locked_lifecycle_raw,
+            locked_intent, locked_intent_raw)
+        require(locked_contract_raw == contract_raw and locked_contract == contract and
+                locked_lifecycle_raw == lifecycle_raw and locked_lifecycle == lifecycle and
+                locked_intent_raw == intent_raw and locked_intent == intent and
+                locked_auth == auth and locked_executor == command_executor and
+                locked_executor_succession_sha == executor_succession_sha,
+                "disposable_retirement_recovery_lifecycle_changed")
+        validate_export_receipt(contract, intent["exportReceiptSha256"])
         events = read_events(journal)
         verified = {item["ordinal"] for item in events if item.get("event") == "VERIFIED" and item.get("absent") is True}
         root_attempted = any(item.get("event") == "ATTEMPT" and item.get("kind") == "dispose-root"
@@ -1675,10 +1821,21 @@ def execute(args: argparse.Namespace) -> dict[str, Any]:
             for item in commands) or worktree_absent_after_attempt else None
         if root.exists():
             require(directory_identity(root) == intent["rootIdentity"], "disposable_root_drift")
-            execution_observation = privileged_process_observation(
-                args, contract, contract_raw, lifecycle, lifecycle_raw, descriptors, "EXECUTE")
             validate_inventory(root, intent["inventory"], allow_missing=root_attempted,
                                ignored_prefix=ignored_prefix)
+            if (lifecycle.get("state") == "RETENTION_DEBT" and
+                    lifecycle.get("failurePredicate") ==
+                    "disposable_privileged_observer_execution"):
+                effective_executor_authority_sha = (executor_succession_sha or
+                    calculate_stable_hash(Path(__file__).resolve(),
+                                          "disposable_successor_executor"))
+                executor_succession_sha = effective_executor_authority_sha
+                recovery_context, recovery_consumption_sha = consume_retirement_recovery(
+                    args, contract, lifecycle_raw, intent_raw,
+                    effective_executor_authority_sha)
+            execution_observation = privileged_process_observation(
+                args, contract, contract_raw, lifecycle, lifecycle_raw, descriptors, "EXECUTE",
+                recovery_context)
         else:
             require(root_attempted, "disposable_root_absent_without_attempt")
             execution_observation = {"kind": "TERMINAL_RESUME", "phase": "EXECUTE",
@@ -1731,6 +1888,11 @@ def execute(args: argparse.Namespace) -> dict[str, Any]:
                    "retiredInodes": intent["usage"]["allocatedInodes"],
                    "rootStorage": intent.get("rootStorage"),
                    "processObservation": execution_observation,
+                   **({"retirementRecoveryAuthorizationSha256":
+                       args.retirement_recovery_authorization_sha256,
+                       "retirementRecoveryConsumptionSha256": recovery_consumption_sha,
+                       "executorSuccessionSha256": executor_succession_sha}
+                      if recovery_context is not None else {}),
                    "automaticRetry": False}
         receipt_raw = canonical(receipt)
         receipt_path = Path(contract["custodyRoot"]) / "disposable-builder.terminal-receipt.private.json"
@@ -1748,7 +1910,30 @@ def execute(args: argparse.Namespace) -> dict[str, Any]:
                 "lifecycleSha256": digest(lifecycle_raw),
                 "attemptedCommands": len(commands), "completedCommands": len(commands)}
     except BaseException as error:
-        if root.exists():
+        if recovery_context is not None:
+            recovery_events = read_events(journal)
+            recovery_attempts = [item for item in recovery_events
+                                 if item.get("event") == "ATTEMPT"]
+            attempt = {"schemaVersion": 1,
+                "kind": "DISPOSABLE_BUILDER_RETIREMENT_RECOVERY_ATTEMPT_V1",
+                "generationId": contract["generationId"],
+                "lifecycleSha256": digest(lifecycle_raw),
+                "intentSha256": digest(intent_raw),
+                "authorizationSha256": args.retirement_recovery_authorization_sha256,
+                "consumptionSha256": recovery_consumption_sha,
+                "executorSuccessionSha256": executor_succession_sha,
+                "outcome": ("DENIED_BEFORE_DISPOSITION" if not recovery_attempts else
+                            "INTERRUPTED_AFTER_ATTEMPT"),
+                "failurePredicate": str(error),
+                "journalAbsent": not journal.exists(),
+                "commandsExecuted": len(recovery_attempts),
+                "automaticRetry": False}
+            attempt_path = (Path(contract["custodyRoot"]) /
+                f"disposable-builder.retirement-recovery-attempt."
+                f"{args.retirement_recovery_authorization_sha256}.private.json")
+            exclusive_bytes(attempt_path, canonical(attempt),
+                            "disposable_retirement_recovery_attempt")
+        if root.exists() and not (recovery_requested and not recovery_attempts):
             write_lifecycle(contract, digest(contract_raw), "RETENTION_DEBT",
                             "RETIREMENT_INTERRUPTED", rootIdentity=intent.get("rootIdentity"),
                             rootIdentities=lifecycle.get("rootIdentities"),
@@ -1789,6 +1974,11 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument("--process-observer-installation-report-sha256")
             command.add_argument("--authority-continuation", type=Path)
             command.add_argument("--authority-continuation-sha256")
+        if name == "execute":
+            command.add_argument("--retirement-recovery-authorization", type=Path)
+            command.add_argument("--retirement-recovery-authorization-sha256")
+            command.add_argument("--executor-succession", type=Path)
+            command.add_argument("--executor-succession-sha256")
     return result
 
 

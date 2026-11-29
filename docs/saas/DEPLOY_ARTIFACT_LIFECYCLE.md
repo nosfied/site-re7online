@@ -1849,3 +1849,42 @@ Contrato temporal de recuperação: antes de `AGGREGATE_VERIFIED`, CB somente
 quando segura; de `AGGREGATE_VERIFIED` até `CANDIDATE_API_HEALTHY`, #444 sem
 retorno release-local; depois de `CANDIDATE_API_HEALTHY`, somente rollback
 durável. `AGGREGATE_VERIFIED` não é o compromisso irrevogável.
+# Recuperação fechada de dívidas pré-efeito — 29/11/2026
+
+O observador privilegiado do builder possui sucessão versionada. A 41D usou o
+helper V1 (`32c6d63d…c71f`); a CB3721D4 concluiu os dois comandos com o helper
+V2 (`d20eb964…da72`); a A+B concluiu `prepare` com esse mesmo V2. A causa da
+primeira negativa de `execute` da A+B não é retrospectivamente demonstrável:
+o consumidor registrou apenas `disposable_privileged_observer_execution`.
+Depois dessa negativa, o V2 passa a negar deterministicamente porque autentica
+somente `EXPORTED/AUTHORITY_EXPORTED`, enquanto o lifecycle já está em
+`RETENTION_DEBT/RETIREMENT_INTERRUPTED`.
+
+O helper V3 sucede o V2 sem ampliar o comando sudoers. Ele admite a retomada
+somente em `EXECUTE`, com o predicado nominal acima, ausência de journal e
+receipt terminal, zero comandos executados, identidades originais de root,
+worktree, locks, contrato, intent, autorização e export receipt, além de uma
+nova `AUTHORIZE_ONCE` com `automaticRetry=false`. Qualquer ATTEMPT, efeito
+parcial, drift, replay ou autoridade cruzada nega. A instalação do V3 é uma
+operação privilegiada separada e não decorre da integração do código.
+
+O comando `dispose-root` permanece exatamente o que foi selado na intenção
+histórica: o executor exportado original não é substituído. Quando o consumidor
+sucessor roda de outro path, `DISPOSABLE_BUILDER_EXECUTOR_SUCCESSION_V1`
+autentica separadamente path/SHA dos dois executores e vincula o argv histórico
+byte-exato; o executor histórico privado permanece `0600` e é aberto pelo
+interpretador, não executado diretamente. Sob os dois locks, a `AUTHORIZE_ONCE` de retomada é consumida por
+publicação exclusiva antes do observador privilegiado. Esse consumo sobrevive a
+nova negativa pré-efeito mesmo que o lifecycle conserve o mesmo SHA; a mesma
+autorização não pode ser reutilizada, e outra tentativa exige nova decisão
+explícita com identidade e hash próprios.
+
+Para control plane cujo `consume` terminou em dívida antes de copiar controles,
+`resolve-failed-consume` autentica lifecycle e failure receipt históricos,
+materialization receipt V2, request, commit, tree, `physicalTreeSha256` e uma
+autorização fechada a um único drift de modo. Somente então normaliza esse modo,
+revalida a árvore inteira, remove a worktree via Git sem força e publica receipt
+próprio de resolução. O failure receipt não é substituído e `consume` não é
+reexecutado. Uma tentativa durável precede o primeiro `chmod`; por isso a mesma
+operação pode reconciliar interrupção após a normalização, após a retirada Git
+ou após o receipt e antes da closure, sem repetir o efeito já comprovado.

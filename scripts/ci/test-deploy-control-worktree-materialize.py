@@ -751,6 +751,152 @@ print('INSTALLER_SOURCE_VALIDATION_PASS')
             "--lifecycle-sha256", self.sha(path), "--owner", "fixture",
             "--reason", "authorized failed budget disposition")
 
+    def failed_consume_resolution_fixture(self):
+        materialized = self.materialize()
+        output, request = self.consume_request(materialized)
+        drift = "scripts/" + CONTROL_NAMES[0]
+        (self.destination / drift).chmod(0o600)
+        denied = self.consume(materialized, request)
+        self.assertNotEqual(denied.returncode, 0)
+        lifecycle_path = Path(materialized["lifecyclePath"])
+        failure = output / "deploy-control-terminal-receipt.private.json"
+        materialization = lifecycle_path.parent / "materialization-receipt.private.json"
+        authorization = self.base / "failed-consume-resolution.authorization.private.json"
+        self.write_private(authorization, {
+            "schemaVersion": 1,
+            "kind": "DEPLOY_CONTROL_FAILED_CONSUME_RESOLUTION_AUTHORIZE_ONCE_V1",
+            "decision": "AUTHORIZE_ONCE",
+            "lifecycleSha256": self.sha(lifecycle_path),
+            "failureReceiptSha256": self.sha(failure),
+            "materializationReceiptSha256": self.sha(materialization),
+            "requestSha256": self.sha(request),
+            "controlPath": str(self.destination),
+            "controlCommit": self.commit,
+            "controlTree": self.tree,
+            "physicalTreeSha256": materialized["physicalTreeSha256"],
+            "modeNormalization": {"path": drift, "from": "0600", "to": "0644"},
+            "owner": "fixture owner",
+            "authorizationId": "fixture-failed-consume-once",
+            "automaticRetry": False,
+        })
+        return materialized, output, request, lifecycle_path, materialization, failure, authorization
+
+    def resolve_failed_consume(self, fixture):
+        _, _, request, lifecycle_path, materialization, failure, authorization = fixture
+        return self.run_tool("resolve-failed-consume",
+            "--lifecycle", lifecycle_path, "--lifecycle-sha256", self.sha(lifecycle_path),
+            "--materialization-receipt", materialization,
+            "--materialization-receipt-sha256", self.sha(materialization),
+            "--failure-receipt", failure, "--failure-receipt-sha256", self.sha(failure),
+            "--request", request, "--request-sha256", self.sha(request),
+            "--authorization", authorization,
+            "--authorization-sha256", self.sha(authorization))
+
+    def stage_failed_consume_resolution_attempt(self, fixture):
+        materialized, output, request, lifecycle_path, materialization, failure, authorization = fixture
+        current = json.loads(lifecycle_path.read_text())
+        auth = json.loads(authorization.read_text())
+        historical = lifecycle_path.parent / "failed-consume.lifecycle.private.json"
+        self.write_private(historical, current)
+        attempt = output / "deploy-control-failed-consume-resolution-attempt.private.json"
+        self.write_private(attempt, {
+            "schemaVersion": 1,
+            "kind": "DEPLOY_CONTROL_FAILED_CONSUME_RESOLUTION_ATTEMPT_V1",
+            "operationId": current["generationId"], "controlCommit": self.commit,
+            "controlTree": self.tree, "lifecycleSha256": self.sha(lifecycle_path),
+            "failureReceiptSha256": self.sha(failure),
+            "materializationReceiptSha256": self.sha(materialization),
+            "requestSha256": self.sha(request),
+            "authorizationSha256": self.sha(authorization),
+            "physicalTreeSha256": materialized["physicalTreeSha256"],
+            "authorizedModeNormalization": auth["modeNormalization"],
+            "automaticRetry": False,
+        })
+        return attempt
+
+    def stage_failed_consume_resolution_receipt(self, fixture):
+        materialized, output, request, lifecycle_path, materialization, failure, authorization = fixture
+        current = json.loads(lifecycle_path.read_text())
+        auth = json.loads(authorization.read_text())
+        receipt = output / "deploy-control-failed-consume-resolution-receipt.private.json"
+        self.write_private(receipt, {
+            "schemaVersion": 1, "kind": "DEPLOY_CONTROL_FAILED_CONSUME_RESOLVED_V1",
+            "operationId": current["generationId"], "controlCommit": self.commit,
+            "controlTree": self.tree, "lifecycleSha256": self.sha(lifecycle_path),
+            "failureReceiptSha256": self.sha(failure),
+            "materializationReceiptSha256": self.sha(materialization),
+            "requestSha256": self.sha(request),
+            "authorizationSha256": self.sha(authorization),
+            "physicalTreeSha256": materialized["physicalTreeSha256"],
+            "normalizedMode": auth["modeNormalization"], "controlsCopied": 0,
+            "worktreeAbsent": True, "historicalLifecycleSha256": self.sha(lifecycle_path),
+            "automaticRetry": False,
+        })
+        return receipt
+
+    def test_failed_consume_resolution_normalizes_only_authorized_mode(self):
+        fixture = self.failed_consume_resolution_fixture()
+        failure_sha = self.sha(fixture[5])
+        result = self.resolve_failed_consume(fixture)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.destination.exists())
+        self.assertEqual(json.loads(fixture[3].read_text())["state"], "SANITIZED")
+        self.assertEqual(self.sha(fixture[5]), failure_sha)
+        value = json.loads(result.stdout)
+        self.assertEqual(value["failureReceiptPreserved"], failure_sha)
+        self.assertTrue((fixture[1] /
+            "deploy-control-failed-consume-resolution-receipt.private.json").is_file())
+
+    def test_failed_consume_resolution_denies_partial_effect_and_extra_drift(self):
+        fixture = self.failed_consume_resolution_fixture()
+        partial = fixture[1] / "scripts" / CONTROL_NAMES[0]
+        partial.parent.mkdir(mode=0o700)
+        partial.write_bytes(b"partial"); partial.chmod(0o600)
+        denied = self.resolve_failed_consume(fixture)
+        self.assertIn("deploy_control_resolution_partial_effect", denied.stderr)
+        partial.unlink(); partial.parent.rmdir()
+        other = self.destination / "scripts" / CONTROL_NAMES[1]
+        other.chmod(0o600)
+        denied = self.resolve_failed_consume(fixture)
+        self.assertIn("deploy_control_resolution_unique_drift", denied.stderr)
+        self.assertTrue(self.destination.exists())
+
+    def test_failed_consume_resolution_denies_replay(self):
+        fixture = self.failed_consume_resolution_fixture()
+        first = self.resolve_failed_consume(fixture)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        replay = self.resolve_failed_consume(fixture)
+        self.assertNotEqual(replay.returncode, 0)
+
+    def test_failed_consume_resolution_resumes_after_mode_normalization(self):
+        fixture = self.failed_consume_resolution_fixture()
+        self.stage_failed_consume_resolution_attempt(fixture)
+        (self.destination / json.loads(fixture[6].read_text())["modeNormalization"]["path"]).chmod(0o644)
+        result = self.resolve_failed_consume(fixture)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(self.destination.exists())
+
+    def test_failed_consume_resolution_resumes_after_git_disposition(self):
+        fixture = self.failed_consume_resolution_fixture()
+        self.stage_failed_consume_resolution_attempt(fixture)
+        (self.destination / json.loads(fixture[6].read_text())["modeNormalization"]["path"]).chmod(0o644)
+        subprocess.run(["git", "-C", str(self.repo), "worktree", "remove",
+                        str(self.destination)], check=True)
+        result = self.resolve_failed_consume(fixture)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_failed_consume_resolution_resumes_receipt_before_closure(self):
+        fixture = self.failed_consume_resolution_fixture()
+        self.stage_failed_consume_resolution_attempt(fixture)
+        (self.destination / json.loads(fixture[6].read_text())["modeNormalization"]["path"]).chmod(0o644)
+        subprocess.run(["git", "-C", str(self.repo), "worktree", "remove",
+                        str(self.destination)], check=True)
+        receipt = self.stage_failed_consume_resolution_receipt(fixture)
+        receipt_sha = self.sha(receipt)
+        result = self.resolve_failed_consume(fixture)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.sha(receipt), receipt_sha)
+
     def test_failed_budget_disposition_then_measured_successor(self):
         path = self.budget_denial()
         original_sha = self.sha(path)

@@ -444,6 +444,55 @@ class DurableDisposableBuilderProcProfile(DisposableBuilderProcProfile):
                                     "DURABLE_DISPOSABLE_CONTINUATION_REQUIRED"):
             self.collect()
 
+    def test_pre_effect_retirement_recovery_is_explicit_and_closed(self):
+        self.lifecycle.update(
+            state="RETENTION_DEBT", event="RETIREMENT_INTERRUPTED",
+            failurePredicate="disposable_privileged_observer_execution")
+        self._refresh_authorities()
+        self.request.update(phase="EXECUTE", maxAgeSeconds=60)
+        self.request["retirementRecovery"] = {
+            "schemaVersion": 1,
+            "kind": "DISPOSABLE_BUILDER_RETIREMENT_RECOVERY_AUTHORIZE_ONCE",
+            "decision": "AUTHORIZE_ONCE",
+            "authorizationId": "fixture-recovery-01", "owner": "fixture owner",
+            "lifecycleSha256": self.request["lifecycleSha256"],
+            "intentSha256": "a" * 64,
+            "authorizationSha256": "b" * 64,
+            "consumptionSha256": "c" * 64,
+            "executorSuccessionSha256": "d" * 64,
+            "automaticRetry": False,
+        }
+        self.assertEqual(self.collect()["phase"], "EXECUTE")
+        for field, value in (("automaticRetry", True), ("decision", "REPLAY"),
+                             ("lifecycleSha256", "0" * 64)):
+            with self.subTest(field=field):
+                original = self.request["retirementRecovery"][field]
+                self.request["retirementRecovery"][field] = value
+                with self.assertRaisesRegex(observer.Refused,
+                                            "DURABLE_DISPOSABLE_LIFECYCLE"):
+                    self.collect()
+                self.request["retirementRecovery"][field] = original
+
+    def test_retirement_recovery_denies_wrong_failure_or_nonterminal_phase(self):
+        self.lifecycle.update(
+            state="RETENTION_DEBT", event="RETIREMENT_INTERRUPTED",
+            failurePredicate="partial-effect")
+        self._refresh_authorities()
+        self.request.update(phase="EXECUTE", maxAgeSeconds=60,
+            retirementRecovery={
+                "schemaVersion": 1,
+                "kind": "DISPOSABLE_BUILDER_RETIREMENT_RECOVERY_AUTHORIZE_ONCE",
+                "decision": "AUTHORIZE_ONCE",
+                "authorizationId": "fixture-recovery-02", "owner": "fixture owner",
+                "lifecycleSha256": self.request["lifecycleSha256"],
+                "intentSha256": "a" * 64,
+                "authorizationSha256": "b" * 64,
+                "consumptionSha256": "c" * 64,
+                "executorSuccessionSha256": "d" * 64,
+                "automaticRetry": False})
+        with self.assertRaisesRegex(observer.Refused, "DURABLE_DISPOSABLE_LIFECYCLE"):
+            self.collect()
+
     def test_continuation_denies_projection_physical_authority_and_cross_receipt(self):
         original = self.bind_noncanonical_continuation()
         variants = (

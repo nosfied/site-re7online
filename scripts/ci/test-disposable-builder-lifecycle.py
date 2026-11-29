@@ -1303,6 +1303,87 @@ class DisposableLifecycleTests(unittest.TestCase):
         self.assertFalse((self.custody / "disposable-builder.journal.private.jsonl").exists())
         self.assertTrue(self.root.exists())
 
+    def test_durable_pre_effect_observer_failure_requires_explicit_recovery(self) -> None:
+        self.durable_profile.stop(); self.export()
+        failing, _, report = self.privileged_context(durable=True,
+                                                      reference_phase="EXECUTE")
+        observer_args = {
+            "process_observer": MODULE.PRIVILEGED_OBSERVER_PATH,
+            "process_observer_sha256": MODULE.DURABLE_PRIVILEGED_OBSERVER_SHA256,
+            "process_observer_installation_report": report,
+            "process_observer_installation_report_sha256": sha(report.read_bytes()),
+        }
+        with failing[0], failing[1]:
+            prepared = MODULE.prepare(self.args(**observer_args))
+            authorization, auth_sha = self.authorize(prepared["intentSha256"])
+            with self.assertRaisesRegex(MODULE.Denied,
+                                        "disposable_privileged_observer_execution"):
+                MODULE.execute(self.args(**observer_args,
+                    intent=self.custody / "disposable-builder.intent.private.json",
+                    intent_sha256=prepared["intentSha256"], authorization=authorization,
+                    authorization_sha256=auth_sha))
+        lifecycle_path = self.custody / "disposable-builder.lifecycle.private.json"
+        lifecycle_sha = sha(lifecycle_path.read_bytes())
+        recovery = self.custody / "disposable-builder.retirement-recovery.authorization.private.json"
+        recovery_sha = write(recovery, {
+            "schemaVersion": 1,
+            "kind": "DISPOSABLE_BUILDER_RETIREMENT_RECOVERY_AUTHORIZE_ONCE",
+            "decision": "AUTHORIZE_ONCE", "authorizationId": "fixture-recovery-01",
+            "owner": "fixture owner", "lifecycleSha256": lifecycle_sha,
+            "intentSha256": prepared["intentSha256"],
+            "authorizationSha256": auth_sha, "automaticRetry": False})
+        denied_again, denied_observations, report = self.privileged_context(
+            durable=True, reference_phase="EXECUTE")
+        recovery_observer_args = {**observer_args,
+            "process_observer_installation_report": report,
+            "process_observer_installation_report_sha256": sha(report.read_bytes())}
+        recovery_args = dict(recovery_observer_args,
+                lifecycle_sha256=lifecycle_sha,
+                intent=self.custody / "disposable-builder.intent.private.json",
+                intent_sha256=prepared["intentSha256"], authorization=authorization,
+                authorization_sha256=auth_sha,
+                retirement_recovery_authorization=recovery,
+                retirement_recovery_authorization_sha256=recovery_sha)
+        with denied_again[0], denied_again[1], self.assertRaisesRegex(
+                MODULE.Denied, "disposable_privileged_observer_execution"):
+            MODULE.execute(self.args(**recovery_args))
+        self.assertEqual(sha(lifecycle_path.read_bytes()), lifecycle_sha)
+        self.assertFalse((self.custody / "disposable-builder.journal.private.jsonl").exists())
+        self.assertEqual([item["phase"] for item in denied_observations], ["EXECUTE"])
+        consumption = (self.custody /
+            f"disposable-builder.retirement-recovery-consumption.{recovery_sha}.private.json")
+        attempt = (self.custody /
+            f"disposable-builder.retirement-recovery-attempt.{recovery_sha}.private.json")
+        self.assertTrue(consumption.is_file()); self.assertTrue(attempt.is_file())
+        successful, observations, report = self.privileged_context(durable=True)
+        replay_args = {**recovery_args,
+            "process_observer_installation_report": report,
+            "process_observer_installation_report_sha256": sha(report.read_bytes())}
+        with successful[0], successful[1], self.assertRaisesRegex(
+                MODULE.Denied, "disposable_retirement_recovery_authorization_consumed"):
+            MODULE.execute(self.args(**replay_args))
+        self.assertEqual(observations, [])
+        recovery_two = self.custody / "disposable-builder.retirement-recovery-02.authorization.private.json"
+        recovery_two_sha = write(recovery_two, {
+            "schemaVersion": 1,
+            "kind": "DISPOSABLE_BUILDER_RETIREMENT_RECOVERY_AUTHORIZE_ONCE",
+            "decision": "AUTHORIZE_ONCE", "authorizationId": "fixture-recovery-02",
+            "owner": "fixture owner", "lifecycleSha256": lifecycle_sha,
+            "intentSha256": prepared["intentSha256"],
+            "authorizationSha256": auth_sha, "automaticRetry": False})
+        replay_args.update(
+            retirement_recovery_authorization=recovery_two,
+            retirement_recovery_authorization_sha256=recovery_two_sha)
+        successful_two, observations_two, report_two = self.privileged_context(durable=True)
+        replay_args.update(
+            process_observer_installation_report=report_two,
+            process_observer_installation_report_sha256=sha(report_two.read_bytes()))
+        with successful_two[0], successful_two[1]:
+            result = MODULE.execute(self.args(**replay_args))
+        self.assertEqual(result["state"], "SANITIZED")
+        self.assertEqual([item["phase"] for item in observations_two], ["EXECUTE"])
+        self.assertFalse(self.root.exists())
+
     def test_durable_profile_rejects_legacy_installation_receipt(self) -> None:
         self.durable_profile.stop()
         self.export()
@@ -1314,6 +1395,51 @@ class DisposableLifecycleTests(unittest.TestCase):
                 process_observer_installation_report=report,
                 process_observer_installation_report_sha256=sha(report.read_bytes())))
         self.assertFalse((self.custody / "disposable-builder.intent.private.json").exists())
+
+    def test_executor_succession_preserves_historical_dispose_command(self) -> None:
+        self.export()
+        with patch.object(MODULE, "validate_no_processes", return_value={
+                "complete": True, "references": [], "writers": [], "failures": []}):
+            prepared = MODULE.prepare(self.args())
+        authorization, auth_sha = self.authorize(prepared["intentSha256"])
+        del authorization
+        intent_path = self.custody / "disposable-builder.intent.private.json"
+        intent = json.loads(intent_path.read_bytes())
+        historical = self.custody / "historical-disposable-builder-lifecycle.py"
+        historical.write_bytes(Path(MODULE.__file__).read_bytes()); historical.chmod(0o600)
+        dispose = next(item for item in intent["commands"] if item["kind"] == "dispose-root")
+        dispose["argv"][0] = str(historical)
+        intent_raw = MODULE.canonical(intent)
+        lifecycle_raw = (self.custody / "disposable-builder.lifecycle.private.json").read_bytes()
+        succession = self.custody / "disposable-builder.executor-succession.private.json"
+        succession_sha = write(succession, {
+            "schemaVersion": 1, "kind": "DISPOSABLE_BUILDER_EXECUTOR_SUCCESSION_V1",
+            "state": "SEALED_FOR_RETIREMENT_RECOVERY",
+            "generationId": self.contract["generationId"],
+            "targetCommit": self.contract["targetCommit"],
+            "contractSha256": sha(self.contract_path.read_bytes()),
+            "lifecycleSha256": sha(lifecycle_raw), "intentSha256": sha(intent_raw),
+            "authorizationSha256": auth_sha,
+            "historicalExecutor": {"path": str(historical), "sha256": sha(historical.read_bytes())},
+            "successorExecutor": {"path": str(Path(MODULE.__file__).resolve()),
+                                  "sha256": sha(Path(MODULE.__file__).read_bytes())},
+            "historicalDisposeCommand": dispose, "automaticSubstitution": False})
+        args = self.args(authorization_sha256=auth_sha, executor_succession=succession,
+                         executor_succession_sha256=succession_sha)
+        selected, authority_sha = MODULE.executor_succession(
+            args, self.contract, self.contract_path.read_bytes(), lifecycle_raw,
+            intent, intent_raw)
+        self.assertEqual(selected, historical); self.assertEqual(authority_sha, succession_sha)
+        changed = json.loads(succession.read_bytes())
+        changed["successorExecutor"]["sha256"] = "0" * 64
+        changed_sha = write(succession, changed)
+        with self.assertRaisesRegex(MODULE.Denied,
+                                    "disposable_successor_executor_hash"):
+            MODULE.executor_succession(
+                self.args(authorization_sha256=auth_sha, executor_succession=succession,
+                          executor_succession_sha256=changed_sha),
+                self.contract, self.contract_path.read_bytes(), lifecycle_raw,
+                intent, intent_raw)
 
     def test_successor_preserves_the_literal_fa10_profile(self) -> None:
         self.export()

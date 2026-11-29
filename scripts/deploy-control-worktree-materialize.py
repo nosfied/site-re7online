@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Lifecycle-bound materialization for isolated deploy-control worktrees.
 
-The tool never removes a worktree.  A separate, authenticated operation removes
-the derived tree; ``close`` only records SANITIZED after absence is proved, or
-RETENTION_DEBT while residue remains.
+Only authenticated lifecycle operations remove a worktree. ``consume`` performs
+normal disposition; ``resolve-failed-consume`` is closed to one pre-effect debt;
+``close`` only records SANITIZED after absence is proved, or RETENTION_DEBT while
+residue remains.
 """
 from __future__ import annotations
 
@@ -42,6 +43,12 @@ CONSUMED_DRIVER_AUTHORITY_KEYS = {
 CONSUMED_DRIVER_EXECUTION_KEYS = {
     "schemaVersion", "kind", "controlCommit", "controlTree", "driver",
     "controlPlaneSuccession", "runtimeManifest", "transactionRoot",
+}
+FAILED_CONSUME_RESOLUTION_KEYS = {
+    "schemaVersion", "kind", "decision", "lifecycleSha256",
+    "failureReceiptSha256", "materializationReceiptSha256", "requestSha256",
+    "controlPath", "controlCommit", "controlTree", "physicalTreeSha256",
+    "modeNormalization", "owner", "authorizationId", "automaticRetry",
 }
 HEX = set("0123456789abcdef")
 
@@ -959,6 +966,179 @@ def consume(args: argparse.Namespace) -> dict[str, Any]:
         raise
 
 
+def resolve_failed_consume(args: argparse.Namespace) -> dict[str, Any]:
+    """Resolve one authenticated pre-effect consume failure without replay."""
+    current, current_raw = stable_private(args.lifecycle, args.lifecycle_sha256,
+                                          "deploy_control_resolution_lifecycle")
+    require(current.get("state") == "RETENTION_DEBT" and
+            current.get("event") == "CLOSURE_RECORDED",
+            "deploy_control_resolution_lifecycle")
+    artifacts = lifecycle.validate_artifacts(current.get("preparationArtifacts"))
+    require(len(artifacts) == 1 and artifacts[0]["operation"]["kind"] == "git-worktree",
+            "deploy_control_resolution_artifact")
+    materialization, materialization_raw = stable_private(
+        args.materialization_receipt, args.materialization_receipt_sha256,
+        "deploy_control_resolution_materialization")
+    require(materialization.get("schemaVersion") == 2 and
+            materialization.get("kind") == "DEPLOY_CONTROL_WORKTREE_MATERIALIZED" and
+            materialization.get("operationId") == current.get("generationId") and
+            materialization.get("controlPath") == artifacts[0]["path"] and
+            materialization.get("controlCommit") == artifacts[0]["scope"].split(":", 1)[1],
+            "deploy_control_resolution_materialization")
+    failure, failure_raw = stable_private(args.failure_receipt, args.failure_receipt_sha256,
+                                           "deploy_control_resolution_failure")
+    require(set(failure) == TERMINAL_KEYS and
+            failure.get("kind") == "DEPLOY_CONTROL_OPERATION_TERMINAL_RECEIPT" and
+            failure.get("outcome") == "TERMINAL_FAILURE" and
+            failure.get("operationId") == current.get("generationId") and
+            failure.get("controlPath") == materialization.get("controlPath") and
+            failure.get("controlCommit") == materialization.get("controlCommit") and
+            failure.get("materializationReceiptSha256") == digest(materialization_raw) and
+            isinstance(current.get("closure"), dict) and
+            current["closure"].get("evidenceSha256") == digest(failure_raw),
+            "deploy_control_resolution_failure")
+    request, request_raw = stable_private(args.request, args.request_sha256,
+                                          "deploy_control_resolution_request")
+    control, output, controls, copies, driver = consume_request(
+        request, materialization, digest(materialization_raw),
+        {**current, "state": "OPEN", "event": "CREATION_COMPLETED"})
+    attempt_path = output / "deploy-control-failed-consume-resolution-attempt.private.json"
+    receipt_path = output / "deploy-control-failed-consume-resolution-receipt.private.json"
+    allowed_evidence = {args.failure_receipt.name, attempt_path.name, receipt_path.name}
+    require(args.failure_receipt == output / "deploy-control-terminal-receipt.private.json" and
+            not copies and driver is None and
+            not (output / "deploy-control-operation-receipt.private.json").exists() and
+            all(not (output / item["destination"]).exists() for item in controls) and
+            {item.name for item in output.iterdir()} <= allowed_evidence,
+            "deploy_control_resolution_partial_effect")
+    authorization, authorization_raw = stable_private(
+        args.authorization, args.authorization_sha256,
+        "deploy_control_resolution_authorization")
+    require(set(authorization) == FAILED_CONSUME_RESOLUTION_KEYS and
+            authorization.get("schemaVersion") == 1 and
+            authorization.get("kind") ==
+            "DEPLOY_CONTROL_FAILED_CONSUME_RESOLUTION_AUTHORIZE_ONCE_V1" and
+            authorization.get("decision") == "AUTHORIZE_ONCE" and
+            authorization.get("lifecycleSha256") == digest(current_raw) and
+            authorization.get("failureReceiptSha256") == digest(failure_raw) and
+            authorization.get("materializationReceiptSha256") == digest(materialization_raw) and
+            authorization.get("requestSha256") == digest(request_raw) and
+            authorization.get("controlPath") == str(control) and
+            authorization.get("controlCommit") == materialization.get("controlCommit") and
+            authorization.get("controlTree") == materialization.get("controlTree") and
+            authorization.get("physicalTreeSha256") == materialization.get("physicalTreeSha256") and
+            authorization.get("automaticRetry") is False and
+            isinstance(authorization.get("owner"), str) and authorization["owner"].strip() and
+            isinstance(authorization.get("authorizationId"), str) and
+            authorization["authorizationId"].strip(),
+            "deploy_control_resolution_authorization")
+    normalization = authorization.get("modeNormalization")
+    require(isinstance(normalization, dict) and set(normalization) == {"path", "from", "to"} and
+            normalization.get("from") == "0600" and normalization.get("to") == "0644",
+            "deploy_control_resolution_mode_authorization")
+    relative = relative_path(normalization.get("path"), "deploy_control_resolution_mode_path")
+    repo = Path(artifacts[0]["authority"]["path"]).resolve(strict=True)
+    commit = materialization["controlCommit"]
+    historical = args.lifecycle.parent / "failed-consume.lifecycle.private.json"
+    attempt = {"schemaVersion": 1,
+        "kind": "DEPLOY_CONTROL_FAILED_CONSUME_RESOLUTION_ATTEMPT_V1",
+        "operationId": current["generationId"], "controlCommit": commit,
+        "controlTree": materialization["controlTree"], "lifecycleSha256": digest(current_raw),
+        "failureReceiptSha256": digest(failure_raw),
+        "materializationReceiptSha256": digest(materialization_raw),
+        "requestSha256": digest(request_raw), "authorizationSha256": digest(authorization_raw),
+        "physicalTreeSha256": materialization["physicalTreeSha256"],
+        "authorizedModeNormalization": normalization, "automaticRetry": False}
+    attempt_raw = lifecycle.canonical(attempt)
+    attempted = attempt_path.exists() or attempt_path.is_symlink()
+    historical_exists = historical.exists() or historical.is_symlink()
+    if attempted:
+        stable_source(attempt_path, digest(attempt_raw),
+                      "deploy_control_resolution_attempt")
+        if historical_exists:
+            stable_source(historical, digest(current_raw),
+                          "deploy_control_resolution_historical_lifecycle")
+        else:
+            exclusive_json(historical, current)
+            historical_exists = True
+        require(stat.S_IMODE(attempt_path.lstat().st_mode) == 0o600 and
+                historical_exists and stat.S_IMODE(historical.lstat().st_mode) == 0o600,
+                "deploy_control_resolution_evidence_mode")
+    elif historical_exists:
+        stable_source(historical, digest(current_raw),
+                      "deploy_control_resolution_historical_lifecycle")
+        require(stat.S_IMODE(historical.lstat().st_mode) == 0o600,
+                "deploy_control_resolution_evidence_mode")
+    registered = worktree_registered(repo, control)
+    if registered:
+        require(control.is_dir() and not control.is_symlink() and
+                git(control, "rev-parse", "HEAD") == commit and
+                git(control, "rev-parse", "HEAD^{tree}") == materialization["controlTree"],
+                "deploy_control_resolution_worktree")
+        drifts = []
+        raw_tree = git_raw(repo, "ls-tree", "-rz", "--full-tree", commit)
+        for record in raw_tree.split(b"\0"):
+            if not record:
+                continue
+            metadata, raw_path = record.split(b"\t", 1)
+            mode, object_type, _ = metadata.decode("ascii").split()
+            require(object_type == "blob" and mode in {"100644", "100755"},
+                    "deploy_control_resolution_git_tree")
+            item = Path(os.fsdecode(raw_path)); path = control / item
+            expected_raw = git_raw(repo, "show", f"{commit}:{item}")
+            info = path.lstat(); expected_mode = 0o755 if mode == "100755" else 0o644
+            require(not path.is_symlink() and stat.S_ISREG(info.st_mode) and
+                    (info.st_uid, info.st_gid) == (os.geteuid(), os.getegid()) and
+                    stable_source(path, digest(expected_raw),
+                                  "deploy_control_resolution_bytes") == expected_raw,
+                    "deploy_control_resolution_bytes")
+            if stat.S_IMODE(info.st_mode) != expected_mode:
+                drifts.append({"path": str(item), "from": f"0{stat.S_IMODE(info.st_mode):03o}",
+                               "to": f"0{expected_mode:03o}"})
+        require(drifts == [normalization] or (attempted and drifts == []),
+                "deploy_control_resolution_unique_drift")
+        if not attempted:
+            if not historical_exists:
+                exclusive_json(historical, current)
+            exclusive_bytes(output, attempt_path, attempt_raw)
+            attempted = True
+        if drifts:
+            os.chmod(control / relative, 0o644, follow_symlinks=False)
+        require(physical_tree_sha256(repo, control, commit) ==
+                materialization["physicalTreeSha256"] and
+                git(control, "status", "--porcelain=v1", "--untracked-files=all",
+                    "--ignored=matching") == "", "deploy_control_resolution_physical_tree")
+        git(repo, "worktree", "remove", str(control))
+    else:
+        require(attempted and not control.exists() and not control.is_symlink(),
+                "deploy_control_resolution_disposition_authority")
+    require(not control.exists() and not worktree_registered(repo, control),
+            "deploy_control_resolution_disposition")
+    receipt = {"schemaVersion": 1, "kind": "DEPLOY_CONTROL_FAILED_CONSUME_RESOLVED_V1",
+        "operationId": current["generationId"], "controlCommit": commit,
+        "controlTree": materialization["controlTree"], "lifecycleSha256": digest(current_raw),
+        "failureReceiptSha256": digest(failure_raw),
+        "materializationReceiptSha256": digest(materialization_raw),
+        "requestSha256": digest(request_raw), "authorizationSha256": digest(authorization_raw),
+        "physicalTreeSha256": materialization["physicalTreeSha256"],
+        "normalizedMode": normalization, "controlsCopied": 0,
+        "worktreeAbsent": True, "historicalLifecycleSha256": digest(current_raw),
+        "automaticRetry": False}
+    receipt_raw = lifecycle.canonical(receipt)
+    if receipt_path.exists() or receipt_path.is_symlink():
+        stable_source(receipt_path, digest(receipt_raw),
+                      "deploy_control_resolution_receipt")
+        require(stat.S_IMODE(receipt_path.lstat().st_mode) == 0o600,
+                "deploy_control_resolution_receipt_mode")
+    else:
+        exclusive_bytes(output, receipt_path, receipt_raw)
+    result = lifecycle.close_lifecycle(args.lifecycle, args.lifecycle_sha256, "SANITIZED",
+        digest(receipt_raw), authorization["owner"],
+        "authorized pre-effect failed-consume resolution")
+    return {"state": result["state"], "resolutionReceiptSha256": digest(receipt_raw),
+            "failureReceiptPreserved": digest(failure_raw), "controlPath": str(control)}
+
+
 def retire_failed_materialization(args: argparse.Namespace) -> dict[str, Any]:
     contract, contract_raw = lifecycle.stable_contract(args.contract, args.contract_sha256)
     current, current_raw = stable_private(args.lifecycle, args.lifecycle_sha256,
@@ -1103,6 +1283,17 @@ def parser() -> argparse.ArgumentParser:
     retire.add_argument("--lifecycle-sha256", required=True)
     retire.add_argument("--owner", required=True)
     retire.add_argument("--reason", required=True)
+    resolve = sub.add_parser("resolve-failed-consume")
+    resolve.add_argument("--lifecycle", type=Path, required=True)
+    resolve.add_argument("--lifecycle-sha256", required=True)
+    resolve.add_argument("--materialization-receipt", type=Path, required=True)
+    resolve.add_argument("--materialization-receipt-sha256", required=True)
+    resolve.add_argument("--failure-receipt", type=Path, required=True)
+    resolve.add_argument("--failure-receipt-sha256", required=True)
+    resolve.add_argument("--request", type=Path, required=True)
+    resolve.add_argument("--request-sha256", required=True)
+    resolve.add_argument("--authorization", type=Path, required=True)
+    resolve.add_argument("--authorization-sha256", required=True)
     return result
 
 
@@ -1112,6 +1303,7 @@ def main() -> int:
         value = (materialize(args) if args.command == "materialize" else
                  consume(args) if args.command == "consume" else
                  bind_driver_execution(args) if args.command == "bind-driver-execution" else
+                 resolve_failed_consume(args) if args.command == "resolve-failed-consume" else
                  retire_failed_materialization(args) if args.command == "retire-failed-materialization" else
                  close(args))
         print(lifecycle.canonical(value).decode(), end="")

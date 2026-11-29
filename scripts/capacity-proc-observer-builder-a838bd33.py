@@ -849,10 +849,12 @@ def durable_disposable_request(raw: bytes) -> dict[str, Any]:
     }
     actual_fields = set(value) if isinstance(value, dict) else set()
     continuation_present = "authorityContinuation" in actual_fields
+    recovery_present = "retirementRecovery" in actual_fields
     continuation_fields = {"authorityContinuation", "authorityContinuationAuthority"}
+    recovery_fields = {"retirementRecovery"} if recovery_present else set()
     if (not isinstance(value, dict) or
             actual_fields != expected_fields | (continuation_fields
-                                                 if continuation_present else set()) or
+                                                 if continuation_present else set()) | recovery_fields or
             canonical(value) != raw or
             value.get("schemaVersion") != 1 or
             value.get("kind") != "DISPOSABLE_BUILDER_PROC_REQUEST" or
@@ -976,10 +978,38 @@ def durable_disposable_request(raw: bytes) -> dict[str, Any]:
                 not _disjoint_paths(custody, _closed_absolute_path(item,
                     "DURABLE_DISPOSABLE_PROTECTED")) for item in protected)):
         refuse("DURABLE_DISPOSABLE_PROTECTED")
+    normal_lifecycle = (lifecycle.get("state") == "EXPORTED" and
+                        lifecycle.get("event") == "AUTHORITY_EXPORTED")
+    recovery = value.get("retirementRecovery")
+    recovery_lifecycle = (
+        value.get("phase") == "EXECUTE" and recovery_present and
+        lifecycle.get("state") == "RETENTION_DEBT" and
+        lifecycle.get("event") == "RETIREMENT_INTERRUPTED" and
+        lifecycle.get("failurePredicate") == "disposable_privileged_observer_execution" and
+        lifecycle.get("terminalReceiptSha256") is None and
+        isinstance(recovery, dict) and set(recovery) == {
+            "schemaVersion", "kind", "decision", "authorizationId", "owner",
+            "lifecycleSha256", "intentSha256", "authorizationSha256",
+            "consumptionSha256", "executorSuccessionSha256", "automaticRetry"} and
+        recovery.get("schemaVersion") == 1 and
+        recovery.get("kind") == "DISPOSABLE_BUILDER_RETIREMENT_RECOVERY_AUTHORIZE_ONCE" and
+        recovery.get("decision") == "AUTHORIZE_ONCE" and
+        isinstance(recovery.get("authorizationId"), str) and recovery["authorizationId"].strip() and
+        isinstance(recovery.get("owner"), str) and recovery["owner"].strip() and
+        recovery.get("lifecycleSha256") == value.get("lifecycleSha256") and
+        isinstance(recovery.get("intentSha256"), str) and
+        len(recovery["intentSha256"]) == SHA256_LENGTH and
+        isinstance(recovery.get("authorizationSha256"), str) and
+        len(recovery["authorizationSha256"]) == SHA256_LENGTH and
+        isinstance(recovery.get("consumptionSha256"), str) and
+        len(recovery["consumptionSha256"]) == SHA256_LENGTH and
+        isinstance(recovery.get("executorSuccessionSha256"), str) and
+        len(recovery["executorSuccessionSha256"]) == SHA256_LENGTH and
+        recovery.get("automaticRetry") is False)
     if (not isinstance(lifecycle, dict) or lifecycle.get("schemaVersion") != 1 or
             lifecycle.get("generationId") != generation or lifecycle.get("targetCommit") != target or
             lifecycle.get("contractSha256") != value.get("contractSha256") or
-            lifecycle.get("state") != "EXPORTED" or lifecycle.get("event") != "AUTHORITY_EXPORTED"):
+            not (normal_lifecycle or recovery_lifecycle)):
         refuse("DURABLE_DISPOSABLE_LIFECYCLE")
     root_binding = value.get("root")
     if (not isinstance(root_binding, dict) or root_binding != lifecycle.get("rootIdentity") or
