@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "kind": "CONVERTA_AB_DEPLOYMENT_RETENTION_CLOSURE_RECORD_V1",
+  "status": "DEPLOYED_SANITIZED",
+  "state": "DEPLOYED_RETENTION_CLOSED",
+  "releaseId": "immutable-5c67aee4-external-20261125T211634Z",
+  "targetCommit": "5c67aee49ace8d16a4f69b6c7a4379bfa92a1f56",
+  "targetTree": "097f50f856a010ab3984ed59bb3b0ea82e311cdb",
+  "buildId": "CLHGA2Frg9voBv6HPHPX3",
+  "packageSha256": "0e353d9d93cb0fd101c2bb83a60b43f40344b3d30fa78ee717041c7293d0da1f",
+  "components": ["api", "frontend"],
+  "workerPreservedRelease": "immutable-ed74c483-external-20261115T162015Z",
+  "durableRollbackRelease": "immutable-c2829640-rollback-external-20261125T124933Z",
+  "readStatePolicy": "CB_ONLY",
+  "aggregateSha256": "b1ccea3f52569038344d3817449b328ec88ce57fbe5667ef4021e42865438a11",
+  "aggregateEntriesVerified": 17,
+  "acceptanceHumanPassed": 9,
+  "acceptanceTechnicalPassed": 4,
+  "historicalDeploymentJournalSha256": "16144029b3fba59543da6539876df093ef3c92aaab5c5a3ffe4662c8f840c74b",
+  "historicalDeploymentJournalState": "DEPLOYED_RETENTION_INCOMPLETE",
+  "historicalJournalRewritten": false,
+  "builderClosure": {
+    "state": "SANITIZED_CLOSURE_RECORDED",
+    "helperV3InstallationReceiptSha256": "e6d41e3bd3e1d02f57b93f8ac6ea299ad3c9530da01fe656ecec03a948a7b9e6",
+    "recoveryConsumptionReceiptSha256": "586dea3dd5ac3d848471566bb15863612eb0436a105ca1943b38125905ef193f",
+    "terminalReceiptSha256": "3c3e184f5d63ba30c332fcf12d211a5713736fa7cf85c7d63f62b44863471ea7",
+    "lifecycleSha256": "121b7ad6bdde51f9e1822ba690b596aca91c4430cbcad22046086ee851786ec8",
+    "journalSha256": "326d2c2d0f8b575fbfcac19e2012c69215bcc69b2056458aa650271118a18bbb",
+    "completedCommands": 2,
+    "retiredBytes": 2511151104,
+    "retiredInodes": 75733,
+    "rootAbsent": true,
+    "worktreeRegistrationAbsent": true,
+    "exportedCustodyPreserved": true
+  },
+  "controlPlaneClosures": {
+    "45bac40b5867": {
+      "resolutionReceiptSha256": "9050033149cc041812efcc9046c72bb5a062220239793dba2400bb7b6f48108d",
+      "lifecycleSha256": "560cf363bb26c8f0dd30bfebb571df79ce66a879e8fa922da4bd3b49ac460ed6"
+    },
+    "530af3c10fa5": {
+      "terminalReceiptSha256": "309a83f375281e214b91ce099478b81910f92dbdfcb1d0b1183c904e759fe891",
+      "lifecycleSha256": "678f04990db6c8bfec472621f74ac4c80212c635834aa8d17d9d74a794d662eb"
+    },
+    "66659988e49c": {
+      "terminalReceiptSha256": "192c8d5b6e306930b851117ebf2cfffb2083b30a813634dce344cc3150967f42",
+      "lifecycleSha256": "2ed4c72bfb31cab44a0ede2a4d2f7e9532cfbc4cdbe34acd03a202e2cff4515f"
+    },
+    "9177fa7b13c9": {
+      "terminalReceiptSha256": "666f0429eb8c1a3915e90a835a3aa01258b9c69e36f2d931e1d2373abd621fab",
+      "lifecycleSha256": "438e4c0ff655323242d58450d6b0b95bd18015f1a5a2a6befcd34c8d4e334b40"
+    }
+  },
+  "gitAdministrativeSanitation": {
+    "receiptSha256": "3ce0e3534569ba1cb9a7caa7a3f35be4ae0d39d1389c43d2fa9f81f8f3ffd6c4",
+    "custodyManifestSha256": "d027119a5bbad9f457905e550b898dbb41cd862361c9d5eebaa41d2982805731",
+    "postInventorySha256": "640838686be0197cb6cb492c3b4d4abb0d89a4b93f4dc6af1bf3ce78c6639caf",
+    "prunedAdministrativeRecords": 231,
+    "auditReferencesCreated": 57,
+    "branchesDeleted": 0
+  },
+  "productionPreserved": true,
+  "productionMutationAuthorizedByThisRecord": false
+}

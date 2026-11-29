@@ -3,6 +3,19 @@
   "kind": "CONVERTA_LIFECYCLE_DEBT_RECOVERY_ADMINISTRATIVE_INVENTORY_V1",
   "observedDate": "2026-11-29",
   "productionState": "A+B_ACTIVE_PRODUCTION_PRESERVED",
+  "sanitationResult": {
+    "state": "GIT_ADMINISTRATIVE_SANITATION_COMPLETED",
+    "authorizedPrunableRecords": 231,
+    "prunedRecords": 231,
+    "remainingAdministrativeRecords": 23,
+    "auditReferencesCreated": 57,
+    "custodyManifestSha256": "d027119a5bbad9f457905e550b898dbb41cd862361c9d5eebaa41d2982805731",
+    "postInventorySha256": "640838686be0197cb6cb492c3b4d4abb0d89a4b93f4dc6af1bf3ce78c6639caf",
+    "receiptSha256": "3ce0e3534569ba1cb9a7caa7a3f35be4ae0d39d1389c43d2fa9f81f8f3ffd6c4",
+    "branchesDeleted": 0,
+    "productionMutation": false,
+    "nominalBranchAndLifecycleManifest": "docs/saas/GIT_ADMINISTRATIVE_SANITATION_2026-11-29.json"
+  },
   "prunableWorktreeRecords": [
     {
       "name": "re7-deploy-artifact-lifecycle",

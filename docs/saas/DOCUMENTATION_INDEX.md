@@ -9,6 +9,8 @@
 
 ## Snapshot vigente e política de não retrabalho
 
+- [Registro ativo A+B e closure integral](releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json) — API/frontend A+B ativos e aceitos, worker ED74 e rollback durável #444 preservados; builder e control planes encerrados por receipts complementares sem reescrever o journal produtivo histórico.
+- [Saneamento administrativo Git e classificação nominal](GIT_ADMINISTRATIVE_SANITATION_2026-11-29.json) — 231 registros prunable retirados após custódia, 57 refs de auditoria, branches e lifecycles classificados sem exclusão adicional.
 - [Reconciliação A+B do merge #438 — estado efetivo e prevenção](../reviews/CONVERTA_AB_EFFECTIVE_TREE_RECONCILIATION_2026-11-22.md) — restauração da Frente A perdida na árvore do #437, preservação integral da Frente B, nova guarda de CI e pendências produtivas, sem autorização de deploy.
 
 - [Prioridades arquitetural e funcional 21/11: persistência durável e atribuição humana com setor/fila](CURRENT_STATE.md#registro-histórico-de-prioridades-arquitetural-e-funcional--21112026) — checkpoint histórico de escopo, anterior ao enforcement V2; consultar o contrato especializado do #436 para o estado de implementação. Conversa 3209 não alterada; P1 backup segue suspensa.
@@ -21,7 +23,7 @@
 - [Registro histórico 41D Meta DB-first](releases/META_DBFIRST_41D70B53_2026-11-20_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente produtivo durável e rollback imediato de API/frontend; seu builder permanece terminal.
 - [Registro histórico ED74](releases/INBOX_ED74C483_2026-11-17_DEPLOYED_RETENTION_INCOMPLETE.json) — fotografia anterior 3/3; hoje autentica o worker ativo, enquanto a 41D é o rollback imediato de API/frontend; a ausência externa de seu builder não equivale a sanitização canônica.
 - [Registro terminal de fa10f4f5: deploy + closure do builder](releases/INBOX_FA10F4F5_2026-11-13_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente histórico de closure canônica; não substitui os receipts privados.
-- [Estado canônico atualizado](CURRENT_STATE.md) e [snapshot verificável](CURRENT_STATE.json) — API/frontend CB3721D4, worker ED74, rollback 41D, builder CB `SANITIZED/CLOSURE_RECORDED` e retenção VPS incompleta.
+- [Estado canônico atualizado](CURRENT_STATE.md) e [snapshot verificável](CURRENT_STATE.json) — API/frontend A+B, worker ED74, rollback durável #444 e retenção A+B encerrada por receipts reais.
 - [Inventário VPS de 24/10](VPS_CAPACITY_AUDIT_2026-10-24.md), [inventário de 26/10](VPS_CAPACITY_AUDIT_2026-10-26.md) e [política com receipts P00](CAPACITY_RECOVERY_POLICY.md) — **históricos reaproveitáveis**, lotes terminais irrepetíveis. Não reiniciar coleta massiva; qualificar apenas delta de candidatos pendentes.
 
 ## Estado ativo

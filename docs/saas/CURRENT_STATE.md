@@ -1,29 +1,35 @@
 # Estado canônico do Converta
 
-## A+B instalada e inativa; bloqueios de backup e preflight corrigidos localmente — 27/11/2026
+## A+B ativa, aceita e com retenção encerrada — 29/11/2026
 
-**`A_B_BLOCKERS_LOCAL_CORRECTION_VALIDATED / NOT_INSTALLED / NOT_DEPLOYED`.** A
-produção continua em CB3721D4 para API/frontend, ED74 no worker e 41D como
-rollback histórico. A candidata A+B
-`immutable-5c67aee4-external-20261125T211634Z` e o rollback durável #444
-`immutable-c2829640-rollback-external-20261125T124933Z` estão instalados e
-inativos; a raiz `/opt/re7online/runtime-data/inbox-read-state` está
-provisionada e vazia, sem aggregate produtivo. O retirement zero-action está
-autorizado e `EXTERNAL_RETIREMENT_READY`, com `approvedPaths=[]` e zero comandos.
+**`A_B_DEPLOYED / ACCEPTED / RETENTION_CLOSED / PRODUCTION_PRESERVED`.** API e
+frontend usam `immutable-5c67aee4-external-20261125T211634Z`; o worker ED74 foi
+preservado e o rollback durável #444 continua instalado e protegido. O primeiro
+cutover durável terminou com aggregate CB-only 17/17 verificado, nove aceites
+humanos e quatro complementos técnicos PASS. O registro verificável vigente é
+[CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json](releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json).
 
-A extensão P1 V2 foi instalada, mas as execuções agendadas de 25, 26 e
-27/11 falharam no preflight: o cron executa como `deploy` e o contrato não
-sensível `/etc/re7online/backup-read-state.v2.json` foi publicado `root:root
-0600`. A correção local sela o mesmo payload `root:deploy 0640` e admite como
-predecessor somente os bytes V2 exatos em `root:root 0600`; ela ainda não foi
-instalada. O snapshot protegido `20260812T011558Z` permanece `RETAIN_REQUIRED`.
+Readback vigente: target `5c67aee49ace8d16a4f69b6c7a4379bfa92a1f56`,
+API `/opt/re7online/current/api`, frontend `/opt/re7online/current/frontend`,
+BUILD_ID `CLHGA2Frg9voBv6HPHPX3`, frontend `fork_mode` e dump PM2
+`58c2198e2b9475adb135de59a99282972d7f8ac49d12e5304290c5b59e5f609b`.
 
-O preflight A+B também não foi executado. O driver tratava a allowlist PM2 como
-lista obrigatória completa e a fixture ocultava a incompatibilidade fabricando
-valores para nove chaves ausentes. A correção local usa apenas o conjunto efetivo
-autenticado, exige `INBOX_READ_STATE_ROOT` e igualdade das chaves de candidata e
-rollback. Gate V3, runtime V6 e binding produtivos ainda não foram publicados.
-Os checkpoints históricos abaixo permanecem evidência de suas datas, mas não
+O journal produtivo histórico permanece byte-exato em
+`DEPLOYED_RETENTION_INCOMPLETE`, SHA-256 `16144029…74b`; ele não foi reescrito.
+A dívida posterior foi fechada por receipts complementares: builder A+B
+`SANITIZED/CLOSURE_RECORDED`, receipt `3c3e184f…1ea7`, lifecycle
+`121b7ad6…ec8`, journal `326d2c2d…bbb`; raiz e registro Git estão ausentes e a
+custódia exportada permanece. Os control planes `45bac`, `530af`, `666599` e
+`9177fa7b` também possuem closures terminais autenticadas.
+
+O saneamento administrativo Git retirou exatamente 231 registros prunable após
+custodiar seus metadados e preservar 57 HEADs destacados em refs de auditoria.
+Receipt `3ce0e353…d6c4`; manifesto `d027119a…731`; 23 registros legítimos, sete
+worktrees dirty e dois stashes permaneceram. Nenhuma branch foi excluída. O
+manifesto nominal vigente está em
+[GIT_ADMINISTRATIVE_SANITATION_2026-11-29.json](GIT_ADMINISTRATIVE_SANITATION_2026-11-29.json).
+
+Os checkpoints históricos abaixo descrevem o estado de suas datas e não
 substituem este estado físico mais recente.
 
 ## Contrato mínimo de provisionamento read-state — 23/11/2026
@@ -1479,14 +1485,11 @@ ok=true/db=ok. Mídia, campanha e evidências preservadas, sem build/deploy/rest
 Aceite IMAGE e VIDEO controlados: PASS. Não repetir os testes nem reabrir a guarda.
 Agendamento/multilote e aceites específicos não são inferidos desses resultados;
 preparar o próximo escopo conforme [roteiro](CAMPAIGN_OPERATIONS_READINESS.md).
-# Atualização operacional — 29/11/2026
+# Atualização operacional complementar — 29/11/2026
 
-A+B está ativa; API/frontend e ED74 permanecem saudáveis, o rollback #444 e a
-raiz durável seguem protegidos. Os control planes finalizadores `530af3c10fa5`
-e `66659988e49c` foram encerrados. Restam duas dívidas de lifecycle, ainda não
-sanitizadas: o builder A+B em `RETENTION_DEBT/RETIREMENT_INTERRUPTED` antes de
-qualquer comando e o control plane `45bac40b5867` em
-`RETENTION_DEBT/CLOSURE_RECORDED` após negativa pré-cópia. A correção versionada
-qualifica as continuações, mas nenhuma disposição física ocorre por documentação
-ou merge. O inventário individual vigente está em
-`LIFECYCLE_DEBT_RECOVERY_ADMIN_INVENTORY_2026-11-29.json`.
+As duas dívidas registradas na fotografia anterior foram encerradas sem repetir
+deploy: `45bac40b5867` pelo receipt de resolução `90500331…08d` e o builder A+B
+pelo receipt terminal `3c3e184f…1ea7`. O control plane sucessor `9177fa7b13c9`
+também terminou `SANITIZED/CLOSURE_RECORDED`. O inventário histórico permanece em
+`LIFECYCLE_DEBT_RECOVERY_ADMIN_INVENTORY_2026-11-29.json`; seu resultado vigente e
+as classificações administrativas estão no manifesto de saneamento Git.

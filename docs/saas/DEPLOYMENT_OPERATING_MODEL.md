@@ -471,7 +471,29 @@ privilegiada; negativa pré-efeito não devolve a autorização ao operador. A
 resolução de `consume` publica tentativa antes da normalização e retoma por seus
 checkpoints físicos até receipt e closure.
 
-Os control planes `530af3c10fa5` e `66659988e49c` possuem closure terminal
-autenticada. O builder A+B e `45bac40b5867` permanecem dívidas até seus receipts
-reais de resolução; integração de código, fixture ou autorização prospectiva
-não altera esse estado.
+Os control planes `530af3c10fa5`, `66659988e49c`, `45bac40b5867` e
+`9177fa7b13c9` possuem closure terminal autenticada. O builder A+B também terminou
+`SANITIZED/CLOSURE_RECORDED`; seu receipt real complementa o journal produtivo
+histórico sem reescrevê-lo.
+## Compatibilidade ponta a ponta e fechamento administrativo
+
+Uma fase só está qualificada quando sua saída física satisfaz o consumidor real
+da fase seguinte. A prova deve atravessar materialize → consume → driver privado
+→ preflight → activate → acceptance → finalize → closure; marcadores de schema ou
+testes isolados não substituem essa passagem. Estado operacional vigente, plano
+futuro, tentativa journaled e estado posterior ao commit são autoridades
+distintas.
+
+O deployment A+B confirmou três regras permanentes: o grafo histórico não antecipa
+papéis futuros; o control plane consumido precisa de identidade independente de
+`.git`; e uma transação terminal só admite sucessão administrativa explicitamente
+autorizada, sem alterar artefatos compilados. A recuperação de lifecycle deve
+consumir `AUTHORIZE_ONCE` antes do observador privilegiado, sobreviver a negativa
+pré-efeito e negar replay, drift ou efeito parcial.
+
+Closure operacional e saneamento Git são fases separadas. Custódias, receipts,
+refs de auditoria, worktrees dirty, stashes, branches não integradas e lifecycles
+históricos permanecem até disposição específica. O estado corrente e os hashes
+terminais estão no
+[registro A+B](releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json)
+e no manifesto administrativo de 29/11/2026.

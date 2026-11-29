@@ -1888,3 +1888,24 @@ próprio de resolução. O failure receipt não é substituído e `consume` não
 reexecutado. Uma tentativa durável precede o primeiro `chmod`; por isso a mesma
 operação pode reconciliar interrupção após a normalização, após a retirada Git
 ou após o receipt e antes da closure, sem repetir o efeito já comprovado.
+## Terminal A+B e saneamento administrativo — 29/11/2026
+
+O builder `immutable-5c67aee4-external-20261125T211634Z` terminou
+`SANITIZED/CLOSURE_RECORDED`: helper V3 installation receipt `e6d41e3b…b9e6`,
+consumo irrepetível `586dea3d…193f`, terminal receipt `3c3e184f…1ea7`, lifecycle
+`121b7ad6…ec8` e journal `326d2c2d…bbb`. Os dois comandos selados foram
+concluídos; raiz e registro Git estão ausentes; a custódia exportada permanece.
+Isso complementa, sem reescrever, o journal produtivo histórico
+`16144029…74b` em `DEPLOYED_RETENTION_INCOMPLETE`.
+
+As closures de control plane são: `45bac` por resolução `90500331…08d` e
+lifecycle `560cf363…ed6`; `530af` por terminal `309a83f3…891` e lifecycle
+`678f0499…2eb`; `666599` por terminal `192c8d5b…f42` e lifecycle
+`2ed4c72b…15f`; `9177fa7b` por terminal `666f0429…fab` e lifecycle
+`438e4c0f…b40`.
+
+O saneamento Git posterior custodiou e retirou 231 registros administrativos,
+preservou 57 commits destacados em refs de auditoria e deixou 23 registros
+legítimos. Manifesto `d027119a…731`, post-inventory `64083868…caf`, receipt
+`3ce0e353…d6c4`. Nenhuma branch, stash, worktree física adicional, release ou
+custódia foi removida.
