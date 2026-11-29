@@ -133,7 +133,9 @@ def authenticate_transaction(request: dict[str, Any]) -> None:
         if spec is None or spec.loader is None:
             raise Denied("durable_persistence_helper")
         helper = importlib.util.module_from_spec(spec); spec.loader.exec_module(helper)
-        helper.enforce(persistence, "acceptance", lambda predicate: (_ for _ in ()).throw(Denied(predicate)), base=helper_path.parent)
+        helper.enforce(persistence, "acceptance",
+                       lambda predicate: (_ for _ in ()).throw(Denied(predicate)),
+                       base=helper_path.parent, transaction_root=root)
 
 
 def materialize(request: dict[str, Any]) -> dict[str, Any]:

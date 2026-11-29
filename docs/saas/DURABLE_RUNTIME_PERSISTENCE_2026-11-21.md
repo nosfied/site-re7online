@@ -126,6 +126,19 @@ A rota V3 `frontend` continua válida sem autoridade de read-state.
   vinculada até o aggregate `VERIFIED`; esse receipt resolve a dependência para
   acceptance, finalize, retirement zero-action e closure, mas sua ausência ainda
   nega retirement.
+- **Readback vivo após o compromisso durável:** manifesto, seal, aggregate e
+  receipts individuais permanecem evidência histórica byte-exata. Até
+  `AGGREGATE_VERIFIED` e durante `activation`, o destino físico deve continuar
+  igual ao hash reconciliado. Somente uma transação autenticada cujo journal
+  registre `CANDIDATE_API_HEALTHY / COMMITTED` permite que acceptance, finalize
+  e retirement leiam o estado vivo: raiz e confinamento, arquivo regular
+  `0600`, owner/grupo, `nlink=1`, schema efetivo do `readStateStore` e exclusões
+  de anonimização continuam obrigatórios. O conteúdo e o inode individual podem
+  evoluir pela escrita atômica canônica; receipts históricos nunca são
+  reescritos para acompanhar essa evolução. Fase posterior sem journal
+  comprometido, transação divergente, symlink, path externo, modo/schema
+  inválido, receipt adulterado ou chave anonimizada reintroduzida continuam
+  negados.
 - **Portabilidade fechada da autorização V3:** o Gate V5 preserva o caminho
   ThinkPad originalmente autenticado; nenhum consumidor o substitui por
   convenção. O request V3 pode acrescentar somente

@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 
-def enforce(binding: Any, phase: str, deny: Callable[[str], None], *, base: Path) -> dict[str, Any]:
+def enforce(binding: Any, phase: str, deny: Callable[[str], None], *, base: Path,
+            transaction_root: Path | None = None) -> dict[str, Any]:
     if (not isinstance(binding, dict) or set(binding) != {"request", "requestSha256"} or
             not isinstance(binding.get("request"), str) or
             not isinstance(binding.get("requestSha256"), str)):
@@ -30,7 +31,7 @@ def enforce(binding: Any, phase: str, deny: Callable[[str], None], *, base: Path
     spec.loader.exec_module(gate)
     try:
         value = gate.private_json(request, binding["requestSha256"])
-        report = gate.validate(value, phase)
+        report = gate.validate(value, phase, transaction_root=transaction_root)
     except (gate.Denied, OSError, ValueError) as error:
         deny(f"durable_persistence:{error}")
     if (report.get("result") != "PASS" or report.get("phase") != phase or

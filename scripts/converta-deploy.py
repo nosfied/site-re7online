@@ -684,7 +684,8 @@ class Driver:
         if spec is None or spec.loader is None:
             deny("durable_persistence_helper")
         helper = importlib.util.module_from_spec(spec); spec.loader.exec_module(helper)
-        return helper.enforce(binding, phase, deny, base=helper_path.parent)
+        return helper.enforce(binding, phase, deny, base=helper_path.parent,
+                              transaction_root=self.inputs.transaction_root)
 
     def _payload_components(self) -> tuple[str, ...]:
         return THREE_COMPONENTS if "worker" in self.inputs.components else COMPONENTS
