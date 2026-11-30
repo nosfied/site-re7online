@@ -88,9 +88,12 @@ npm run build
 
 ## Fluxo de branches
 
-- `main`: produção
-- `develop`: integração
-- `feature/*`: novas funcionalidades (ex.: `feature/hero-foto`)
+- A branch canônica vigente do Converta está declarada em
+  [`AGENTS.md`](AGENTS.md) e deve ser confirmada na referência remota.
+- `main` e `develop` preservam o histórico genérico do monorepo; não provam, por
+  si sós, integração canônica nem seleção da release na VPS do Converta.
+- Mudanças usam branch isolada e pull request conforme a
+  [governança de integração](docs/saas/GIT_INTEGRATION_GOVERNANCE_2026-11-30.md).
 
 ## Scripts
 
@@ -111,4 +114,11 @@ npm run start
 
 ## Continuidade operacional
 
-O ponto de entrada vigente para manutenção do Converta é [`docs/saas/CURRENT_STATE.md`](docs/saas/CURRENT_STATE.md). Estado de produção exige evidência fresca da VPS; documentação histórica não equivale a deploy.
+O ponto de entrada obrigatório para assumir o Converta é [`AGENTS.md`](AGENTS.md).
+Em seguida, leia os
+[princípios](docs/saas/WORKING_PRINCIPLES.md), o
+[estado canônico](docs/saas/CURRENT_STATE.md) e o
+[índice documental](docs/saas/DOCUMENTATION_INDEX.md). Os comandos genéricos de
+build/deploy deste README não substituem o runbook canônico do Converta. Estado de
+produção exige evidência fresca da VPS; documentação histórica não equivale a
+deploy.

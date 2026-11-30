@@ -1,0 +1,189 @@
+# Assunção canônica do projeto Converta
+
+Este arquivo é a porta de entrada obrigatória para qualquer agente, arquiteto,
+desenvolvedor ou operador autorizado que passe a atuar neste repositório. Ele não
+substitui as autoridades especializadas e não autoriza efeitos. Sua função é levar
+o novo responsável às fontes certas, na ordem certa, sem depender de conversas,
+memória individual ou reconstrução pelo Owner.
+
+## Identidade e fronteiras
+
+- Produto: **Converta**, SaaS multitenant de atendimento digital, automação,
+  campanhas e operação humana sobre canais oficiais, com produção viva.
+- Repositório oficial: `nosfied/site-re7online`.
+- Branch canônica: consulte `docs/saas/CURRENT_STATE.json` e confirme a referência
+  remota antes de usar um HEAD. Na data desta autoridade, ela é
+  `review/campaign-recovery-20260926`.
+- HEAD integrado não é release produtiva. Git, pacote instalado, seleção PM2,
+  banco, storage persistente e processos possuem identidades próprias.
+- O estado produtivo documentado está em `docs/saas/CURRENT_STATE.md` e
+  `docs/saas/CURRENT_STATE.json`; quando a decisão depender do estado físico,
+  readback atual do ambiente continua obrigatório.
+- `main`, documentação histórica, checkout local e relato de conversa não provam
+  por si sós o que está integrado ou ativo em produção.
+
+Consulta read-only mínima da referência canônica:
+
+```bash
+git ls-remote --heads origin refs/heads/review/campaign-recovery-20260926
+```
+
+Não transforme essa consulta em fetch, checkout, merge ou mutação sem necessidade e
+autoridade correspondentes.
+
+## Hierarquia de autoridades
+
+Use as fontes abaixo em conjunto, respeitando escopo e temporalidade:
+
+1. decisão explícita do Owner para o objetivo e os efeitos em questão;
+2. [princípios fundamentais](docs/saas/WORKING_PRINCIPLES.md);
+3. código-verdade, estado físico e consumidores reais;
+4. [estado canônico legível](docs/saas/CURRENT_STATE.md) e
+   [estruturado](docs/saas/CURRENT_STATE.json);
+5. runbooks executáveis e contratos versionados;
+6. CI, testes, journals, receipts, manifests e evidências autenticadas;
+7. histórico e backlog, como contexto e precedentes, não como estado atual.
+
+Divergência entre essas fontes deve ser declarada e reconciliada. Nunca escolha
+silenciosamente a fonte mais conveniente. Documentação, plano, teste, receipt ou
+precedente não concede automaticamente autorização para mutação.
+
+## Leitura obrigatória de assunção
+
+Leia proporcionalmente ao trabalho, nesta sequência:
+
+1. este `AGENTS.md`;
+2. `docs/saas/WORKING_PRINCIPLES.md`;
+3. `docs/saas/CURRENT_STATE.md` e `docs/saas/CURRENT_STATE.json`;
+4. `docs/saas/DOCUMENTATION_INDEX.md`;
+5. documentação especializada da frente solicitada;
+6. código, testes, CI e autoridades físicas realmente consumidas pela operação.
+
+Para deploy, o único procedimento executável é
+`docs/saas/DEPLOY_RUNBOOK.md`, complementado por
+`docs/saas/DEPLOYMENT_OPERATING_MODEL.md` e
+`docs/saas/DEPLOY_ARTIFACT_LIFECYCLE.md`. Consulte documentos históricos somente
+quando a decisão exigir precedentes, linhagem ou recuperação. Uma tarefa simples
+não justifica varrer indiscriminadamente o repositório.
+
+## Modelo Owner–Arquiteto–Codex
+
+### Owner
+
+- define objetivo e prioridades;
+- autoriza efeitos relevantes e ampliações reais de escopo;
+- emite decisões administrativas e aceite humano real;
+- não precisa reconstruir para o executor o histórico já custodiado.
+
+### Arquiteto
+
+- conduz tecnicamente a frente e examina diretamente o repositório;
+- delimita escopo, riscos e critérios de aceite;
+- revisa código, CI, evidências, produtores e consumidores;
+- compara com precedentes de sucesso aplicáveis;
+- recomenda aprovação técnica ou fundamenta a negativa;
+- não fabrica evidência, estado físico ou decisão do Owner.
+
+### Codex
+
+- executa tecnicamente no código e ambiente reais;
+- implementa, testa, documenta e opera somente o escopo autorizado;
+- preserva efeitos concluídos, trabalho local e evidências;
+- produz provas verificáveis e informa limites de acesso;
+- não substitui decisão do Owner nem infere autorização expansiva.
+
+O Owner não deve receber trabalho manual que o executor possa realizar com
+segurança e autoridade. Passphrase, biometria, hardware token e outra intervenção
+pessoal intransferível permanecem exceções legítimas.
+
+## Princípios permanentes
+
+O texto vinculante está em `docs/saas/WORKING_PRINCIPLES.md`. Toda atuação deve,
+no mínimo:
+
+- preservar isolamento multitenant, RBAC e limites de tenant;
+- auditar proporcionalmente antes de alterar;
+- confrontar código-verdade e estado-verdade;
+- reutilizar artefatos, provas e homologações válidas;
+- impedir retrabalho e repetição de efeitos únicos;
+- proteger produção viva e comportamentos já funcionais;
+- executar a menor mudança suficiente;
+- manter autorização limitada por escopo e efeito;
+- proteger dados, PII, billing, CSAT, opt-out e privacidade;
+- negar alteração de schema sem autorização específica;
+- tratar documentação versionada como memória institucional;
+- terminar cada frente com readback, evidência, preservações e próxima ação.
+
+## Invariante permanente do Inbox
+
+Nenhuma atualização, ainda que alheia ao Inbox, pode restaurar estado histórico de
+conversas ou perder evolução operacional legítima. Preserve leitura/não leitura,
+dot visual, `lastReadAt`, `manuallyUnread`, `shared`/`assigned`, responsáveis,
+departamentos, estados operacionais, atribuição e destino humanos, autoridades de
+anonimização, RBAC e isolamento entre tenants.
+
+O primeiro cutover A+B utilizou reconciliação CB-only excepcional. Ela é histórica,
+terminal e **não** deve ser repetida como rotina. Releases futuras compatíveis usam
+a raiz viva e os mecanismos integrados pelo PR #464: fase nominal de rollback,
+regressão real do dot e acceptance rastreável dos 14 requisitos. Consulte
+`docs/saas/DURABLE_RUNTIME_PERSISTENCE_2026-11-21.md` e
+`docs/saas/HUMAN_ASSIGNMENT_DESTINATION_INVARIANT_2026-11-21.md`.
+
+Distinga sempre mecanismo integrado no repositório de mecanismo fisicamente usado
+pela release produtiva atual.
+
+## Precedentes comprovados
+
+Precedentes orientam a solução; não são comandos para repetição:
+
+- 41D: primeiro build externo e lifecycle produtivo durável;
+- CB3721D4: sucessão, privacidade 34/34 e builder V2;
+- ED74: worker preservado e fechamento 3/3;
+- A+B `5c67aee4`: build-once, rollback #444, read-state durável, activation,
+  acceptance, finalize/save único, rollback/recovery e closures;
+- PR #464: enforcement permanente do Inbox para futuras implantações.
+
+Os registros estão indexados em `docs/saas/DOCUMENTATION_INDEX.md`. Ao reutilizar
+um precedente, compare target, produtor, consumidor, schema, modos, paths, ambiente,
+temporalidade e estado terminal. Preserve as lições já incorporadas: identidade de
+artefatos, autoridades PM2, preflight real, ativação única, rollback durável,
+lifecycle/retention, retomada por journal, CAS Git, detecção de concorrência,
+timeouts finitos e evolução legítima de arquivos vivos.
+
+Não crie script paralelo para mecanismo existente e não acrescente gate burocrático
+sem redução demonstrável de risco.
+
+## Protocolo universal antes de propor mudança
+
+Responda com fontes verificáveis:
+
+1. Qual é a branch canônica vigente?
+2. Qual é o HEAD integrado observado?
+3. Qual release está realmente instalada e selecionada em produção?
+4. Quais componentes, dados e retornos estão protegidos?
+5. Quais princípios e invariantes são vinculantes?
+6. Qual objetivo e quais efeitos o Owner autorizou?
+7. Quais provas, homologações e artefatos continuam válidos?
+8. Quais etapas estão concluídas e não podem ser repetidas?
+9. Quais pendências permanecem reais e dentro do escopo?
+10. Qual é a menor próxima ação suficiente?
+
+Se o estado físico necessário não estiver acessível, declare a limitação e peça ao
+executor somente o readback indispensável. Não peça ao Owner uma nova narrativa do
+histórico e não reinicie auditoria geral por troca de sessão.
+
+## Continuidade e encerramento
+
+Ao terminar uma frente, atualize as autoridades existentes — principalmente
+`CURRENT_STATE` e `DOCUMENTATION_INDEX` — com objetivo, estado terminal,
+identidades Git/release, autorizações consumidas ou pendentes, evidências/hashes,
+preservações e menor próxima ação. Não crie um handoff completo novo se uma fonte
+canônica existente comportar o delta.
+
+Integrações seguem `docs/saas/GIT_INTEGRATION_GOVERNANCE_2026-11-30.md`: PR,
+quatro checks obrigatórios, revisão arquitetural independente, decisão do Owner,
+merge commit e assinatura verificável. Nunca desabilite proteção ou assinatura
+para contornar agente bloqueado; desbloqueie a chave pelo mecanismo seguro.
+
+A prova de que este protocolo permite assunção sem memória de conversa está em
+`docs/saas/PROJECT_ASSUMPTION_CONTINUITY_2026-11-30.md`.

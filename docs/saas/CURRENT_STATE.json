@@ -1,7 +1,75 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-11-30T00:00:00Z",
+  "updatedAtUtc": "2026-11-30T19:28:54Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
+  "institutionalContinuity20261130": {
+    "state": "CANONICAL_ASSUMPTION_PROTOCOL_VERSIONED",
+    "entrypoint": "AGENTS.md",
+    "proof": "docs/saas/PROJECT_ASSUMPTION_CONTINUITY_2026-11-30.md",
+    "baselineCanonicalHead": "c3dbbf6aeca8045f4beee694ef12f3a3abf53e22",
+    "baselineCanonicalTree": "0c2883be5abf4e80b99278f5901b487430e92902",
+    "currentHeadMustBeReadFromRemote": true,
+    "chatMemoryRequired": false,
+    "productionMutationAuthorizedByThisRecord": false
+  },
+  "gitGovernance20261130": {
+    "state": "PROTECTED_SIGNED_COMMITS_OWNER_CONFIRMED",
+    "branch": "review/campaign-recovery-20260926",
+    "baselineHead": "c3dbbf6aeca8045f4beee694ef12f3a3abf53e22",
+    "baselineTree": "0c2883be5abf4e80b99278f5901b487430e92902",
+    "independentPublicReadback": {
+      "protected": true,
+      "enforcementLevel": "everyone",
+      "requiredChecks": [
+        {
+          "context": "CSV recovery and tenant isolation",
+          "appId": 15368
+        },
+        {
+          "context": "Backend build",
+          "appId": 15368
+        },
+        {
+          "context": "Frontend build and lint",
+          "appId": 15368
+        },
+        {
+          "context": "Repository contracts",
+          "appId": 15368
+        }
+      ]
+    },
+    "ownerConfirmed": {
+      "pullRequestRequired": true,
+      "branchUpdateRequired": true,
+      "conversationResolutionRequired": true,
+      "administratorsEnforced": true,
+      "forcePushAllowed": false,
+      "deletionAllowed": false,
+      "mergeCommitPreserved": true,
+      "requireSignedCommits": true
+    },
+    "independentRequiredSignaturesReadbackAvailable": false,
+    "independentArchitecturalReviewIsPlatformApproval": false,
+    "signingKey": {
+      "kind": "SSH_ED25519_DEDICATED_SIGNING_KEY",
+      "publicKeyPath": "/home/deifson-oliveira/.ssh/id_ed25519_converta_signing.pub",
+      "fingerprint": "SHA256:pTf5ON498wOhh75RLahIc+uyZY+7R48U+zupUgbmerQ",
+      "privateKeyMode": "0600",
+      "deployKeyPreserved": true
+    },
+    "signedCommitProof": {
+      "commit": "102f16e35733b2a5d5ee3f19bcab8170e18b01ba",
+      "tree": "0c2883be5abf4e80b99278f5901b487430e92902",
+      "githubVerified": true,
+      "githubReason": "valid",
+      "githubAuthor": "nosfied",
+      "terminalReceiptSha256": "8fe68e599fd531278e603c9cfeada0ecaa346d521809b1c77f794308d5144c79",
+      "journalSha256": "ebd3ccea5fbdf887e6d9ef3bc05fa2d907645a76cf9615ddfe41be151ef43593",
+      "apiEvidenceSha256": "9c5f2784d5d155eb91b19f3695cba37cc37c60b4810ef6300767573082d75f07"
+    },
+    "productionMutationAuthorizedByThisRecord": false
+  },
   "abDeploymentClosure20261129": {
     "state": "DEPLOYED_RETENTION_CLOSED",
     "releaseId": "immutable-5c67aee4-external-20261125T211634Z",
