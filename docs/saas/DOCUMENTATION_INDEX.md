@@ -10,6 +10,10 @@
 
 ## Snapshot vigente e política de não retrabalho
 
+- [Reconciliação final do backlog](FINAL_BACKLOG_RECONCILIATION_2026-11-30.md) —
+  fecha P1 agendado, CRM `out.10` e conversa 3209; audita Event Retention,
+  quarentena 86D.2, origem de contatos e cooldown Web Session; define a ordem
+  das próximas frentes sem autorizar implementação ou efeito produtivo.
 - [Protocolo canônico de assunção](../../AGENTS.md) e
   [prova isolada de continuidade](PROJECT_ASSUMPTION_CONTINUITY_2026-11-30.md) —
   porta única, hierarquia de autoridades, dez perguntas universais e source map;
