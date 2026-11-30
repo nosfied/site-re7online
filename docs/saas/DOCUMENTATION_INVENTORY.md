@@ -2,6 +2,14 @@
 
 Status: inventario documental da Sprint 79A para Bid Readiness. Este documento nao altera produto, banco, infraestrutura ou runtime.
 
+## Escopo deste inventário
+
+Este é um inventário de evidências para licitações, não a autoridade de assunção
+operacional do projeto. Para iniciar qualquer frente, use primeiro
+[`AGENTS.md`](../../AGENTS.md), [CURRENT_STATE.md](CURRENT_STATE.md) e
+[DOCUMENTATION_INDEX.md](DOCUMENTATION_INDEX.md). Branch canônica, produção e
+procedimento executável não devem ser inferidos desta fotografia da Sprint 79A.
+
 ## Prevalência atual — revisão de 26/10/2026
 
 O inventário abaixo é a fotografia da Fase IV. O estado operacional está em

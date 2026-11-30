@@ -1,5 +1,35 @@
 # Estado canônico do Converta
 
+## Continuidade institucional e governança Git — 30/11/2026
+
+O ponto de entrada obrigatório passou a ser o [`AGENTS.md`](../../AGENTS.md), que
+define hierarquia de autoridades, ordem de leitura, papéis Owner–Arquiteto–Codex,
+protocolo universal de dez perguntas e regras de encerramento. A
+[prova documental isolada](PROJECT_ASSUMPTION_CONTINUITY_2026-11-30.md) demonstrou
+que identidade, estado, invariantes, precedentes, pendências e próxima ação podem
+ser reconstruídos pelas fontes versionadas, sem memória de conversa e sem efeito
+produtivo.
+
+A baseline anterior a esta atualização documental é HEAD canônico
+`c3dbbf6aeca8045f4beee694ef12f3a3abf53e22`, tree
+`0c2883be5abf4e80b99278f5901b487430e92902`. O HEAD corrente deve sempre ser
+reaberto na referência remota. Readback público independente confirmou a branch
+`review/campaign-recovery-20260926` protegida, enforcement `everyone` e quatro
+checks obrigatórios do App `15368`. O Owner confirmou PR obrigatório, resolução
+de conversas, administradores abrangidos, proibição de force-push/exclusão,
+preservação de merge commit e commits assinados. Esses controles administrativos
+e o readback público são fontes distintas.
+
+A chave SSH dedicada tem fingerprint
+`SHA256:pTf5ON498wOhh75RLahIc+uyZY+7R48U+zupUgbmerQ`; a deploy key foi preservada.
+O commit isolado `102f16e35733b2a5d5ee3f19bcab8170e18b01ba` recebeu do GitHub
+`verified=true/reason=valid`, com a mesma tree da baseline. Receipt terminal da
+prova: `8fe68e599fd531278e603c9cfeada0ecaa346d521809b1c77f794308d5144c79`.
+A governança efetiva está em
+[GIT_INTEGRATION_GOVERNANCE_2026-11-30.md](GIT_INTEGRATION_GOVERNANCE_2026-11-30.md).
+Nada nesta seção altera a produção descrita abaixo ou concede autorização
+operacional.
+
 ## A+B ativa, aceita e com retenção encerrada — 29/11/2026
 
 **`A_B_DEPLOYED / ACCEPTED / RETENTION_CLOSED / PRODUCTION_PRESERVED`.** API e
@@ -1544,6 +1574,6 @@ exigir a fase nominal e transacional `rollback`, a regressão dedicada do indica
 visual e o acceptance schema 2 com evidências físicas 14/14. Os requests históricos
 continuam byte-exatos; `rollback` é uma invocação implícita restrita ao driver e ao
 journal autenticado. A matriz e as fronteiras estão em
-[Persistência durável](DURABLE_RUNTIME_PERSISTENCE_2026-11-21.md). A situação e a
-proposta não aplicada de proteção/assinatura estão em
-[Governança Git](GIT_INTEGRATION_GOVERNANCE_2026-11-30.md).
+[Persistência durável](DURABLE_RUNTIME_PERSISTENCE_2026-11-21.md). A proteção
+efetiva da branch canônica, os checks obrigatórios e a assinatura SSH qualificada
+estão em [Governança Git](GIT_INTEGRATION_GOVERNANCE_2026-11-30.md).

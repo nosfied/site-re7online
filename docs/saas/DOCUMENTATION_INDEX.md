@@ -1,7 +1,8 @@
 # Índice documental vigente
 
 > [!IMPORTANT]
-> Comece pelos [princípios fundamentais de trabalho](WORKING_PRINCIPLES.md) e pelo
+> Comece pelo [`AGENTS.md`](../../AGENTS.md), depois pelos
+> [princípios fundamentais de trabalho](WORKING_PRINCIPLES.md) e pelo
 > [estado canônico](CURRENT_STATE.md). A única instrução operacional executável de
 > deploy é o [runbook canônico](DEPLOY_RUNBOOK.md). O
 > [modelo de releases imutáveis](DEPLOYMENT_OPERATING_MODEL.md) aplica os princípios
@@ -9,6 +10,14 @@
 
 ## Snapshot vigente e política de não retrabalho
 
+- [Protocolo canônico de assunção](../../AGENTS.md) e
+  [prova isolada de continuidade](PROJECT_ASSUMPTION_CONTINUITY_2026-11-30.md) —
+  porta única, hierarquia de autoridades, dez perguntas universais e source map;
+  não concedem autorização operacional.
+- [Governança canônica de integração Git](GIT_INTEGRATION_GOVERNANCE_2026-11-30.md)
+  — branch protegida, quatro checks obrigatórios do App 15368, commits assinados
+  e prova SSH remota válida, distinguindo readback independente de confirmação do
+  Owner.
 - [Registro ativo A+B e closure integral](releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json) — API/frontend A+B ativos e aceitos, worker ED74 e rollback durável #444 preservados; builder e control planes encerrados por receipts complementares sem reescrever o journal produtivo histórico.
 - [Saneamento administrativo Git e classificação nominal](GIT_ADMINISTRATIVE_SANITATION_2026-11-29.json) — 231 registros prunable retirados após custódia, 57 refs de auditoria, branches e lifecycles classificados sem exclusão adicional.
 - [Plano nominal de organização das branches](GIT_BRANCH_ORGANIZATION_AUTHORIZATION_2026-11-29.json), [solicitação consolidada ao Owner](GIT_BRANCH_ORGANIZATION_OWNER_AUTHORIZATION_2026-11-29.json) e [closure efetiva](GIT_BRANCH_ORGANIZATION_CLOSURE_2026-11-30.json) — 192 branches lógicas/375 operações CAS concluídas; 15 branches com drift e todas as referências protegidas preservadas; zero registros prunable.
@@ -196,8 +205,9 @@ Os precedentes históricos e os limites do piloto estão reunidos nessa seção.
 
 - [Enforcement permanente da persistência do Inbox](DURABLE_RUNTIME_PERSISTENCE_2026-11-21.md#matriz-permanente-de-gates-e-regressões-existentes)
   — rollback nominal, regressão visual e acceptance rastreável 14/14; não autoriza deploy.
-- [Governança mínima de integração Git](GIT_INTEGRATION_GOVERNANCE_2026-11-30.md)
-  — fotografia read-only e proposta de proteção/assinatura ainda não aplicada.
+- [Governança canônica de integração Git](GIT_INTEGRATION_GOVERNANCE_2026-11-30.md)
+  — proteção aplicada, quatro checks obrigatórios e assinatura SSH qualificada;
+  não autoriza mudança de ruleset nem deploy.
 
 - [Procedimento qualificado e lições da recuperação de capacidade](CAPACITY_RECOVERY_POLICY.md#continuidade-qualificada-em-01112026--leitura-obrigatória-antes-de-nova-frente)
   — reuso, selagem, contenção, bindings entre roots, memória e reconciliação de efeitos.
