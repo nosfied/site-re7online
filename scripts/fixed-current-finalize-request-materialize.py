@@ -54,6 +54,30 @@ def sha256(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def validate_acceptance_authority(
+    path: Path, raw: bytes, binding: dict[str, Any], transaction_root: Path,
+    runtime_manifest: dict[str, Any],
+) -> None:
+    requires_v2 = (binding.get("durablePersistence") is not None or
+                   runtime_manifest.get("schemaVersion") == 6)
+    if not requires_v2:
+        if raw != ACCEPTANCE:
+            raise Denied("acceptance_payload")
+        return
+    helper_path = Path(__file__).resolve().with_name(
+        "fixed-current-acceptance-materialize.py")
+    spec = importlib.util.spec_from_file_location(
+        "fixed_current_acceptance_materialize", helper_path)
+    if spec is None or spec.loader is None:
+        raise Denied("acceptance_v2_helper")
+    helper = importlib.util.module_from_spec(spec); spec.loader.exec_module(helper)
+    try:
+        helper.validate_acceptance_output(
+            path, binding=binding, transaction_root=transaction_root)
+    except Exception as error:
+        raise Denied("acceptance_v2_authority") from error
+
+
 def stable_regular(path: Path, *, modes: set[int]) -> tuple[bytes, os.stat_result]:
     try:
         before = path.lstat()
@@ -377,8 +401,6 @@ def derive(request: dict[str, Any]) -> dict[str, Any]:
     journal = json_object(journal_raw, journal_path.name)
     acceptance_raw = bound_regular(acceptance, request["acceptanceSha256"], modes={0o600})
     lock_raw = bound_regular(lock, request["lockSha256"], modes={0o600})
-    if acceptance_raw != ACCEPTANCE:
-        raise Denied("acceptance_payload")
     binding = journal.get("binding")
     required_binding = {"release", "target", "controlPlane", "components",
                         "runtimeManifest", "transactionRoot", "runtimeManifestSha256",
@@ -411,6 +433,7 @@ def derive(request: dict[str, Any]) -> dict[str, Any]:
             any(component not in runtime["rollbackReleases"]
                 for component in binding["components"])):
         raise Denied("runtime_manifest_binding")
+    validate_acceptance_authority(acceptance, acceptance_raw, binding, root, runtime)
     persistence = binding.get("durablePersistence")
     if persistence is not None:
         if runtime.get("durablePersistence") != persistence:
@@ -659,7 +682,7 @@ def derive_initial_cache_manifest(
         acceptance, request["acceptanceSha256"], modes={0o600})
     bound_regular(lock, request["lockSha256"], modes={0o600})
     binding = journal.get("binding")
-    if (acceptance_raw != ACCEPTANCE or not isinstance(binding, dict) or
+    if (not isinstance(binding, dict) or
             binding.get("components") != ["api", "frontend"] or
             journal.get("state") != "AWAITING_ACCEPTANCE" or
             journal.get("saveCount") != 0 or
@@ -670,6 +693,12 @@ def derive_initial_cache_manifest(
             not SHA40.fullmatch(str(binding.get("target", ""))) or
             not SHA40.fullmatch(str(binding.get("controlPlane", "")))):
         raise Denied("initial_cache_scope")
+    runtime_path = absolute(str(binding.get("runtimeManifest", "")),
+                            "runtime_manifest_path")
+    runtime_sha = str(binding.get("runtimeManifestSha256", ""))
+    runtime = json_object(
+        bound_regular(runtime_path, runtime_sha, modes={0o600}), runtime_path.name)
+    validate_acceptance_authority(acceptance, acceptance_raw, binding, root, runtime)
     retirement = binding.get("generationRetirement")
     if (not isinstance(retirement, dict) or
             not SHA256.fullmatch(str(retirement.get("intentSha256", "")))):

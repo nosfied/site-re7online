@@ -1536,3 +1536,14 @@ pelo receipt terminal `3c3e184f…1ea7`. O control plane sucessor `9177fa7b13c9`
 também terminou `SANITIZED/CLOSURE_RECORDED`. O inventário histórico permanece em
 `LIFECYCLE_DEBT_RECOVERY_ADMIN_INVENTORY_2026-11-29.json`; seu resultado vigente e
 as classificações administrativas estão no manifesto de saneamento Git.
+
+## Enforcement permanente do Inbox — 30/11/2026
+
+A baseline produtiva não foi alterada. A próxima atualização compatível passa a
+exigir a fase nominal e transacional `rollback`, a regressão dedicada do indicador
+visual e o acceptance schema 2 com evidências físicas 14/14. Os requests históricos
+continuam byte-exatos; `rollback` é uma invocação implícita restrita ao driver e ao
+journal autenticado. A matriz e as fronteiras estão em
+[Persistência durável](DURABLE_RUNTIME_PERSISTENCE_2026-11-21.md). A situação e a
+proposta não aplicada de proteção/assinatura estão em
+[Governança Git](GIT_INTEGRATION_GOVERNANCE_2026-11-30.md).

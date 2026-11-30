@@ -194,6 +194,11 @@ Os precedentes históricos e os limites do piloto estão reunidos nessa seção.
 
 ## Continuidade operacional consolidada — 01/11/2026
 
+- [Enforcement permanente da persistência do Inbox](DURABLE_RUNTIME_PERSISTENCE_2026-11-21.md#matriz-permanente-de-gates-e-regressões-existentes)
+  — rollback nominal, regressão visual e acceptance rastreável 14/14; não autoriza deploy.
+- [Governança mínima de integração Git](GIT_INTEGRATION_GOVERNANCE_2026-11-30.md)
+  — fotografia read-only e proposta de proteção/assinatura ainda não aplicada.
+
 - [Procedimento qualificado e lições da recuperação de capacidade](CAPACITY_RECOVERY_POLICY.md#continuidade-qualificada-em-01112026--leitura-obrigatória-antes-de-nova-frente)
   — reuso, selagem, contenção, bindings entre roots, memória e reconciliação de efeitos.
 - [Convergência: entregas encerradas e dívida restante](backlog/DEPLOY_PREPARATION_PREFLIGHT_CONVERGENCE_2026-10-29.md#consolidação-de-01112026--não-reabrir-entregas-qualificadas)

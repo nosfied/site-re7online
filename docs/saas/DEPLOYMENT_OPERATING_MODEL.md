@@ -507,3 +507,23 @@ históricos permanecem até disposição específica. O estado corrente e os has
 terminais estão no
 [registro A+B](releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json)
 e no manifesto administrativo de 29/11/2026.
+
+## Continuidade permanente do Inbox
+
+O estado de leitura é superfície operacional, não payload da release. Qualification,
+admission, preflight, activation, acceptance, finalize, retirement e rollback usam
+o gate existente. `rollback` é derivado da transação e não é acrescentado aos
+requests históricos. Acceptance agrega 14 evidências rastreáveis e distingue
+AUTOMATED, INTEGRATION, OPERATIONAL_READ_ONLY e HUMAN; evidência humana jamais é
+inferida. Uma release fora do Inbox continua responsável por provar preservação.
+O perfil é fixado por SHA e cada resultado é semanticamente vinculado ao requisito,
+cenário, execução, release, target, escopo e transação. Runtime schema 6 não pode
+contornar acceptance V2 omitindo `durablePersistence`; V1 é compatibilidade histórica
+estrita. A regressão visual abre a página real em Chrome/CDP; troca de release e
+rollback são provas distintas do driver vinculadas à apresentação, não efeitos
+atribuídos ao navegador.
+
+`AGGREGATE_VERIFIED` torna irreversível a escolha da família de recuperação: evidência
+agregada posterior ausente ou divergente é qualificada no rollback authority e somente
+permite recuperação durável, nunca retorno release-local. Após commit, essa recuperação
+preserva a evolução viva legitimamente escrita.

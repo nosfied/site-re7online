@@ -687,7 +687,7 @@ def materialize_authorization_relocation(request_path: Path, request_sha256: str
                         "nlink": destination_info.st_nlink},
         "transferReceipt": transfer, "admissionGate": admission,
         "consumers": gate.AUTHORIZATION_RELOCATION_CONSUMERS,
-        "phases": list(gate.PHASES),
+        "phases": list(gate.REQUIRED_PHASES),
     }
     relocation_raw = canonical(relocation)
     relocation_sha = digest(relocation_raw)

@@ -76,6 +76,7 @@ import {
   shouldReportPostMutationRefreshError,
   type TimelineRefreshReadIntent,
 } from "@/lib/inboxTimelineRefresh";
+import { getInboxUnreadIndicatorPresentation } from "@/lib/inboxUnreadIndicator";
 import { hasCapability } from "@/lib/appFeatures";
 import { QUICK_EMOJIS } from "@/lib/quickEmojis";
 import { formatUserDisplayName } from "@/lib/userDisplayName";
@@ -1422,18 +1423,23 @@ function updateConversationInPlace(
   return current.map((item) => (getConversationIdentity(item) === conversationKey ? updater(item) : item));
 }
 
-function isConversationUnread(item: InboxConversationItem, state: InboxReadState) {
-  const identityCandidates = getConversationIdentityCandidates(item);
-  if (identityCandidates.some((key) => state.manuallyUnreadByConversationKey[key])) return true;
-  const activityAt = item.lastInboundAt;
-  const lastReadAt = getLatestReadAtForConversation(item, state);
-  if (activityAt === null) return false;
-  if (!lastReadAt) return true;
-  const activityAtTimestamp = Date.parse(activityAt);
-  if (!Number.isFinite(activityAtTimestamp)) return false;
-  const lastReadAtTimestamp = Date.parse(lastReadAt);
-  if (!Number.isFinite(lastReadAtTimestamp)) return true;
-  return activityAtTimestamp > lastReadAtTimestamp;
+function getConversationUnreadIndicator(
+  item: InboxConversationItem,
+  state: InboxReadState,
+  user: AppSession["user"] | null | undefined,
+  active = false
+) {
+  return getInboxUnreadIndicatorPresentation({
+    identityCandidates: getConversationIdentityCandidates(item),
+    lastInboundAt: item.lastInboundAt,
+    unreadCount: item.unreadCount,
+    lastReadAtByConversationKey: state.lastReadAtByConversationKey,
+    manuallyUnreadByConversationKey: state.manuallyUnreadByConversationKey,
+    eligibleForUser: Boolean(
+      user && !item.automationReadOnly && canUserReceiveTargetedNotification(item, user)
+    ),
+    active,
+  });
 }
 
 function isConversationUnreadForUser(
@@ -1441,11 +1447,7 @@ function isConversationUnreadForUser(
   state: InboxReadState,
   user: AppSession["user"] | null | undefined
 ) {
-  if (!user || item.automationReadOnly) return false;
-  if (!canUserReceiveTargetedNotification(item, user)) return false;
-  const identityCandidates = getConversationIdentityCandidates(item);
-  if (identityCandidates.some((key) => state.manuallyUnreadByConversationKey[key])) return true;
-  return isConversationUnread(item, state);
+  return getConversationUnreadIndicator(item, state, user).unread;
 }
 
 function getConversationUnreadBadgeCount(
@@ -1453,9 +1455,7 @@ function getConversationUnreadBadgeCount(
   state: InboxReadState,
   user: AppSession["user"] | null | undefined
 ) {
-  if (!isConversationUnreadForUser(item, state, user)) return 0;
-  const count = Number(item.unreadCount ?? 0);
-  return Number.isFinite(count) && count > 0 ? count : 1;
+  return getConversationUnreadIndicator(item, state, user).count;
 }
 
 function canCurrentUserMutateConversationReadState(
@@ -7880,8 +7880,11 @@ export default function AppInboxPage() {
               const conversationIdentity = getConversationIdentity(item);
               const isActive = conversationIdentity === selectedConversationKey;
               const isVisuallyActive = isActive && !isIosViewport;
-              const unread = !isActive && isConversationUnreadForUser(item, readState, session?.user);
-              const unreadCount = getConversationUnreadBadgeCount(item, readState, session?.user);
+              const unreadIndicator = getConversationUnreadIndicator(
+                item, readState, session?.user, isActive
+              );
+              const unread = unreadIndicator.visible;
+              const unreadCount = unreadIndicator.count;
               const status = getConversationOperationalStatus(item);
               const label = getConversationLabel(item);
               const phoneLine = getConversationSecondaryIdentifier(item, label);
@@ -8003,8 +8006,8 @@ export default function AppInboxPage() {
                     </div>
                     {unread ? (
                       <span
-                        className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#20b15a] px-1 text-[10px] font-bold leading-none text-white shadow-[0_0_0_2px_rgba(32,177,90,0.2)]"
-                        aria-label={`${unreadCount} mensagem não lida`}
+                        className={`inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full ${unreadIndicator.className} px-1 text-[10px] font-bold leading-none text-white shadow-[0_0_0_2px_rgba(32,177,90,0.2)]`}
+                        aria-label={`${unreadIndicator.ariaLabel}: ${unreadCount}`}
                       >
                         {unreadCount}
                       </span>

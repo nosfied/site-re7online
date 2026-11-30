@@ -538,7 +538,7 @@ class AdmissionTests(unittest.TestCase):
         gate_request = self.private / "durable-persistence-external.private.json"
         gate_value = {
             "schemaVersion": 4, "kind": GATE.KIND_V4,
-            "requiredPhases": list(GATE.PHASES), "surface": "INBOX_READ_STATE_V1",
+            "requiredPhases": list(GATE.REQUIRED_PHASES), "surface": "INBOX_READ_STATE_V1",
             "persistentRoot": plan["root"],
             "releaseRoots": [{"role": "candidate", "path": str(self.base / "candidate")},
                              {"role": "rollback", "path": str(self.base / "rollback")}],
@@ -617,7 +617,7 @@ class AdmissionTests(unittest.TestCase):
         authorization_sha = hashlib.sha256(cutover_authorization.read_bytes()).hexdigest()
         gate_value = {
             "schemaVersion": 4, "kind": GATE.KIND_V4,
-            "requiredPhases": list(GATE.PHASES), "surface": "INBOX_READ_STATE_V1",
+            "requiredPhases": list(GATE.REQUIRED_PHASES), "surface": "INBOX_READ_STATE_V1",
             "persistentRoot": plan["root"],
             "releaseRoots": [{"role": "candidate", "path": str(self.base / "candidate-ab")},
                              {"role": "rollback", "path": str(self.base / "rollback-compatible")}],

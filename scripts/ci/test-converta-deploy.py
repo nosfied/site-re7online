@@ -538,6 +538,7 @@ class DeployFixture(unittest.TestCase):
         control_names = (
             "converta-deploy.py", "durable_persistence_enforcement.py",
             "durable-runtime-persistence-gate.py",
+            "fixed-current-acceptance-materialize.py",
             "pm2-definition-control.py", "pm2-definition-env-allowlist.v1.json",
         )
         for name in control_names:
@@ -1617,7 +1618,7 @@ class DeployFixture(unittest.TestCase):
         materializer.chmod(0o600); copied_driver.chmod(0o600)
         payload.write_bytes("ACEITE TÉCNICO PASS\n".encode("utf-8")); payload.chmod(0o600)
         request = custody / "acceptance-request.private.json"
-        put(request, {
+        request_value = {
             "schemaVersion": 1, "action": "materialize_fixed_current_acceptance",
             "transactionRoot": str(self.transaction),
             "transactionJournal": str(self.transaction / "transaction.v1.private.json"),
@@ -1628,7 +1629,62 @@ class DeployFixture(unittest.TestCase):
                         (("release", "target", "controlPlane", "components", "durablePersistence")
                          if "durablePersistence" in binding else
                          ("release", "target", "controlPlane", "components"))},
-        })
+        }
+        if "durablePersistence" in binding:
+            profile = custody / "inbox-operational-continuity-acceptance.v1.json"
+            shutil.copyfile(
+                ROOT / "config/inbox-operational-continuity-acceptance.v1.json", profile)
+            profile.chmod(0o644)
+            profile_value = json.loads(profile.read_text())
+            evidence_authority = custody / "continuity-test-report.private.json"
+            execution_report = custody / "continuity-execution.private.txt"
+            markers = {item["id"]: f"PASS isolated:{item['id']}"
+                       for item in profile_value["requirements"]}
+            execution_report.write_text("\n".join(markers.values()) + "\n")
+            execution_report.chmod(0o600)
+            tree = subprocess.run(
+                ["git", "-C", str(ROOT), "rev-parse", "HEAD^{tree}"], check=True,
+                capture_output=True, text=True).stdout.strip()
+            put(evidence_authority, {
+                "schemaVersion": 2,
+                "kind": "CONVERTA_INBOX_CONTINUITY_TEST_RESULTS_V2",
+                "executionId": "isolated-deploy-continuity-fixture-v1",
+                "release": binding["release"], "target": binding["target"],
+                "tree": tree,
+                "transactionRoot": str(self.transaction),
+                "scope": "isolated-deploy-lifecycle",
+                "sourceReports": [{
+                    "path": str(execution_report), "sha256": sha(execution_report),
+                    "producer": str(copied_driver), "producerSha256": sha(copied_driver),
+                    "argv": [sys.executable, "-B", str(copied_driver), "fixture"],
+                    "exitCode": 0, "target": binding["target"], "tree": tree,
+                }],
+                "results": [{
+                    "requirement": item["id"], "evidenceClass": "AUTOMATED",
+                    "status": "PASS", "scenario": f"fixture:{item['id']}",
+                    "sourceReportSha256": sha(execution_report),
+                    "evidenceMarker": markers[item["id"]],
+                } for item in profile_value["requirements"]],
+            })
+            evidence = custody / "continuity-evidence.private.json"
+            put(evidence, {
+                "schemaVersion": 1,
+                "kind": "CONVERTA_INBOX_OPERATIONAL_CONTINUITY_EVIDENCE_V1",
+                "release": binding["release"], "target": binding["target"],
+                "transactionRoot": str(self.transaction),
+                "profileSha256": sha(profile),
+                "requirements": [{
+                    "id": item["id"], "status": "PASS",
+                    "evidenceClass": "AUTOMATED",
+                    "authority": {"path": str(evidence_authority),
+                                  "sha256": sha(evidence_authority)},
+                } for item in profile_value["requirements"]],
+            })
+            request_value.update(
+                schemaVersion=2, continuityProfile=str(profile),
+                continuityProfileSha256=sha(profile), continuityEvidence=str(evidence),
+                continuityEvidenceSha256=sha(evidence))
+        put(request, request_value)
         return materializer, request
 
     @staticmethod
@@ -4579,6 +4635,174 @@ if config_path:
         self.assertIn(self.driver._journal_read()["state"],
                       {"DEPLOYED", "DEPLOYED_SANITIZED", "DEPLOYED_RETENTION_INCOMPLETE"})
 
+    def test_durable_acceptance_derives_from_real_isolated_execution_reports(self):
+        self.enable_durable_persistence()
+        self.driver.preflight(); self.driver.activate()
+        materializer, request = self.acceptance_materializer_request()
+        request_value = json.loads(request.read_text())
+        evidence = Path(request_value["continuityEvidence"])
+        evidence_value = json.loads(evidence.read_text())
+        authority = Path(evidence_value["requirements"][0]["authority"]["path"])
+        authority_value = json.loads(authority.read_text())
+        custody = authority.parent
+        tree = subprocess.run(
+            ["git", "-C", str(ROOT), "rev-parse", "HEAD^{tree}"], check=True,
+            capture_output=True, text=True).stdout.strip()
+        executions = [
+            ("gate", ROOT / "scripts/ci/test-durable-runtime-persistence-gate.py",
+             [sys.executable, "-B", "-m", "unittest", "-v",
+              "scripts.ci.test-durable-runtime-persistence-gate"]),
+            ("tree", ROOT / "scripts/ci/verify-converta-ab-effective-tree.py",
+             [sys.executable, "-B",
+              str(ROOT / "scripts/ci/verify-converta-ab-effective-tree.py")]),
+            ("driver", ROOT / "scripts/ci/test-converta-deploy.py",
+             [sys.executable, "-B", "-m", "unittest", "-v",
+              "scripts.ci.test-converta-deploy.DriverTests."
+              "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"]),
+        ]
+        reports = {}
+        sources = []
+        for label, producer, argv in executions:
+            completed = subprocess.run(
+                argv, cwd=ROOT, capture_output=True, text=True, timeout=120)
+            self.assertEqual(0, completed.returncode, completed.stderr)
+            transcript = custody / f"{label}-execution.private.txt"
+            transcript.write_text(completed.stdout + completed.stderr); transcript.chmod(0o600)
+            sealed_producer = custody / f"{label}-producer.private{producer.suffix}"
+            shutil.copyfile(producer, sealed_producer); sealed_producer.chmod(0o600)
+            reports[label] = (transcript, completed.stdout + completed.stderr)
+            sources.append({
+                "path": str(transcript), "sha256": sha(transcript),
+                "producer": str(sealed_producer), "producerSha256": sha(sealed_producer),
+                "argv": argv, "exitCode": 0, "target": self.target, "tree": tree,
+            })
+        markers = {
+            "read_remains_read": ("driver", "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"),
+            "unread_remains_unread": ("driver", "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"),
+            "visual_dot_no_reappearance": ("tree", "CONVERTA_AB_EFFECTIVE_TREE_PASS"),
+            "manually_unread_preserved": ("driver", "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"),
+            "shared_and_assigned_scopes": ("gate", "test_cross_host_authorization_relocation_is_closed_and_physical"),
+            "new_message_activity": ("driver", "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"),
+            "legitimate_writer_concurrency": ("gate", "test_aggregate_reconciliation_requires_complete_individual_receipts"),
+            "reload_and_restart": ("driver", "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"),
+            "compatible_release_switch": ("gate", "test_v2_authority_is_bound_to_every_canonical_phase"),
+            "compatible_rollback": ("driver", "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"),
+            "tenant_isolation": ("gate", "test_cross_host_authorization_relocation_is_closed_and_physical"),
+            "anonymization_preserved": ("gate", "test_live_destination_denies_reintroduced_anonymized_key"),
+            "assignment_and_destination": ("tree", "CONVERTA_AB_EFFECTIVE_TREE_PASS"),
+            "deploy_does_not_mutate_conversation_state": ("driver", "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"),
+        }
+        authority_value["tree"] = tree
+        authority_value["sourceReports"] = sources
+        for result in authority_value["results"]:
+            label, marker = markers[result["requirement"]]
+            self.assertIn(marker, reports[label][1])
+            result["scenario"] = marker
+            result["sourceReportSha256"] = sha(reports[label][0])
+            result["evidenceMarker"] = marker
+        put(authority, authority_value)
+        for item in evidence_value["requirements"]:
+            item["authority"]["sha256"] = sha(authority)
+        put(evidence, evidence_value)
+        request_value["continuityEvidenceSha256"] = sha(evidence)
+        put(request, request_value)
+
+        completed = self.run_acceptance_materializer(materializer, request)
+
+        self.assertEqual(0, completed.returncode, completed.stderr)
+        self.assertTrue(self.driver.acceptance.exists())
+
+    def test_durable_finalize_requires_all_fourteen_traced_acceptance_requirements(self):
+        self.enable_durable_persistence()
+        self.driver.preflight(); self.driver.activate()
+        self.acceptance()
+        with self.assertRaisesRegex(deploy.Denied, "technical_acceptance_v2"):
+            self.driver.finalize()
+        self.driver.acceptance.unlink()
+
+        materializer, request = self.acceptance_materializer_request()
+        request_value = json.loads(request.read_text())
+        evidence = Path(request_value["continuityEvidence"])
+        evidence_value = json.loads(evidence.read_text())
+        evidence_value["requirements"].pop()
+        put(evidence, evidence_value)
+        request_value["continuityEvidenceSha256"] = sha(evidence)
+        put(request, request_value)
+        completed = self.run_acceptance_materializer(materializer, request)
+        self.assertEqual(2, completed.returncode)
+        self.assertIn("continuity_evidence", completed.stderr)
+        self.assertFalse(self.driver.acceptance.exists())
+
+        profile = json.loads(Path(request_value["continuityProfile"]).read_text())
+        authority = evidence_value["requirements"][0]["authority"]
+        evidence_value["requirements"] = [{
+            "id": item["id"], "status": "PASS", "evidenceClass": "AUTOMATED",
+            "authority": authority,
+        } for item in profile["requirements"]]
+        evidence_value["requirements"][0]["evidenceClass"] = "HUMAN"
+        put(evidence, evidence_value)
+        request_value["continuityEvidenceSha256"] = sha(evidence)
+        put(request, request_value)
+        completed = self.run_acceptance_materializer(materializer, request)
+        self.assertEqual(2, completed.returncode)
+        self.assertIn("continuity_human_evidence", completed.stderr)
+
+    def test_durable_acceptance_denies_semantically_invalid_evidence(self):
+        predicates = {
+            "generic": "continuity_evidence_authority_semantics",
+            "wrong_requirement": "continuity_evidence_result",
+            "flexible_profile": "continuity_profile_authority",
+            "other_target": "continuity_evidence_authority_semantics",
+            "inferred_human": "continuity_human_evidence",
+            "missing_result": "continuity_evidence_result",
+            "invented_execution_marker": "continuity_evidence_result",
+        }
+        for variant, predicate in predicates.items():
+            with self.subTest(variant=variant):
+                self.tearDown(); self.setUp(); self.enable_durable_persistence()
+                self.driver.preflight(); self.driver.activate()
+                materializer, request = self.acceptance_materializer_request()
+                request_value = json.loads(request.read_text())
+                evidence = Path(request_value["continuityEvidence"])
+                evidence_value = json.loads(evidence.read_text())
+                authority = Path(evidence_value["requirements"][0]["authority"]["path"])
+                if variant == "generic":
+                    authority.write_text("AUTOMATED CONTINUITY PASS\n")
+                    authority.chmod(0o600)
+                elif variant == "flexible_profile":
+                    profile = Path(request_value["continuityProfile"])
+                    profile_value = json.loads(profile.read_text())
+                    profile_value["requirements"][0]["allowedEvidenceClasses"].append(
+                        "UNAUTHENTICATED")
+                    put(profile, profile_value, 0o644)
+                    request_value["continuityProfileSha256"] = sha(profile)
+                    evidence_value["profileSha256"] = sha(profile)
+                else:
+                    authority_value = json.loads(authority.read_text())
+                    if variant == "wrong_requirement":
+                        authority_value["results"][0]["requirement"] = \
+                            "unrelated_requirement"
+                    elif variant == "other_target":
+                        authority_value["target"] = "0" * 40
+                    elif variant == "missing_result":
+                        authority_value["results"].pop(0)
+                    elif variant == "invented_execution_marker":
+                        authority_value["results"][0]["evidenceMarker"] = \
+                            "PASS invented scenario never executed"
+                    elif variant == "inferred_human":
+                        evidence_value["requirements"][0]["evidenceClass"] = "HUMAN"
+                    put(authority, authority_value)
+                authority_sha = sha(authority)
+                for item in evidence_value["requirements"]:
+                    item["authority"]["sha256"] = authority_sha
+                put(evidence, evidence_value)
+                request_value["continuityEvidenceSha256"] = sha(evidence)
+                put(request, request_value)
+                completed = self.run_acceptance_materializer(materializer, request)
+                self.assertEqual(2, completed.returncode)
+                self.assertIn(predicate, completed.stderr)
+                self.assertFalse(self.driver.acceptance.exists())
+
     def test_durable_persistence_missing_root_denies_before_transaction(self):
         self.enable_durable_persistence(root_present=False)
         with self.assertRaisesRegex(deploy.Denied, "persistent_root_absent"):
@@ -4882,6 +5106,161 @@ if config_path:
         self.assertEqual(str(self.base / "durable-read-state"),
                          self.host.rows[deploy.PROCESS_NAMES["api"]]["pm2_env"].get(
                              "INBOX_READ_STATE_ROOT"))
+
+    def test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot(self):
+        predecessor = self.configure_first_cutover_topology()
+        gate_path = self.enable_read_state_cutover(predecessor_release=predecessor)
+        self.driver.preflight(); self.driver.activate()
+        gate = json.loads(gate_path.read_text())
+        authorization = json.loads(Path(gate["reconciliation"]["authorization"]).read_text())
+        destination = Path(authorization["entries"][0]["destinationPath"])
+        continuity_vector = json.loads(
+            (ROOT / "tests/fixtures/inbox-continuity-state.v1.json").read_text())
+        evolved = {
+            "lastReadAtByConversationKey": {
+                "conversation-a": continuity_vector["lastReadAt"]},
+            "manuallyUnreadByConversationKey": {
+                "conversation-a": continuity_vector["manuallyUnread"]},
+        }
+        temporary = destination.with_suffix(".post-commit.tmp")
+        temporary.write_text(json.dumps(evolved, indent=2)); temporary.chmod(0o600)
+        os.replace(temporary, destination)
+        evolved_sha = sha(destination)
+
+        self.driver.rollback()
+
+        journal = self.driver._journal_read()
+        self.assertEqual("ROLLED_BACK", journal["state"])
+        self.assertEqual("durableRollback", journal["rollback"]["releaseRole"])
+        self.assertEqual(evolved_sha, sha(destination))
+        self.assertEqual(evolved, json.loads(destination.read_text()))
+        for component in deploy.COMPONENTS:
+            self.assertEqual(self.rollback,
+                             self.driver._selection_snapshot(component)["releaseId"])
+
+    def test_post_aggregate_missing_or_tampered_receipt_never_downgrades_boundary(self):
+        for variant in ("absent", "tampered"):
+            with self.subTest(variant=variant):
+                self.tearDown(); self.setUp()
+                predecessor = self.configure_first_cutover_topology()
+                gate_path = self.enable_read_state_cutover(predecessor_release=predecessor)
+                receipt = Path(json.loads(gate_path.read_text())["reconciliation"]["receipt"])
+                self.driver.preflight()
+                original_failpoint = self.driver._failpoint
+
+                def corrupt_after_aggregate(point: str) -> None:
+                    if point == "read_state_cutover_after_aggregate":
+                        if variant == "absent":
+                            receipt.unlink()
+                        else:
+                            receipt.write_text("{}\n"); receipt.chmod(0o600)
+                        raise deploy.Denied("injected:post-aggregate-evidence")
+                    original_failpoint(point)
+
+                self.driver._failpoint = corrupt_after_aggregate  # type: ignore[method-assign]
+                with self.assertRaisesRegex(
+                        deploy.Denied, "injected:post-aggregate-evidence"):
+                    self.driver.activate()
+                journal = self.driver._journal_read()
+                self.assertEqual("ROLLED_BACK", journal["state"])
+                self.assertEqual("durableRollback", journal["rollback"]["releaseRole"])
+                for component in deploy.COMPONENTS:
+                    self.assertEqual(
+                        self.rollback,
+                        self.driver._selection_snapshot(component)["releaseId"])
+
+    def test_post_commit_missing_or_tampered_receipt_recovers_only_durably(self):
+        for variant in ("absent", "tampered"):
+            with self.subTest(variant=variant):
+                self.tearDown(); self.setUp()
+                predecessor = self.configure_first_cutover_topology()
+                gate_path = self.enable_read_state_cutover(predecessor_release=predecessor)
+                self.driver.preflight(); self.driver.activate()
+                gate = json.loads(gate_path.read_text())
+                receipt = Path(gate["reconciliation"]["receipt"])
+                authorization = json.loads(
+                    Path(gate["reconciliation"]["authorization"]).read_text())
+                destination = Path(authorization["entries"][0]["destinationPath"])
+                destination_sha = sha(destination)
+                if variant == "absent":
+                    receipt.unlink()
+                else:
+                    receipt.write_text("{}\n"); receipt.chmod(0o600)
+                self.driver.rollback()
+                journal = self.driver._journal_read()
+                self.assertEqual("ROLLED_BACK", journal["state"])
+                self.assertEqual("durableRollback", journal["rollback"]["releaseRole"])
+                self.assertEqual(destination_sha, sha(destination))
+                for component in deploy.COMPONENTS:
+                    self.assertEqual(
+                        self.rollback,
+                        self.driver._selection_snapshot(component)["releaseId"])
+
+    def test_post_commit_missing_or_tampered_seal_recovers_only_durably(self):
+        for variant in ("absent", "tampered"):
+            with self.subTest(variant=variant):
+                self.tearDown(); self.setUp()
+                predecessor = self.configure_first_cutover_topology()
+                gate_path = self.enable_read_state_cutover(predecessor_release=predecessor)
+                self.driver.preflight(); self.driver.activate()
+                gate = json.loads(gate_path.read_text())
+                seal = Path(gate["reconciliation"]["sealReceipt"])
+                authorization = json.loads(
+                    Path(gate["reconciliation"]["authorization"]).read_text())
+                destination = Path(authorization["entries"][0]["destinationPath"])
+                destination_sha = sha(destination)
+                if variant == "absent":
+                    seal.unlink()
+                else:
+                    seal.write_text("{}\n"); seal.chmod(0o600)
+                self.driver.rollback()
+                journal = self.driver._journal_read()
+                self.assertEqual("ROLLED_BACK", journal["state"])
+                self.assertEqual("durableRollback", journal["rollback"]["releaseRole"])
+                self.assertEqual(destination_sha, sha(destination))
+                for component in deploy.COMPONENTS:
+                    self.assertEqual(
+                        self.rollback,
+                        self.driver._selection_snapshot(component)["releaseId"])
+
+    def test_post_commit_divergent_individual_evidence_recovers_only_durably(self):
+        predecessor = self.configure_first_cutover_topology()
+        gate_path = self.enable_read_state_cutover(predecessor_release=predecessor)
+        self.driver.preflight(); self.driver.activate()
+        gate = json.loads(gate_path.read_text())
+        aggregate = json.loads(Path(gate["reconciliation"]["receipt"]).read_text())
+        individual = Path(aggregate["entries"][0]["receiptPath"])
+        individual_value = json.loads(individual.read_text())
+        individual_value["state"] = "DIVERGENT"
+        put(individual, individual_value)
+        aggregate["entries"][0]["receiptSha256"] = sha(individual)
+        put(Path(gate["reconciliation"]["receipt"]), aggregate)
+        journal = self.driver._journal_read()
+        journal["readStateCutover"]["aggregateReceiptSha256"] = sha(
+            Path(gate["reconciliation"]["receipt"]))
+        put(self.driver.journal, journal)
+
+        self.driver.rollback()
+
+        journal = self.driver._journal_read()
+        self.assertEqual("ROLLED_BACK", journal["state"])
+        self.assertEqual("durableRollback", journal["rollback"]["releaseRole"])
+        for component in deploy.COMPONENTS:
+            self.assertEqual(self.rollback,
+                             self.driver._selection_snapshot(component)["releaseId"])
+
+    def test_nominal_rollback_gate_denies_tampered_authority_before_effect(self):
+        predecessor = self.configure_first_cutover_topology()
+        gate = self.enable_read_state_cutover(predecessor_release=predecessor)
+        self.driver.preflight(); self.driver.activate()
+        candidate_api = self.driver._selection_snapshot("api")
+        request = json.loads(gate.read_text())
+        request["unreconciledReleaseDependencies"] = ["unauthorized-release-local-state"]
+        put(gate, request)
+        with self.assertRaisesRegex(deploy.Denied, "durable_persistence"):
+            self.driver.rollback()
+        self.assertEqual(candidate_api, self.driver._selection_snapshot("api"))
+        self.assertEqual("AWAITING_ACCEPTANCE", self.driver._journal_read()["state"])
 
     def test_first_cutover_candidate_failure_never_returns_to_release_local_writer(self):
         predecessor = self.configure_first_cutover_topology()

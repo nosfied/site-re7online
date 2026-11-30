@@ -1916,3 +1916,26 @@ preservou 57 commits destacados em refs de auditoria e deixou 23 registros
 legítimos. Manifesto `d027119a…731`, post-inventory `64083868…caf`, receipt
 `3ce0e353…d6c4`. Nenhuma branch, stash, worktree física adicional, release ou
 custódia foi removida.
+
+## Autoridades permanentes de continuidade do Inbox
+
+O perfil versionado é artefato de código `0644`; o documento de evidências e a
+acceptance materializada são privados `0600`, canônicos e publicados de modo
+exclusivo. O finalize reabre perfil, evidências e autoridades referenciadas. Esses
+documentos acompanham a custódia do control plane e não são substitutos de receipt,
+journal, lifecycle ou autorização administrativa.
+
+O perfil aceito é fixado pelo SHA canônico e não pode ser substituído por um perfil
+fornecido pelo operador. Cada autoridade automatizada contém resultados individuais
+que vinculam requisito, classe, cenário, execução, release, target, escopo e
+transação; a autoridade humana identifica manifestação específica do Owner. Runtime
+schema 6 ou binding com `durablePersistence` exige acceptance schema 2 em toda a
+cadeia cache → request → wrapper → driver → marker → retirement → closure. O
+literal V1 permanece somente para transações históricas sem esses sinais.
+
+Depois de `AGGREGATE_VERIFIED`, ausência, adulteração ou divergência de receipt não
+autoriza retorno à predecessora: a fronteira não regride. O journal autenticado
+qualifica exclusivamente a recuperação durável e registra a evidência agregada como
+`UNAVAILABLE_OR_DIVERGENT`, sem restaurar snapshot. Depois de commit, rollback durável
+autentica a transação e preserva a evolução atômica legítima do read-state vivo, sem
+reescrever evidência histórica.
