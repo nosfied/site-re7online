@@ -958,7 +958,9 @@ def run_real_read_state_cutover(pm2, node, *, outcome="rollback"):
             assert driver._selection_snapshot("frontend")["releaseId"] == fixture.rollback
             assert terminal["saveCount"] == 0 and host.mutations.count(("save",)) == 0
         else:
-            fixture.acceptance()
+            materializer, request = fixture.acceptance_materializer_request()
+            accepted = fixture.run_acceptance_materializer(materializer, request)
+            assert accepted.returncode == 0, accepted.stdout + accepted.stderr
             driver.finalize()
             terminal = driver._journal_read()
             assert terminal["state"] == "DEPLOYED_RETENTION_INCOMPLETE", terminal["state"]
