@@ -903,6 +903,7 @@ def run_real_read_state_cutover(pm2, node, *, outcome="rollback"):
         driver = make_real_driver(
             fixture, host, pm2,
             ("read_state_cutover_after_quiesce",) if outcome == "preaggregate" else ())
+        fixture.driver = driver
         driver.preflight()
         rows = host.pm2_rows(pm2)
         legacy = next(row for row in rows if row.get("name") == DEPLOY.PROCESS_NAMES["api"])
