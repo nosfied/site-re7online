@@ -538,6 +538,7 @@ class DeployFixture(unittest.TestCase):
         control_names = (
             "converta-deploy.py", "durable_persistence_enforcement.py",
             "durable-runtime-persistence-gate.py",
+            "fixed-current-acceptance-materialize.py",
             "pm2-definition-control.py", "pm2-definition-env-allowlist.v1.json",
         )
         for name in control_names:
@@ -1617,7 +1618,7 @@ class DeployFixture(unittest.TestCase):
         materializer.chmod(0o600); copied_driver.chmod(0o600)
         payload.write_bytes("ACEITE TÉCNICO PASS\n".encode("utf-8")); payload.chmod(0o600)
         request = custody / "acceptance-request.private.json"
-        put(request, {
+        request_value = {
             "schemaVersion": 1, "action": "materialize_fixed_current_acceptance",
             "transactionRoot": str(self.transaction),
             "transactionJournal": str(self.transaction / "transaction.v1.private.json"),
@@ -1628,7 +1629,35 @@ class DeployFixture(unittest.TestCase):
                         (("release", "target", "controlPlane", "components", "durablePersistence")
                          if "durablePersistence" in binding else
                          ("release", "target", "controlPlane", "components"))},
-        })
+        }
+        if "durablePersistence" in binding:
+            profile = custody / "inbox-operational-continuity-acceptance.v1.json"
+            shutil.copyfile(
+                ROOT / "config/inbox-operational-continuity-acceptance.v1.json", profile)
+            profile.chmod(0o644)
+            evidence_authority = custody / "continuity-test-report.private.txt"
+            evidence_authority.write_text("AUTOMATED CONTINUITY PASS\n", encoding="utf-8")
+            evidence_authority.chmod(0o600)
+            evidence = custody / "continuity-evidence.private.json"
+            profile_value = json.loads(profile.read_text())
+            put(evidence, {
+                "schemaVersion": 1,
+                "kind": "CONVERTA_INBOX_OPERATIONAL_CONTINUITY_EVIDENCE_V1",
+                "release": binding["release"], "target": binding["target"],
+                "transactionRoot": str(self.transaction),
+                "profileSha256": sha(profile),
+                "requirements": [{
+                    "id": item["id"], "status": "PASS",
+                    "evidenceClass": "AUTOMATED",
+                    "authority": {"path": str(evidence_authority),
+                                  "sha256": sha(evidence_authority)},
+                } for item in profile_value["requirements"]],
+            })
+            request_value.update(
+                schemaVersion=2, continuityProfile=str(profile),
+                continuityProfileSha256=sha(profile), continuityEvidence=str(evidence),
+                continuityEvidenceSha256=sha(evidence))
+        put(request, request_value)
         return materializer, request
 
     @staticmethod
@@ -4579,6 +4608,41 @@ if config_path:
         self.assertIn(self.driver._journal_read()["state"],
                       {"DEPLOYED", "DEPLOYED_SANITIZED", "DEPLOYED_RETENTION_INCOMPLETE"})
 
+    def test_durable_finalize_requires_all_fourteen_traced_acceptance_requirements(self):
+        self.enable_durable_persistence()
+        self.driver.preflight(); self.driver.activate()
+        self.acceptance()
+        with self.assertRaisesRegex(deploy.Denied, "technical_acceptance_v2"):
+            self.driver.finalize()
+        self.driver.acceptance.unlink()
+
+        materializer, request = self.acceptance_materializer_request()
+        request_value = json.loads(request.read_text())
+        evidence = Path(request_value["continuityEvidence"])
+        evidence_value = json.loads(evidence.read_text())
+        evidence_value["requirements"].pop()
+        put(evidence, evidence_value)
+        request_value["continuityEvidenceSha256"] = sha(evidence)
+        put(request, request_value)
+        completed = self.run_acceptance_materializer(materializer, request)
+        self.assertEqual(2, completed.returncode)
+        self.assertIn("continuity_evidence", completed.stderr)
+        self.assertFalse(self.driver.acceptance.exists())
+
+        profile = json.loads(Path(request_value["continuityProfile"]).read_text())
+        authority = evidence_value["requirements"][0]["authority"]
+        evidence_value["requirements"] = [{
+            "id": item["id"], "status": "PASS", "evidenceClass": "AUTOMATED",
+            "authority": authority,
+        } for item in profile["requirements"]]
+        evidence_value["requirements"][0]["evidenceClass"] = "HUMAN"
+        put(evidence, evidence_value)
+        request_value["continuityEvidenceSha256"] = sha(evidence)
+        put(request, request_value)
+        completed = self.run_acceptance_materializer(materializer, request)
+        self.assertEqual(2, completed.returncode)
+        self.assertIn("continuity_human_evidence", completed.stderr)
+
     def test_durable_persistence_missing_root_denies_before_transaction(self):
         self.enable_durable_persistence(root_present=False)
         with self.assertRaisesRegex(deploy.Denied, "persistent_root_absent"):
@@ -4882,6 +4946,19 @@ if config_path:
         self.assertEqual(str(self.base / "durable-read-state"),
                          self.host.rows[deploy.PROCESS_NAMES["api"]]["pm2_env"].get(
                              "INBOX_READ_STATE_ROOT"))
+
+    def test_nominal_rollback_gate_denies_tampered_authority_before_effect(self):
+        predecessor = self.configure_first_cutover_topology()
+        gate = self.enable_read_state_cutover(predecessor_release=predecessor)
+        self.driver.preflight(); self.driver.activate()
+        candidate_api = self.driver._selection_snapshot("api")
+        request = json.loads(gate.read_text())
+        request["unreconciledReleaseDependencies"] = ["unauthorized-release-local-state"]
+        put(gate, request)
+        with self.assertRaisesRegex(deploy.Denied, "durable_persistence"):
+            self.driver.rollback()
+        self.assertEqual(candidate_api, self.driver._selection_snapshot("api"))
+        self.assertEqual("AWAITING_ACCEPTANCE", self.driver._journal_read()["state"])
 
     def test_first_cutover_candidate_failure_never_returns_to_release_local_writer(self):
         predecessor = self.configure_first_cutover_topology()

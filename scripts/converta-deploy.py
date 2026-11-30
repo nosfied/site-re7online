@@ -4041,9 +4041,15 @@ class Driver:
             self._rollback_internal(journal)
             raise
 
-    def _rollback_internal(self, journal: dict[str, Any]) -> None:
+    def _rollback_internal(
+        self, journal: dict[str, Any], *,
+        persistence_report: dict[str, Any] | None = None,
+    ) -> None:
         if journal.get("saveCount") != 0:
             deny("rollback_after_save")
+        if persistence_report is None:
+            manifest = self._authenticated_runtime_manifest()
+            persistence_report = self._enforce_durable_persistence(manifest, "rollback")
         previous = journal.get("previous", {})
         cutover = self._read_state_cutover(self._authenticated_runtime_manifest())
         progress = journal.setdefault("rollback", {"restoredComponents": [], "lockReleaseStarted": False})
@@ -4053,11 +4059,12 @@ class Driver:
             if not isinstance(attempted, list) or any(item not in THREE_COMPONENTS for item in attempted):
                 deny("rollback_activation_progress")
             transition = journal.get("readStateCutover")
+            rollback_boundary = ((persistence_report or {}).get("rollbackAuthority") or {}).get(
+                "boundary")
             durable_recovery = bool(
-                isinstance(transition, dict) and
-                transition.get("state") == "AGGREGATE_VERIFIED" and
-                isinstance(previous.get("durableRollbackReleases"), dict)
-            )
+                rollback_boundary in {"POST_AGGREGATE_DURABLE_ROLLBACK",
+                                      "POST_COMMIT_DURABLE_ROLLBACK"} and
+                isinstance(previous.get("durableRollbackReleases"), dict))
             rollback_role = "durableRollback" if durable_recovery else "predecessor"
             recorded_role = progress.setdefault("releaseRole", rollback_role)
             if recorded_role != rollback_role:
@@ -4141,7 +4148,9 @@ class Driver:
         if (journal.get("previous") is None and
                 isinstance(journal.get("lockTransition"), dict) and
                 journal["lockTransition"].get("state") in {"PENDING", "BOUND"}):
-            self._control_head(journal); self._authenticated_runtime_manifest()
+            self._control_head(journal)
+            manifest = self._authenticated_runtime_manifest()
+            self._enforce_durable_persistence(manifest, "rollback")
             self._rollback_lock_transition(journal)
             return
         current_dump = private_file_identity(self.dump)
@@ -4152,8 +4161,10 @@ class Driver:
             except Denied:
                 deny("rollback_dump_drift")
             deny("rollback_after_candidate_dump")
-        self._control_head(journal); self._authenticated_runtime_manifest()
-        self._rollback_internal(journal)
+        self._control_head(journal)
+        manifest = self._authenticated_runtime_manifest()
+        persistence_report = self._enforce_durable_persistence(manifest, "rollback")
+        self._rollback_internal(journal, persistence_report=persistence_report)
 
     def finalize(self) -> None:
         journal = self._journal_read()
@@ -4164,7 +4175,21 @@ class Driver:
         manifest = self._authenticated_runtime_manifest()
         self._enforce_durable_persistence(manifest, "finalize")
         regular_private(self.acceptance)
-        if self.acceptance.read_text(encoding="utf-8").strip() != "ACEITE TÉCNICO PASS":
+        if manifest.get("durablePersistence") is not None:
+            acceptance_helper_path = Path(__file__).resolve().with_name(
+                "fixed-current-acceptance-materialize.py")
+            spec = importlib.util.spec_from_file_location(
+                "fixed_current_acceptance_materialize", acceptance_helper_path)
+            if spec is None or spec.loader is None:
+                deny("technical_acceptance_consumer")
+            helper = importlib.util.module_from_spec(spec); spec.loader.exec_module(helper)
+            try:
+                helper.validate_acceptance_output(
+                    self.acceptance, binding=journal["binding"],
+                    transaction_root=self.inputs.transaction_root)
+            except (helper.Denied, OSError, ValueError):
+                deny("technical_acceptance_v2")
+        elif self.acceptance.read_text(encoding="utf-8").strip() != "ACEITE TÉCNICO PASS":
             deny("technical_acceptance")
         if journal.get("saveCount") not in {0, 1}:
             deny("finalize_replay")

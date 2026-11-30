@@ -320,7 +320,8 @@ jobs:
             src/lib/templateMediaOverlay.test.ts \
             src/lib/templateMediaUx.test.ts \
             src/lib/campaignDrafts.test.ts \
-            src/lib/inboxRealtimeTimeline.test.ts
+            src/lib/inboxRealtimeTimeline.test.ts \
+            src/lib/inboxUnreadIndicator.test.ts
           apps/whatsapp-agent/node_modules/.bin/tsx --test \
             src/app/app/settings/privacy/privacyPageContract.test.ts
           apps/whatsapp-agent/node_modules/.bin/tsx --test \

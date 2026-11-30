@@ -173,26 +173,31 @@ class PersistenceGateTest(unittest.TestCase):
     def test_v2_authority_is_bound_to_every_canonical_phase(self):
         request = self.request()
         request.pop("phase")
-        request.update(schemaVersion=2, kind=GATE.KIND_V2, requiredPhases=list(GATE.PHASES))
+        request.update(schemaVersion=2, kind=GATE.KIND_V2,
+                       requiredPhases=list(GATE.REQUIRED_PHASES))
         for phase in GATE.PHASES:
             self.assertEqual(GATE.validate(request, phase)["enforcementState"],
                              "CANONICALLY_ENFORCED")
-        request["requiredPhases"] = list(GATE.PHASES[:-1])
+        request["requiredPhases"] = list(GATE.REQUIRED_PHASES[:-1])
         with self.assertRaisesRegex(GATE.Denied, "request_phases"):
             GATE.validate(request, "preflight")
 
     def test_v2_missing_root_invalid_receipt_and_dependency_fail_closed(self):
         request = self.request(); request.pop("phase")
-        request.update(schemaVersion=2, kind=GATE.KIND_V2, requiredPhases=list(GATE.PHASES))
+        request.update(schemaVersion=2, kind=GATE.KIND_V2,
+                       requiredPhases=list(GATE.REQUIRED_PHASES))
         request["persistentRoot"]["path"] = str(self.base / "absent")
         with self.assertRaisesRegex(GATE.Denied, "persistent_root_absent"):
             GATE.validate(request, "preflight")
         request = self.request(reconciliation={"required": True, "state": "VERIFIED", "receipt": str(self.base / "absent.json"), "receiptSha256": "0" * 64, "operationId": "op", "tenantId": "tenant-a", "scope": {"type": "shared"}, "destinationPath": str(self.root / "tenant-a/shared.json")})
-        request.pop("phase"); request.update(schemaVersion=2, kind=GATE.KIND_V2, requiredPhases=list(GATE.PHASES))
+        request.pop("phase"); request.update(
+            schemaVersion=2, kind=GATE.KIND_V2,
+            requiredPhases=list(GATE.REQUIRED_PHASES))
         with self.assertRaises((GATE.Denied, FileNotFoundError)):
             GATE.validate(request, "acceptance")
         request = self.request(dependencies=["release-local/.data"]); request.pop("phase")
-        request.update(schemaVersion=2, kind=GATE.KIND_V2, requiredPhases=list(GATE.PHASES))
+        request.update(schemaVersion=2, kind=GATE.KIND_V2,
+                       requiredPhases=list(GATE.REQUIRED_PHASES))
         with self.assertRaisesRegex(GATE.Denied, "release_persistent_dependency"):
             GATE.validate(request, "retirement")
 
@@ -238,7 +243,8 @@ class PersistenceGateTest(unittest.TestCase):
         request = self.request()
         request.pop("phase")
         request.update(
-            schemaVersion=3, kind=GATE.KIND_V3, requiredPhases=list(GATE.PHASES),
+            schemaVersion=3, kind=GATE.KIND_V3,
+            requiredPhases=list(GATE.REQUIRED_PHASES),
             reconciliation={"required": True, "state": "PENDING",
                             "receipt": str(self.base / "aggregate.json"),
                             "operationId": "cutover-op", "manifest": str(manifest_path),
@@ -312,7 +318,7 @@ class PersistenceGateTest(unittest.TestCase):
             "transferReceipt": {"path": str(receipt_path), "sha256": receipt_sha},
             "admissionGate": {"path": str(admission_path), "sha256": admission_sha},
             "consumers": GATE.AUTHORIZATION_RELOCATION_CONSUMERS,
-            "phases": list(GATE.PHASES),
+            "phases": list(GATE.REQUIRED_PHASES),
         }
         relocation_path = self.base / "relocation.private.json"
 
@@ -415,7 +421,7 @@ class PersistenceGateTest(unittest.TestCase):
     def test_real_retirement_consumer_invokes_gate_before_disposition(self):
         request = self.request(dependencies=["candidate/.data/app-read-state"])
         request.pop("phase"); request.update(schemaVersion=2, kind=GATE.KIND_V2,
-                                              requiredPhases=list(GATE.PHASES))
+                                              requiredPhases=list(GATE.REQUIRED_PHASES))
         authority = self.base / "retirement-persistence.private.json"
         authority_sha = put(authority, request)
         contract = {"durablePersistence": {"request": str(authority),

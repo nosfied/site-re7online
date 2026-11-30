@@ -24,8 +24,13 @@ COMPILED_RELATIVE_PATHS = {
     "runner": "api-runtime/dist/inbox/readStateReconciliationBatch.js",
     "candidateStorage": "api-runtime/dist/inbox/readStateStore.js",
 }
-PHASES = ("qualification", "admission", "preflight", "activation", "acceptance",
-          "finalize", "retirement")
+REQUIRED_PHASES = ("qualification", "admission", "preflight", "activation", "acceptance",
+                   "finalize", "retirement")
+# Rollback is deliberately implicit in the immutable V2-V5 requests.  It is a
+# recovery phase of the transaction, not a permission to rewrite the authority
+# that admitted the release.  The driver may invoke it only with the bound
+# transaction journal present.
+PHASES = (*REQUIRED_PHASES, "rollback")
 ENFORCEMENT_STATE = "CANONICALLY_ENFORCED"
 AUTHORIZATION_RELOCATION_KIND = "CONVERTA_CUTOVER_AUTHORIZATION_RELOCATION_V1"
 AUTHORIZATION_RELOCATION_FIELD = "reconciliation.authorization"
@@ -253,7 +258,7 @@ def resolve_cutover_authorization(
             relocation.get("operationId") != reconciliation.get("operationId") or
             relocation.get("field") != AUTHORIZATION_RELOCATION_FIELD or
             relocation.get("consumers") != AUTHORIZATION_RELOCATION_CONSUMERS or
-            relocation.get("phases") != list(PHASES)):
+            relocation.get("phases") != list(REQUIRED_PHASES)):
         deny("authorization_relocation_semantics")
     identity = relocation.get("candidateIdentity")
     if (not isinstance(identity, dict) or
@@ -681,6 +686,88 @@ def _authenticated_live_transaction(
             "boundary": "CANDIDATE_API_HEALTHY"}
 
 
+def _authenticated_rollback_transaction(
+    request: dict[str, Any], transaction_root: Path | None,
+    reconciliation: dict[str, Any],
+) -> dict[str, Any]:
+    """Authenticate the recovery boundary before any rollback effect."""
+    if transaction_root is None or not transaction_root.is_absolute():
+        deny("rollback_transaction_root")
+    try:
+        root_info = transaction_root.lstat()
+    except OSError:
+        deny("rollback_transaction_root")
+    if (transaction_root.is_symlink() or not stat.S_ISDIR(root_info.st_mode) or
+            stat.S_IMODE(root_info.st_mode) != 0o700):
+        deny("rollback_transaction_root")
+    journal_path = transaction_root / "transaction.v1.private.json"
+    try:
+        journal_sha = hashlib.sha256(journal_path.read_bytes()).hexdigest()
+    except OSError:
+        deny("rollback_transaction_journal")
+    journal = private_json(journal_path, journal_sha)
+    binding = journal.get("binding")
+    persistence = binding.get("durablePersistence") if isinstance(binding, dict) else None
+    if (journal.get("schemaVersion") != 1 or
+            journal.get("state") not in {"ACTIVATING", "AWAITING_ACCEPTANCE",
+                                         "ROLLING_BACK", "FAILED"} or
+            not isinstance(binding, dict) or
+            binding.get("transactionRoot") != str(transaction_root) or
+            not isinstance(persistence, dict) or
+            set(persistence) != {"request", "requestSha256"} or
+            private_json(Path(str(persistence.get("request", ""))),
+                         str(persistence.get("requestSha256", ""))) != request or
+            journal.get("saveCount") != 0):
+        deny("rollback_transaction_binding")
+    transition = journal.get("readStateCutover")
+    if transition is None:
+        boundary = "PRE_AGGREGATE_PREDECESSOR"
+    elif not isinstance(transition, dict):
+        deny("rollback_transaction_transition")
+    elif transition.get("state") != "AGGREGATE_VERIFIED":
+        if transition.get("state") not in {
+                "PENDING", "QUIESCE_ATTEMPT", "QUIESCED", "SNAPSHOT_SEALING",
+                "SNAPSHOT_SEALED", "RECONCILING", "RECOVERED"}:
+            deny("rollback_transaction_transition")
+        boundary = "PRE_AGGREGATE_PREDECESSOR"
+    else:
+        if (transition.get("operationId") != reconciliation.get("operationId") or
+                not SHA256.fullmatch(str(transition.get("aggregateReceiptSha256", "")))):
+            deny("rollback_transaction_aggregate")
+        receipt = Path(str(reconciliation.get("receipt", "")))
+        seal = Path(str(reconciliation.get("sealReceipt", "")))
+        try:
+            receipt_sha = hashlib.sha256(receipt.read_bytes()).hexdigest()
+            seal_sha = hashlib.sha256(seal.read_bytes()).hexdigest()
+        except OSError:
+            return {"transactionRoot": str(transaction_root),
+                    "journalSha256": journal_sha,
+                    "boundary": "PRE_AGGREGATE_PREDECESSOR"}
+        if (receipt_sha != transition["aggregateReceiptSha256"] or
+                not SHA256.fullmatch(seal_sha)):
+            return {"transactionRoot": str(transaction_root),
+                    "journalSha256": journal_sha,
+                    "boundary": "PRE_AGGREGATE_PREDECESSOR"}
+        durable_commit = transition.get("durableCommit")
+        if durable_commit is None:
+            boundary = "POST_AGGREGATE_DURABLE_ROLLBACK"
+        elif (not isinstance(durable_commit, dict) or
+              durable_commit.get("state") != "COMMITTED" or
+              durable_commit.get("boundary") != "CANDIDATE_API_HEALTHY" or
+              durable_commit.get("releaseId") != binding.get("release")):
+            deny("rollback_transaction_commit")
+        else:
+            boundary = "POST_COMMIT_DURABLE_ROLLBACK"
+    progress = journal.get("rollback")
+    if isinstance(progress, dict) and progress.get("releaseRole") is not None:
+        expected_role = ("predecessor" if boundary == "PRE_AGGREGATE_PREDECESSOR"
+                         else "durableRollback")
+        if progress.get("releaseRole") != expected_role:
+            deny("rollback_transaction_role")
+    return {"transactionRoot": str(transaction_root),
+            "journalSha256": journal_sha, "boundary": boundary}
+
+
 def confined_outside(root: Path, release_roots: list[Path]) -> None:
     if not root.is_absolute() or root == Path("/"):
         deny("persistent_root_absolute")
@@ -869,11 +956,11 @@ def validate(request: dict[str, Any], invoked_phase: str | None = None, *,
         declared_phases = (request.get("phase"),)
     else:
         phases = request.get("requiredPhases")
-        if phases != list(PHASES):
+        if phases != list(REQUIRED_PHASES):
             deny("request_phases")
         declared_phases = tuple(phases)
     phase = invoked_phase or declared_phases[0]
-    if phase not in PHASES or phase not in declared_phases:
+    if phase not in PHASES or (phase not in declared_phases and phase != "rollback"):
         deny("request_phase")
     succession_report = (resolve_administrative_succession(
         request, require_fresh_snapshot=phase in {"qualification", "admission", "preflight"})
@@ -916,7 +1003,12 @@ def validate(request: dict[str, Any], invoked_phase: str | None = None, *,
         receipt_sha = str(reconciliation.get("receiptSha256", ""))
         if cutover and set(reconciliation) != cutover_aggregate_keys:
             deny("reconciliation_cutover_requires_aggregate")
-        final_phase = phase in {"activation", "acceptance", "finalize", "retirement"}
+        rollback_transaction = (_authenticated_rollback_transaction(
+            request, transaction_root, reconciliation)
+            if cutover and phase == "rollback" else None)
+        final_phase = (phase in {"activation", "acceptance", "finalize", "retirement"} or
+                       (rollback_transaction is not None and
+                        rollback_transaction["boundary"] != "PRE_AGGREGATE_PREDECESSOR"))
         if not cutover or final_phase or receipt.exists() or receipt.is_symlink():
             if cutover:
                 receipt_sha = hashlib.sha256(receipt.read_bytes()).hexdigest()
@@ -981,10 +1073,16 @@ def validate(request: dict[str, Any], invoked_phase: str | None = None, *,
                     receipt_sha = hashlib.sha256(receipt.read_bytes()).hexdigest()
                     live_transaction = _authenticated_live_transaction(
                         request, transaction_root, reconciliation, receipt_sha)
-                validate_aggregate_materialization(reconciliation, manifest_sha,
-                                                   receipt_value, cutover,
-                                                   live_evolution=live_transaction is not None,
-                                                   root_value=root_value)
+                try:
+                    validate_aggregate_materialization(
+                        reconciliation, manifest_sha, receipt_value, cutover,
+                        live_evolution=live_transaction is not None,
+                        root_value=root_value)
+                except Denied:
+                    if phase != "rollback" or rollback_transaction is None:
+                        raise
+                    rollback_transaction["boundary"] = "PRE_AGGREGATE_PREDECESSOR"
+                    receipt_value = None
     elif any(reconciliation.get(key) is not None for key in set(reconciliation) - {"required", "state"}):
         deny("reconciliation_unnecessary")
 
@@ -1064,6 +1162,8 @@ def validate(request: dict[str, Any], invoked_phase: str | None = None, *,
         }
     if 'live_transaction' in locals() and live_transaction is not None:
         report["liveReadStateAuthority"] = live_transaction
+    if 'rollback_transaction' in locals() and rollback_transaction is not None:
+        report["rollbackAuthority"] = rollback_transaction
     if external:
         report["observationSource"] = (
             "AUTHENTICATED_REMOTE_PROVISION_RECEIPT" if phase == "admission" else
