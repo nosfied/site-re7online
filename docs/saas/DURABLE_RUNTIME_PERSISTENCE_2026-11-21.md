@@ -188,16 +188,16 @@ históricos continuam imutáveis.
 | qualification e admission | `deploy-preparation-admission.py` + Gate V4/V5 | `test_v3_invokes_qualification_and_admission_and_copies_enforcement`, `test_v3_external_builder_admission_uses_authenticated_remote_authority_only` | enforced |
 | preflight | `converta-deploy.py::_enforce_durable_persistence` | `test_durable_persistence_schema4_is_enforced_across_real_deploy_consumers`, `test_durable_persistence_missing_root_denies_before_transaction` | enforced |
 | activation | driver + Gate V3/V5 + journal | `test_read_state_cutover_quiesces_reconciles_and_preserves_unselected_components`, `test_read_state_cutover_partial_or_divergent_aggregate_never_activates` | enforced |
-| acceptance | `fixed-current-acceptance-materialize.py` + binding durável | cadeia real A+B e verificador de effective tree | enforced; aceite humano continua separado |
+| acceptance | `fixed-current-acceptance-materialize.py` schema 2 + perfil permanente | cadeia real A+B, regressão do materializador e verificador de effective tree | 14/14 exigidos; evidência humana permanece nominal e nunca é inferida |
 | finalize | request materializer + driver + cache V2 | `test_committed_cutover_live_read_state_remains_fail_closed` e regressões de finalize request | enforced sem exigir bytes vivos históricos |
 | retirement | `generation-retirement.py::enforce_durable_persistence` | `test_real_retirement_consumer_invokes_gate_before_disposition`, `test_retirement_denies_unreconciled_dependency` | enforced |
-| rollback compatível | journal/driver e definição PM2 #444 | `test_first_cutover_failure_after_aggregate_recovers_durable_rollback`, `test_first_cutover_durable_rollback_resumes_without_repeating_restored_component` | protegido pelo driver; não existe fase nominal `rollback` no Gate |
+| rollback compatível | fase nominal `rollback`, journal/driver e definição PM2 #444 | `test_first_cutover_failure_after_aggregate_recovers_durable_rollback`, `test_first_cutover_durable_rollback_resumes_without_repeating_restored_component` | gate autentica transaction root e fronteira pré-aggregate/pós-aggregate/pós-commit antes do efeito |
 | leitura, não leitura, `lastReadAt`, `manuallyUnread`, aliases | `readStateStore.ts` | `readStateStore.test.ts`: shared, assigned, tenant isolation, troca de autoridade, aliases, noop e reconciliação temporal | comportamento automatizado |
 | troca de release/restart/rollback | raiz externa + PM2 candidata/rollback | `durable root remains stable across candidate, rollback and restart cwd changes`; negativas de paridade PM2 no primeiro cutover | automatizado |
 | concorrência, CAS, replay e anonimização | reconciliador e locks por destino | `readStateReconciliation.test.ts`; `test_live_destination_denies_reintroduced_anonymized_key`; batch CB-only 17 destinos | automatizado |
 | atribuição, destino, RBAC e tenants | invariantes de runtime/HTTP | `automationConversations.test.ts`, `messageVisibility.test.ts`, `SIMAE acceptance conversation flow preserves RBAC, departments, queues and tenant isolation` | automatizado |
-| dot verde | projeção UI derivada do read-state | aceite humano A+B 5/5 da Frente A | comprovado em produção; sem teste automatizado UI dedicado |
-| deploy não altera conversas | gates + ausência de mutação fora do cutover autorizado | regressões integradas de preflight/activation e aceite A+B | não há checklist automatizado universal único para as 14 condições |
+| dot verde | projeção UI derivada do read-state | `inboxUnreadIndicator.test.ts` e aceite humano A+B 5/5 da Frente A | dez cenários automatizados e contrato visual consumido pela página |
+| deploy não altera conversas | gates + ausência de mutação fora do cutover autorizado | regressões integradas e perfil `inbox-operational-continuity-acceptance.v1.json` | requisito 14 obrigatório no finalize |
 
 ### Matriz funcional permanente 1–14
 
@@ -205,27 +205,28 @@ históricos continuam imutáveis.
 | --- | --- | --- | --- |
 | 1 | lida permanece lida | `read state is shared across users in the same tenant`; `read-state mutation noop detects redundant read` | automatizado + aceite humano A+B |
 | 2 | não lida permanece não lida | `shared read updates do not clear assigned unread state` | automatizado + aceite humano A+B |
-| 3 | dot verde não reaparece | projeção deriva do read-state | aceite humano A+B; lacuna de teste UI dedicado |
+| 3 | dot verde não reaparece | projeção deriva do read-state | regressão UI dedicada + aceite humano A+B |
 | 4 | `manuallyUnread` preservado | `reconciliation keeps the newest read timestamp and effective manual unread`; batch CB-only | automatizado + aceite humano A+B |
 | 5 | `shared` e `assigned` preservados | testes `shared`, `assigned`, troca de autoridade e visibilidade | automatizado + aceite humano A+B |
-| 6 | nova mensagem/atividade altera corretamente | `markInboxConversationUnreadFromActivity` exercitado nos testes shared/assigned | writer automatizado; sem regressão UI ponta a ponta dedicada |
+| 6 | nova mensagem/atividade altera corretamente | writer shared/assigned + `inboxUnreadIndicator.test.ts` | writer e apresentação automatizados |
 | 7 | concorrência legítima de escritores | `active writer lock, path substitution and unauthenticated anonymization are denied`; CAS/replay | automatizado |
 | 8 | persistência após reload/reinicialização | `durable root remains stable across candidate, rollback and restart cwd changes` | automatizado + aceite humano reload |
 | 9 | troca de release | mesma prova de root estável + Gate V5/V3 e primeiro cutover | automatizado |
-| 10 | rollback compatível | regressões `failure_after_aggregate` e `durable_rollback_resumes` | automatizado no driver; fase nominal ausente no Gate |
+| 10 | rollback compatível | regressões `failure_after_aggregate` e `durable_rollback_resumes` | automatizado no driver e no gate nominal `rollback` |
 | 11 | isolamento entre tenants | `shared read state remains tenant isolated`, Gate por tenant/scope e SIMAE | automatizado |
 | 12 | anonimizações preservadas | exclusões autenticadas no reconciliador e `test_live_destination_denies_reintroduced_anonymized_key` | automatizado + aceite humano A+B |
 | 13 | atribuição e destino preservados | `automationConversations.test.ts`, `messageVisibility.test.ts` e SIMAE claim/transfer | automatizado + complemento técnico A+B |
-| 14 | deploy não altera estados de conversa | gates sem mutação no preflight e journal restrito aos efeitos autorizados | princípio vinculante; falta checklist automatizado universal único |
+| 14 | deploy não altera estados de conversa | gates sem mutação no preflight, journal restrito e perfil permanente | evidência rastreável obrigatória no acceptance schema 2 |
 
-**Lacunas reais, sem mudança funcional nesta rodada:** o Gate enumera
-`qualification`, `admission`, `preflight`, `activation`, `acceptance`, `finalize` e
-`retirement`, mas não uma fase nominal `rollback`; rollback permanece autenticado
-pelo driver/journal e pelas regressões #444. Também falta uma regressão UI isolada
-dedicada ao dot e um checklist de acceptance obrigatório que agregue as 14 condições
-para toda release. A menor correção futura é estender os mecanismos existentes —
-fase `rollback` no mesmo gate e perfil permanente no acceptance — sem criar novo
-subsistema. Isso requer decisão arquitetural e implementação própria.
+**Enforcement permanente:** os requests V2–V5 históricos continuam declarando as
+sete fases originais. A fase nominal `rollback` é implícita e somente pode ser
+invocada pelo driver com transaction root e journal autenticados; o gate classifica
+`PRE_AGGREGATE_PREDECESSOR`, `POST_AGGREGATE_DURABLE_ROLLBACK` ou
+`POST_COMMIT_DURABLE_ROLLBACK`. O seletor visual dedicado cobre os dez cenários do
+dot e é consumido pela página. O acceptance schema 2 reabre o perfil e cada
+autoridade de evidência dos 14 requisitos; ausência, adulteração ou PASS humano
+inferido impede o finalize. Schemas históricos permanecem legíveis, sem pipeline
+paralelo e sem repetir a reconciliação CB-only.
 
 ## Provisionamento físico separado do cutover — procedimento histórico concluído
 

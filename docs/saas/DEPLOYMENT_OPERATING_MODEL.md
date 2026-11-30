@@ -507,3 +507,12 @@ históricos permanecem até disposição específica. O estado corrente e os has
 terminais estão no
 [registro A+B](releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json)
 e no manifesto administrativo de 29/11/2026.
+
+## Continuidade permanente do Inbox
+
+O estado de leitura é superfície operacional, não payload da release. Qualification,
+admission, preflight, activation, acceptance, finalize, retirement e rollback usam
+o gate existente. `rollback` é derivado da transação e não é acrescentado aos
+requests históricos. Acceptance agrega 14 evidências rastreáveis e distingue
+AUTOMATED, INTEGRATION, OPERATIONAL_READ_ONLY e HUMAN; evidência humana jamais é
+inferida. Uma release fora do Inbox continua responsável por provar preservação.

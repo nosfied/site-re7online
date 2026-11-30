@@ -132,16 +132,14 @@
       "admission": "ENFORCED",
       "preflight": "ENFORCED",
       "activation": "ENFORCED",
-      "acceptance": "ENFORCED_WITH_HUMAN_AND_TECHNICAL_EVIDENCE",
+      "acceptance": "ENFORCED_WITH_TRACED_14_REQUIREMENT_PROFILE",
       "finalize": "ENFORCED_WITH_LIVE_STATE_EVOLUTION_ALLOWED",
       "retirement": "ENFORCED",
-      "rollback": "DRIVER_AND_JOURNAL_ENFORCED_NO_NOMINAL_GATE_PHASE"
+      "rollback": "NOMINAL_TRANSACTION_BOUND_GATE_PHASE_ENFORCED"
     },
-    "knownEnforcementGaps": [
-      "NO_NOMINAL_ROLLBACK_PHASE_IN_DURABLE_PERSISTENCE_GATE",
-      "NO_DEDICATED_AUTOMATED_UI_GREEN_DOT_REGRESSION",
-      "NO_SINGLE_UNIVERSAL_ACCEPTANCE_CHECKLIST_AGGREGATING_ALL_14_REQUIREMENTS"
-    ],
+    "knownEnforcementGaps": [],
+    "permanentAcceptanceProfile": "config/inbox-operational-continuity-acceptance.v1.json",
+    "dedicatedDotRegression": "src/lib/inboxUnreadIndicator.test.ts",
     "backupP1V2": {
       "state": "BACKUP_AND_ISOLATED_RESTORE_VERIFIED",
       "snapshotId": "20261127T222651Z",

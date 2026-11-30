@@ -1916,3 +1916,11 @@ preservou 57 commits destacados em refs de auditoria e deixou 23 registros
 legítimos. Manifesto `d027119a…731`, post-inventory `64083868…caf`, receipt
 `3ce0e353…d6c4`. Nenhuma branch, stash, worktree física adicional, release ou
 custódia foi removida.
+
+## Autoridades permanentes de continuidade do Inbox
+
+O perfil versionado é artefato de código `0644`; o documento de evidências e a
+acceptance materializada são privados `0600`, canônicos e publicados de modo
+exclusivo. O finalize reabre perfil, evidências e autoridades referenciadas. Esses
+documentos acompanham a custódia do control plane e não são substitutos de receipt,
+journal, lifecycle ou autorização administrativa.
