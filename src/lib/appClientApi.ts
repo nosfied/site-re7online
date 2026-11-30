@@ -2179,6 +2179,7 @@ export type AppWhatsAppWebSessionLifecycle = {
   lastErrorAt: string | null;
   lastErrorCode: string | null;
   reconnectCount: number;
+  nextReconnectAt: string | null;
 };
 
 export type AppWhatsAppWebSessionStatus = {

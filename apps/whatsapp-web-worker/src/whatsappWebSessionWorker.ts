@@ -105,6 +105,9 @@ const activeConnections = new Map<string, ActiveConnection>();
 const recoverableDisconnectAlertTimers = new Map<string, NodeJS.Timeout>();
 const DEFAULT_CONNECTION_OPEN_TIMEOUT_MS = 30_000;
 const STALE_ACTIVE_CONNECTING_TIMEOUT_MS = 45_000;
+export const WEB_SESSION_RECONNECT_BASE_MS = 15_000;
+export const WEB_SESSION_RECONNECT_MAX_MS = 60_000;
+export const WEB_SESSION_RECONNECT_JITTER_RATIO = 0.25;
 const DEFAULT_SEND_TEXT_TIMEOUT_MS = 15_000;
 const DEFAULT_SEND_MEDIA_TIMEOUT_MS = 30_000;
 const DEFAULT_AGENT_REALTIME_TIMEOUT_MS = 2_000;
@@ -151,22 +154,106 @@ export function setActiveWebSessionConnectionForTesting(accountId: string, activ
   activeConnections.set(accountId, active);
 }
 
-export function connectionOpenTimeoutRuntimeState() {
-  return {
-    observedState: "RECONNECTING" as const,
-    status: "pending" as const,
-    errorCode: "connection_open_timeout",
+export function createSingleUseWebSessionDisconnectGuard() {
+  let claimed = false;
+  return () => {
+    if (claimed) return false;
+    claimed = true;
+    return true;
   };
 }
 
 export function nextWebSessionReconnectCount(currentCount: unknown) {
-  return Math.max(0, Number.isFinite(Number(currentCount)) ? Math.floor(Number(currentCount)) : 0) + 1;
+  const normalized = Math.max(0, Number.isFinite(Number(currentCount)) ? Math.floor(Number(currentCount)) : 0);
+  return Math.min(normalized + 1, 1000);
+}
+
+export function createWebSessionReconnectSchedule(params: {
+  reconnectCount: unknown;
+  nowMs?: number;
+  random?: () => number;
+  baseMs?: number;
+  maxMs?: number;
+}) {
+  const reconnectCount = nextWebSessionReconnectCount(params.reconnectCount);
+  const delayMs = calculateWebSessionReconnectBackoff({
+    attempt: reconnectCount - 1,
+    baseMs: params.baseMs ?? WEB_SESSION_RECONNECT_BASE_MS,
+    maxMs: params.maxMs ?? WEB_SESSION_RECONNECT_MAX_MS,
+    jitterRatio: WEB_SESSION_RECONNECT_JITTER_RATIO,
+    random: params.random,
+  });
+  return {
+    reconnectCount,
+    delayMs,
+    nextReconnectAt: new Date((params.nowMs ?? Date.now()) + delayMs).toISOString(),
+  };
+}
+
+export function connectionOpenTimeoutRuntimeState(params: {
+  reconnectCount?: number;
+  nowMs?: number;
+  random?: () => number;
+} = {}) {
+  const schedule = createWebSessionReconnectSchedule({
+    reconnectCount: params.reconnectCount ?? 0,
+    nowMs: params.nowMs,
+    random: params.random,
+  });
+  return {
+    observedState: "RECONNECTING" as const,
+    status: "pending" as const,
+    errorCode: "connection_open_timeout",
+    reconnectCount: schedule.reconnectCount,
+    nextReconnectAt: schedule.nextReconnectAt,
+  };
+}
+
+export function resolveWebSessionReconnectEligibility(params: {
+  lifecycle: EligibleWebSessionAccount["lifecycle"];
+  nowMs?: number;
+  baseMs?: number;
+  maxMs?: number;
+}) {
+  if (params.lifecycle.observedState !== "RECONNECTING") {
+    return { eligible: true, nextReconnectAt: null };
+  }
+  const persistedDueMs = params.lifecycle.nextReconnectAt
+    ? Date.parse(params.lifecycle.nextReconnectAt)
+    : NaN;
+  let dueMs = persistedDueMs;
+  if (!Number.isFinite(dueMs)) {
+    const anchor = params.lifecycle.lastDisconnectedAt ?? params.lifecycle.lastErrorAt;
+    const anchorMs = anchor ? Date.parse(anchor) : NaN;
+    if (!Number.isFinite(anchorMs) || params.lifecycle.reconnectCount <= 0) {
+      return { eligible: true, nextReconnectAt: null };
+    }
+    dueMs = anchorMs + calculateWebSessionReconnectBackoff({
+      attempt: params.lifecycle.reconnectCount - 1,
+      baseMs: params.baseMs ?? WEB_SESSION_RECONNECT_BASE_MS,
+      maxMs: params.maxMs ?? WEB_SESSION_RECONNECT_MAX_MS,
+      jitterRatio: 0,
+    });
+  }
+  return {
+    eligible: (params.nowMs ?? Date.now()) >= dueMs,
+    nextReconnectAt: new Date(dueMs).toISOString(),
+  };
+}
+
+export function isWebSessionAccountReconnectEligible(
+  account: Pick<EligibleWebSessionAccount, "lifecycle">,
+  nowMs?: number
+) {
+  return resolveWebSessionReconnectEligibility({ lifecycle: account.lifecycle, nowMs }).eligible;
 }
 
 export function resolveWebSessionDisconnectRuntimeState(params: {
   classification: ReturnType<typeof classifyWebSessionDisconnect>;
   stillRequested: boolean;
   reconnectCount: number;
+  nowMs?: number;
+  random?: () => number;
 }) {
   if (!params.stillRequested) {
     return {
@@ -174,6 +261,7 @@ export function resolveWebSessionDisconnectRuntimeState(params: {
       status: "disconnected" as const,
       errorCode: params.classification,
       reconnectCount: params.reconnectCount,
+      nextReconnectAt: null,
       eventName: "whatsapp.web_session.disconnected" as const,
       eventReason: params.classification,
     };
@@ -184,15 +272,18 @@ export function resolveWebSessionDisconnectRuntimeState(params: {
       status: "disconnected" as const,
       errorCode: params.classification,
       reconnectCount: params.reconnectCount,
+      nextReconnectAt: null,
       eventName: "whatsapp.web_session.disconnected" as const,
       eventReason: params.classification,
     };
   }
+  const schedule = createWebSessionReconnectSchedule(params);
   return {
     observedState: "RECONNECTING" as const,
     status: "pending" as const,
     errorCode: params.classification,
-    reconnectCount: nextWebSessionReconnectCount(params.reconnectCount),
+    reconnectCount: schedule.reconnectCount,
+    nextReconnectAt: schedule.nextReconnectAt,
     eventName: "whatsapp.web_session.reconnecting" as const,
     eventReason: params.classification === "terminal_manual" ? "internal_socket_closed" : params.classification,
   };
@@ -224,6 +315,8 @@ export function buildWebSessionDisconnectObservabilityPayload(params: {
     rawClassification: params.disconnectInfo.classification,
     classificationSource: params.disconnectInfo.classificationSource,
     observedState: params.runtimeState.observedState,
+    reconnectCount: params.runtimeState.reconnectCount,
+    nextReconnectAt: params.runtimeState.nextReconnectAt,
     action,
     timestamp: params.occurredAt,
   };
@@ -1024,7 +1117,9 @@ async function reconcileActiveWebSessionConnections(prisma: WorkerPrismaClient) 
       await markWebSessionRuntimeState({
         prisma,
         accountId,
-        ...connectionOpenTimeoutRuntimeState(),
+        ...connectionOpenTimeoutRuntimeState({
+          reconnectCount: readWebSessionLifecycle(account.metadata).reconnectCount,
+        }),
       });
       logger.warn({
         event: "whatsapp.web.session.active_timeout",
@@ -1061,6 +1156,7 @@ export async function runWhatsAppWebSessionWorker(params: {
       }
       for (const account of accounts) {
         if (activeConnections.has(account.id)) continue;
+        if (!isWebSessionAccountReconnectEligible(account)) continue;
         const lock = await acquireDedicatedPgAdvisoryLock({ scope: `web-session-account:${account.id}` });
         if (!lock.acquired) {
           logger.info({
@@ -1099,12 +1195,17 @@ export async function runWhatsAppWebSessionWorker(params: {
           activeConnections.delete(account.id);
           clearRecoverableDisconnectAlertTimer(account.id);
           await lock.release();
+          const schedule = createWebSessionReconnectSchedule({
+            reconnectCount: account.lifecycle.reconnectCount,
+          });
           await markWebSessionRuntimeState({
             prisma,
             accountId: account.id,
-            observedState: "ERROR",
-            status: "error",
+            observedState: "RECONNECTING",
+            status: "pending",
             errorCode: error instanceof Error ? error.message : "unknown_error",
+            reconnectCount: schedule.reconnectCount,
+            nextReconnectAt: schedule.nextReconnectAt,
           });
           logger.error({
             event: "whatsapp.web.session.connect_error",
@@ -1144,6 +1245,7 @@ async function connectWebSessionAccount(params: {
   let connectionOpenTimer: ReturnType<typeof setTimeout> | null = null;
   let closingAfterConnectionOpenTimeout = false;
   let closingAfterIdentityConflict = false;
+  const claimDisconnectHandling = createSingleUseWebSessionDisconnectGuard();
   let inboundCutoverAt: Date | null = null;
   let effectiveAccount = params.account;
   const accountEventRef = (account: Pick<EligibleWebSessionAccount, "tenantKey" | "channelAccountId">) => {
@@ -1200,7 +1302,9 @@ async function connectWebSessionAccount(params: {
       await markWebSessionRuntimeState({
         prisma: params.prisma,
         accountId: params.account.id,
-        ...connectionOpenTimeoutRuntimeState(),
+        ...connectionOpenTimeoutRuntimeState({
+          reconnectCount: params.account.lifecycle.reconnectCount,
+        }),
       });
       await recordWebSessionWorkerEvent({
         prisma: params.prisma,
@@ -1461,6 +1565,7 @@ async function connectWebSessionAccount(params: {
       });
     },
     onDisconnected: async (reason) => {
+      if (terminalHandled || !claimDisconnectHandling()) return;
       clearConnectionOpenTimer();
       if (closingAfterConnectionOpenTimeout || closingAfterIdentityConflict) {
         await finishTerminal();
@@ -1488,6 +1593,7 @@ async function connectWebSessionAccount(params: {
         status: runtimeState.status,
         errorCode: runtimeState.errorCode,
         reconnectCount: runtimeState.reconnectCount,
+        nextReconnectAt: runtimeState.nextReconnectAt,
       });
       await recordWebSessionWorkerEvent({
         prisma: params.prisma,
@@ -1514,13 +1620,19 @@ async function connectWebSessionAccount(params: {
       await finishTerminal();
     },
   }).catch(async (error) => {
+    if (terminalHandled) return;
     clearConnectionOpenTimer();
+    const schedule = createWebSessionReconnectSchedule({
+      reconnectCount: params.account.lifecycle.reconnectCount,
+    });
     await markWebSessionRuntimeState({
       prisma: params.prisma,
       accountId: params.account.id,
-      observedState: "ERROR",
-      status: "error",
+      observedState: "RECONNECTING",
+      status: "pending",
       errorCode: error instanceof Error ? error.message : "unknown_error",
+      reconnectCount: schedule.reconnectCount,
+      nextReconnectAt: schedule.nextReconnectAt,
     });
     await finishTerminal();
   });

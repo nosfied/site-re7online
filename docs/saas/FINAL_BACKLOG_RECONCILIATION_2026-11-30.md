@@ -17,7 +17,7 @@ conversa, migration, deploy ou limpeza.
 | 62C — Event Retention | `EXECUTADA COM PENDÊNCIA` | A única limpeza comprovada, em 13/07, removeu 12.912 eventos `NOISE` de 65.193. Não existe cron/systemd equivalente. Em 30/11: 1.799.084 eventos e 2.225.790.976 bytes; a política da release A+B classificou 5.676 candidatos `NOISE` com mais de 30 dias, mas a maior massa antiga é `OPERATIONAL`. | Sim, não destrutiva primeiro. | Produzir dry-run version-correct da release A+B; após revisão e autorização próprias, considerar somente `NOISE`. Nunca usar `--confirm-operational` por inferência. |
 | Quarentena 86D.2 | `EVIDÊNCIA INSUFICIENTE` | O histórico comprova apenas a inclusão do padrão `.data-runtime-json-legacy-*.tar.gz` no `.gitignore` e a documentação do arquivo como retorno do runtime JSON. Não foi localizado registro nominal 86D.2, caminho original, manifesto, custody ou receipt de retirada; busca física dirigida nas custódias canônicas não encontrou o archive. | Não nesta rodada. | Recuperar a referência nominal/custódia original fora das fontes canônicas, se existir. Preservar qualquer artefato que reapareça até autenticação; não inferir retirada pelo `.gitignore`. |
 | Origem de contatos/leads | `EXECUTADA COM PENDÊNCIA` | A origem é projeção derivada do primeiro evento de proveniência, não campo de `Contact` ou `Lead`. Há cobertura para CRM manual/CSV, campanha e vários canais inbound; o caminho oficial Meta/WhatsApp que cria apenas `Lead` não grava a mesma autoridade. A projeção também depende da retenção de `Event`. | Sim, funcional/versionada. | Fechar primeiro a cobertura dos escritores com o mecanismo de eventos existente e garantir retenção da autoridade; considerar schema apenas se essa autoridade não puder ser tornada durável. |
-| Cooldown WhatsApp Web Session | `EXECUTADA COM PENDÊNCIA` | QR_REQUIRED é fail-closed e sai do conjunto elegível; envio exige estado observado `CONNECTED`. Porém o loop do worker chama o backoff com `attempt=0` e `baseMs=maxMs=pollIntervalMs` (15 s), sem consumir `reconnectCount`. Readback mostrou quatro contas conectadas com contagens 83/367/401/825 e uma conta QR_REQUIRED. | Sim, funcional/versionada. | Implementar cooldown tenant/account-scoped baseado em tentativas para desconexões reconectáveis, com reset comprovado ao conectar e sem prazo inventado do provedor. |
+| Cooldown WhatsApp Web Session | `IMPLEMENTADO EM CANDIDATA / PR E DEPLOY PENDENTES` | A candidata separa polling global de elegibilidade por conta, persiste `nextReconnectAt`, usa `reconnectCount` consecutivo no backoff existente e reseta o ciclo após `CONNECTED` validado. Regressões determinísticas cobrem restart, isolamento, teto, QR_REQUIRED/440, timeout, callbacks duplicados, locks, outbound e alertas. | Revisão e integração; implantação futura separada. | Revisar o PR desta frente. Não tratar código integrado como worker instalado nem substituir ED74 sem procedimento de release próprio. |
 
 ## 62C — relatório de retenção sem limpeza
 
@@ -110,16 +110,16 @@ recuperável, possuem grace period de três minutos, deduplicação, retry SMTP 
 fechamento. Seleção explícita Meta/Web permanece decisão do transporte; não há
 fallback automático silencioso entre provedores.
 
-A lacuna é menor e objetiva: existe função de backoff exponencial, mas o loop
-principal sempre a invoca com tentativa zero e teto igual ao polling. Assim,
-`reconnectCount` é observabilidade, não entrada do cooldown. A prioridade funcional
-deve corrigir essa interface e exercitar conflito, QR_REQUIRED, reset após conexão,
-multi-tenant e bloqueio de envio, sem desconectar contas produtivas.
+A lacuna foi corrigida na candidata descrita em
+[WEB_SESSION_RECONNECT_COOLDOWN_2026-11-30.md](WEB_SESSION_RECONNECT_COOLDOWN_2026-11-30.md),
+ainda não integrada nem implantada. O prazo individual é persistido no metadata,
+usa a tentativa consecutiva efetiva e é removido somente após conexão validada;
+polling, locks, QR_REQUIRED, transporte e bloqueio de envio continuam preservados.
 
 ## Ordem recomendada
 
-1. **P1 — cooldown Web Session:** risco operacional ativo e solução delimitada,
-   sem depender de migration.
+1. **P1 — cooldown Web Session:** implementação candidata concluída sem migration;
+   revisão, integração e release do worker permanecem separadas.
 2. **P1 — origem de contatos:** completar cobertura dos escritores e durabilidade
    da autoridade antes de adicionar campo/schema.
 3. **P2 — Event Retention:** primeiro fornecer dry-run compatível com a release;

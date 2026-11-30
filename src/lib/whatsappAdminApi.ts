@@ -886,6 +886,7 @@ export type TenantWebSessionStatus = {
     lastErrorAt: string | null;
     lastErrorCode: string | null;
     reconnectCount: number;
+    nextReconnectAt: string | null;
   };
   authorization: {
     status: "AUTHORIZED" | "OWNED" | "RELEASED" | "INVALIDATED_BY_META_IDENTITY_CHANGE";
