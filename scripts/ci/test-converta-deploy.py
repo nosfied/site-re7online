@@ -4648,15 +4648,22 @@ if config_path:
         tree = subprocess.run(
             ["git", "-C", str(ROOT), "rev-parse", "HEAD^{tree}"], check=True,
             capture_output=True, text=True).stdout.strip()
+        canonical_tsx = bool(os.environ.get("GITHUB_ACTIONS"))
+        def ts_argv(test: Path) -> list[str]:
+            if canonical_tsx:
+                return [str(ROOT / "apps/whatsapp-agent/node_modules/.bin/tsx"),
+                        "--test", str(test)]
+            return ["node", "--import",
+                    str(ROOT / "apps/whatsapp-agent/node_modules/tsx/dist/loader.mjs"),
+                    "--test", str(test)]
+        inbox_test = ROOT / "src/lib/inboxUnreadIndicator.test.ts"
+        assignment_test = ROOT / \
+            "apps/whatsapp-agent/src/queue/humanAssignmentDestination.test.ts"
         executions = [
             ("inbox", ROOT / "src/lib/inboxUnreadIndicator.test.ts",
-             ["node", "--import",
-              str(ROOT / "apps/whatsapp-agent/node_modules/tsx/dist/loader.mjs"), "--test",
-              str(ROOT / "src/lib/inboxUnreadIndicator.test.ts")]),
+             ts_argv(inbox_test)),
             ("assignment", ROOT / "apps/whatsapp-agent/src/queue/humanAssignmentDestination.test.ts",
-             ["node", "--import",
-              str(ROOT / "apps/whatsapp-agent/node_modules/tsx/dist/loader.mjs"), "--test",
-              str(ROOT / "apps/whatsapp-agent/src/queue/humanAssignmentDestination.test.ts")]),
+             ts_argv(assignment_test)),
             ("driver", ROOT / "scripts/ci/test-converta-deploy.py",
              [sys.executable, "-B", "-m", "unittest", "-v",
               "scripts.ci.test-converta-deploy.DriverTests."
@@ -4678,20 +4685,22 @@ if config_path:
                 "producer": str(sealed_producer), "producerSha256": sha(sealed_producer),
                 "argv": argv, "exitCode": 0, "target": self.target, "tree": tree,
             })
+        inbox_file_marker = f"ok 1 - {inbox_test}"
+        assignment_file_marker = f"ok 1 - {assignment_test}"
         markers = {
-            "read_remains_read": ("inbox", f"ok 1 - {ROOT / 'src/lib/inboxUnreadIndicator.test.ts'}"),
-            "unread_remains_unread": ("inbox", f"ok 1 - {ROOT / 'src/lib/inboxUnreadIndicator.test.ts'}"),
-            "visual_dot_no_reappearance": ("inbox", f"ok 1 - {ROOT / 'src/lib/inboxUnreadIndicator.test.ts'}"),
-            "manually_unread_preserved": ("inbox", f"ok 1 - {ROOT / 'src/lib/inboxUnreadIndicator.test.ts'}"),
-            "shared_and_assigned_scopes": ("inbox", f"ok 1 - {ROOT / 'src/lib/inboxUnreadIndicator.test.ts'}"),
-            "new_message_activity": ("inbox", f"ok 1 - {ROOT / 'src/lib/inboxUnreadIndicator.test.ts'}"),
-            "legitimate_writer_concurrency": ("assignment", f"ok 1 - {ROOT / 'apps/whatsapp-agent/src/queue/humanAssignmentDestination.test.ts'}"),
-            "reload_and_restart": ("inbox", f"ok 1 - {ROOT / 'src/lib/inboxUnreadIndicator.test.ts'}"),
-            "compatible_release_switch": ("inbox", f"ok 1 - {ROOT / 'src/lib/inboxUnreadIndicator.test.ts'}"),
+            "read_remains_read": ("inbox", "ok 1 - unread conversation renders the green dot and reading removes it" if canonical_tsx else inbox_file_marker),
+            "unread_remains_unread": ("inbox", "ok 1 - unread conversation renders the green dot and reading removes it" if canonical_tsx else inbox_file_marker),
+            "visual_dot_no_reappearance": ("inbox", "ok 2 - reload and compatible release switch preserve the latest read-state" if canonical_tsx else inbox_file_marker),
+            "manually_unread_preserved": ("inbox", "ok 3 - manuallyUnread survives reload and overrides a later read timestamp" if canonical_tsx else inbox_file_marker),
+            "shared_and_assigned_scopes": ("inbox", "ok 5 - shared and assigned eligibility remain user-scoped" if canonical_tsx else inbox_file_marker),
+            "new_message_activity": ("inbox", "ok 4 - new legitimate inbound activity updates the indicator" if canonical_tsx else inbox_file_marker),
+            "legitimate_writer_concurrency": ("assignment", "ok 1 - assignment denies a missing concurrency token before persistence" if canonical_tsx else assignment_file_marker),
+            "reload_and_restart": ("inbox", "ok 2 - reload and compatible release switch preserve the latest read-state" if canonical_tsx else inbox_file_marker),
+            "compatible_release_switch": ("inbox", "ok 2 - reload and compatible release switch preserve the latest read-state" if canonical_tsx else inbox_file_marker),
             "compatible_rollback": ("driver", "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"),
-            "tenant_isolation": ("inbox", f"ok 1 - {ROOT / 'src/lib/inboxUnreadIndicator.test.ts'}"),
-            "anonymization_preserved": ("inbox", f"ok 1 - {ROOT / 'src/lib/inboxUnreadIndicator.test.ts'}"),
-            "assignment_and_destination": ("assignment", f"ok 1 - {ROOT / 'apps/whatsapp-agent/src/queue/humanAssignmentDestination.test.ts'}"),
+            "tenant_isolation": ("inbox", "ok 7 - tenant isolation rejects another tenant even when its key is unread" if canonical_tsx else inbox_file_marker),
+            "anonymization_preserved": ("inbox", "ok 8 - anonymized identities cannot reappear in the rendered queue" if canonical_tsx else inbox_file_marker),
+            "assignment_and_destination": ("assignment", "ok 4 - Demo explicit handoff preserves the authenticated operational destination" if canonical_tsx else assignment_file_marker),
             "deploy_does_not_mutate_conversation_state": ("driver", "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"),
         }
         authority_value["tree"] = tree
