@@ -1,5 +1,25 @@
 # Estado canônico do Converta
 
+## Reconciliação final do backlog — 30/11/2026
+
+**`AUDITORIA READ-ONLY CONCLUÍDA / PRODUÇÃO PRESERVADA`.** A
+[matriz definitiva](FINAL_BACKLOG_RECONCILIATION_2026-11-30.md) encerra sem
+repetição o backup P1 V2 agendado, o caso CRM `out.10` e a inconsistência
+histórica da conversa Tendência 3209. Os crons naturais de 28–30/11 estão
+autenticados; `latest` é `20261130T024001Z`, com dump, read-state, checksums e
+retenção 7/4/3 válidos. A conversa 3209 evoluiu operacionalmente e hoje possui
+destino válido, sem prova ou necessidade de reparação dirigida.
+
+Quatro anotações foram reconciliadas: Event Retention permanece manual, sem
+scheduler equivalente, com 5.676 candidatos `NOISE` antigos e incompatibilidade
+de bytes entre a política da A+B e o checkout operacional legado; a quarentena
+86D.2 não possui proveniência/receipt suficientes; origem de contato é projeção
+por eventos com lacuna no escritor inbound oficial Meta/WhatsApp; e Web Session
+protege QR_REQUIRED/envio, mas não aplica `reconnectCount` ao cooldown. Ordem
+proposta: cooldown Web Session, proveniência de contatos, dry-run version-correct
+de Event Retention e, por último, recuperação nominal 86D.2 se houver nova fonte.
+Nada foi limpo, executado, reconectado ou alterado em produção.
+
 ## Continuidade institucional e governança Git — 30/11/2026
 
 O ponto de entrada obrigatório passou a ser o [`AGENTS.md`](../../AGENTS.md), que

@@ -1,7 +1,31 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-11-30T19:28:54Z",
+  "updatedAtUtc": "2026-11-30T21:08:38Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
+  "finalBacklogReconciliation20261130": {
+    "state": "READ_ONLY_AUDIT_COMPLETE_NEXT_FRONTS_ORDERED",
+    "record": "docs/saas/FINAL_BACKLOG_RECONCILIATION_2026-11-30.md",
+    "baselineHead": "aeb531da8d72be88362a85ac045720f527a6a4d1",
+    "closed": {
+      "p1ScheduledBackup": "SCHEDULED_JOB_VERIFIED_DO_NOT_REPEAT",
+      "crmOut10": "CONTROLLED_SCHEDULED_CASE_VERIFIED_DO_NOT_REPEAT",
+      "tendenciaConversation3209": "HISTORICAL_INCONSISTENCY_RESOLVED_NO_INTERVENTION_REQUIRED"
+    },
+    "audited": {
+      "eventRetention62c": "EXECUTED_WITH_PENDING_VERSION_CORRECT_DRY_RUN",
+      "quarantine86d2": "EVIDENCE_INSUFFICIENT",
+      "contactOrigin": "EVENT_PROJECTION_PARTIAL_WRITER_COVERAGE",
+      "webSessionCooldown": "QR_FAIL_CLOSED_RECONNECT_COOLDOWN_GAP"
+    },
+    "nextFronts": [
+      "P1_WEB_SESSION_RECONNECT_COOLDOWN",
+      "P1_CONTACT_ORIGIN_WRITER_COVERAGE_AND_DURABILITY",
+      "P2_EVENT_RETENTION_VERSION_CORRECT_DRY_RUN",
+      "P3_QUARANTINE_86D2_NOMINAL_PROVENANCE_IF_NEW_SOURCE_APPEARS"
+    ],
+    "productionMutationPerformed": false,
+    "repeatScheduledJobsOrConversationRepair": false
+  },
   "institutionalContinuity20261130": {
     "state": "CANONICAL_ASSUMPTION_PROTOCOL_VERSIONED",
     "entrypoint": "AGENTS.md",

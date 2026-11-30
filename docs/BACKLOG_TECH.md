@@ -1,5 +1,24 @@
 # BACKLOG — RE7ONLINE WHATSAPP AGENT
 
+## Backlog reconciliado — 30/11/2026
+
+**`AUDITED_READ_ONLY / NEXT_FRONTS_ORDERED / PRODUCTION_PRESERVED`.** A matriz
+vigente está em
+[Reconciliação final do backlog](saas/FINAL_BACKLOG_RECONCILIATION_2026-11-30.md).
+Backup P1 V2, campanha CRM `out.10` e a inconsistência histórica da conversa
+Tendência 3209 estão encerrados e não devem ser repetidos.
+
+Ordem ativa: (1) cooldown real do WhatsApp Web Session, pois `reconnectCount` não
+alimenta o backoff do loop; (2) completar a proveniência de contatos/leads nos
+escritores reais e tornar sua autoridade durável, reutilizando primeiro os
+eventos existentes; (3) fornecer dry-run de Event Retention compatível com a
+release A+B e somente depois deliberar sobre os 5.676 candidatos `NOISE`; (4)
+recuperar a proveniência nominal 86D.2 apenas se surgir fonte nova. Nenhum item
+desta seção autoriza implementation, migration, retenção ou mutação produtiva.
+
+As entradas A+B `NOT_DEPLOYED`, backup aguardando primeiro cron e reparação
+dirigida 3209 abaixo são checkpoints históricos superados pelo estado canônico.
+
 ## P0 — A+B instalada/inativa; duas correções locais aguardam revisão e instalação
 
 **`LOCAL_VALIDATED / PRODUCTION_PRESERVED / NOT_DEPLOYED`.** O pacote A+B e o
