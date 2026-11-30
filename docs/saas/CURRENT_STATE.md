@@ -48,9 +48,13 @@ zero-action A+B é autenticado pelo receipt
 O saneamento administrativo Git retirou exatamente 231 registros prunable após
 custodiar seus metadados e preservar 57 HEADs destacados em refs de auditoria.
 Receipt `3ce0e353…d6c4`; manifesto `d027119a…731`; 23 registros legítimos, sete
-worktrees dirty e dois stashes permaneceram. Nenhuma branch foi excluída. O
-manifesto nominal vigente está em
-[GIT_ADMINISTRATIVE_SANITATION_2026-11-29.json](GIT_ADMINISTRATIVE_SANITATION_2026-11-29.json).
+worktrees dirty e dois stashes permaneceram. A organização posterior retirou por
+CAS exatamente 192 branches lógicas: 192 refs locais e 183 remotas, totalizando
+375 operações autenticadas. Receipt consolidado `36ea1ae6…5cf0`; inventário
+terminal `64bd4dd5…9baf`; zero itens pendentes, zero registros prunable, 57 refs de
+auditoria e dois stashes preservados. Os registros vigentes são
+[GIT_ADMINISTRATIVE_SANITATION_2026-11-29.json](GIT_ADMINISTRATIVE_SANITATION_2026-11-29.json)
+e [GIT_BRANCH_ORGANIZATION_CLOSURE_2026-11-30.json](GIT_BRANCH_ORGANIZATION_CLOSURE_2026-11-30.json).
 
 Os checkpoints históricos abaixo descrevem o estado de suas datas e não
 substituem este estado físico mais recente.

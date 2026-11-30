@@ -1,6 +1,6 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-11-29T00:00:00Z",
+  "updatedAtUtc": "2026-11-30T00:00:00Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
   "abDeploymentClosure20261129": {
     "state": "DEPLOYED_RETENTION_CLOSED",
@@ -31,7 +31,14 @@
     "branchOrganizationPlanSha256": "f959c226a9183524746d5c502565b7334bf92d6fb9f305bcb5133a29cf3577de",
     "branchOrganizationOwnerAuthorizationRequest": "docs/saas/GIT_BRANCH_ORGANIZATION_OWNER_AUTHORIZATION_2026-11-29.json",
     "branchOrganizationOwnerAuthorizationRequestSha256": "1889306e234df93277b0ba6b3da4abccb759e781f4eddd5a3e32f81612eddb43",
-    "administrativeBranchesAwaitingOwnerAuthorization": 192,
+    "administrativeBranchesAwaitingOwnerAuthorization": 0,
+    "branchOrganizationState": "COMPLETE",
+    "branchOrganizationClosure": "docs/saas/GIT_BRANCH_ORGANIZATION_CLOSURE_2026-11-30.json",
+    "branchOrganizationReceiptSha256": "36ea1ae6f263d0df21a1e2f7e744086146ee5265524a91846272353dc7af5cf0",
+    "branchOrganizationFinalInventorySha256": "64bd4dd52c2eb2d051466be4ba1c2861cb93d1f945d5bccb1cb5dfd9900d9baf",
+    "administrativeBranchesRemoved": 192,
+    "administrativeNamespaceOperationsCompleted": 375,
+    "administrativePrunableRecords": 0,
     "historicalLifecycleDisposition": "docs/saas/HISTORICAL_LIFECYCLE_DISPOSITION_2026-11-29.json",
     "historicalLifecycleDispositionSha256": "48cc2db06b5970a10127ae380b187cf26011c28bbd004443be6beb8768748bdb",
     "historicalLifecyclesPreservedWithDisposition": 4,

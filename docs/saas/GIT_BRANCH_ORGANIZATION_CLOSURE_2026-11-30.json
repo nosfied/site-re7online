@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "kind": "CONVERTA_GIT_BRANCH_ORGANIZATION_CLOSURE_V1",
+  "recordedAtUtc": "2026-11-30T00:00:00Z",
+  "canonicalMerge": "18af70f1ba87fc6f7280406097dbd3f89873f179",
+  "canonicalTree": "3ee1cbcfb08fd171317666663c6fc82b9a5b0349",
+  "manifestSha256": "f959c226a9183524746d5c502565b7334bf92d6fb9f305bcb5133a29cf3577de",
+  "ownerRequestSha256": "1889306e234df93277b0ba6b3da4abccb759e781f4eddd5a3e32f81612eddb43",
+  "v3": {
+    "authorizationSha256": "330ec747f819c6fea134c28e49bfb95d5e9e4cf6db674df99365b7326fbb0cd9",
+    "partialJournalSha256": "402b218241b20149055664c80a6fa4deb980d557945631bb0d3ac431c55369ca",
+    "postInterruptionInventorySha256": "f793d617b8e62e2d099b5a182d3e690a79e03876b448192f09871cf3a1139e7f",
+    "interruptionReceiptSha256": "173a1e4d9fbfed9c0687df2d972f36831c190375d94b4abb7474c3030c7ac9e7",
+    "logicalBranchesRemoved": 46,
+    "localOperationsCompleted": 46,
+    "remoteOperationsCompleted": 45
+  },
+  "v4": {
+    "authorizationId": "converta-final-branch-organization-18af70f1-v4-once",
+    "authorizationSha256": "233d3a413b6ec18d28dd8071762f355acb89d499ef47874337b26ba3753d21ad",
+    "journalSha256": "d941d52dacd6f0b113f902673cd4897c1306da2deca13dbeea1ddc3a074da696",
+    "finalInventorySha256": "64bd4dd52c2eb2d051466be4ba1c2861cb93d1f945d5bccb1cb5dfd9900d9baf",
+    "receiptSha256": "36ea1ae6f263d0df21a1e2f7e744086146ee5265524a91846272353dc7af5cf0",
+    "logicalBranchesRemoved": 146,
+    "localOperationsCompleted": 146,
+    "remoteOperationsCompleted": 138,
+    "preservedItems": 0,
+    "unprocessedItems": 0,
+    "timedOutOperations": 0,
+    "automaticRetry": false
+  },
+  "accumulatedResult": {
+    "state": "COMPLETE",
+    "logicalBranchesRemoved": 192,
+    "localOperationsCompleted": 192,
+    "remoteOperationsCompleted": 183,
+    "namespaceOperationsCompleted": 375,
+    "auditReferencesPreserved": 57,
+    "stashesPreserved": 2,
+    "principalCheckoutStatusUnchanged": true,
+    "prunableRecords": 0,
+    "productionMutation": false
+  },
+  "preservedScope": {
+    "driftExcludedBranches": 15,
+    "nonIntegratedBranches": 45,
+    "auditReferences": 57,
+    "dirtyWorktrees": 7,
+    "stashes": 2,
+    "historicalLifecyclesPreserveJustified": [
+      "23a7c0a9725d",
+      "433b407d796d",
+      "88a5e8b721f1",
+      "dda6fad64e9c"
+    ]
+  },
+  "permanentInboxEnforcementBacklog": [
+    "nominal rollback phase in the existing gate",
+    "dedicated automated regression for the visual dot",
+    "integrated acceptance checklist for the 14 permanent continuity requirements"
+  ],
+  "productionPreserved": true
+}
