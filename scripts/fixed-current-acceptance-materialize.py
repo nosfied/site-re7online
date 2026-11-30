@@ -20,6 +20,10 @@ ACCEPTANCE = "ACEITE TÉCNICO PASS\n".encode("utf-8")
 CONTINUITY_PROFILE_KIND = "CONVERTA_INBOX_OPERATIONAL_CONTINUITY_PROFILE_V1"
 CONTINUITY_EVIDENCE_KIND = "CONVERTA_INBOX_OPERATIONAL_CONTINUITY_EVIDENCE_V1"
 ACCEPTANCE_V2_KIND = "CONVERTA_FIXED_CURRENT_ACCEPTANCE_V2"
+CONTINUITY_PROFILE_SHA256 = (
+    "0dc6c91a8aac45900c3d5b0e713cfa0f8ee3e7d3527309a7f14f9dc936328569")
+CONTINUITY_RESULT_AUTHORITY_KIND = "CONVERTA_INBOX_CONTINUITY_TEST_RESULTS_V1"
+CONTINUITY_HUMAN_AUTHORITY_KIND = "CONVERTA_INBOX_CONTINUITY_HUMAN_ACCEPTANCE_V1"
 CONTINUITY_REQUIREMENTS = (
     "read_remains_read", "unread_remains_unread", "visual_dot_no_reappearance",
     "manually_unread_preserved", "shared_and_assigned_scopes",
@@ -145,6 +149,8 @@ def validate_continuity_evidence(
     profile_path: Path, profile_sha256: str, evidence_path: Path, evidence_sha256: str,
     *, release: str, target: str, transaction_root: str,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
+    if profile_sha256 != CONTINUITY_PROFILE_SHA256:
+        raise Denied("continuity_profile_authority")
     profile = _bound_json(profile_path, profile_sha256, modes={0o600, 0o644})
     requirements = profile.get("requirements")
     if (set(profile) != {"schemaVersion", "kind", "requirements"} or
@@ -189,8 +195,55 @@ def validate_continuity_evidence(
         raw, _ = stable_regular(Path(authority["path"]), modes={0o600, 0o644})
         if sha256(raw) != authority["sha256"]:
             raise Denied("continuity_evidence_authority")
-        if item["evidenceClass"] == "HUMAN" and raw != ACCEPTANCE:
-            raise Denied("continuity_human_evidence")
+        try:
+            authority_value = json.loads(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            raise Denied("continuity_evidence_authority_semantics") from error
+        if not isinstance(authority_value, dict) or raw != canonical(authority_value):
+            raise Denied("continuity_evidence_authority_semantics")
+        if item["evidenceClass"] == "HUMAN":
+            if (set(authority_value) != {
+                    "schemaVersion", "kind", "acceptanceId", "owner", "decision",
+                    "release", "target", "transactionRoot", "requirements"} or
+                    authority_value.get("schemaVersion") != 1 or
+                    authority_value.get("kind") != CONTINUITY_HUMAN_AUTHORITY_KIND or
+                    not isinstance(authority_value.get("acceptanceId"), str) or
+                    not authority_value["acceptanceId"] or
+                    not isinstance(authority_value.get("owner"), str) or
+                    not authority_value["owner"] or
+                    authority_value.get("decision") != "ACCEPT" or
+                    authority_value.get("release") != release or
+                    authority_value.get("target") != target or
+                    authority_value.get("transactionRoot") != transaction_root or
+                    not isinstance(authority_value.get("requirements"), list) or
+                    item["id"] not in authority_value["requirements"]):
+                raise Denied("continuity_human_evidence")
+            continue
+        if (set(authority_value) != {
+                "schemaVersion", "kind", "executionId", "release", "target",
+                "transactionRoot", "scope", "results"} or
+                authority_value.get("schemaVersion") != 1 or
+                authority_value.get("kind") != CONTINUITY_RESULT_AUTHORITY_KIND or
+                not isinstance(authority_value.get("executionId"), str) or
+                not authority_value["executionId"] or
+                authority_value.get("release") != release or
+                authority_value.get("target") != target or
+                authority_value.get("transactionRoot") not in {None, transaction_root} or
+                not isinstance(authority_value.get("scope"), str) or
+                not authority_value["scope"] or
+                not isinstance(authority_value.get("results"), list)):
+            raise Denied("continuity_evidence_authority_semantics")
+        matching = [result for result in authority_value["results"]
+                    if isinstance(result, dict) and
+                    result.get("requirement") == item["id"]]
+        if (len(matching) != 1 or
+                set(matching[0]) != {
+                    "requirement", "evidenceClass", "status", "scenario"} or
+                matching[0].get("evidenceClass") != item["evidenceClass"] or
+                matching[0].get("status") != "PASS" or
+                not isinstance(matching[0].get("scenario"), str) or
+                not matching[0]["scenario"]):
+            raise Denied("continuity_evidence_result")
     return profile, evidence
 
 

@@ -736,18 +736,20 @@ def _authenticated_rollback_transaction(
             deny("rollback_transaction_aggregate")
         receipt = Path(str(reconciliation.get("receipt", "")))
         seal = Path(str(reconciliation.get("sealReceipt", "")))
+        snapshot_seal = transition.get("snapshotSeal")
+        if (not isinstance(snapshot_seal, dict) or
+                not SHA256.fullmatch(str(snapshot_seal.get("sealReceiptSha256", "")))):
+            deny("rollback_transaction_snapshot_seal")
+        aggregate_evidence = "AUTHENTICATED"
         try:
             receipt_sha = hashlib.sha256(receipt.read_bytes()).hexdigest()
             seal_sha = hashlib.sha256(seal.read_bytes()).hexdigest()
         except OSError:
-            return {"transactionRoot": str(transaction_root),
-                    "journalSha256": journal_sha,
-                    "boundary": "PRE_AGGREGATE_PREDECESSOR"}
-        if (receipt_sha != transition["aggregateReceiptSha256"] or
-                not SHA256.fullmatch(seal_sha)):
-            return {"transactionRoot": str(transaction_root),
-                    "journalSha256": journal_sha,
-                    "boundary": "PRE_AGGREGATE_PREDECESSOR"}
+            aggregate_evidence = "UNAVAILABLE_OR_DIVERGENT"
+        else:
+            if (receipt_sha != transition["aggregateReceiptSha256"] or
+                    seal_sha != snapshot_seal["sealReceiptSha256"]):
+                aggregate_evidence = "UNAVAILABLE_OR_DIVERGENT"
         durable_commit = transition.get("durableCommit")
         if durable_commit is None:
             boundary = "POST_AGGREGATE_DURABLE_ROLLBACK"
@@ -764,8 +766,11 @@ def _authenticated_rollback_transaction(
                          else "durableRollback")
         if progress.get("releaseRole") != expected_role:
             deny("rollback_transaction_role")
-    return {"transactionRoot": str(transaction_root),
-            "journalSha256": journal_sha, "boundary": boundary}
+    result = {"transactionRoot": str(transaction_root),
+              "journalSha256": journal_sha, "boundary": boundary}
+    if transition is not None and transition.get("state") == "AGGREGATE_VERIFIED":
+        result["aggregateEvidence"] = aggregate_evidence
+    return result
 
 
 def confined_outside(root: Path, release_roots: list[Path]) -> None:
@@ -1009,7 +1014,11 @@ def validate(request: dict[str, Any], invoked_phase: str | None = None, *,
         final_phase = (phase in {"activation", "acceptance", "finalize", "retirement"} or
                        (rollback_transaction is not None and
                         rollback_transaction["boundary"] != "PRE_AGGREGATE_PREDECESSOR"))
-        if not cutover or final_phase or receipt.exists() or receipt.is_symlink():
+        rollback_without_aggregate_evidence = bool(
+            rollback_transaction is not None and
+            rollback_transaction.get("aggregateEvidence") != "AUTHENTICATED")
+        if ((not cutover or final_phase or receipt.exists() or receipt.is_symlink()) and
+                not rollback_without_aggregate_evidence):
             if cutover:
                 receipt_sha = hashlib.sha256(receipt.read_bytes()).hexdigest()
             receipt_value = private_json(receipt, receipt_sha)
@@ -1066,23 +1075,22 @@ def validate(request: dict[str, Any], invoked_phase: str | None = None, *,
                     manifest_sha = seal["manifestSha256"]
                 elif final_phase:
                     deny("reconciliation_snapshot_seal_absent")
-            if manifest_sha:
+            if manifest_sha and not rollback_without_aggregate_evidence:
                 live_transaction = None
                 if (cutover and receipt_value is not None and
                         phase in {"acceptance", "finalize", "retirement"}):
                     receipt_sha = hashlib.sha256(receipt.read_bytes()).hexdigest()
                     live_transaction = _authenticated_live_transaction(
                         request, transaction_root, reconciliation, receipt_sha)
-                try:
-                    validate_aggregate_materialization(
-                        reconciliation, manifest_sha, receipt_value, cutover,
-                        live_evolution=live_transaction is not None,
-                        root_value=root_value)
-                except Denied:
-                    if phase != "rollback" or rollback_transaction is None:
-                        raise
-                    rollback_transaction["boundary"] = "PRE_AGGREGATE_PREDECESSOR"
-                    receipt_value = None
+                rollback_live_evolution = bool(
+                    rollback_transaction is not None and
+                    rollback_transaction["boundary"] ==
+                    "POST_COMMIT_DURABLE_ROLLBACK")
+                validate_aggregate_materialization(
+                    reconciliation, manifest_sha, receipt_value, cutover,
+                    live_evolution=(live_transaction is not None or
+                                    rollback_live_evolution),
+                    root_value=root_value)
     elif any(reconciliation.get(key) is not None for key in set(reconciliation) - {"required", "state"}):
         deny("reconciliation_unnecessary")
 

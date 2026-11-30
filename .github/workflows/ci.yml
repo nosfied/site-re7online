@@ -132,6 +132,18 @@ jobs:
       - name: Enforce the existing ESLint debt ceiling
         run: bash scripts/ci/check-eslint-baseline.sh
       - run: npm run build
+      - name: Exercise Inbox unread continuity in real Chrome
+        run: |
+          CHROME_BIN="$(command -v google-chrome)" npm run start -- -p 3078 >"$RUNNER_TEMP/inbox-next.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:3078/app/inbox >/dev/null && break
+            sleep 1
+          done
+          CHROME_BIN="$(command -v google-chrome)" \
+            INBOX_BROWSER_EVIDENCE_DIR="$RUNNER_TEMP/inbox-browser-evidence" \
+            node tests/browser/inboxUnreadIndicator.mjs http://127.0.0.1:3078
 
   backend:
     name: Backend build

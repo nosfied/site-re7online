@@ -68,6 +68,7 @@ class ProducerFixture:
         for name in (
             "converta-deploy.py", "fixed-current-finalization-continuation.py",
             "fixed-current-finalize-request-materialize.py",
+            "fixed-current-acceptance-materialize.py",
             "durable_persistence_enforcement.py",
             "durable-runtime-persistence-gate.py",
             "pm2-definition-env-allowlist.v1.json", "pm2-definition-control.py",
@@ -93,14 +94,16 @@ class ProducerFixture:
             return original_run(command, timeout=timeout, pass_fds=pass_fds, env=env)
 
         self.deploy.host.run = real_checkout  # type: ignore[method-assign]
+        live_proof = (self.deploy.rolled_back_cutover_successor()
+                      if live_read_state else None)
+        if live_proof is not None:
+            self.deploy.runtime_manifest = self.deploy.inputs.runtime_manifest
         if consumed_control_plane:
             self.deploy.driver = self.deploy._consumed_driver()
             self.deploy.inputs = self.deploy.driver.inputs
             self.original_head = self.deploy.inputs.control_plane
         else:
             self._bind_control_plane(self.original_head)
-        live_proof = (self.deploy.rolled_back_cutover_successor()
-                      if live_read_state else None)
         self.deploy.driver.preflight()
         self.deploy.driver.activate()
         if live_proof is None:
@@ -264,10 +267,36 @@ class ProducerFixture:
 
 
 class FixedCurrentFinalizeRequestMaterializerTests(unittest.TestCase):
+    def test_runtime_schema6_cannot_bypass_acceptance_v2_by_omitting_binding(self) -> None:
+        fixture = ProducerFixture(
+            self, "api_frontend", live_read_state=True,
+            consumed_control_plane=True)
+        try:
+            fixture.prepare_initial_runtime_cache()
+            journal_path = fixture.deploy.transaction / "transaction.v1.private.json"
+            journal = json.loads(journal_path.read_text())
+            self.assertEqual(
+                6, json.loads(Path(journal["binding"]["runtimeManifest"]).read_text())[
+                    "schemaVersion"])
+            journal["binding"].pop("durablePersistence")
+            private_json(journal_path, journal)
+            acceptance = fixture.deploy.transaction / "acceptance.private.txt"
+            acceptance.write_text("ACEITE TÉCNICO PASS\n"); acceptance.chmod(0o600)
+            fixture.value.update(
+                transactionJournalSha256=digest(journal_path),
+                acceptanceSha256=digest(acceptance))
+            private_json(fixture.input, fixture.value)
+            loaded = producer.load_request(fixture.input, digest(fixture.input))
+            with patch.object(producer, "RELEASES_ROOT", fixture.deploy.releases), \
+                    self.assertRaisesRegex(producer.Denied, "acceptance_v2_authority"):
+                producer.publish_initial_cache_finalize(loaded)
+        finally:
+            fixture.close()
+
     def test_reusable_initial_cache_materializer_wrapper_driver_chain(self) -> None:
         fixture = ProducerFixture(
             self, "api_frontend",
-            consumed_control_plane=True)
+            live_read_state=True, consumed_control_plane=True)
         try:
             cache_output, journal_output = fixture.prepare_initial_runtime_cache()
             loaded = producer.load_request(fixture.input, digest(fixture.input))

@@ -22,6 +22,7 @@ REQUIRED = {
     ),
     "scripts/durable-runtime-persistence-gate.py": (
         "CONVERTA_DURABLE_RUNTIME_PERSISTENCE_GATE_V2", "rollbackAuthority",
+        "UNAVAILABLE_OR_DIVERGENT",
     ),
     "scripts/durable_persistence_enforcement.py": ("def enforce(",),
     "scripts/deploy-preparation-admission.py": (
@@ -30,11 +31,15 @@ REQUIRED = {
     "scripts/converta-deploy.py": ("_enforce_durable_persistence",),
     "scripts/fixed-current-acceptance-materialize.py": (
         "durable_persistence_enforcement", "CONVERTA_FIXED_CURRENT_ACCEPTANCE_V2",
+        "CONTINUITY_PROFILE_SHA256", "CONVERTA_INBOX_CONTINUITY_TEST_RESULTS_V1",
     ),
     "config/inbox-operational-continuity-acceptance.v1.json": (
         "visual_dot_no_reappearance", "deploy_does_not_mutate_conversation_state",
     ),
-    "scripts/fixed-current-finalize-request-materialize.py": ("durable_persistence_enforcement",),
+    "scripts/fixed-current-finalize-request-materialize.py": (
+        "durable_persistence_enforcement", "validate_acceptance_authority",
+        "runtime_manifest.get(\"schemaVersion\") == 6",
+    ),
     "scripts/generation-retirement.py": ("enforce_durable_persistence",),
     "scripts/pm2-definition-env-allowlist.v1.json": ("INBOX_READ_STATE_ROOT",),
     "docs/saas/DURABLE_RUNTIME_PERSISTENCE_2026-11-21.md": ("INBOX_READ_STATE_ROOT",),
@@ -51,6 +56,10 @@ REQUIRED = {
     ),
     "src/lib/inboxUnreadIndicator.test.ts": (
         "compatible rollback", "tenant isolation", "anonymized identities",
+    ),
+    "tests/browser/inboxUnreadIndicator.mjs": (
+        "real Next Inbox page + Chrome/CDP", "effective read removes the dot",
+        "compatible durable rollback keeps the latest live state",
     ),
     "docs/saas/HUMAN_ASSIGNMENT_DESTINATION_INVARIANT_2026-11-21.md": (
         "HUMAN", "department",

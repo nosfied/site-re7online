@@ -516,3 +516,14 @@ o gate existente. `rollback` é derivado da transação e não é acrescentado a
 requests históricos. Acceptance agrega 14 evidências rastreáveis e distingue
 AUTOMATED, INTEGRATION, OPERATIONAL_READ_ONLY e HUMAN; evidência humana jamais é
 inferida. Uma release fora do Inbox continua responsável por provar preservação.
+O perfil é fixado por SHA e cada resultado é semanticamente vinculado ao requisito,
+cenário, execução, release, target, escopo e transação. Runtime schema 6 não pode
+contornar acceptance V2 omitindo `durablePersistence`; V1 é compatibilidade histórica
+estrita. A regressão visual abre a página real em Chrome/CDP; troca de release e
+rollback são provas distintas do driver vinculadas à apresentação, não efeitos
+atribuídos ao navegador.
+
+`AGGREGATE_VERIFIED` torna irreversível a escolha da família de recuperação: evidência
+agregada posterior ausente ou divergente é qualificada no rollback authority e somente
+permite recuperação durável, nunca retorno release-local. Após commit, essa recuperação
+preserva a evolução viva legitimamente escrita.
