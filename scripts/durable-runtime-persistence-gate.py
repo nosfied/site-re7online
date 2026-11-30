@@ -741,15 +741,21 @@ def _authenticated_rollback_transaction(
                 not SHA256.fullmatch(str(snapshot_seal.get("sealReceiptSha256", "")))):
             deny("rollback_transaction_snapshot_seal")
         aggregate_evidence = "AUTHENTICATED"
+        seal_evidence = "AUTHENTICATED"
         try:
             receipt_sha = hashlib.sha256(receipt.read_bytes()).hexdigest()
-            seal_sha = hashlib.sha256(seal.read_bytes()).hexdigest()
         except OSError:
             aggregate_evidence = "UNAVAILABLE_OR_DIVERGENT"
         else:
-            if (receipt_sha != transition["aggregateReceiptSha256"] or
-                    seal_sha != snapshot_seal["sealReceiptSha256"]):
+            if receipt_sha != transition["aggregateReceiptSha256"]:
                 aggregate_evidence = "UNAVAILABLE_OR_DIVERGENT"
+        try:
+            seal_sha = hashlib.sha256(seal.read_bytes()).hexdigest()
+        except OSError:
+            seal_evidence = "UNAVAILABLE_OR_DIVERGENT"
+        else:
+            if seal_sha != snapshot_seal["sealReceiptSha256"]:
+                seal_evidence = "UNAVAILABLE_OR_DIVERGENT"
         durable_commit = transition.get("durableCommit")
         if durable_commit is None:
             boundary = "POST_AGGREGATE_DURABLE_ROLLBACK"
@@ -770,6 +776,8 @@ def _authenticated_rollback_transaction(
               "journalSha256": journal_sha, "boundary": boundary}
     if transition is not None and transition.get("state") == "AGGREGATE_VERIFIED":
         result["aggregateEvidence"] = aggregate_evidence
+        result["sealEvidence"] = seal_evidence
+        result["materializationEvidence"] = "AUTHENTICATED"
     return result
 
 
@@ -1014,11 +1022,12 @@ def validate(request: dict[str, Any], invoked_phase: str | None = None, *,
         final_phase = (phase in {"activation", "acceptance", "finalize", "retirement"} or
                        (rollback_transaction is not None and
                         rollback_transaction["boundary"] != "PRE_AGGREGATE_PREDECESSOR"))
-        rollback_without_aggregate_evidence = bool(
+        rollback_without_historical_evidence = bool(
             rollback_transaction is not None and
-            rollback_transaction.get("aggregateEvidence") != "AUTHENTICATED")
+            (rollback_transaction.get("aggregateEvidence") != "AUTHENTICATED" or
+             rollback_transaction.get("sealEvidence") != "AUTHENTICATED"))
         if ((not cutover or final_phase or receipt.exists() or receipt.is_symlink()) and
-                not rollback_without_aggregate_evidence):
+                not rollback_without_historical_evidence):
             if cutover:
                 receipt_sha = hashlib.sha256(receipt.read_bytes()).hexdigest()
             receipt_value = private_json(receipt, receipt_sha)
@@ -1059,7 +1068,8 @@ def validate(request: dict[str, Any], invoked_phase: str | None = None, *,
                                 for source in sources)):
                             deny("reconciliation_snapshot_legacy_authorization")
                 seal_path = Path(str(reconciliation.get("sealReceipt", "")))
-                if final_phase or seal_path.exists() or seal_path.is_symlink():
+                if ((final_phase or seal_path.exists() or seal_path.is_symlink()) and
+                        not rollback_without_historical_evidence):
                     seal_sha = hashlib.sha256(seal_path.read_bytes()).hexdigest()
                     seal = private_json(seal_path, seal_sha)
                     if (seal.get("schemaVersion") != 1 or seal.get("kind") !=
@@ -1073,9 +1083,9 @@ def validate(request: dict[str, Any], invoked_phase: str | None = None, *,
                             not SHA256.fullmatch(str(seal.get("manifestSha256", "")))):
                         deny("reconciliation_snapshot_seal_semantics")
                     manifest_sha = seal["manifestSha256"]
-                elif final_phase:
+                elif final_phase and not rollback_without_historical_evidence:
                     deny("reconciliation_snapshot_seal_absent")
-            if manifest_sha and not rollback_without_aggregate_evidence:
+            if manifest_sha and not rollback_without_historical_evidence:
                 live_transaction = None
                 if (cutover and receipt_value is not None and
                         phase in {"acceptance", "finalize", "retirement"}):
@@ -1086,11 +1096,25 @@ def validate(request: dict[str, Any], invoked_phase: str | None = None, *,
                     rollback_transaction is not None and
                     rollback_transaction["boundary"] ==
                     "POST_COMMIT_DURABLE_ROLLBACK")
-                validate_aggregate_materialization(
-                    reconciliation, manifest_sha, receipt_value, cutover,
-                    live_evolution=(live_transaction is not None or
-                                    rollback_live_evolution),
-                    root_value=root_value)
+                try:
+                    validate_aggregate_materialization(
+                        reconciliation, manifest_sha, receipt_value, cutover,
+                        live_evolution=(live_transaction is not None or
+                                        rollback_live_evolution),
+                        root_value=root_value)
+                except Denied as error:
+                    recoverable = {
+                        "reconciliation_receipt_semantics",
+                        "reconciliation_receipt_completeness",
+                        "reconciliation_individual_receipt_semantics",
+                        "reconciliation_destination_readback",
+                    }
+                    if (rollback_transaction is None or str(error) not in recoverable or
+                            rollback_transaction["boundary"] ==
+                            "PRE_AGGREGATE_PREDECESSOR"):
+                        raise
+                    rollback_transaction["materializationEvidence"] = \
+                        "UNAVAILABLE_OR_DIVERGENT"
     elif any(reconciliation.get(key) is not None for key in set(reconciliation) - {"required", "state"}):
         deny("reconciliation_unnecessary")
 

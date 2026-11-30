@@ -22,7 +22,7 @@ CONTINUITY_EVIDENCE_KIND = "CONVERTA_INBOX_OPERATIONAL_CONTINUITY_EVIDENCE_V1"
 ACCEPTANCE_V2_KIND = "CONVERTA_FIXED_CURRENT_ACCEPTANCE_V2"
 CONTINUITY_PROFILE_SHA256 = (
     "0dc6c91a8aac45900c3d5b0e713cfa0f8ee3e7d3527309a7f14f9dc936328569")
-CONTINUITY_RESULT_AUTHORITY_KIND = "CONVERTA_INBOX_CONTINUITY_TEST_RESULTS_V1"
+CONTINUITY_RESULT_AUTHORITY_KIND = "CONVERTA_INBOX_CONTINUITY_TEST_RESULTS_V2"
 CONTINUITY_HUMAN_AUTHORITY_KIND = "CONVERTA_INBOX_CONTINUITY_HUMAN_ACCEPTANCE_V1"
 CONTINUITY_REQUIREMENTS = (
     "read_remains_read", "unread_remains_unread", "visual_dot_no_reappearance",
@@ -220,29 +220,61 @@ def validate_continuity_evidence(
                 raise Denied("continuity_human_evidence")
             continue
         if (set(authority_value) != {
-                "schemaVersion", "kind", "executionId", "release", "target",
-                "transactionRoot", "scope", "results"} or
-                authority_value.get("schemaVersion") != 1 or
+                "schemaVersion", "kind", "executionId", "release", "target", "tree",
+                "transactionRoot", "scope", "sourceReports", "results"} or
+                authority_value.get("schemaVersion") != 2 or
                 authority_value.get("kind") != CONTINUITY_RESULT_AUTHORITY_KIND or
                 not isinstance(authority_value.get("executionId"), str) or
                 not authority_value["executionId"] or
                 authority_value.get("release") != release or
                 authority_value.get("target") != target or
+                not re.fullmatch(r"[0-9a-f]{40}", str(authority_value.get("tree", ""))) or
                 authority_value.get("transactionRoot") not in {None, transaction_root} or
                 not isinstance(authority_value.get("scope"), str) or
                 not authority_value["scope"] or
+                not isinstance(authority_value.get("sourceReports"), list) or
+                not authority_value["sourceReports"] or
                 not isinstance(authority_value.get("results"), list)):
             raise Denied("continuity_evidence_authority_semantics")
+        source_reports: dict[str, bytes] = {}
+        for source in authority_value["sourceReports"]:
+            if (not isinstance(source, dict) or set(source) != {
+                    "path", "sha256", "producer", "producerSha256", "argv", "exitCode",
+                    "target", "tree"} or
+                    not Path(str(source.get("path", ""))).is_absolute() or
+                    not Path(str(source.get("producer", ""))).is_absolute() or
+                    not SHA256.fullmatch(str(source.get("sha256", ""))) or
+                    not SHA256.fullmatch(str(source.get("producerSha256", ""))) or
+                    source.get("exitCode") != 0 or
+                    not isinstance(source.get("argv"), list) or not source["argv"] or
+                    not all(isinstance(arg, str) and arg for arg in source["argv"]) or
+                    source.get("target") != target or
+                    source.get("tree") != authority_value["tree"]):
+                raise Denied("continuity_execution_report")
+            report_raw, _ = stable_regular(Path(source["path"]), modes={0o600, 0o644})
+            producer_raw, _ = stable_regular(
+                Path(source["producer"]), modes={0o500, 0o600, 0o644, 0o755})
+            if (sha256(report_raw) != source["sha256"] or
+                    sha256(producer_raw) != source["producerSha256"] or
+                    source["sha256"] in source_reports):
+                raise Denied("continuity_execution_report")
+            source_reports[source["sha256"]] = report_raw
         matching = [result for result in authority_value["results"]
                     if isinstance(result, dict) and
                     result.get("requirement") == item["id"]]
         if (len(matching) != 1 or
                 set(matching[0]) != {
-                    "requirement", "evidenceClass", "status", "scenario"} or
+                    "requirement", "evidenceClass", "status", "scenario",
+                    "sourceReportSha256", "evidenceMarker"} or
                 matching[0].get("evidenceClass") != item["evidenceClass"] or
                 matching[0].get("status") != "PASS" or
                 not isinstance(matching[0].get("scenario"), str) or
-                not matching[0]["scenario"]):
+                not matching[0]["scenario"] or
+                matching[0].get("sourceReportSha256") not in source_reports or
+                not isinstance(matching[0].get("evidenceMarker"), str) or
+                not matching[0]["evidenceMarker"] or
+                matching[0]["evidenceMarker"].encode() not in
+                source_reports[matching[0]["sourceReportSha256"]]):
             raise Denied("continuity_evidence_result")
     return profile, evidence
 

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 
@@ -21,7 +22,12 @@ const token = Buffer.from('{}').toString('base64url') + '.' +
 const session = { baseUrl: '/agent-api', token, user, profile: 'business',
   features: { inbox: true, crm: true, campaigns: false, templates: false,
     browserPushNotifications: false } };
-const makeConversation = (id, label, assignedUserId = null) => ({
+const stateVectorPath = path.resolve('tests/fixtures/inbox-continuity-state.v1.json');
+const stateVectorRaw = fs.readFileSync(stateVectorPath);
+const stateVector = JSON.parse(stateVectorRaw);
+const stateVectorSha256 = crypto.createHash('sha256').update(stateVectorRaw).digest('hex');
+const makeConversation = (id, label, assignedUserId = null, tenantId = user.clientId,
+  anonymized = false) => ({
   waId: id, waIdCanonical: id, protocol: null, cycleId: null, channel: 'whatsapp',
   provider: 'whatsapp', channelAccountId: 'fixture-account', channelOutboundEnabled: true,
   lastMessage: { direction: 'INBOUND', type: 'text', status: 'received',
@@ -37,16 +43,28 @@ const makeConversation = (id, label, assignedUserId = null) => ({
   lastInboundAt: '2026-11-30T12:00:00.000Z', lastOutboundAt: null,
   windowIsOpen: true, windowExpiresAt: '2026-12-01T12:00:00.000Z',
   waitingFirstResponseSec: 1, activeDurationSec: 30, unreadCount: 1,
+  tenantId, anonymizedAt: anonymized ? '2026-11-29T00:00:00.000Z' : null,
   isUnassigned: assignedUserId === null, updatedAt: '2026-11-30T12:00:00.000Z',
 });
-const conversations = [
+const sourceConversations = [
   makeConversation('fixture-shared', 'Conversa compartilhada'),
   makeConversation('fixture-assigned', 'Conversa atribuída', user.id),
+  makeConversation('fixture-foreign', 'Tenant estrangeiro', null, 'foreign-tenant'),
+  makeConversation('fixture-anonymized', 'Conversa anonimizada', null, user.clientId, true),
 ];
+const authorizedConversations = () => sourceConversations.filter(item =>
+  item.tenantId === user.clientId && item.anonymizedAt === null);
 const readState = { lastReadAtByConversationKey: {}, manuallyUnreadByConversationKey: {} };
-let activeRelease = 'predecessor';
 const report = { scope: 'real Next Inbox page + Chrome/CDP + synthetic loopback API',
-  cases: [], releaseTransitions: [], requests: [], exceptions: [] };
+  cases: [], requests: [], exceptions: [], stateVectorSha256,
+  apiProjection: { sourceCount: sourceConversations.length,
+    deliveredIds: authorizedConversations().map(item => item.waId),
+    excludedIds: sourceConversations.filter(item => !authorizedConversations().includes(item))
+      .map(item => item.waId) },
+  coverageMatrix: {
+    browser: 'REAL_BROWSER_CHROME_CDP', api: 'SIMULATED_API_DISCRIMINANT',
+    backend: 'REAL_BACKEND_REGRESSIONS', driver: 'REAL_DRIVER_INTEGRATION',
+    releaseContinuity: 'COMPOSITE_CONTINUITY_NO_RELEASE_SWITCH_IN_BROWSER_FIXTURE' } };
 const profile = fs.mkdtempSync('/tmp/re7-inbox-browser-');
 const chromeLog = fs.openSync(path.join(evidenceDir, 'chrome.log'), 'w');
 const chrome = spawn(chromeBinary, ['--headless=new', '--no-sandbox',
@@ -64,7 +82,8 @@ async function until(fn, label, timeout = 45000) {
   }
   throw new Error(`timeout:${label}`);
 }
-const pass = (name, authority) => report.cases.push({ name, authority, result: 'PASS' });
+const pass = (name, authority, coverage = 'REAL_BROWSER_CHROME_CDP') =>
+  report.cases.push({ name, authority, coverage, result: 'PASS' });
 try {
   let target;
   await until(async () => {
@@ -88,8 +107,7 @@ try {
   };
   const fulfill = (requestId, body, status = 200) => intercept('Fetch.fulfillRequest', {
     requestId, responseCode: status,
-    responseHeaders: [{ name: 'Content-Type', value: 'application/json' },
-      { name: 'X-Fixture-Release', value: activeRelease }],
+    responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
     body: Buffer.from(JSON.stringify(body)).toString('base64'),
   });
   ws.onmessage = async ({ data }) => {
@@ -115,18 +133,20 @@ try {
         return await intercept('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
       }
       const route = pathname.slice('/agent-api'.length);
-      report.requests.push({ method: request.method, route, release: activeRelease });
+      report.requests.push({ method: request.method, route });
       if (route === '/auth/me') return await fulfill(requestId, { ok: true, ...session });
       if (route === '/app/tenant') return await fulfill(requestId, {
         ok: true, tenant: { id: user.clientId, name: 'Tenant fixture',
           profile: session.profile, features: session.features } });
-      if (route === '/app/conversations') return await fulfill(requestId, {
+      if (route === '/app/conversations') {
+        const conversations = authorizedConversations();
+        return await fulfill(requestId, {
         ok: true, count: conversations.length, items: conversations,
         conversations, nextCursor: null, readState,
         allowAgentOwnClosedConversations: true,
         allowAutomationConversationsInInbox: false,
         filterCounts: { ALL: 2, WAITING: 0, AUTOMATION: 0, IN_PROGRESS: 2,
-          WAITING_USER: 0, CLOSED: 0, MINE: 1, UNASSIGNED: 1 } });
+          WAITING_USER: 0, CLOSED: 0, MINE: 1, UNASSIGNED: 1 } }); }
       const readMatch = route.match(/^\/app\/conversation\/([^/]+)\/read-state$/);
       if (readMatch && request.method === 'POST') {
         const id = decodeURIComponent(readMatch[1]);
@@ -141,7 +161,7 @@ try {
       const conversationMatch = route.match(/^\/app\/conversation\/([^/]+)$/);
       if (conversationMatch && request.method === 'GET') {
         const id = decodeURIComponent(conversationMatch[1]);
-        const conversation = conversations.find(item => item.waId === id);
+        const conversation = authorizedConversations().find(item => item.waId === id);
         return await fulfill(requestId, { ok: true, count: 1, conversation,
           items: [{ id: `message-${id}`, messageId: `message-${id}`,
             direction: 'INBOUND', type: 'text', status: 'received',
@@ -184,6 +204,8 @@ try {
   };
   await send('Page.navigate', { url: `${local}/app/inbox` });
   await until(async () => (await dotCount()) >= 1, 'initial unread dot');
+  assert.equal(await evaluate(`document.body.innerText.includes('Conversa compartilhada')`), true);
+  assert.equal(await evaluate(`document.body.innerText.includes('Conversa atribuída')`), true);
   pass('initial unread renders the real green indicator', 'browser:initial-render');
   const clicked = await evaluate(`(()=>{const row=[...document.querySelectorAll('[role="button"]')]
     .find(node=>node.innerText.includes('Conversa compartilhada'));if(!row)return false;row.click();return true;})()`);
@@ -200,29 +222,40 @@ try {
   pass('manuallyUnread restores the real indicator', 'browser:manually-unread');
 
   delete readState.manuallyUnreadByConversationKey['fixture-shared'];
-  conversations[0].lastInboundAt = '2026-11-30T13:00:00.000Z';
-  conversations[0].lastMessage.createdAt = conversations[0].lastInboundAt;
-  conversations[0].updatedAt = conversations[0].lastInboundAt;
+  sourceConversations[0].lastInboundAt = '2026-11-30T13:00:00.000Z';
+  sourceConversations[0].lastMessage.createdAt = sourceConversations[0].lastInboundAt;
+  sourceConversations[0].updatedAt = sourceConversations[0].lastInboundAt;
   await reload('new inbound'); assert.equal(await dotCount(), 2);
   pass('new legitimate inbound activity updates the indicator', 'browser:new-message');
-  pass('shared and assigned queues render independently', 'browser:shared-assigned');
+  assert.equal(await evaluate(`document.body.innerText.includes('Conversa compartilhada') &&
+    document.body.innerText.includes('Conversa atribuída')`), true);
+  pass('shared and assigned queues render independently',
+    'browser + backend:shared-assigned', 'REAL_BROWSER_AND_BACKEND_REGRESSION');
+  assert.equal(sourceConversations.some(item => item.tenantId !== user.clientId), true);
   assert.equal(await evaluate(`document.body.innerText.includes('Tenant estrangeiro')`), false);
-  pass('tenant and RBAC scope excludes foreign conversations', 'browser:tenant-rbac');
+  assert.equal(report.apiProjection.excludedIds.includes('fixture-foreign'), true);
+  pass('tenant and RBAC scope excludes supplied foreign conversations',
+    'browser + backend:tenant-rbac', 'SIMULATED_API_PLUS_REAL_BACKEND_REGRESSION');
+  assert.equal(sourceConversations.some(item => item.anonymizedAt !== null), true);
   assert.equal(await evaluate(`document.body.innerText.includes('Conversa anonimizada')`), false);
-  pass('anonymized identities are not rehydrated', 'browser:anonymization');
+  assert.equal(report.apiProjection.excludedIds.includes('fixture-anonymized'), true);
+  pass('supplied anonymized identities are filtered before hydration',
+    'browser + backend:anonymization', 'SIMULATED_API_PLUS_REAL_BACKEND_REGRESSION');
 
-  for (const item of conversations) {
-    readState.lastReadAtByConversationKey[item.waId] = item.lastInboundAt;
+  for (const item of authorizedConversations()) {
+    readState.lastReadAtByConversationKey[item.waId] = stateVector.lastReadAt;
     delete readState.manuallyUnreadByConversationKey[item.waId];
   }
-  activeRelease = 'candidate-compatible'; await reload('candidate release');
-  assert.equal(await dotCount(), 0); report.releaseTransitions.push(activeRelease);
-  pass('compatible release keeps the hydrated live state',
-    'deploy:test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot');
-  activeRelease = 'durable-rollback-compatible'; await reload('durable rollback');
-  assert.equal(await dotCount(), 0); report.releaseTransitions.push(activeRelease);
-  pass('compatible durable rollback keeps the latest live state',
-    'deploy:test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot');
+  await reload('continuity-state hydration');
+  assert.equal(await dotCount(), 0);
+  pass('browser hydrates the state vector used by the compatible-release proof',
+    'composite:browser hydration + backend persistence + deploy driver',
+    'COMPOSITE_CONTINUITY_NO_BROWSER_RELEASE_SWITCH');
+  await reload('durable rollback state hydration');
+  assert.equal(await dotCount(), 0);
+  pass('browser renders the state preserved by the durable-rollback proof',
+    'composite:state vector + test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot',
+    'COMPOSITE_CONTINUITY_NO_BROWSER_RELEASE_SWITCH');
   assert.equal(report.cases.length, 10);
   assert.equal(report.exceptions.length, 0, JSON.stringify(report.exceptions));
   report.status = 'PASS';

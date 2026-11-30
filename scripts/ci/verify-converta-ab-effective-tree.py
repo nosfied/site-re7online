@@ -31,7 +31,7 @@ REQUIRED = {
     "scripts/converta-deploy.py": ("_enforce_durable_persistence",),
     "scripts/fixed-current-acceptance-materialize.py": (
         "durable_persistence_enforcement", "CONVERTA_FIXED_CURRENT_ACCEPTANCE_V2",
-        "CONTINUITY_PROFILE_SHA256", "CONVERTA_INBOX_CONTINUITY_TEST_RESULTS_V1",
+        "CONTINUITY_PROFILE_SHA256", "CONVERTA_INBOX_CONTINUITY_TEST_RESULTS_V2",
     ),
     "config/inbox-operational-continuity-acceptance.v1.json": (
         "visual_dot_no_reappearance", "deploy_does_not_mutate_conversation_state",
@@ -59,7 +59,7 @@ REQUIRED = {
     ),
     "tests/browser/inboxUnreadIndicator.mjs": (
         "real Next Inbox page + Chrome/CDP", "effective read removes the dot",
-        "compatible durable rollback keeps the latest live state",
+        "COMPOSITE_CONTINUITY_NO_BROWSER_RELEASE_SWITCH", "sourceConversations",
     ),
     "docs/saas/HUMAN_ASSIGNMENT_DESTINATION_INVARIANT_2026-11-21.md": (
         "HUMAN", "department",
