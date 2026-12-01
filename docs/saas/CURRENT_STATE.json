@@ -1,7 +1,26 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-01T16:49:58Z",
+  "updatedAtUtc": "2026-12-01T18:14:49Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
+  "webSessionResilience20261201": {
+    "state": "IMPLEMENTED_IN_REVIEW_BRANCH_NOT_MERGED_NOT_DEPLOYED",
+    "record": "docs/saas/WEB_SESSION_RESILIENCE_2026-12-01.md",
+    "baselineCanonicalHead": "fdc83826e96da3ee42f40c727dabe0b733bbe55a",
+    "requiredComponents": ["api", "worker"],
+    "preservedComponent": "frontend",
+    "durableLifecycleField": "webSession.disconnectIncidentStartedAt",
+    "alertIncidentGenerationBound": true,
+    "abandonedClaimRecoverable": true,
+    "smtpAttemptBudgetDurable": 3,
+    "ambiguousSmtpResultRetried": false,
+    "migrationRequired": false,
+    "transportPolicyInvariant": true,
+    "metaWindowPolicyInvariant": true,
+    "hybridRoutingInvariant": true,
+    "billingPolicyInvariant": true,
+    "tenantConfigurationPreserved": true,
+    "productionMutationPerformed": false
+  },
   "webSessionIncidentRca20261201": {
     "state": "RCA_CONSOLIDATED_TRIGGER_INDETERMINATE_PRODUCTION_RECOVERED_PREVENTION_QUALIFIED_NOT_IMPLEMENTED",
     "record": "docs/saas/WEB_SESSION_INCIDENT_RCA_2026-12-01.md",

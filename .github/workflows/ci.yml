@@ -161,6 +161,22 @@ jobs:
       - run: npm ci
       - run: npm run db:generate
       - run: npm run build
+      - name: Validate durable Web Session availability and alert lifecycle
+        run: >-
+          node --import tsx --test
+          src/web-session/webSessionLifecycle.test.ts
+          src/web-session/webSessionDisconnectAlerts.test.ts
+          src/web-session/webSessionAvailabilityMonitor.test.ts
+          src/metrics/internalAlertManager.test.ts
+      - name: Preserve transport, billing and tenant configuration policies
+        run: >-
+          node --import tsx --test
+          src/crm/crmConversationStart.test.ts
+          src/whatsapp/transportCapabilities.test.ts
+          src/config/tenantOperationalConfig.test.ts
+          src/billing/activeMessageBilling.test.ts
+          src/billing/receptiveSessionMeter.test.ts
+          src/billing/metaUsageLedger.test.ts
       - name: Install WhatsApp Web worker dependencies
         working-directory: apps/whatsapp-web-worker
         run: npm ci

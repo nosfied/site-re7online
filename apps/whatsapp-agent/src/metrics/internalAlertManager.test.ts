@@ -74,3 +74,28 @@ test("snapshot does not expose arbitrary PII labels", () => {
   assert.equal(serialized.includes("secret"), false);
   assert.equal(snapshot.active.some((alert) => alert.source === "runtime"), true);
 });
+
+test("Web Session functional availability creates sanitized collective alerts", () => {
+  resetMetricsForTest();
+  resetInternalAlertsForTest();
+
+  metrics.gauge("web_session.availability.prolonged", 3, {
+    module: "web_session_availability",
+    status: "degraded",
+    tenantId: "must-not-leak",
+  });
+  metrics.gauge("web_session.availability.recurring_handshake_failure", 2, {
+    module: "web_session_availability",
+    status: "degraded",
+  });
+  metrics.gauge("web_session.availability.alert_delivery_failures", 1, {
+    module: "web_session_availability",
+    status: "error",
+  });
+
+  const snapshot = evaluateInternalAlerts(getMetricsSnapshot());
+  const functional = snapshot.active.filter((alert) => alert.source === "web_session_availability");
+  assert.equal(functional.length, 3);
+  assert.equal(functional.find((alert) => alert.fingerprint === "web_session:availability:prolonged")?.severity, "CRITICAL");
+  assert.equal(JSON.stringify(functional).includes("must-not-leak"), false);
+});

@@ -10,6 +10,11 @@
 
 ## Snapshot vigente e política de não retrabalho
 
+- [Resiliência, alertas duráveis e disponibilidade Web Session](WEB_SESSION_RESILIENCE_2026-12-01.md)
+  — implementação em revisão, sem deploy: incidente tenant/account-scoped durável,
+  resolução de versão com timeout/fallback explícito e monitor funcional coletivo;
+  preserva integralmente janelas Meta, roteamento, billing e configuração tenant.
+
 - [Reconciliação final do backlog](FINAL_BACKLOG_RECONCILIATION_2026-11-30.md) —
   fecha P1 agendado, CRM `out.10` e conversa 3209; audita Event Retention,
   quarentena 86D.2, origem de contatos e cooldown Web Session; define a ordem

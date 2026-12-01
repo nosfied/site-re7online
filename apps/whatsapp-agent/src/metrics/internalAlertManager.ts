@@ -220,6 +220,39 @@ function buildAlertCandidates(snapshot: MetricsSnapshot): AlertCandidate[] {
     });
   }
 
+  const prolongedWebSessions = getGaugeValue(snapshot, "web_session.availability.prolonged") ?? 0;
+  if (prolongedWebSessions > 0) {
+    candidates.push({
+      fingerprint: "web_session:availability:prolonged",
+      severity: prolongedWebSessions >= 2 ? "CRITICAL" : "ERROR",
+      source: "web_session_availability",
+      message: "One or more requested Web Sessions remain unavailable beyond the grace period.",
+      metadata: { affectedAccountCount: prolongedWebSessions },
+    });
+  }
+  const recurringHandshakeFailures =
+    getGaugeValue(snapshot, "web_session.availability.recurring_handshake_failure") ?? 0;
+  if (recurringHandshakeFailures > 0) {
+    candidates.push({
+      fingerprint: "web_session:handshake:recurring",
+      severity: "ERROR",
+      source: "web_session_availability",
+      message: "Recurring Web Session handshake failures were observed.",
+      metadata: { affectedAccountCount: recurringHandshakeFailures },
+    });
+  }
+  const alertDeliveryFailures =
+    getGaugeValue(snapshot, "web_session.availability.alert_delivery_failures") ?? 0;
+  if (alertDeliveryFailures > 0) {
+    candidates.push({
+      fingerprint: "web_session:alert_delivery:failed",
+      severity: "ERROR",
+      source: "web_session_availability",
+      message: "Web Session availability alert delivery failed.",
+      metadata: { failureCount: alertDeliveryFailures },
+    });
+  }
+
   return candidates;
 }
 

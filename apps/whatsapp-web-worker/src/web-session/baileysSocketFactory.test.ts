@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createBaileysSocketFromModule } from "./baileysSocketFactory.js";
+import {
+  createBaileysSocketFromModule,
+  resolveBaileysWebVersion,
+} from "./baileysSocketFactory.js";
+import { runWebSessionAvailabilityMonitorOnce } from "../../../whatsapp-agent/src/web-session/webSessionAvailabilityMonitor.js";
+import { setWebSessionDisconnectAlertSenderForTests } from "../../../whatsapp-agent/src/web-session/webSessionDisconnectAlerts.js";
+import { extractWebSessionDisconnectInfo, readWebSessionLifecycle } from "../../../whatsapp-agent/src/web-session/webSessionLifecycle.js";
+import { webSessionMetadataPatch } from "../../../whatsapp-agent/src/web-session/webSessionConnectionRuntime.js";
 
 test("baileys socket factory disables terminal QR and exposes safe event hooks", async () => {
   const handlers = new Map<string, (...args: never[]) => unknown>();
@@ -137,4 +144,151 @@ test("baileys socket factory disables terminal QR and exposes safe event hooks",
   assert.deepEqual(socketNodeChildAttrsKeys, ["count", "jid", "type"]);
   assert.deepEqual(socketNodeEncTypes, ["pkmsg"]);
   assert.deepEqual(batchKeys, ["messages.upsert"]);
+});
+
+test("Baileys 405 flows through socket classification, persistence, monitor and alert", async (t) => {
+  const handlers = new Map<string, (value: unknown) => unknown>();
+  const socket = {
+    ev: { on: (name: string, handler: (value: unknown) => unknown) => handlers.set(name, handler) },
+  };
+  const account = {
+    id: "account-db-id",
+    clientId: "client-a",
+    channelAccountId: "business-reference",
+    enabled: true,
+    runtimeEnabled: true,
+    metadata: { webSession: { desiredState: "CONNECTED", observedState: "CONNECTING" } } as unknown,
+    client: { clientKey: "tenant-a" },
+  };
+  const events: Array<{ id: string; clientId: string; eventName: string; requestId: string; payloadJson: Record<string, unknown>; createdAt: Date }> = [];
+  const prisma = {
+    channelAccount: {
+      findMany: async () => [account],
+      findUnique: async () => account,
+    },
+    tenantOperationalConfig: {
+      findUnique: async () => ({ config: { webSessionAlertEmails: ["ops@example.test"] } }),
+    },
+    event: {
+      findMany: async ({ where, take }: { where: { clientId: string; eventName: { in: string[] } }; take: number }) => events
+        .filter((event) => event.clientId === where.clientId && where.eventName.in.includes(event.eventName))
+        .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime())
+        .slice(0, take),
+      create: async ({ data }: { data: Omit<(typeof events)[number], "id" | "createdAt"> }) => {
+        if (events.some((event) => event.clientId === data.clientId && event.eventName === data.eventName && event.requestId === data.requestId)) {
+          throw Object.assign(new Error("unique_event"), { code: "P2002" });
+        }
+        const row = { ...data, id: `event-${events.length + 1}`, createdAt: new Date(Date.now() + events.length) };
+        events.push(row);
+        return row;
+      },
+    },
+  };
+  const sent: unknown[] = [];
+  setWebSessionDisconnectAlertSenderForTests(async (message) => {
+    sent.push(message);
+  });
+  t.after(() => setWebSessionDisconnectAlertSenderForTests(null));
+
+  await createBaileysSocketFromModule({
+    makeWASocket: () => socket as never,
+    fetchLatestWaWebVersion: async () => ({ version: [2, 3000, 123456789] }),
+  }, {
+    authState: {},
+    onDisconnected: (reason) => {
+      const disconnect = extractWebSessionDisconnectInfo(reason);
+      account.metadata = webSessionMetadataPatch(account.metadata, {
+        observedState: "RECONNECTING",
+        lastErrorCode: `Connection_Failure_${disconnect.statusCode}`,
+        reconnectCount: 3,
+      });
+    },
+  });
+  await handlers.get("connection.update")?.({
+    connection: "close",
+    lastDisconnect: { error: { output: { statusCode: 405 }, message: "Connection Failure" } },
+  });
+  const startedAt = readWebSessionLifecycle(account.metadata).disconnectIncidentStartedAt;
+  assert.ok(startedAt);
+  const result = await runWebSessionAvailabilityMonitorOnce({
+    prisma: prisma as never,
+    nowMs: Date.parse(startedAt) + 180_000,
+  });
+  assert.equal(result.recurringHandshakeFailureCount, 1);
+  assert.equal(sent.length, 1);
+  const claim = events.find((event) => event.eventName === "web_session.disconnect_alert.claimed");
+  assert.equal(claim?.payloadJson.channelAccountId, "account-db-id");
+  assert.match(String(claim?.payloadJson.reasonCode), /405/);
+});
+
+test("web version resolver accepts structurally valid isLatest=false as advisory", async () => {
+  const resolved = await resolveBaileysWebVersion({
+    module: {
+      fetchLatestWaWebVersion: async () => ({
+        version: [2, 3000, 123456789],
+        isLatest: false,
+      }),
+    },
+  });
+  assert.deepEqual(resolved, {
+    version: [2, 3000, 123456789],
+    source: "wa_web",
+    isLatest: false,
+    fallbackUsed: false,
+  });
+});
+
+test("web version resolver uses explicit fallback after invalid primary result", async () => {
+  const events: unknown[] = [];
+  const resolved = await resolveBaileysWebVersion({
+    module: {
+      fetchLatestWaWebVersion: async () => ({ version: [2, "bad", 1], isLatest: true }),
+      fetchLatestBaileysVersion: async () => ({ version: [2, 3000, 222222222], isLatest: true }),
+    },
+    logger: { info: (payload) => events.push(payload) },
+  });
+  assert.equal(resolved.source, "baileys");
+  assert.equal(resolved.fallbackUsed, true);
+  assert.deepEqual(resolved.version, [2, 3000, 222222222]);
+  assert.equal(JSON.stringify(events).includes("secret"), false);
+});
+
+test("web version resolver times out primary and falls back once", async () => {
+  let fallbackCalls = 0;
+  const resolved = await resolveBaileysWebVersion({
+    module: {
+      fetchLatestWaWebVersion: async () => new Promise(() => undefined),
+      fetchLatestBaileysVersion: async () => {
+        fallbackCalls += 1;
+        return { version: [2, 3000, 333333333], isLatest: true };
+      },
+    },
+    timeoutMs: 5,
+  });
+  assert.equal(fallbackCalls, 1);
+  assert.equal(resolved.source, "baileys");
+});
+
+test("web version resolver denies error-backed or malformed fallback results", async () => {
+  await assert.rejects(
+    resolveBaileysWebVersion({
+      module: {
+        fetchLatestWaWebVersion: async () => ({
+          version: [2, 3000, 1],
+          isLatest: false,
+          error: new Error("upstream token=secret"),
+        }),
+        fetchLatestBaileysVersion: async () => ({ version: [2, 3000], isLatest: true }),
+      },
+      timeoutMs: 5,
+    }),
+    /wa_web_version_resolution_failed/
+  );
+});
+
+test("web version resolver denies absence of both supported authorities", async () => {
+  await assert.rejects(
+    resolveBaileysWebVersion({ module: {} }),
+    /wa_web_version_resolution_failed/
+  );
 });

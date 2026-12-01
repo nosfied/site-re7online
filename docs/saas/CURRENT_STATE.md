@@ -1,5 +1,18 @@
 # Estado canônico do Converta
 
+## Resiliência Web Session — 01/12/2026
+
+**`IMPLEMENTADO EM BRANCH DE REVISÃO / NÃO INTEGRADO / NÃO IMPLANTADO`.** A
+[frente consolidada](WEB_SESSION_RESILIENCE_2026-12-01.md) torna durável a
+autoridade temporal dos alertas tenant/account-scoped, endurece a resolução da
+versão Web e acrescenta monitoramento funcional coletivo sanitizado. A mudança
+exige futuramente API+worker; frontend permanece sem alteração. Políticas Meta,
+roteamento puro/híbrido, fallback, billing e configurações tenant foram preservadas
+e protegidas por regressões. A revisão R2 separa claim, tentativa SMTP e resultado,
+recupera claim abandonada, preserva o teto durável de três tentativas e bloqueia
+retry quando a entrega é ambígua. Produção continua em API/frontend A+B e worker
+ED74.
+
 ## Incidente coletivo Web Session — 30/11–01/12/2026
 
 **`RCA CONSOLIDADO / GATILHO INDETERMINADO / PRODUÇÃO RECUPERADA / PREVENÇÃO

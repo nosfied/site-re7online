@@ -161,6 +161,7 @@ test("web session validated connection resets consecutive reconnect failures and
         observedState: "RECONNECTING",
         reconnectCount: 401,
         nextReconnectAt: "2026-11-30T12:01:00.000Z",
+        disconnectIncidentStartedAt: "2026-11-30T12:00:00.000Z",
         lastErrorCode: "connection_open_timeout",
       },
     },
@@ -170,8 +171,43 @@ test("web session validated connection resets consecutive reconnect failures and
   assert.equal(lifecycle.observedState, "CONNECTED");
   assert.equal(lifecycle.reconnectCount, 0);
   assert.equal(lifecycle.nextReconnectAt, null);
+  assert.equal(lifecycle.disconnectIncidentStartedAt, null);
   assert.equal(lifecycle.lastErrorCode, null);
   assert.equal(lifecycle.lastErrorAt, null);
+});
+
+test("web session incident authority survives successive attempts and clears only on real closure", () => {
+  const first = webSessionMetadataPatch(
+    { webSession: { desiredState: "CONNECTED", observedState: "CONNECTING" } },
+    { observedState: "RECONNECTING", lastErrorCode: "Connection_Failure_405", reconnectCount: 1 }
+  );
+  const firstStartedAt = readWebSessionLifecycle(first).disconnectIncidentStartedAt;
+  assert.ok(firstStartedAt);
+
+  const second = webSessionMetadataPatch(first, {
+    observedState: "RECONNECTING",
+    lastErrorCode: "Connection_Failure_405",
+    reconnectCount: 2,
+  });
+  assert.equal(readWebSessionLifecycle(second).disconnectIncidentStartedAt, firstStartedAt);
+
+  const genericFailure = webSessionMetadataPatch(second, {
+    observedState: "ERROR",
+    lastErrorCode: "socket_factory_failed",
+  });
+  assert.equal(readWebSessionLifecycle(genericFailure).disconnectIncidentStartedAt, firstStartedAt);
+
+  const qrRequired = webSessionMetadataPatch(genericFailure, {
+    observedState: "QR_REQUIRED",
+    lastErrorCode: "loggedOut",
+  });
+  assert.equal(readWebSessionLifecycle(qrRequired).disconnectIncidentStartedAt, null);
+
+  const administrative = webSessionMetadataPatch(second, {
+    desiredState: "DISCONNECTED",
+    observedState: "DISCONNECTED",
+  });
+  assert.equal(readWebSessionLifecycle(administrative).disconnectIncidentStartedAt, null);
 });
 
 async function markRuntimeForTest(params: {

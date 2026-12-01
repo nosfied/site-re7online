@@ -44,14 +44,31 @@ function createPrismaMock() {
       },
       event: {
         findMany: async (args: {
-          where: { clientId: string; eventName: { in: string[] } };
+          where: {
+            clientId: string;
+            eventName: { in: string[] };
+            payloadJson?: { path: string[]; equals: string };
+          };
           orderBy: { createdAt: "desc" };
-          take: number;
         }) => events
-          .filter((event) => event.clientId === args.where.clientId && args.where.eventName.in.includes(event.eventName))
-          .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime())
-          .slice(0, args.take),
+          .filter((event) => {
+            if (event.clientId !== args.where.clientId || !args.where.eventName.in.includes(event.eventName)) return false;
+            const filter = args.where.payloadJson;
+            if (!filter) return true;
+            const value = filter.path.reduce<unknown>((current, key) => (
+              current && typeof current === "object" ? (current as Record<string, unknown>)[key] : undefined
+            ), event.payloadJson);
+            return value === filter.equals;
+          })
+          .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime()),
         create: async (args: { data: Omit<EventRow, "id" | "createdAt"> }) => {
+          if (events.some((event) =>
+            event.clientId === args.data.clientId &&
+            event.eventName === args.data.eventName &&
+            event.requestId === args.data.requestId
+          )) {
+            throw Object.assign(new Error("unique_event"), { code: "P2002" });
+          }
           const row = {
             id: `event-${events.length + 1}`,
             createdAt: new Date(now + events.length),
@@ -103,7 +120,7 @@ test("web session terminal disconnect alert sends once and dedupes duplicates", 
     observedState: "QR_REQUIRED",
     disconnectInfo: { statusCode: 401, reasonCode: "loggedOut", classification: "qr_required" },
     reconnectStatus: "nao disponivel",
-    detectedAt: "2026-08-22T15:00:01.000Z",
+    detectedAt: "2026-08-22T15:00:00.000Z",
   });
 
   assert.equal(first.sent, true);
@@ -208,7 +225,7 @@ test("web session disconnect alert skips email when no operational alert recipie
   setWebSessionDisconnectAlertSenderForTests(null);
 });
 
-test("web session alert email failure is recorded without throwing", async () => {
+test("web session retry budget is durably exhausted and sanitized", async () => {
   const db = createPrismaMock();
   const retryDelays: number[] = [];
   setWebSessionDisconnectAlertSenderForTests(async () => {
@@ -229,11 +246,11 @@ test("web session alert email failure is recorded without throwing", async () =>
   });
 
   assert.equal(result.sent, false);
-  assert.equal(result.reason, "email_failed_retryable");
+  assert.equal(result.reason, "email_retry_exhausted");
   assert.equal(retryDelays.length, WEB_SESSION_DISCONNECT_ALERT_MAX_ATTEMPTS - 1);
   assert.equal(db.events.filter((event) => event.eventName === "web_session.disconnect_alert.attempt").length, WEB_SESSION_DISCONNECT_ALERT_MAX_ATTEMPTS);
   assert.equal(db.events.filter((event) => event.eventName === "web_session.disconnect_alert.retry_scheduled").length, WEB_SESSION_DISCONNECT_ALERT_MAX_ATTEMPTS - 1);
-  const failure = db.events.find((event) => event.eventName === "web_session.disconnect_alert.failed_retryable");
+  const failure = db.events.find((event) => event.eventName === "web_session.disconnect_alert.retry_exhausted");
   assert.ok(failure);
   assert.equal(JSON.stringify(failure).includes("token=secret"), false);
   assert.equal(JSON.stringify(failure).includes("token=[REDACTED]"), true);
@@ -280,7 +297,7 @@ test("web session alert retries greeting timeout and records one successful deli
   setWebSessionDisconnectAlertRetryDelayForTests(null);
 });
 
-test("web session retryable alert failure does not dedupe a later successful retry", async () => {
+test("web session exhausted retry budget survives monitor cycles and process restart", async () => {
   const db = createPrismaMock();
   setWebSessionDisconnectAlertRetryDelayForTests(async () => undefined);
   setWebSessionDisconnectAlertSenderForTests(async () => {
@@ -298,13 +315,13 @@ test("web session retryable alert failure does not dedupe a later successful ret
     reconnectStatus: "nao disponivel",
   });
   assert.equal(failed.sent, false);
-  assert.equal(failed.reason, "email_failed_retryable");
+  assert.equal(failed.reason, "email_retry_exhausted");
 
   const sent: unknown[] = [];
   setWebSessionDisconnectAlertSenderForTests(async (message) => {
     sent.push(message);
   });
-  const retried = await notifyWebSessionDisconnectAlert({
+  const afterRestart = await notifyWebSessionDisconnectAlert({
     prisma: db.prisma as never,
     clientId: "client-a",
     clientKey: "tenant-a",
@@ -314,23 +331,378 @@ test("web session retryable alert failure does not dedupe a later successful ret
     disconnectInfo: { statusCode: 401, reasonCode: "loggedOut", classification: "qr_required" },
     reconnectStatus: "nao disponivel",
   });
-  const duplicate = await notifyWebSessionDisconnectAlert({
-    prisma: db.prisma as never,
-    clientId: "client-a",
-    clientKey: "tenant-a",
-    tenantName: "Tenant A",
-    channelAccountId: "558491955328",
-    observedState: "QR_REQUIRED",
-    disconnectInfo: { statusCode: 401, reasonCode: "loggedOut", classification: "qr_required" },
-    reconnectStatus: "nao disponivel",
-  });
-
-  assert.equal(retried.sent, true);
-  assert.equal(duplicate.sent, false);
-  assert.equal(duplicate.reason, "deduped");
-  assert.equal(sent.length, 1);
+  assert.equal(afterRestart.sent, false);
+  assert.equal(afterRestart.reason, "deduped");
+  assert.equal(sent.length, 0);
+  assert.equal(db.events.filter((event) => event.eventName === "web_session.disconnect_alert.attempt").length, 3);
   setWebSessionDisconnectAlertSenderForTests(null);
   setWebSessionDisconnectAlertRetryDelayForTests(null);
+});
+
+test("concurrent observers acquire one durable incident claim", async () => {
+  const db = createPrismaMock();
+  const sent: unknown[] = [];
+  setWebSessionDisconnectAlertSenderForTests(async (message) => {
+    sent.push(message);
+  });
+  const input = {
+    prisma: db.prisma as never,
+    clientId: "client-a",
+    clientKey: "tenant-a",
+    tenantName: "Tenant A",
+    channelAccountId: "account-db-id",
+    observedState: "RECONNECTING",
+    disconnectInfo: { statusCode: 405, reasonCode: "Connection_Failure_405", classification: "reconnectable" as const },
+    reconnectStatus: "falhou" as const,
+    detectedAt: "2026-08-22T15:00:00.000Z",
+  };
+  const results = await Promise.all([
+    notifyWebSessionDisconnectAlert(input),
+    notifyWebSessionDisconnectAlert(input),
+  ]);
+  assert.equal(results.filter((result) => result.sent).length, 1);
+  assert.equal(results.filter((result) => !result.sent && result.reason === "email_delivery_ambiguous").length, 1);
+  assert.equal(sent.length, 1);
+  assert.equal(db.events.filter((event) => event.eventName === "web_session.disconnect_alert.claimed").length, 1);
+  setWebSessionDisconnectAlertSenderForTests(null);
+});
+
+test("abandoned claim before SMTP admission is recoverable after restart", async () => {
+  const db = createPrismaMock();
+  const incidentGeneration = "2026-12-01T12:00:00.000Z";
+  await db.prisma.event.create({
+    data: {
+      clientId: "client-a",
+      eventName: "web_session.disconnect_alert.claimed",
+      requestId: `web-session-alert:account-a:claim:${incidentGeneration}`,
+      payloadJson: {
+        fingerprint: "web_session_disconnect:client-a:account-a",
+        incidentGeneration,
+        detectedAt: incidentGeneration,
+      },
+    },
+  });
+  let sends = 0;
+  setWebSessionDisconnectAlertSenderForTests(async () => { sends += 1; });
+  const result = await notifyWebSessionDisconnectAlert({
+    prisma: db.prisma as never,
+    clientId: "client-a",
+    clientKey: "tenant-a",
+    tenantName: "Tenant A",
+    channelAccountId: "account-a",
+    observedState: "RECONNECTING",
+    disconnectInfo: { statusCode: 405, reasonCode: "Connection_Failure_405", classification: "reconnectable" },
+    reconnectStatus: "falhou",
+    detectedAt: incidentGeneration,
+  });
+  assert.equal(result.sent, true);
+  assert.equal(sends, 1);
+  assert.equal(db.events.filter((event) => event.eventName === "web_session.disconnect_alert.claimed").length, 1);
+  assert.equal(db.events.filter((event) => event.eventName === "web_session.disconnect_alert.attempt").length, 1);
+  setWebSessionDisconnectAlertSenderForTests(null);
+});
+
+test("proven retryable failure resumes at attempt two after restart and preserves total budget", async () => {
+  const db = createPrismaMock();
+  const incidentGeneration = "2026-12-01T12:00:00.000Z";
+  let sends = 0;
+  setWebSessionDisconnectAlertSenderForTests(async () => {
+    sends += 1;
+    throw new Error("Greeting never received");
+  });
+  setWebSessionDisconnectAlertRetryDelayForTests(async () => {
+    throw new Error("simulated_process_interruption_after_retryable_outcome");
+  });
+  const input = {
+    prisma: db.prisma as never,
+    clientId: "client-a",
+    clientKey: "tenant-a",
+    tenantName: "Tenant A",
+    channelAccountId: "account-a",
+    observedState: "RECONNECTING",
+    disconnectInfo: { statusCode: 405, reasonCode: "Connection_Failure_405", classification: "reconnectable" as const },
+    reconnectStatus: "falhou" as const,
+    detectedAt: incidentGeneration,
+  };
+  await assert.rejects(notifyWebSessionDisconnectAlert(input), /simulated_process_interruption/);
+  assert.equal(sends, 1);
+  assert.equal(db.events.filter((event) => event.eventName === "web_session.disconnect_alert.failed_retryable").length, 1);
+
+  setWebSessionDisconnectAlertRetryDelayForTests(async () => undefined);
+  setWebSessionDisconnectAlertSenderForTests(async () => { sends += 1; });
+  const resumed = await notifyWebSessionDisconnectAlert(input);
+  assert.equal(resumed.sent, true);
+  assert.equal(resumed.attempts, 2);
+  assert.equal(sends, 2);
+  assert.deepEqual(
+    db.events.filter((event) => event.eventName === "web_session.disconnect_alert.attempt")
+      .map((event) => event.payloadJson.attempt),
+    [1, 2]
+  );
+  setWebSessionDisconnectAlertSenderForTests(null);
+  setWebSessionDisconnectAlertRetryDelayForTests(null);
+});
+
+test("three proven retryable attempts remain the total budget across repeated restarts", async () => {
+  const db = createPrismaMock();
+  let sends = 0;
+  setWebSessionDisconnectAlertSenderForTests(async () => {
+    sends += 1;
+    throw new Error("Greeting never received");
+  });
+  setWebSessionDisconnectAlertRetryDelayForTests(async () => {
+    throw new Error("simulated_restart_during_retry_interval");
+  });
+  const input = {
+    prisma: db.prisma as never,
+    clientId: "client-a",
+    clientKey: "tenant-a",
+    tenantName: "Tenant A",
+    channelAccountId: "account-a",
+    observedState: "RECONNECTING",
+    disconnectInfo: { statusCode: 405, reasonCode: "Connection_Failure_405", classification: "reconnectable" as const },
+    reconnectStatus: "falhou" as const,
+    detectedAt: "2026-12-01T12:00:00.000Z",
+  };
+  await assert.rejects(notifyWebSessionDisconnectAlert(input), /simulated_restart/);
+  await assert.rejects(notifyWebSessionDisconnectAlert(input), /simulated_restart/);
+  const exhausted = await notifyWebSessionDisconnectAlert(input);
+  assert.equal(exhausted.sent, false);
+  assert.equal(exhausted.reason, "email_retry_exhausted");
+  assert.equal(sends, 3);
+
+  setWebSessionDisconnectAlertSenderForTests(async () => { sends += 1; });
+  const afterExhaustion = await notifyWebSessionDisconnectAlert(input);
+  assert.equal(afterExhaustion.sent, false);
+  assert.equal(afterExhaustion.reason, "deduped");
+  assert.equal(sends, 3);
+  assert.deepEqual(
+    db.events.filter((event) => event.eventName === "web_session.disconnect_alert.attempt")
+      .map((event) => event.payloadJson.attempt),
+    [1, 2, 3]
+  );
+  setWebSessionDisconnectAlertSenderForTests(null);
+  setWebSessionDisconnectAlertRetryDelayForTests(null);
+});
+
+test("ambiguous SMTP result is not retried or reported as delivery", async () => {
+  const db = createPrismaMock();
+  let sends = 0;
+  setWebSessionDisconnectAlertSenderForTests(async () => {
+    sends += 1;
+    throw new Error("ETIMEDOUT after DATA");
+  });
+  const input = {
+    prisma: db.prisma as never,
+    clientId: "client-a",
+    clientKey: "tenant-a",
+    tenantName: "Tenant A",
+    channelAccountId: "account-a",
+    observedState: "RECONNECTING",
+    disconnectInfo: { statusCode: 405, reasonCode: "Connection_Failure_405", classification: "reconnectable" as const },
+    reconnectStatus: "falhou" as const,
+    detectedAt: "2026-12-01T12:00:00.000Z",
+  };
+  const first = await notifyWebSessionDisconnectAlert(input);
+  const afterRestart = await notifyWebSessionDisconnectAlert(input);
+  assert.equal(first.sent, false);
+  assert.equal(first.reason, "email_delivery_ambiguous");
+  assert.equal(afterRestart.sent, false);
+  assert.equal(afterRestart.reason, "deduped");
+  assert.equal(sends, 1);
+  assert.equal(db.events.filter((event) => event.eventName === "web_session.disconnect_alert.attempt").length, 1);
+  assert.equal(db.events.filter((event) => event.eventName === "web_session.disconnect_alert.delivery_ambiguous").length, 1);
+  setWebSessionDisconnectAlertSenderForTests(null);
+});
+
+test("attempt admission without a durable outcome is fail-closed as ambiguous", async () => {
+  const db = createPrismaMock();
+  const incidentGeneration = "2026-12-01T12:00:00.000Z";
+  await db.prisma.event.create({
+    data: {
+      clientId: "client-a",
+      eventName: "web_session.disconnect_alert.attempt",
+      requestId: `web-session-alert:account-a:attempt:1:${incidentGeneration}`,
+      payloadJson: {
+        fingerprint: "web_session_disconnect:client-a:account-a",
+        incidentGeneration,
+        detectedAt: incidentGeneration,
+        attempt: 1,
+      },
+    },
+  });
+  let sends = 0;
+  setWebSessionDisconnectAlertSenderForTests(async () => { sends += 1; });
+  const result = await notifyWebSessionDisconnectAlert({
+    prisma: db.prisma as never,
+    clientId: "client-a",
+    clientKey: "tenant-a",
+    tenantName: "Tenant A",
+    channelAccountId: "account-a",
+    observedState: "RECONNECTING",
+    disconnectInfo: { statusCode: 405, reasonCode: "Connection_Failure_405", classification: "reconnectable" },
+    reconnectStatus: "falhou",
+    detectedAt: incidentGeneration,
+  });
+  assert.equal(result.sent, false);
+  assert.equal(result.reason, "email_delivery_ambiguous");
+  assert.equal(sends, 0);
+  setWebSessionDisconnectAlertSenderForTests(null);
+});
+
+test("incident invalidation after claim prevents first SMTP attempt", async () => {
+  const db = createPrismaMock();
+  let sends = 0;
+  setWebSessionDisconnectAlertSenderForTests(async () => { sends += 1; });
+  const result = await notifyWebSessionDisconnectAlert({
+    prisma: db.prisma as never,
+    clientId: "client-a",
+    clientKey: "tenant-a",
+    tenantName: "Tenant A",
+    channelAccountId: "account-a",
+    observedState: "RECONNECTING",
+    disconnectInfo: { statusCode: 405, reasonCode: "Connection_Failure_405", classification: "reconnectable" },
+    reconnectStatus: "falhou",
+    detectedAt: "2026-12-01T12:00:00.000Z",
+    revalidateBeforeAttempt: async () => false,
+  });
+  assert.equal(result.sent, false);
+  assert.equal(result.reason, "incident_no_longer_current");
+  assert.equal(sends, 0);
+  assert.equal(db.events.filter((event) => event.eventName === "web_session.disconnect_alert.claimed").length, 1);
+  assert.equal(db.events.filter((event) => event.eventName === "web_session.disconnect_alert.attempt").length, 0);
+  assert.equal(db.events.filter((event) => event.eventName === "web_session.disconnect_alert.canceled").length, 1);
+  setWebSessionDisconnectAlertSenderForTests(null);
+});
+
+test("incident replacement after attempt reservation cancels before SMTP", async () => {
+  const db = createPrismaMock();
+  let validations = 0;
+  let sends = 0;
+  setWebSessionDisconnectAlertSenderForTests(async () => { sends += 1; });
+  const result = await notifyWebSessionDisconnectAlert({
+    prisma: db.prisma as never,
+    clientId: "client-a",
+    clientKey: "tenant-a",
+    tenantName: "Tenant A",
+    channelAccountId: "account-a",
+    observedState: "RECONNECTING",
+    disconnectInfo: { statusCode: 405, reasonCode: "Connection_Failure_405", classification: "reconnectable" },
+    reconnectStatus: "falhou",
+    detectedAt: "2026-12-01T12:00:00.000Z",
+    revalidateBeforeAttempt: async () => {
+      validations += 1;
+      return validations === 1;
+    },
+  });
+  assert.equal(result.sent, false);
+  assert.equal(result.reason, "incident_no_longer_current");
+  assert.equal(sends, 0);
+  assert.equal(db.events.filter((event) => event.eventName === "web_session.disconnect_alert.attempt").length, 1);
+  assert.equal(db.events.filter((event) => event.eventName === "web_session.disconnect_alert.canceled").length, 1);
+  setWebSessionDisconnectAlertSenderForTests(null);
+});
+
+test("incident recovery during retry delay prevents the next SMTP attempt", async () => {
+  const db = createPrismaMock();
+  let current = true;
+  let sends = 0;
+  setWebSessionDisconnectAlertSenderForTests(async () => {
+    sends += 1;
+    throw new Error("Greeting never received");
+  });
+  setWebSessionDisconnectAlertRetryDelayForTests(async () => { current = false; });
+  const result = await notifyWebSessionDisconnectAlert({
+    prisma: db.prisma as never,
+    clientId: "client-a",
+    clientKey: "tenant-a",
+    tenantName: "Tenant A",
+    channelAccountId: "account-a",
+    observedState: "RECONNECTING",
+    disconnectInfo: { statusCode: 405, reasonCode: "Connection_Failure_405", classification: "reconnectable" },
+    reconnectStatus: "falhou",
+    detectedAt: "2026-12-01T12:00:00.000Z",
+    revalidateBeforeAttempt: async () => current,
+  });
+  assert.equal(result.sent, false);
+  assert.equal(result.reason, "incident_no_longer_current");
+  assert.equal(sends, 1);
+  assert.equal(db.events.filter((event) => event.eventName === "web_session.disconnect_alert.attempt").length, 1);
+  assert.equal(db.events.filter((event) => event.eventName === "web_session.disconnect_alert.failed_retryable").length, 1);
+  setWebSessionDisconnectAlertSenderForTests(null);
+  setWebSessionDisconnectAlertRetryDelayForTests(null);
+});
+
+test("account authority is found beyond 25 newer events from other accounts", async () => {
+  const db = createPrismaMock();
+  const generation = "2026-12-01T12:00:00.000Z";
+  await db.prisma.event.create({
+    data: {
+      clientId: "client-a",
+      eventName: "web_session.disconnect_alert.sent",
+      requestId: "target-sent",
+      payloadJson: {
+        fingerprint: "web_session_disconnect:client-a:account-a",
+        incidentGeneration: generation,
+        detectedAt: generation,
+        attempt: 1,
+      },
+    },
+  });
+  for (let index = 0; index < 30; index += 1) {
+    await db.prisma.event.create({
+      data: {
+        clientId: "client-a",
+        eventName: "web_session.disconnect_alert.sent",
+        requestId: `noise-${index}`,
+        payloadJson: {
+          fingerprint: `web_session_disconnect:client-a:noise-${index}`,
+          incidentGeneration: generation,
+          detectedAt: generation,
+          attempt: 1,
+        },
+      },
+    });
+  }
+  let sends = 0;
+  setWebSessionDisconnectAlertSenderForTests(async () => { sends += 1; });
+  const result = await notifyWebSessionDisconnectAlert({
+    prisma: db.prisma as never,
+    clientId: "client-a",
+    clientKey: "tenant-a",
+    tenantName: "Tenant A",
+    channelAccountId: "account-a",
+    observedState: "RECONNECTING",
+    disconnectInfo: { statusCode: 405, reasonCode: "Connection_Failure_405", classification: "reconnectable" },
+    reconnectStatus: "falhou",
+    detectedAt: generation,
+  });
+  assert.equal(result.sent, false);
+  assert.equal(result.reason, "deduped");
+  assert.equal(sends, 0);
+  setWebSessionDisconnectAlertSenderForTests(null);
+});
+
+test("identical account references remain isolated between tenants", async () => {
+  const db = createPrismaMock();
+  const sent: string[][] = [];
+  setWebSessionDisconnectAlertSenderForTests(async (message) => { sent.push(message.to); });
+  const common = {
+    prisma: db.prisma as never,
+    clientKey: "tenant",
+    tenantName: "Tenant",
+    channelAccountId: "account-shared-ref",
+    observedState: "RECONNECTING",
+    disconnectInfo: { statusCode: 405, reasonCode: "Connection_Failure_405", classification: "reconnectable" as const },
+    reconnectStatus: "falhou" as const,
+    detectedAt: "2026-12-01T12:00:00.000Z",
+  };
+  const first = await notifyWebSessionDisconnectAlert({ ...common, clientId: "client-a" });
+  const second = await notifyWebSessionDisconnectAlert({ ...common, clientId: "client-b" });
+  assert.equal(first.sent, true);
+  assert.equal(second.sent, true);
+  assert.deepEqual(sent, [["ops-a@example.test"], ["ops-b@example.test"]]);
+  setWebSessionDisconnectAlertSenderForTests(null);
 });
 
 test("web session permanent alert failure is not retried and dedupes", async () => {
