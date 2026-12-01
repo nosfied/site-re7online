@@ -490,16 +490,16 @@ async function safeCloseWebSessionDisconnectAlert(params: {
   }
 }
 
-function handleWebSessionDisconnectAlert(params: {
+export async function handleWebSessionDisconnectAlert(params: {
   prisma: WorkerPrismaClient;
   account: EligibleWebSessionAccount;
   disconnectInfo: WebSessionDisconnectInfo;
   runtimeState: ReturnType<typeof resolveWebSessionDisconnectRuntimeState>;
-  incidentGeneration: string | null;
+  incidentGeneration: string;
 }) {
   const send = async (reconnectStatus: "falhou" | "nao disponivel") => {
     try {
-      await notifyWebSessionDisconnectAlert({
+      return await notifyWebSessionDisconnectAlert({
         prisma: params.prisma,
         clientId: params.account.clientId,
         clientKey: params.account.tenantKey,
@@ -508,7 +508,7 @@ function handleWebSessionDisconnectAlert(params: {
         observedState: params.runtimeState.observedState,
         disconnectInfo: params.disconnectInfo,
         reconnectStatus,
-        incidentGeneration: params.incidentGeneration ?? undefined,
+        incidentGeneration: params.incidentGeneration,
         revalidateBeforeAttempt: async () => {
           const current = await params.prisma.channelAccount.findUnique({
             where: { id: params.account.id },
@@ -516,7 +516,9 @@ function handleWebSessionDisconnectAlert(params: {
           });
           if (!current || !current.enabled || !current.runtimeEnabled) return false;
           const lifecycle = readWebSessionLifecycle(current.metadata);
-          return lifecycle.desiredState === "CONNECTED" && lifecycle.observedState === "QR_REQUIRED";
+          return lifecycle.desiredState === "CONNECTED" &&
+            lifecycle.observedState === "QR_REQUIRED" &&
+            lifecycle.disconnectIncidentStartedAt === params.incidentGeneration;
         },
       });
     } catch (error) {
@@ -528,7 +530,7 @@ function handleWebSessionDisconnectAlert(params: {
     }
   };
   if (params.runtimeState.observedState === "QR_REQUIRED" || params.disconnectInfo.classification === "qr_required") {
-    void send("nao disponivel");
+    return send("nao disponivel");
   }
 }
 
@@ -1434,9 +1436,6 @@ async function connectWebSessionAccount(params: {
     clearConnectionOpenTimer();
     const disconnectInfo = extractWebSessionDisconnectInfo(reason);
     const classification = disconnectInfo.classification;
-    const incidentGeneration = readWebSessionLifecycle(
-      effectiveAccount.metadata
-    ).disconnectIncidentStartedAt ?? new Date().toISOString();
     const stillRequested = options.stillRequested ?? await isWebSessionStillRequested({
       prisma: params.prisma,
       accountId: params.account.id,
@@ -1452,7 +1451,7 @@ async function connectWebSessionAccount(params: {
             channelAccountId: params.account.channelAccountId,
           });
         }
-        await markWebSessionRuntimeState({
+        const persistedLifecycle = await markWebSessionRuntimeState({
           prisma: params.prisma,
           accountId: params.account.id,
           observedState: runtimeState.observedState,
@@ -1477,13 +1476,16 @@ async function connectWebSessionAccount(params: {
             disconnectStatusCode: disconnectInfo.statusCode,
           },
         });
-        handleWebSessionDisconnectAlert({
-          prisma: params.prisma,
-          account: effectiveAccount,
-          disconnectInfo,
-          runtimeState,
-          incidentGeneration,
-        });
+        const incidentGeneration = persistedLifecycle?.disconnectIncidentStartedAt;
+        if (incidentGeneration) {
+          void handleWebSessionDisconnectAlert({
+            prisma: params.prisma,
+            account: effectiveAccount,
+            disconnectInfo,
+            runtimeState,
+            incidentGeneration,
+          });
+        }
       },
       cleanup: async () => {
         if (options.closeSocket) closeSocket();

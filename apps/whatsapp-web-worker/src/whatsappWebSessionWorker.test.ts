@@ -4,7 +4,13 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { readWebSessionLifecycle } from "../../whatsapp-agent/src/web-session/webSessionLifecycle.js";
-import { webSessionMetadataPatch } from "../../whatsapp-agent/src/web-session/webSessionConnectionRuntime.js";
+import {
+  markWebSessionRuntimeState,
+  webSessionMetadataPatch,
+} from "../../whatsapp-agent/src/web-session/webSessionConnectionRuntime.js";
+import {
+  setWebSessionDisconnectAlertSenderForTests,
+} from "../../whatsapp-agent/src/web-session/webSessionDisconnectAlerts.js";
 import {
   buildWebSessionDisconnectObservabilityPayload,
   buildWebSessionHandoffRealtimePayload,
@@ -15,6 +21,7 @@ import {
   createSingleUseWebSessionDisconnectGuard,
   createWebSessionReconnectSchedule,
   getBaileysInboundMediaDescriptor,
+  handleWebSessionDisconnectAlert,
   isTransientConnectingState,
   isEligibleWebSessionAccount,
   isWebSessionAccountReconnectEligible,
@@ -33,6 +40,82 @@ import {
   setActiveWebSessionConnectionForTesting,
   shouldKeepActiveWebSessionConnection,
 } from "./whatsappWebSessionWorker.js";
+
+type AlertEventRow = {
+  id: string;
+  clientId: string;
+  requestId: string;
+  eventName: string;
+  payloadJson: Record<string, unknown>;
+  createdAt: Date;
+};
+
+function createTerminalGenerationPrisma(metadata: unknown) {
+  let currentMetadata = metadata;
+  let now = Date.parse("2026-12-01T18:00:00.000Z");
+  const events: AlertEventRow[] = [];
+  return {
+    events,
+    readMetadata: () => currentMetadata,
+    prisma: {
+      channelAccount: {
+        findUnique: async () => ({
+          id: "account-a",
+          enabled: true,
+          runtimeEnabled: true,
+          outboundEnabled: true,
+          metadata: currentMetadata,
+        }),
+        update: async (args: { data: { metadata?: unknown } }) => {
+          if (args.data.metadata !== undefined) currentMetadata = args.data.metadata;
+          return { id: "account-a" };
+        },
+      },
+      tenantOperationalConfig: {
+        findUnique: async () => ({ config: { webSessionAlertEmails: ["ops@example.test"] } }),
+      },
+      event: {
+        findMany: async (args: {
+          where: {
+            clientId: string;
+            eventName: { in: string[] };
+            payloadJson?: { path: string[]; equals: string };
+          };
+        }) => events
+          .filter((event) => {
+            if (event.clientId !== args.where.clientId || !args.where.eventName.in.includes(event.eventName)) {
+              return false;
+            }
+            const filter = args.where.payloadJson;
+            if (!filter) return true;
+            const value = filter.path.reduce<unknown>((candidate, key) => (
+              candidate && typeof candidate === "object"
+                ? (candidate as Record<string, unknown>)[key]
+                : undefined
+            ), event.payloadJson);
+            return value === filter.equals;
+          })
+          .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime()),
+        create: async (args: { data: Omit<AlertEventRow, "id" | "createdAt"> }) => {
+          if (events.some((event) =>
+            event.clientId === args.data.clientId &&
+            event.eventName === args.data.eventName &&
+            event.requestId === args.data.requestId
+          )) {
+            throw Object.assign(new Error("unique_event"), { code: "P2002" });
+          }
+          const row = {
+            id: `event-${events.length + 1}`,
+            createdAt: new Date(now++),
+            ...args.data,
+          };
+          events.push(row);
+          return row;
+        },
+      },
+    },
+  };
+}
 
 function account(overrides: Record<string, unknown> = {}) {
   return {
@@ -246,6 +329,147 @@ test("web session real attempt coordinator resets a high counter before the same
   const secondFailure = readWebSessionLifecycle(metadata);
   assert.equal(secondFailure.reconnectCount, 2);
   assert.equal(secondFailure.nextReconnectAt, "2026-11-30T12:01:30.000Z");
+});
+
+test("web session real socket lifecycle replaces a closed snapshot generation before terminal SMTP", async (t) => {
+  const incidentA = "2026-12-01T17:00:00.000Z";
+  const staleAttemptMetadata = {
+    webSession: {
+      desiredState: "CONNECTED",
+      observedState: "RECONNECTING",
+      disconnectIncidentStartedAt: incidentA,
+      reconnectCount: 1,
+    },
+  };
+  const db = createTerminalGenerationPrisma(staleAttemptMetadata);
+  const sent: string[] = [];
+  setWebSessionDisconnectAlertSenderForTests(async ({ subject }) => { sent.push(subject); });
+  t.after(() => setWebSessionDisconnectAlertSenderForTests(null));
+
+  const staleSocketAccount = account({ metadata: staleAttemptMetadata }) as never;
+  const transitions = createWebSessionAttemptTransitionCoordinator({ reconnectCount: 1 });
+  assert.equal(await transitions.validate({
+    effect: async () => {
+      await markWebSessionRuntimeState({
+        prisma: db.prisma as never,
+        accountId: "account-a",
+        observedState: "CONNECTED",
+        status: "connected",
+      });
+      return "CONNECTED";
+    },
+  }), true);
+  assert.equal(readWebSessionLifecycle(db.readMetadata()).disconnectIncidentStartedAt, null);
+
+  let incidentB: string | null = null;
+  let terminalResult: Awaited<ReturnType<typeof handleWebSessionDisconnectAlert>> = undefined;
+  assert.equal(await transitions.disconnect({
+    classification: "qr_required",
+    stillRequested: true,
+    effect: async (runtimeState) => {
+      const persisted = await markWebSessionRuntimeState({
+        prisma: db.prisma as never,
+        accountId: "account-a",
+        observedState: runtimeState.observedState,
+        status: runtimeState.status,
+        errorCode: runtimeState.errorCode,
+        reconnectCount: runtimeState.reconnectCount,
+        nextReconnectAt: runtimeState.nextReconnectAt,
+      });
+      incidentB = persisted?.disconnectIncidentStartedAt ?? null;
+      assert.ok(incidentB);
+      terminalResult = await handleWebSessionDisconnectAlert({
+        prisma: db.prisma as never,
+        account: staleSocketAccount,
+        disconnectInfo: { statusCode: 401, reasonCode: "loggedOut", classification: "qr_required" },
+        runtimeState,
+        incidentGeneration: incidentB,
+      });
+    },
+  }), true);
+
+  assert.ok(incidentB);
+  assert.notEqual(incidentB, incidentA);
+  assert.equal(readWebSessionLifecycle(db.readMetadata()).disconnectIncidentStartedAt, incidentB);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(terminalResult, { sent: true, recipients: 1, attempts: 1 });
+
+  const terminalState = resolveWebSessionDisconnectRuntimeState({
+    classification: "qr_required",
+    stillRequested: true,
+    reconnectCount: 0,
+  });
+  const obsolete = await handleWebSessionDisconnectAlert({
+    prisma: db.prisma as never,
+    account: staleSocketAccount,
+    disconnectInfo: { statusCode: 401, reasonCode: "loggedOut", classification: "qr_required" },
+    runtimeState: terminalState,
+    incidentGeneration: incidentA,
+  });
+  const repeatedAfterRestart = await handleWebSessionDisconnectAlert({
+    prisma: db.prisma as never,
+    account: staleSocketAccount,
+    disconnectInfo: { statusCode: 401, reasonCode: "loggedOut", classification: "qr_required" },
+    runtimeState: terminalState,
+    incidentGeneration: incidentB,
+  });
+  assert.deepEqual(obsolete, { sent: false, reason: "incident_no_longer_current" });
+  assert.deepEqual(repeatedAfterRestart, { sent: false, reason: "deduped" });
+  assert.equal(sent.length, 1);
+});
+
+test("web session terminal generation survives escalation and is invalidated by recovery before SMTP", async (t) => {
+  const incidentA = "2026-12-01T17:00:00.000Z";
+  const db = createTerminalGenerationPrisma({
+    webSession: {
+      desiredState: "CONNECTED",
+      observedState: "RECONNECTING",
+      disconnectIncidentStartedAt: incidentA,
+    },
+  });
+  const sent: string[] = [];
+  setWebSessionDisconnectAlertSenderForTests(async ({ subject }) => { sent.push(subject); });
+  t.after(() => setWebSessionDisconnectAlertSenderForTests(null));
+
+  const escalated = await markWebSessionRuntimeState({
+    prisma: db.prisma as never,
+    accountId: "account-a",
+    observedState: "QR_REQUIRED",
+    status: "disconnected",
+    errorCode: "qr_required",
+  });
+  assert.equal(escalated?.disconnectIncidentStartedAt, incidentA);
+
+  await markWebSessionRuntimeState({
+    prisma: db.prisma as never,
+    accountId: "account-a",
+    observedState: "CONNECTED",
+    status: "connected",
+  });
+  const terminalState = resolveWebSessionDisconnectRuntimeState({
+    classification: "qr_required",
+    stillRequested: true,
+    reconnectCount: 0,
+  });
+  const recoveredBeforeSmtp = await handleWebSessionDisconnectAlert({
+    prisma: db.prisma as never,
+    account: account({ metadata: db.readMetadata() }) as never,
+    disconnectInfo: { statusCode: 401, reasonCode: "loggedOut", classification: "qr_required" },
+    runtimeState: terminalState,
+    incidentGeneration: incidentA,
+  });
+  assert.deepEqual(recoveredBeforeSmtp, { sent: false, reason: "incident_no_longer_current" });
+  assert.equal(sent.length, 0);
+
+  const successor = await markWebSessionRuntimeState({
+    prisma: db.prisma as never,
+    accountId: "account-a",
+    observedState: "QR_REQUIRED",
+    status: "disconnected",
+    errorCode: "qr_required",
+  });
+  assert.ok(successor?.disconnectIncidentStartedAt);
+  assert.notEqual(successor?.disconnectIncidentStartedAt, incidentA);
 });
 
 test("web session real attempt coordinator serializes timeout and disconnect into one terminal transition", async () => {
