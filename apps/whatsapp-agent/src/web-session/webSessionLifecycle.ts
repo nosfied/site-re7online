@@ -17,6 +17,7 @@ export type WebSessionLifecycleState = {
   lastErrorCode: string | null;
   lastErrorAt: string | null;
   reconnectCount: number;
+  nextReconnectAt: string | null;
 };
 
 export type WebSessionPrePairingOutboundState = {
@@ -40,6 +41,7 @@ export const DEFAULT_WEB_SESSION_LIFECYCLE: WebSessionLifecycleState = {
   lastErrorCode: null,
   lastErrorAt: null,
   reconnectCount: 0,
+  nextReconnectAt: null,
 };
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -96,6 +98,7 @@ export function readWebSessionLifecycle(metadata: unknown): WebSessionLifecycleS
     lastErrorCode: normalizeErrorCode(webSession.lastErrorCode),
     lastErrorAt: normalizeIso(webSession.lastErrorAt),
     reconnectCount: normalizeReconnectCount(webSession.reconnectCount),
+    nextReconnectAt: normalizeIso(webSession.nextReconnectAt),
   };
 }
 

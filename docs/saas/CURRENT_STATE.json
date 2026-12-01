@@ -1,6 +1,6 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-11-30T21:08:38Z",
+  "updatedAtUtc": "2026-11-30T22:30:00Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
   "finalBacklogReconciliation20261130": {
     "state": "READ_ONLY_AUDIT_COMPLETE_NEXT_FRONTS_ORDERED",
@@ -15,16 +15,31 @@
       "eventRetention62c": "EXECUTED_WITH_PENDING_VERSION_CORRECT_DRY_RUN",
       "quarantine86d2": "EVIDENCE_INSUFFICIENT",
       "contactOrigin": "EVENT_PROJECTION_PARTIAL_WRITER_COVERAGE",
-      "webSessionCooldown": "QR_FAIL_CLOSED_RECONNECT_COOLDOWN_GAP"
+      "webSessionCooldown": "IMPLEMENTED_IN_REVIEW_BRANCH_NOT_MERGED_NOT_DEPLOYED"
     },
     "nextFronts": [
-      "P1_WEB_SESSION_RECONNECT_COOLDOWN",
+      "P1_WEB_SESSION_RECONNECT_COOLDOWN_REVIEW_AND_INTEGRATION",
       "P1_CONTACT_ORIGIN_WRITER_COVERAGE_AND_DURABILITY",
       "P2_EVENT_RETENTION_VERSION_CORRECT_DRY_RUN",
       "P3_QUARANTINE_86D2_NOMINAL_PROVENANCE_IF_NEW_SOURCE_APPEARS"
     ],
     "productionMutationPerformed": false,
     "repeatScheduledJobsOrConversationRepair": false
+  },
+  "webSessionReconnectCooldown20261130": {
+    "state": "IMPLEMENTED_IN_REVIEW_BRANCH_NOT_MERGED_NOT_DEPLOYED",
+    "record": "docs/saas/WEB_SESSION_RECONNECT_COOLDOWN_2026-11-30.md",
+    "baselineCanonicalHead": "1fe97c672ce2fde5275c20a24a7e34ab0aed3e86",
+    "component": "whatsapp-web-worker",
+    "productionWorkerPreserved": "immutable-ed74c483-external-20261115T162015Z",
+    "migrationRequired": false,
+    "durableMetadataField": "webSession.nextReconnectAt",
+    "counter": "webSession.reconnectCount",
+    "baseMs": 15000,
+    "maxMs": 60000,
+    "jitterRatio": 0.25,
+    "resetState": "CONNECTED_VALIDATED",
+    "productionMutationPerformed": false
   },
   "institutionalContinuity20261130": {
     "state": "CANONICAL_ASSUMPTION_PROTOCOL_VERSIONED",

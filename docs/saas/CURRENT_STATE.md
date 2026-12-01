@@ -1,5 +1,15 @@
 # Estado canônico do Converta
 
+## Candidata P1 Web Session cooldown — 30/11/2026
+
+**`IMPLEMENTADO EM BRANCH DE REVISÃO / NÃO INTEGRADO / NÃO IMPLANTADO`.** A
+correção versionada de reconnect separa polling global da elegibilidade temporal
+tenant/account-scoped, persiste `nextReconnectAt` no lifecycle existente, aplica o
+backoff com `reconnectCount` consecutivo e zera o ciclo somente após `CONNECTED`
+validado. Parâmetros e provas estão em
+[WEB_SESSION_RECONNECT_COOLDOWN_2026-11-30.md](WEB_SESSION_RECONNECT_COOLDOWN_2026-11-30.md).
+Não há migration nem efeito produtivo; o worker ED74 permanece selecionado.
+
 ## Reconciliação final do backlog — 30/11/2026
 
 **`AUDITORIA READ-ONLY CONCLUÍDA / PRODUÇÃO PRESERVADA`.** A
@@ -14,9 +24,9 @@ Quatro anotações foram reconciliadas: Event Retention permanece manual, sem
 scheduler equivalente, com 5.676 candidatos `NOISE` antigos e incompatibilidade
 de bytes entre a política da A+B e o checkout operacional legado; a quarentena
 86D.2 não possui proveniência/receipt suficientes; origem de contato é projeção
-por eventos com lacuna no escritor inbound oficial Meta/WhatsApp; e Web Session
-protege QR_REQUIRED/envio, mas não aplica `reconnectCount` ao cooldown. Ordem
-proposta: cooldown Web Session, proveniência de contatos, dry-run version-correct
+por eventos com lacuna no escritor inbound oficial Meta/WhatsApp; e a lacuna Web
+Session recebeu correção candidata, ainda sem integração ou deploy. Ordem após a
+revisão desta frente: proveniência de contatos, dry-run version-correct
 de Event Retention e, por último, recuperação nominal 86D.2 se houver nova fonte.
 Nada foi limpo, executado, reconectado ou alterado em produção.
 

@@ -421,6 +421,8 @@ export async function requestWebSessionConnect(params: {
   const metadata = webSessionMetadataPatch(account.metadata, {
     desiredState: "CONNECTED",
     observedState: "CONNECTING",
+    reconnectCount: 0,
+    nextReconnectAt: null,
     authorizationSnapshot: {
       authorizedNumberCanonical: authorization.authorizedNumberCanonical,
       authorizedNumberMasked: authorization.authorizedNumberMasked,

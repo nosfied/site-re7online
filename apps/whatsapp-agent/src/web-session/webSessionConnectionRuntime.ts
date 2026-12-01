@@ -18,6 +18,7 @@ export function webSessionMetadataPatch(metadata: unknown, patch: {
   observedState?: WebSessionObservedState;
   lastErrorCode?: string | null;
   reconnectCount?: number;
+  nextReconnectAt?: string | null;
   authorizationSnapshot?: {
     authorizedNumberCanonical: string;
     authorizedNumberMasked: string | null;
@@ -35,10 +36,16 @@ export function webSessionMetadataPatch(metadata: unknown, patch: {
     lifecyclePatch.lastErrorAt = patch.lastErrorCode ? timestamp : null;
   }
   if (patch.reconnectCount !== undefined) lifecyclePatch.reconnectCount = patch.reconnectCount;
+  if (patch.nextReconnectAt !== undefined) lifecyclePatch.nextReconnectAt = patch.nextReconnectAt;
   if (patch.observedState === "CONNECTED") {
     lifecyclePatch.lastConnectedAt = timestamp;
     lifecyclePatch.lastErrorCode = null;
     lifecyclePatch.lastErrorAt = null;
+    lifecyclePatch.reconnectCount = 0;
+    lifecyclePatch.nextReconnectAt = null;
+  }
+  if (patch.observedState === "DISCONNECTED" || patch.observedState === "QR_REQUIRED") {
+    lifecyclePatch.nextReconnectAt = null;
   }
   if (
     patch.observedState === "DISCONNECTED" ||
@@ -87,6 +94,7 @@ export async function markWebSessionRuntimeState(params: {
   status?: string;
   errorCode?: string | null;
   reconnectCount?: number;
+  nextReconnectAt?: string | null;
 }) {
   const account = await params.prisma.channelAccount.findUnique({
     where: { id: params.accountId },
@@ -97,6 +105,7 @@ export async function markWebSessionRuntimeState(params: {
     observedState: params.observedState,
     lastErrorCode: params.errorCode,
     reconnectCount: params.reconnectCount,
+    nextReconnectAt: params.nextReconnectAt,
   });
   const prePairingOutbound = params.observedState === "CONNECTED"
     ? readWebSessionPrePairingOutboundState(account.metadata)

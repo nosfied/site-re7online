@@ -153,6 +153,27 @@ test("web session runtime telemetry records terminal and reconnecting disconnect
   );
 });
 
+test("web session validated connection resets consecutive reconnect failures and durable cooldown", () => {
+  const connected = webSessionMetadataPatch(
+    {
+      webSession: {
+        desiredState: "CONNECTED",
+        observedState: "RECONNECTING",
+        reconnectCount: 401,
+        nextReconnectAt: "2026-11-30T12:01:00.000Z",
+        lastErrorCode: "connection_open_timeout",
+      },
+    },
+    { observedState: "CONNECTED" }
+  );
+  const lifecycle = readWebSessionLifecycle(connected);
+  assert.equal(lifecycle.observedState, "CONNECTED");
+  assert.equal(lifecycle.reconnectCount, 0);
+  assert.equal(lifecycle.nextReconnectAt, null);
+  assert.equal(lifecycle.lastErrorCode, null);
+  assert.equal(lifecycle.lastErrorAt, null);
+});
+
 async function markRuntimeForTest(params: {
   metadata: unknown;
   outboundEnabled: boolean;

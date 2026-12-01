@@ -3,19 +3,30 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { readWebSessionLifecycle } from "../../whatsapp-agent/src/web-session/webSessionLifecycle.js";
+import { webSessionMetadataPatch } from "../../whatsapp-agent/src/web-session/webSessionConnectionRuntime.js";
 import {
   buildWebSessionDisconnectObservabilityPayload,
   buildWebSessionHandoffRealtimePayload,
   buildWebSessionMessageCreatedRealtimePayload,
   buildWebSessionReceiptRealtimePayload,
   connectionOpenTimeoutRuntimeState,
+  createWebSessionAttemptTransitionCoordinator,
+  createSingleUseWebSessionDisconnectGuard,
+  createWebSessionReconnectSchedule,
   getBaileysInboundMediaDescriptor,
   isTransientConnectingState,
   isEligibleWebSessionAccount,
+  isWebSessionAccountReconnectEligible,
+  initialWebSessionAttemptReconnectCount,
+  initializationFailureRuntimeState,
   listEligibleWebSessionAccounts,
   nextWebSessionReconnectCount,
   resolveWebSessionDisconnectRuntimeState,
+  resolveWebSessionReconnectEligibility,
   resolveWebSessionSenderJid,
+  releaseActiveWebSessionConnectionIfCurrent,
+  reconcileActiveWebSessionConnections,
   sendMediaViaActiveWebSession,
   sendTextViaActiveWebSession,
   resolveRecipientViaActiveWebSession,
@@ -161,6 +172,390 @@ test("web session worker finds only future eligible web session account", async 
   assert.equal(result[0]?.channelAccountId, "session-a");
 });
 
+test("web session reconnect schedule grows per account and respects the existing finite cap", () => {
+  const nowMs = Date.parse("2026-11-30T12:00:00.000Z");
+  const first = createWebSessionReconnectSchedule({ reconnectCount: 0, nowMs, random: () => 0.5 });
+  const second = createWebSessionReconnectSchedule({ reconnectCount: 1, nowMs, random: () => 0.5 });
+  const third = createWebSessionReconnectSchedule({ reconnectCount: 2, nowMs, random: () => 0.5 });
+  const historical = createWebSessionReconnectSchedule({ reconnectCount: 825, nowMs, random: () => 0.5 });
+
+  assert.deepEqual(first, {
+    reconnectCount: 1,
+    delayMs: 15_000,
+    nextReconnectAt: "2026-11-30T12:00:15.000Z",
+  });
+  assert.equal(second.delayMs, 30_000);
+  assert.equal(third.delayMs, 60_000);
+  assert.equal(historical.delayMs, 60_000);
+  assert.equal(historical.reconnectCount, 826);
+  assert.equal(nextWebSessionReconnectCount(1000), 1000);
+});
+
+test("web session disconnect callbacks are claimed once per socket lifecycle", () => {
+  const claim = createSingleUseWebSessionDisconnectGuard();
+  assert.equal(claim(), true);
+  assert.equal(claim(), false);
+  assert.equal(claim(), false);
+});
+
+test("web session real attempt coordinator resets a high counter before the same socket disconnects", async () => {
+  let metadata: unknown = {
+    webSession: {
+      desiredState: "CONNECTED",
+      observedState: "RECONNECTING",
+      reconnectCount: 401,
+      nextReconnectAt: "2026-11-30T11:59:00.000Z",
+    },
+  };
+  const transitions = createWebSessionAttemptTransitionCoordinator({ reconnectCount: 401 });
+
+  assert.equal(await transitions.validate({
+    effect: async () => {
+      metadata = webSessionMetadataPatch(metadata, {
+        observedState: "CONNECTED",
+      });
+      return "CONNECTED";
+    },
+  }), true);
+  assert.equal(readWebSessionLifecycle(metadata).reconnectCount, 0);
+  assert.equal(readWebSessionLifecycle(metadata).nextReconnectAt, null);
+
+  assert.equal(await transitions.disconnect({
+    classification: "reconnectable",
+    stillRequested: true,
+    nowMs: Date.parse("2026-11-30T12:00:00.000Z"),
+    random: () => 0.5,
+    effect: async (runtimeState) => {
+      metadata = webSessionMetadataPatch(metadata, runtimeState);
+    },
+  }), true);
+  const firstFailure = readWebSessionLifecycle(metadata);
+  assert.equal(firstFailure.reconnectCount, 1);
+  assert.equal(firstFailure.nextReconnectAt, "2026-11-30T12:00:15.000Z");
+
+  const nextAttempt = createWebSessionAttemptTransitionCoordinator({ reconnectCount: firstFailure.reconnectCount });
+  assert.equal(await nextAttempt.disconnect({
+    classification: "reconnectable",
+    stillRequested: true,
+    nowMs: Date.parse("2026-11-30T12:01:00.000Z"),
+    random: () => 0.5,
+    effect: async (runtimeState) => {
+      metadata = webSessionMetadataPatch(metadata, runtimeState);
+    },
+  }), true);
+  const secondFailure = readWebSessionLifecycle(metadata);
+  assert.equal(secondFailure.reconnectCount, 2);
+  assert.equal(secondFailure.nextReconnectAt, "2026-11-30T12:01:30.000Z");
+});
+
+test("web session real attempt coordinator serializes timeout and disconnect into one terminal transition", async () => {
+  let releaseTimeout!: () => void;
+  const timeoutBlocked = new Promise<void>((resolve) => { releaseTimeout = resolve; });
+  const writes: string[] = [];
+  const transitions = createWebSessionAttemptTransitionCoordinator({ reconnectCount: 7 });
+
+  const timeout = transitions.timeout({
+    nowMs: Date.parse("2026-11-30T12:00:00.000Z"),
+    random: () => 0.5,
+    effect: async (runtimeState) => {
+      writes.push(`timeout:${runtimeState.reconnectCount}:${runtimeState.nextReconnectAt}`);
+      await timeoutBlocked;
+    },
+  });
+  const disconnect = transitions.disconnect({
+    classification: "reconnectable",
+    stillRequested: true,
+    effect: async () => { writes.push("disconnect"); },
+  });
+  releaseTimeout();
+
+  assert.equal(await timeout, true);
+  assert.equal(await disconnect, false);
+  assert.deepEqual(writes, ["timeout:8:2026-11-30T12:01:00.000Z"]);
+  assert.deepEqual(transitions.snapshot(), { phase: "TERMINATED", reconnectCount: 8 });
+});
+
+test("web session real attempt coordinator orders CONNECTED persistence before a concurrent disconnect", async () => {
+  let releaseConnected!: () => void;
+  const connectedBlocked = new Promise<void>((resolve) => { releaseConnected = resolve; });
+  const writes: string[] = [];
+  const transitions = createWebSessionAttemptTransitionCoordinator({ reconnectCount: 825 });
+  const connected = transitions.validate({
+    effect: async () => {
+      writes.push("validation:auth-save");
+      await connectedBlocked;
+      writes.push("validation:identity-reconcile");
+      writes.push("connected:0");
+      return "CONNECTED";
+    },
+  });
+  const disconnected = transitions.disconnect({
+    classification: "reconnectable",
+    stillRequested: true,
+    nowMs: Date.parse("2026-11-30T12:00:00.000Z"),
+    random: () => 0.5,
+    effect: async (runtimeState) => {
+      writes.push(`disconnected:${runtimeState.reconnectCount}:${runtimeState.nextReconnectAt}`);
+    },
+  });
+  releaseConnected();
+
+  assert.equal(await connected, true);
+  assert.equal(await disconnected, true);
+  assert.deepEqual(writes, [
+    "validation:auth-save",
+    "validation:identity-reconcile",
+    "connected:0",
+    "disconnected:1:2026-11-30T12:00:15.000Z",
+  ]);
+});
+
+test("web session validation owns auth persistence and identity reconciliation until its linearized outcome", async () => {
+  let releaseSave!: () => void;
+  const saveBlocked = new Promise<void>((resolve) => { releaseSave = resolve; });
+  const effects: string[] = [];
+  const transitions = createWebSessionAttemptTransitionCoordinator({ reconnectCount: 9 });
+
+  const validation = transitions.validate({
+    effect: async () => {
+      effects.push("auth.save:start");
+      await saveBlocked;
+      effects.push("auth.save:done");
+      effects.push("identity:reconciled");
+      return "CONNECTED";
+    },
+  });
+  const administrativeStop = transitions.disconnect({
+    classification: "terminal_manual",
+    stillRequested: false,
+    effect: async () => { effects.push("administrative:disconnected"); },
+  });
+  releaseSave();
+
+  assert.equal(await validation, true);
+  assert.equal(await administrativeStop, true);
+  assert.deepEqual(effects, [
+    "auth.save:start",
+    "auth.save:done",
+    "identity:reconciled",
+    "administrative:disconnected",
+  ]);
+  assert.deepEqual(transitions.snapshot(), { phase: "TERMINATED", reconnectCount: 0 });
+});
+
+test("web session terminal effect failures always release ownership and cannot retain TERMINATING", async () => {
+  for (const kind of ["timeout", "disconnect", "terminalFailure", "validation"] as const) {
+    const transitions = createWebSessionAttemptTransitionCoordinator({ reconnectCount: 2 });
+    const cleanup: string[] = [];
+    const failure = new Error(`${kind}_effect_failed`);
+    let operation: Promise<boolean>;
+    if (kind === "timeout") {
+      operation = transitions.timeout({
+        effect: async () => { throw failure; },
+        cleanup: async () => { cleanup.push(kind); },
+      });
+    } else if (kind === "disconnect") {
+      operation = transitions.disconnect({
+        classification: "reconnectable",
+        stillRequested: true,
+        effect: async () => { throw failure; },
+        cleanup: async () => { cleanup.push(kind); },
+      });
+    } else if (kind === "terminalFailure") {
+      operation = transitions.terminalFailure({
+        effect: async () => { throw failure; },
+        cleanup: async () => { cleanup.push(kind); },
+      });
+    } else {
+      operation = transitions.validate({
+        effect: async () => { throw failure; },
+        cleanup: async () => { cleanup.push(kind); },
+      });
+    }
+
+    await assert.rejects(operation, failure);
+    assert.deepEqual(cleanup, [kind]);
+    assert.equal(transitions.snapshot().phase, "TERMINATED");
+    assert.equal(await transitions.terminalFailure({ effect: async () => undefined }), false);
+  }
+});
+
+test("web session terminal transitions preserve admin disconnect, QR_REQUIRED and initialization ERROR", async () => {
+  const admin = createWebSessionAttemptTransitionCoordinator({ reconnectCount: 5 });
+  let adminState: ReturnType<typeof resolveWebSessionDisconnectRuntimeState> | null = null;
+  assert.equal(await admin.disconnect({
+    classification: "terminal_manual",
+    stillRequested: false,
+    effect: async (runtimeState) => { adminState = runtimeState; },
+  }), true);
+  const resolvedAdminState = adminState as unknown as ReturnType<typeof resolveWebSessionDisconnectRuntimeState>;
+  assert.equal(resolvedAdminState.observedState, "DISCONNECTED");
+  assert.equal(resolvedAdminState.nextReconnectAt, null);
+
+  const qr = createWebSessionAttemptTransitionCoordinator({ reconnectCount: 6 });
+  let qrState: ReturnType<typeof resolveWebSessionDisconnectRuntimeState> | null = null;
+  assert.equal(await qr.disconnect({
+    classification: "qr_required",
+    stillRequested: true,
+    effect: async (runtimeState) => { qrState = runtimeState; },
+  }), true);
+  const resolvedQrState = qrState as unknown as ReturnType<typeof resolveWebSessionDisconnectRuntimeState>;
+  assert.equal(resolvedQrState.observedState, "QR_REQUIRED");
+  assert.equal(resolvedQrState.reconnectCount, 6);
+
+  assert.deepEqual(initializationFailureRuntimeState(new Error("baileys_socket_factory_unavailable")), {
+    observedState: "ERROR",
+    status: "error",
+    errorCode: "baileys_socket_factory_unavailable",
+    nextReconnectAt: null,
+  });
+});
+
+test("worker-only promotion accepts A+B metadata and keeps ED74 rollback metadata compatible", () => {
+  const historical = readWebSessionLifecycle({
+    webSession: {
+      desiredState: "CONNECTED",
+      observedState: "CONNECTING",
+      reconnectCount: 825,
+    },
+  });
+  assert.equal(historical.nextReconnectAt, null);
+  assert.equal(initialWebSessionAttemptReconnectCount(historical), 0);
+
+  const candidateMetadata = webSessionMetadataPatch({
+    webSession: {
+      desiredState: "CONNECTED",
+      observedState: "RECONNECTING",
+      reconnectCount: 2,
+      legacyField: "preserved",
+    },
+  }, {
+    observedState: "RECONNECTING",
+    reconnectCount: 3,
+    nextReconnectAt: "2026-11-30T12:01:00.000Z",
+  }) as Record<string, unknown>;
+  const webSession = candidateMetadata.webSession as Record<string, unknown>;
+  assert.equal(webSession.legacyField, "preserved");
+  assert.equal(readWebSessionLifecycle(candidateMetadata).nextReconnectAt, "2026-11-30T12:01:00.000Z");
+  assert.equal(webSession.desiredState, "CONNECTED");
+});
+
+test("obsolete terminal cleanup cannot release or remove a successor socket attempt", async (t) => {
+  const released: string[] = [];
+  const obsolete = {
+    tenantKey: "tenant-a",
+    channelAccountId: "session-a",
+    startedAtMs: 1,
+    release: async () => { released.push("obsolete"); },
+  };
+  const successor = {
+    tenantKey: "tenant-a",
+    channelAccountId: "session-a",
+    startedAtMs: 2,
+    release: async () => { released.push("successor"); },
+  };
+  setActiveWebSessionConnectionForTesting("account-a", successor);
+  t.after(() => setActiveWebSessionConnectionForTesting("account-a", null));
+
+  assert.equal(await releaseActiveWebSessionConnectionIfCurrent("account-a", obsolete), false);
+  assert.deepEqual(released, []);
+  assert.equal(await releaseActiveWebSessionConnectionIfCurrent("account-a", successor), true);
+  assert.deepEqual(released, ["successor"]);
+});
+
+test("active reconciliation delegates stale and administrative endings to the same attempt coordinator", async (t) => {
+  const stops: string[] = [];
+  const active = {
+    tenantKey: "tenant-a",
+    channelAccountId: "session-a",
+    startedAtMs: 0,
+    stop: async (reason: "stale_connecting" | "administrative") => { stops.push(reason); },
+    release: async () => { throw new Error("reconciliation_must_not_release_outside_attempt"); },
+  };
+  setActiveWebSessionConnectionForTesting("account-a", active);
+  t.after(() => setActiveWebSessionConnectionForTesting("account-a", null));
+  const prisma = {
+    channelAccount: {
+      findMany: async () => [account({
+        metadata: { webSession: { desiredState: "CONNECTED", observedState: "CONNECTING" } },
+      })],
+    },
+  };
+  await reconcileActiveWebSessionConnections(prisma as never);
+  assert.deepEqual(stops, ["stale_connecting"]);
+
+  stops.length = 0;
+  const administrativePrisma = {
+    channelAccount: {
+      findMany: async () => [account({
+        runtimeEnabled: false,
+        status: "disconnected",
+        metadata: { webSession: { desiredState: "DISCONNECTED", observedState: "DISCONNECTED" } },
+      })],
+    },
+  };
+  await reconcileActiveWebSessionConnections(administrativePrisma as never);
+  assert.deepEqual(stops, ["administrative"]);
+});
+
+test("web session reconnect eligibility is tenant/account scoped and keeps a persisted deadline stable", () => {
+  const accountA = readWebSessionLifecycle({ webSession: {
+    observedState: "RECONNECTING",
+    reconnectCount: 2,
+    lastDisconnectedAt: "2026-11-30T12:00:00.000Z",
+    nextReconnectAt: "2026-11-30T12:00:30.000Z",
+  } });
+  const accountB = readWebSessionLifecycle({ webSession: {
+    observedState: "RECONNECTING",
+    reconnectCount: 1,
+    lastDisconnectedAt: "2026-11-30T11:59:00.000Z",
+    nextReconnectAt: "2026-11-30T11:59:15.000Z",
+  } });
+
+  const before = resolveWebSessionReconnectEligibility({
+    lifecycle: accountA,
+    nowMs: Date.parse("2026-11-30T12:00:29.999Z"),
+  });
+  const after = resolveWebSessionReconnectEligibility({
+    lifecycle: accountA,
+    nowMs: Date.parse("2026-11-30T12:00:30.000Z"),
+  });
+  const independent = resolveWebSessionReconnectEligibility({
+    lifecycle: accountB,
+    nowMs: Date.parse("2026-11-30T12:00:00.000Z"),
+  });
+
+  assert.deepEqual(before, { eligible: false, nextReconnectAt: "2026-11-30T12:00:30.000Z" });
+  assert.deepEqual(after, { eligible: true, nextReconnectAt: "2026-11-30T12:00:30.000Z" });
+  assert.equal(independent.eligible, true);
+
+  const sameTenantBlocked = { id: "account-a", tenantKey: "tenant-a", lifecycle: accountA };
+  const sameTenantReady = { id: "account-b", tenantKey: "tenant-a", lifecycle: accountB };
+  const otherTenantReady = { id: "account-c", tenantKey: "tenant-b", lifecycle: accountB };
+  const nowMs = Date.parse("2026-11-30T12:00:00.000Z");
+  assert.equal(isWebSessionAccountReconnectEligible(sameTenantBlocked as never, nowMs), false);
+  assert.equal(isWebSessionAccountReconnectEligible(sameTenantReady as never, nowMs), true);
+  assert.equal(isWebSessionAccountReconnectEligible(otherTenantReady as never, nowMs), true);
+});
+
+test("web session worker restart honors historical reconnect metadata without extending cooldown", () => {
+  const lifecycle = readWebSessionLifecycle({ webSession: {
+    observedState: "RECONNECTING",
+    reconnectCount: 825,
+    lastDisconnectedAt: "2026-11-30T12:00:00.000Z",
+  } });
+  const before = resolveWebSessionReconnectEligibility({
+    lifecycle,
+    nowMs: Date.parse("2026-11-30T12:00:59.999Z"),
+  });
+  const after = resolveWebSessionReconnectEligibility({
+    lifecycle,
+    nowMs: Date.parse("2026-11-30T12:01:00.000Z"),
+  });
+  assert.deepEqual(before, { eligible: false, nextReconnectAt: "2026-11-30T12:01:00.000Z" });
+  assert.equal(after.eligible, true);
+});
+
 test("web session worker stops active connection when admin requests disconnect", () => {
   assert.equal(shouldKeepActiveWebSessionConnection(account() as never), true);
   assert.equal(
@@ -289,11 +684,17 @@ test("web session worker builds sanitized message created realtime payload", () 
   assert.equal("senderJid" in payload, false);
 });
 
-test("web session worker keeps connection timeout retryable", () => {
-  const timeoutState = connectionOpenTimeoutRuntimeState();
+test("web session worker keeps connection timeout retryable with a durable cooldown", () => {
+  const timeoutState = connectionOpenTimeoutRuntimeState({
+    reconnectCount: 2,
+    nowMs: Date.parse("2026-11-30T12:00:00.000Z"),
+    random: () => 0.5,
+  });
   assert.equal(timeoutState.observedState, "RECONNECTING");
   assert.equal(timeoutState.status, "pending");
   assert.equal(timeoutState.errorCode, "connection_open_timeout");
+  assert.equal(timeoutState.reconnectCount, 3);
+  assert.equal(timeoutState.nextReconnectAt, "2026-11-30T12:01:00.000Z");
   assert.equal(
     isEligibleWebSessionAccount(account({
       status: timeoutState.status,
@@ -331,6 +732,7 @@ test("web session worker only requires QR for proven auth loss", () => {
     reconnectCount: 4,
   });
   assert.equal(loggedOut.observedState, "QR_REQUIRED");
+  assert.equal(loggedOut.nextReconnectAt, null);
   assert.equal(loggedOut.status, "disconnected");
   assert.equal(loggedOut.reconnectCount, 4);
 
@@ -407,6 +809,8 @@ test("web session worker builds safe disconnect observability payload", () => {
   });
   assert.equal(connectionLost.rawClassification, "reconnectable");
   assert.equal(connectionLost.action, "reconnect");
+  assert.equal(connectionLost.reconnectCount, 3);
+  assert.equal(typeof connectionLost.nextReconnectAt, "string");
 
   const unknown = buildWebSessionDisconnectObservabilityPayload({
     account: account() as never,
