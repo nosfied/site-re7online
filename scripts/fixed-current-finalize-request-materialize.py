@@ -24,7 +24,7 @@ from typing import Any
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
 ACCEPTANCE = "ACEITE TÉCNICO PASS\n".encode("utf-8")
-PROFILES = (["api"], ["api", "frontend"], ["worker"],
+PROFILES = (["api"], ["api", "frontend"], ["worker"], ["api", "worker"],
             ["api", "frontend", "worker"])
 RUNTIME_CACHE_KIND = "FIXED_CURRENT_RUNTIME_CACHE_FINALIZE_RECONCILIATION_V1"
 RUNTIME_CACHE_KIND_V2 = "FIXED_CURRENT_RUNTIME_CACHE_FINALIZE_RECONCILIATION_V2"

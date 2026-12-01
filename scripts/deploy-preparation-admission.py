@@ -412,7 +412,7 @@ def validate_request(value: Any) -> tuple[
     if value["schemaVersion"] == 3:
         components = value.get("components")
         if components not in (["frontend"], ["api"], ["api", "frontend"],
-                              ["api", "frontend", "worker"]):
+                              ["api", "worker"], ["api", "frontend", "worker"]):
             errors.append("durablePersistence:components")
         if components == ["frontend"]:
             if value.get("durablePersistence") is not None:

@@ -157,8 +157,12 @@ STATES = {
 }
 COMPONENTS = ("api", "frontend")
 WORKER_ONLY_COMPONENTS = ("worker",)
+API_WORKER_COMPONENTS = ("api", "worker")
 THREE_COMPONENTS = ("api", "frontend", "worker")
-SUPPORTED_COMPONENT_SETS = (("api",), COMPONENTS, WORKER_ONLY_COMPONENTS, THREE_COMPONENTS)
+SUPPORTED_COMPONENT_SETS = (
+    ("api",), COMPONENTS, WORKER_ONLY_COMPONENTS, API_WORKER_COMPONENTS,
+    THREE_COMPONENTS,
+)
 STABLE = {
     "api": Path("/opt/re7online/current/api"),
     "frontend": Path("/opt/re7online/current/frontend"),
@@ -1028,7 +1032,8 @@ class Driver:
             deny("worker_rollback_continuation_schema")
         if (value.get("releaseId") != self.inputs.release or
                 value.get("targetCommit") != self.inputs.target or
-                self.inputs.components not in {WORKER_ONLY_COMPONENTS, THREE_COMPONENTS} or
+                self.inputs.components not in {
+                    WORKER_ONLY_COMPONENTS, API_WORKER_COMPONENTS, THREE_COMPONENTS} or
                 value.get("transactionRoot") != str(self.inputs.transaction_root) or
                 value.get("originalControlPlane") != self.inputs.control_plane or
                 not SHA40.fullmatch(str(value.get("continuationControlPlane", ""))) or
@@ -2810,7 +2815,7 @@ class Driver:
 
     def preflight(self) -> None:
         if self.inputs.components not in SUPPORTED_COMPONENT_SETS:
-            deny("components_must_be_api_api_frontend_worker_or_three_component")
+            deny("components_must_be_api_api_frontend_worker_api_worker_or_three_component")
         if self.inputs.retirement is None:
             deny("generation_retirement_binding_required")
         if self.inputs.retirement.deployment_lock != self.lock:
@@ -3579,7 +3584,8 @@ class Driver:
         if request.get("schemaVersion") != 3:
             return None
         if (request.get("kind") != "CONVERTA_DURABLE_RUNTIME_PERSISTENCE_GATE_V3" or
-                "api" not in self.inputs.components):
+                "api" not in self.inputs.components or
+                self.inputs.components == API_WORKER_COMPONENTS):
             deny("read_state_cutover_request")
         self._validate_temporal_persistence_authority(manifest, request)
         cutover = request.get("cutover")

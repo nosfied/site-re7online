@@ -14,6 +14,15 @@ function nowIso() {
   return new Date().toISOString();
 }
 
+function nextIncidentGeneration(timestamp: string, lastConnectedAt: string | null) {
+  const timestampMs = Date.parse(timestamp);
+  const lastConnectedAtMs = lastConnectedAt ? Date.parse(lastConnectedAt) : NaN;
+  if (Number.isFinite(lastConnectedAtMs) && timestampMs <= lastConnectedAtMs) {
+    return new Date(lastConnectedAtMs + 1).toISOString();
+  }
+  return timestamp;
+}
+
 export function webSessionMetadataPatch(metadata: unknown, patch: {
   desiredState?: "CONNECTED" | "DISCONNECTED";
   observedState?: WebSessionObservedState;
@@ -47,9 +56,12 @@ export function webSessionMetadataPatch(metadata: unknown, patch: {
     lifecyclePatch.nextReconnectAt = null;
     lifecyclePatch.disconnectIncidentStartedAt = null;
   }
-  if (patch.observedState === "DISCONNECTED" || patch.observedState === "QR_REQUIRED") {
+  if (patch.observedState === "DISCONNECTED") {
     lifecyclePatch.nextReconnectAt = null;
     lifecyclePatch.disconnectIncidentStartedAt = null;
+  }
+  if (patch.observedState === "QR_REQUIRED") {
+    lifecyclePatch.nextReconnectAt = null;
   }
   if (
     patch.observedState === "DISCONNECTED" ||
@@ -60,11 +72,16 @@ export function webSessionMetadataPatch(metadata: unknown, patch: {
     lifecyclePatch.lastDisconnectedAt = timestamp;
   }
   if (
-    (patch.observedState === "RECONNECTING" || patch.observedState === "ERROR") &&
+    (patch.observedState === "RECONNECTING" ||
+      patch.observedState === "ERROR" ||
+      patch.observedState === "QR_REQUIRED") &&
     currentLifecycle.desiredState === "CONNECTED" &&
     !currentLifecycle.disconnectIncidentStartedAt
   ) {
-    lifecyclePatch.disconnectIncidentStartedAt = timestamp;
+    lifecyclePatch.disconnectIncidentStartedAt = nextIncidentGeneration(
+      timestamp,
+      currentLifecycle.lastConnectedAt
+    );
   }
   const next = writeWebSessionLifecycleMetadata(metadata, lifecyclePatch);
   if (patch.authorizationSnapshot) {
@@ -111,7 +128,7 @@ export async function markWebSessionRuntimeState(params: {
     where: { id: params.accountId },
     select: { id: true, metadata: true, outboundEnabled: true },
   });
-  if (!account) return;
+  if (!account) return null;
   const patchedMetadata = webSessionMetadataPatch(account.metadata, {
     observedState: params.observedState,
     lastErrorCode: params.errorCode,
@@ -134,4 +151,5 @@ export async function markWebSessionRuntimeState(params: {
       metadata: metadata as Prisma.InputJsonObject,
     },
   });
+  return readWebSessionLifecycle(metadata);
 }

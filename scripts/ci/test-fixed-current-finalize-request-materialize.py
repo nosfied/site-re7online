@@ -59,6 +59,8 @@ class ProducerFixture:
             self.deploy.api_only()
         elif profile == "worker":
             self.deploy.worker_only()
+        elif profile == "api_worker":
+            self.deploy.api_worker()
         elif profile == "api_frontend_worker":
             self.deploy.three_component()
         elif profile != "api_frontend":
@@ -722,6 +724,7 @@ class FixedCurrentFinalizeRequestMaterializerTests(unittest.TestCase):
         for profile, expected in (
             ("api", "api"), ("api_frontend", "api,frontend"),
             ("worker", "worker"),
+            ("api_worker", "api,worker"),
             ("api_frontend_worker", "api,frontend,worker"),
         ):
             with self.subTest(profile=profile):

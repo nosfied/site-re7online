@@ -705,6 +705,193 @@ test("identical account references remain isolated between tenants", async () =>
   setWebSessionDisconnectAlertSenderForTests(null);
 });
 
+test("recoverable and terminal QR alerts have independent durable budgets in one incident", async () => {
+  const db = createPrismaMock();
+  const sent: Array<{ subject: string }> = [];
+  setWebSessionDisconnectAlertSenderForTests(async (message) => { sent.push(message); });
+  const incidentGeneration = "2026-12-01T12:00:00.000Z";
+  const common = {
+    prisma: db.prisma as never,
+    clientId: "client-a",
+    clientKey: "tenant-a",
+    tenantName: "Tenant A",
+    channelAccountId: "account-a",
+    incidentGeneration,
+  };
+
+  const recoverable = await notifyWebSessionDisconnectAlert({
+    ...common,
+    observedState: "RECONNECTING",
+    disconnectInfo: { statusCode: 405, reasonCode: "Connection_Failure_405", classification: "reconnectable" },
+    reconnectStatus: "falhou",
+  });
+  const terminal = await notifyWebSessionDisconnectAlert({
+    ...common,
+    observedState: "QR_REQUIRED",
+    disconnectInfo: { statusCode: 401, reasonCode: "loggedOut", classification: "qr_required" },
+    reconnectStatus: "nao disponivel",
+    revalidateBeforeAttempt: async () => true,
+  });
+  const repeatedTerminal = await notifyWebSessionDisconnectAlert({
+    ...common,
+    observedState: "QR_REQUIRED",
+    disconnectInfo: { statusCode: 401, reasonCode: "loggedOut", classification: "qr_required" },
+    reconnectStatus: "nao disponivel",
+    revalidateBeforeAttempt: async () => true,
+  });
+
+  assert.equal(recoverable.sent, true);
+  assert.equal(terminal.sent, true);
+  assert.deepEqual(repeatedTerminal, { sent: false, reason: "deduped" });
+  assert.equal(sent.length, 2);
+  assert.deepEqual(
+    db.events.filter((event) => event.eventName === "web_session.disconnect_alert.sent")
+      .map((event) => event.payloadJson.alertClass),
+    ["recoverable", "terminal_qr"]
+  );
+  assert.deepEqual(
+    db.events.filter((event) => event.eventName === "web_session.disconnect_alert.attempt")
+      .map((event) => [event.payloadJson.alertClass, event.payloadJson.attempt]),
+    [["recoverable", 1], ["terminal_qr", 1]]
+  );
+  setWebSessionDisconnectAlertSenderForTests(null);
+});
+
+test("historical classless terminal outcome remains deduped after upgrade", async () => {
+  const db = createPrismaMock();
+  const incidentGeneration = "2026-11-30T12:00:00.000Z";
+  await db.prisma.event.create({
+    data: {
+      clientId: "client-a",
+      eventName: "web_session.disconnect_alert.sent",
+      requestId: `legacy-terminal:${incidentGeneration}`,
+      payloadJson: {
+        fingerprint: "web_session_disconnect:client-a:account-a",
+        incidentGeneration,
+        detectedAt: incidentGeneration,
+        observedState: "QR_REQUIRED",
+        classification: "qr_required",
+        attempt: 1,
+      },
+    },
+  });
+  let sends = 0;
+  setWebSessionDisconnectAlertSenderForTests(async () => { sends += 1; });
+  const result = await notifyWebSessionDisconnectAlert({
+    prisma: db.prisma as never,
+    clientId: "client-a",
+    clientKey: "tenant-a",
+    tenantName: "Tenant A",
+    channelAccountId: "account-a",
+    observedState: "QR_REQUIRED",
+    disconnectInfo: { statusCode: 401, reasonCode: "loggedOut", classification: "qr_required" },
+    reconnectStatus: "nao disponivel",
+    incidentGeneration,
+  });
+  assert.deepEqual(result, { sent: false, reason: "deduped" });
+  assert.equal(sends, 0);
+  setWebSessionDisconnectAlertSenderForTests(null);
+});
+
+test("closed or superseded incident generation rejects obsolete terminal callback", async () => {
+  const db = createPrismaMock();
+  const firstGeneration = "2026-12-01T12:00:00.000Z";
+  const secondGeneration = "2026-12-01T13:00:00.000Z";
+  let sends = 0;
+  setWebSessionDisconnectAlertSenderForTests(async () => { sends += 1; });
+  const common = {
+    prisma: db.prisma as never,
+    clientId: "client-a",
+    clientKey: "tenant-a",
+    tenantName: "Tenant A",
+    channelAccountId: "account-a",
+  };
+  await notifyWebSessionDisconnectAlert({
+    ...common,
+    observedState: "RECONNECTING",
+    disconnectInfo: { statusCode: 405, reasonCode: "Connection_Failure_405", classification: "reconnectable" },
+    reconnectStatus: "falhou",
+    incidentGeneration: firstGeneration,
+  });
+  await closeWebSessionDisconnectAlertIncident({
+    prisma: db.prisma as never,
+    clientId: "client-a",
+    channelAccountId: "account-a",
+    observedState: "CONNECTED",
+  });
+  await notifyWebSessionDisconnectAlert({
+    ...common,
+    observedState: "RECONNECTING",
+    disconnectInfo: { statusCode: 405, reasonCode: "Connection_Failure_405", classification: "reconnectable" },
+    reconnectStatus: "falhou",
+    incidentGeneration: secondGeneration,
+  });
+  const stale = await notifyWebSessionDisconnectAlert({
+    ...common,
+    observedState: "QR_REQUIRED",
+    disconnectInfo: { statusCode: 401, reasonCode: "loggedOut", classification: "qr_required" },
+    reconnectStatus: "nao disponivel",
+    incidentGeneration: firstGeneration,
+    revalidateBeforeAttempt: async () => true,
+  });
+  assert.deepEqual(stale, { sent: false, reason: "incident_no_longer_current" });
+  assert.equal(sends, 2);
+  setWebSessionDisconnectAlertSenderForTests(null);
+});
+
+test("terminal QR transition cancels a recoverable emission that has not reached SMTP", async () => {
+  const db = createPrismaMock();
+  const incidentGeneration = "2026-12-01T12:00:00.000Z";
+  const sentStates: string[] = [];
+  let releaseRevalidation!: () => void;
+  const revalidationReleased = new Promise<void>((resolve) => { releaseRevalidation = resolve; });
+  let incidentStillRecoverable = true;
+  let revalidationStarted!: () => void;
+  const reachedRevalidation = new Promise<void>((resolve) => { revalidationStarted = resolve; });
+  setWebSessionDisconnectAlertSenderForTests(async (message) => {
+    sentStates.push(message.text.includes("Estado: QR_REQUIRED") ? "QR_REQUIRED" : "RECONNECTING");
+  });
+  const common = {
+    prisma: db.prisma as never,
+    clientId: "client-a",
+    clientKey: "tenant-a",
+    tenantName: "Tenant A",
+    channelAccountId: "account-a",
+    incidentGeneration,
+  };
+  const recoverablePromise = notifyWebSessionDisconnectAlert({
+    ...common,
+    observedState: "RECONNECTING",
+    disconnectInfo: { statusCode: 405, reasonCode: "Connection_Failure_405", classification: "reconnectable" },
+    reconnectStatus: "falhou",
+    revalidateBeforeAttempt: async () => {
+      revalidationStarted();
+      await revalidationReleased;
+      return incidentStillRecoverable;
+    },
+  });
+  await reachedRevalidation;
+  incidentStillRecoverable = false;
+  const terminal = await notifyWebSessionDisconnectAlert({
+    ...common,
+    observedState: "QR_REQUIRED",
+    disconnectInfo: { statusCode: 401, reasonCode: "loggedOut", classification: "qr_required" },
+    reconnectStatus: "nao disponivel",
+    revalidateBeforeAttempt: async () => true,
+  });
+  releaseRevalidation();
+  const recoverable = await recoverablePromise;
+
+  assert.equal(terminal.sent, true);
+  assert.deepEqual(recoverable, { sent: false, reason: "incident_no_longer_current" });
+  assert.deepEqual(sentStates, ["QR_REQUIRED"]);
+  assert.equal(db.events.filter((event) =>
+    event.eventName === "web_session.disconnect_alert.canceled" &&
+    event.payloadJson.alertClass === "recoverable"
+  ).length, 1);
+  setWebSessionDisconnectAlertSenderForTests(null);
+});
+
 test("web session permanent alert failure is not retried and dedupes", async () => {
   const db = createPrismaMock();
   let attempts = 0;

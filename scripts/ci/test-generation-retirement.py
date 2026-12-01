@@ -1230,6 +1230,49 @@ class GenerationRetirementTest(unittest.TestCase):
             self.assertEqual(evidence["selectedRelease"], candidate)
             self.assertEqual(evidence["immediateRollback"], worker_return)
 
+    def test_api_worker_activation_evidence_updates_only_selected_component_roles(self):
+        with tempfile.TemporaryDirectory(prefix="api-worker-graph-") as temporary:
+            root = Path(temporary)
+            candidate = "immutable-api-worker-candidate"
+            api_frontend = "immutable-ab-current"
+            worker_return = "immutable-ed74-return"
+            manifest = root / "runtime.private.json"
+            private_json(manifest, {"rollbackReleases": {
+                "api": {"releaseId": api_frontend},
+                "frontend": {"releaseId": "immutable-444-durable-rollback"},
+                "worker": {"releaseId": worker_return},
+            }})
+            journal = root / "transaction.private.json"
+            private_json(journal, {
+                "components": ["api", "worker"],
+                "binding": {"release": candidate, "components": ["api", "worker"],
+                            "runtimeManifestSha256": sha(manifest)},
+                "preflight": {"selections": {
+                    "api": {"releaseId": api_frontend},
+                    "frontend": {"releaseId": api_frontend},
+                    "worker": {"releaseId": worker_return},
+                }},
+                "previous": {"releases": {
+                    "api": api_frontend, "frontend": api_frontend,
+                    "worker": worker_return,
+                }},
+            })
+            source = {
+                "activeReleases": [candidate, api_frontend],
+                "installedVerifiedReleases": [candidate, api_frontend, worker_return],
+            }
+            binding = {
+                "runtimeManifest": {"path": str(manifest), "sha256": sha(manifest)},
+                "transactionJournal": {"path": str(journal), "sha256": sha(journal)},
+            }
+            api = MODULE._fixed_current_activation_evidence(binding, "api", source)
+            worker = MODULE._fixed_current_activation_evidence(binding, "worker", source)
+            self.assertEqual(api[:2], (candidate, api_frontend))
+            self.assertEqual(worker[:2], (candidate, worker_return))
+            with self.assertRaisesRegex(MODULE.Denied,
+                                        "release_reconciliation_activation_identity"):
+                MODULE._fixed_current_activation_evidence(binding, "frontend", source)
+
 
     def builder_lock_fixture(self):
         fixture, _, _, _ = self.residue_fixture()

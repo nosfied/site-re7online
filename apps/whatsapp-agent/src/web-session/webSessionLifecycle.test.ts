@@ -201,7 +201,22 @@ test("web session incident authority survives successive attempts and clears onl
     observedState: "QR_REQUIRED",
     lastErrorCode: "loggedOut",
   });
-  assert.equal(readWebSessionLifecycle(qrRequired).disconnectIncidentStartedAt, null);
+  assert.equal(readWebSessionLifecycle(qrRequired).disconnectIncidentStartedAt, firstStartedAt);
+
+  const reconnected = webSessionMetadataPatch(qrRequired, {
+    observedState: "CONNECTED",
+  });
+  assert.equal(readWebSessionLifecycle(reconnected).disconnectIncidentStartedAt, null);
+
+  const directQrRequired = webSessionMetadataPatch(reconnected, {
+    observedState: "QR_REQUIRED",
+    lastErrorCode: "loggedOut",
+  });
+  assert.ok(readWebSessionLifecycle(directQrRequired).disconnectIncidentStartedAt);
+  assert.notEqual(
+    readWebSessionLifecycle(directQrRequired).disconnectIncidentStartedAt,
+    firstStartedAt
+  );
 
   const administrative = webSessionMetadataPatch(second, {
     desiredState: "DISCONNECTED",
