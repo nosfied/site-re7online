@@ -198,6 +198,8 @@ test("recovery closes the emitted incident and a later durable incident can aler
 });
 
 test("SMTP retry exhaustion remains observable and terminal across later cycles", async () => {
+  resetMetricsForTest();
+  resetInternalAlertsForTest();
   const fixture = createFixture([accountA()]);
   let attempts = 0;
   setWebSessionDisconnectAlertSenderForTests(async () => {
@@ -212,11 +214,17 @@ test("SMTP retry exhaustion remains observable and terminal across later cycles"
   assert.equal(attempts, 3);
   assert.equal(result.deliveryFailures, 1);
   assert.equal(fixture.events.filter((event) => event.eventName === "web_session.disconnect_alert.retry_exhausted").length, 1);
-  await runWebSessionAvailabilityMonitorOnce({
+  assert.equal(getInternalAlertSnapshot().active.some((alert) => alert.fingerprint === "web_session:alert_delivery:failed"), true);
+  const afterRestart = await runWebSessionAvailabilityMonitorOnce({
     prisma: fixture.prisma as never,
     nowMs: Date.parse("2026-12-01T12:04:00.000Z"),
   });
   assert.equal(attempts, 3);
+  assert.equal(afterRestart.deliveryFailures, 0);
+  assert.deepEqual(getMetricsSnapshot().gauges
+    .filter((gauge) => gauge.name === "web_session.availability.alert_delivery_failures")
+    .map((gauge) => gauge.value), [0]);
+  assert.equal(getInternalAlertSnapshot().active.some((alert) => alert.fingerprint === "web_session:alert_delivery:failed"), false);
   setWebSessionDisconnectAlertSenderForTests(null);
   setWebSessionDisconnectAlertRetryDelayForTests(null);
 });
@@ -282,9 +290,16 @@ test("stale monitor snapshot cannot alert after worker recovery or administrativ
 test("producer metrics replace each state and internal alerts resolve before a new incident", async () => {
   resetMetricsForTest();
   resetInternalAlertsForTest();
-  const accounts = [accountA(), accountA({ id: "account-b" }), accountA({ id: "account-c" }), accountA({ id: "account-d" })];
+  const accounts = [
+    accountA({ metadata: metadata({ observedState: "CONNECTED", startedAt: null }) }),
+    accountA({ id: "account-b", metadata: metadata({ observedState: "CONNECTED", startedAt: null }) }),
+    accountA({ id: "account-c", metadata: metadata({ observedState: "CONNECTED", startedAt: null }) }),
+    accountA({ id: "account-d", metadata: metadata({ observedState: "CONNECTED", startedAt: null }) }),
+  ];
   const fixture = createFixture(accounts);
   setWebSessionDisconnectAlertSenderForTests(async () => undefined);
+  await runWebSessionAvailabilityMonitorOnce({ prisma: fixture.prisma as never, nowMs: Date.parse("2026-12-01T11:59:45.000Z") });
+  for (const account of accounts) account.metadata = metadata({});
   await runWebSessionAvailabilityMonitorOnce({ prisma: fixture.prisma as never, nowMs: Date.parse("2026-12-01T12:03:00.000Z") });
   accounts[0]!.metadata = metadata({ observedState: "CONNECTED", startedAt: null });
   accounts[1]!.metadata = metadata({ observedState: "CONNECTED", startedAt: null });
