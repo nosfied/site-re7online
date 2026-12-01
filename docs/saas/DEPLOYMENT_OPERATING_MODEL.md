@@ -121,7 +121,7 @@ vinculados; remoção manual é proibida. stdout/stderr/exit são criados direta
 exclusividade. Wrappers inline ou improvisados são proibidos.
 
 O driver fixed-current aceita somente os escopos ordenados `api`, `api,frontend`,
-`worker` e `api,frontend,worker`. Os formatos do pacote não mudam: ele permanece
+`worker`, `api,worker` e `api,frontend,worker`. Os formatos do pacote não mudam: ele permanece
 API+frontend nos dois primeiros e sela os três runtimes quando o worker participa.
 Assim, a promoção worker-only consome o mesmo pacote integral 3/3, sem criar pacote,
 instalador ou schema alternativo. No escopo API-only, somente
@@ -140,6 +140,14 @@ ordem inversa e reutiliza a definição de retorno autenticada. Entre `pm2 delet
 o `start` válido, ausência do worker é estado intermediário autenticado, não sucesso:
 o journal restaura uma única definição limpa, sem `PWD` herdado, e retoma sem
 duplicar worker ou repetir efeitos concluídos. O marker registra os componentes.
+
+No escopo `api,worker`, o pacote também permanece integral 3/3, mas somente API e
+worker são selecionados, nesta ordem. O frontend vigente é dependência preservada:
+symlink, runtime, definição PM2, PID, start ticks e restart count são reautenticados
+antes e depois de cada fase e não sofrem restart ou reload. O retorno transacional
+imediato é A+B para API e ED74 para worker; #444 continua autoridade distinta de
+rollback durável para API/frontend. Esse perfil consome Gate V2 recorrente e não
+admite Gate V3 do primeiro cutover.
 
 O produtor registra obrigatoriamente no contrato da geração o único overlay operacional admitido,
 `api-runtime/.data`, como `PRIVATE_DATA_NEVER_RETIRE/ACTIVE_DEPENDENCY`. O preflight

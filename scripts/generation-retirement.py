@@ -5440,7 +5440,8 @@ def _fixed_current_activation_evidence(
         len(components) == len(set(components)) and
         all(item in {"api", "frontend"} for item in components)
     )
-    worker_components = components in (["worker"], ["api", "frontend", "worker"])
+    worker_components = components in (
+        ["worker"], ["api", "worker"], ["api", "frontend", "worker"])
     payload_components = ({"api", "frontend", "worker"}
                           if worker_components else {"api", "frontend"})
     if (not isinstance(binding, dict) or

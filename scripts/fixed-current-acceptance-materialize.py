@@ -124,6 +124,7 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
                     for name in ("release", "target", "controlPlane")) or
             binding.get("components") not in (
                 ["api"], ["api", "frontend"], ["worker"],
+                ["api", "worker"],
                 ["api", "frontend", "worker"]
             )):
         raise Denied("request_binding")

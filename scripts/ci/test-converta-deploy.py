@@ -1823,6 +1823,14 @@ class DeployFixture(unittest.TestCase):
         self.driver = self._driver()
         return self.driver
 
+    def api_worker(self) -> FixtureDriver:
+        """Use the integral 3/3 payload while preserving the frontend."""
+        self.three_component()
+        self.inputs = dataclasses.replace(
+            self.inputs, components=deploy.API_WORKER_COMPONENTS)
+        self.driver = self._driver()
+        return self.driver
+
     def external_lock(self, path: Path | None = None, *, held: bool = True) -> int:
         source = path or self.lock
         fd = os.open(source, os.O_RDWR | os.O_NOFOLLOW)
@@ -3864,13 +3872,13 @@ if config_path:
 
     def test_only_exact_supported_component_sets_are_accepted(self) -> None:
         for components in ((), ("frontend",), ("frontend", "api"),
-                           ("api", "worker")):
+                           ("worker", "api"), ("frontend", "worker")):
             with self.subTest(components=components):
                 self.tearDown(); self.setUp()
                 self.inputs = dataclasses.replace(self.inputs, components=components)
                 with self.assertRaisesRegex(
                         deploy.Denied,
-                        "components_must_be_api_api_frontend_worker_or_three_component"):
+                        "components_must_be_api_api_frontend_worker_api_worker_or_three_component"):
                     self._driver().preflight()
 
     def test_preflight_without_bindings_passes_and_authenticates_existing_records(self) -> None:
@@ -3934,6 +3942,111 @@ if config_path:
         self.assertEqual(journal["activationProgress"], ["worker"])
         self.assertEqual(set(journal["candidate"]["processes"]),
                          {"api", "frontend", "worker"})
+
+    def test_api_worker_uses_integral_payload_and_preserves_frontend_identity(self) -> None:
+        driver = self.api_worker()
+        frontend_link = self.stable["frontend"].resolve()
+        frontend_process = json.loads(json.dumps(
+            self.host.rows[deploy.PROCESS_NAMES["frontend"]]))
+
+        driver.preflight(); driver.activate()
+
+        mutations = [event for event in self.host.events if event.startswith("PM2:")]
+        self.assertEqual(mutations[0], "PM2:restart re7-whatsapp-agent")
+        self.assertEqual(mutations[1].split(), ["PM2:delete", "re7-whatsapp-web-worker"])
+        self.assertEqual(mutations[2].split()[-2:], ["--only", "re7-whatsapp-web-worker"])
+        self.assertFalse(any("re7-admin-front" in event for event in mutations))
+        self.assertEqual(self.stable["frontend"].resolve(), frontend_link)
+        self.assertEqual(
+            self.host.rows[deploy.PROCESS_NAMES["frontend"]], frontend_process)
+        journal = driver._journal_read()
+        self.assertEqual(journal["components"], ["api", "worker"])
+        self.assertEqual(journal["activationProgress"], ["api", "worker"])
+        self.assertEqual(journal["candidate"]["processes"]["frontend"],
+                         journal["previous"]["processes"]["frontend"])
+        self.assertEqual(driver._payload_components(), deploy.THREE_COMPONENTS)
+
+    def test_api_worker_api_failure_returns_only_api_and_preserves_worker_frontend(self) -> None:
+        driver = self.api_worker()
+        frontend = json.loads(json.dumps(self.host.rows[deploy.PROCESS_NAMES["frontend"]]))
+        worker = json.loads(json.dumps(self.host.rows[deploy.PROCESS_NAMES["worker"]]))
+        links = {component: self.stable[component].resolve()
+                 for component in deploy.THREE_COMPONENTS}
+        self.host.wait_fail = "api"
+        driver.preflight()
+        with self.assertRaisesRegex(deploy.Denied, "READINESS_TIMEOUT:api"):
+            driver.activate()
+        journal = driver._journal_read()
+        self.assertEqual(journal["state"], "ROLLED_BACK")
+        self.assertEqual(journal["activationAttempted"], ["api"])
+        self.assertEqual(journal["rollback"]["restoredComponents"], ["api"])
+        self.assertEqual(self.host.rows[deploy.PROCESS_NAMES["frontend"]], frontend)
+        self.assertEqual(self.host.rows[deploy.PROCESS_NAMES["worker"]], worker)
+        self.assertEqual({component: self.stable[component].resolve()
+                          for component in deploy.THREE_COMPONENTS}, links)
+        self.assertEqual(self.host.save_calls, 0)
+
+    def test_api_worker_worker_failure_returns_api_and_worker_without_frontend_effect(self) -> None:
+        driver = self.api_worker()
+        frontend_link = self.stable["frontend"].resolve()
+        frontend = json.loads(json.dumps(self.host.rows[deploy.PROCESS_NAMES["frontend"]]))
+        self.host.worker_candidate_start_fail = True
+        driver.preflight()
+        with self.assertRaisesRegex(deploy.Denied, "injected:worker_candidate_start"):
+            driver.activate()
+        journal = driver._journal_read()
+        self.assertEqual(journal["state"], "ROLLED_BACK")
+        self.assertEqual(journal["activationAttempted"], ["api", "worker"])
+        self.assertEqual(journal["rollback"]["restoredComponents"], ["worker", "api"])
+        self.assertEqual(self.stable["frontend"].resolve(), frontend_link)
+        self.assertEqual(self.host.rows[deploy.PROCESS_NAMES["frontend"]], frontend)
+        self.assertFalse(any("re7-admin-front" in event for event in self.host.events))
+        self.assertEqual(self.host.save_calls, 0)
+
+    def test_api_worker_acceptance_rollback_and_finalize_preserve_frontend(self) -> None:
+        for action in ("rollback", "finalize"):
+            with self.subTest(action=action):
+                self.tearDown(); self.setUp()
+                driver = self.api_worker()
+                frontend_link = self.stable["frontend"].resolve()
+                frontend = json.loads(json.dumps(
+                    self.host.rows[deploy.PROCESS_NAMES["frontend"]]))
+                driver.preflight(); driver.activate()
+                if action == "rollback":
+                    driver.rollback()
+                    self.assertEqual(driver._journal_read()["state"], "ROLLED_BACK")
+                    self.assertEqual(driver._journal_read()["rollback"]["restoredComponents"],
+                                     ["worker", "api"])
+                    self.assertEqual(self.host.save_calls, 0)
+                else:
+                    self.acceptance(); driver.finalize()
+                    journal = driver._journal_read()
+                    self.assertEqual(journal["saveCount"], 1)
+                    self.assertEqual(self.host.save_calls, 1)
+                    marker = json.loads((driver.release_root / "DEPLOYED").read_text())
+                    self.assertEqual(marker["components"], ["api", "worker"])
+                self.assertEqual(self.stable["frontend"].resolve(), frontend_link)
+                self.assertEqual(self.host.rows[deploy.PROCESS_NAMES["frontend"]], frontend)
+                self.assertFalse(any("re7-admin-front" in event for event in self.host.events))
+
+    def test_api_worker_rollback_resume_does_not_repeat_worker_or_touch_frontend(self) -> None:
+        driver = self.api_worker()
+        frontend = json.loads(json.dumps(self.host.rows[deploy.PROCESS_NAMES["frontend"]]))
+        self.host.worker_candidate_start_fail = True
+        driver.failpoints.add("rollback_worker_after_start_effect")
+        driver.preflight()
+        with self.assertRaisesRegex(deploy.Denied, "injected:rollback_worker_after_start_effect"):
+            driver.activate()
+        rollback_definition = str(self.base / "worker-rollback.pm2.private.json")
+        rollback_start = ("PM2:start " + rollback_definition +
+                          " --only " + deploy.PROCESS_NAMES["worker"])
+        self.assertEqual(self.host.events.count(rollback_start), 1)
+        self.host.worker_candidate_start_fail = False
+        driver.rollback()
+        self.assertEqual(driver._journal_read()["state"], "ROLLED_BACK")
+        self.assertEqual(self.host.events.count(rollback_start), 1)
+        self.assertEqual(self.host.rows[deploy.PROCESS_NAMES["frontend"]], frontend)
+        self.assertFalse(any("re7-admin-front" in event for event in self.host.events))
 
     def test_worker_only_failure_rolls_back_only_worker_and_is_resumable(self) -> None:
         driver = self.worker_only()
@@ -4088,8 +4201,129 @@ if config_path:
                          root_identity)
         self.assertEqual(self.host.save_calls, 0)
 
+    def test_api_worker_v2_uses_ab_ed74_immediate_returns_and_preserves_444(self) -> None:
+        driver = self.api_worker()
+        persistent_root = self.enable_durable_persistence()
+        ab_release = "immutable-ab-current"
+        durable_rollback = "immutable-444-durable-rollback"
+        ed74_release = self.rollback
+        self._release(ab_release, "ab-build", "d" * 40)
+        self._release(durable_rollback, "rollback-444-build", "e" * 40)
+        ab_root = self.releases / ab_release
+        rollback_root = self.releases / durable_rollback
+
+        for component in deploy.COMPONENTS:
+            self.stable[component].unlink()
+            runtime = ab_root / deploy.RUNTIME_DIR[component]
+            os.symlink(runtime, self.stable[component])
+            row = self.host.rows[deploy.PROCESS_NAMES[component]]
+            self.host.process_cwds[row["pid"]] = runtime.resolve()
+        put(self.dump, list(self.host.rows.values()))
+
+        runtime_manifest = json.loads(self.runtime_manifest.read_text())
+        rollback_common = {
+            "releaseId": durable_rollback,
+            "manifestSha256": sha(rollback_root / "manifest.json"),
+            "indexSha256": sha(rollback_root / "index.sha256"),
+        }
+        runtime_manifest["schemaVersion"] = 5
+        runtime_manifest["rollbackReleases"]["api"] = {
+            **rollback_common,
+            "entrySha256": sha(rollback_root / "api-runtime/dist/index.js"),
+        }
+        runtime_manifest["rollbackReleases"]["frontend"] = {
+            **rollback_common,
+            "entrySha256": sha(
+                rollback_root / "frontend-runtime/node_modules/next/dist/bin/next"),
+            "buildId": "rollback-444-build",
+        }
+        predecessor_common = {
+            "releaseId": ab_release,
+            "manifestSha256": sha(ab_root / "manifest.json"),
+            "indexSha256": sha(ab_root / "index.sha256"),
+        }
+        runtime_manifest["predecessorReleases"] = {
+            "api": {**predecessor_common,
+                    "entrySha256": sha(ab_root / "api-runtime/dist/index.js")},
+            "frontend": {**predecessor_common,
+                         "entrySha256": sha(
+                             ab_root / "frontend-runtime/node_modules/next/dist/bin/next"),
+                         "buildId": "ab-build"},
+            "worker": dict(runtime_manifest["rollbackReleases"]["worker"]),
+        }
+        put(self.runtime_manifest, runtime_manifest)
+
+        operational = json.loads(self.retirement.operational_state.read_text())
+        operational.update(
+            activeReleases=[ab_release, ed74_release],
+            rollbackReleases=[durable_rollback, ed74_release],
+            immediateRollbackReleases={
+                "api": durable_rollback,
+                "frontend": durable_rollback,
+                "worker": ed74_release,
+            },
+            installedVerifiedReleases=[
+                self.candidate, ab_release, durable_rollback, ed74_release],
+        )
+        operational["observations"]["currentLinks"] = [
+            {"path": str(path), "target": str(path.resolve())}
+            for path in self.stable.values()
+        ]
+        operational["observations"]["pm2"]["fingerprintSha256"] = \
+            driver._retirement_pm2_fingerprint(list(self.host.rows.values()))
+        operational["observations"]["dump"] = {
+            "path": str(self.dump), "sha256": sha(self.dump)}
+        put(self.retirement.operational_state, operational)
+        self.retirement = dataclasses.replace(
+            self.retirement,
+            operational_state_sha256=sha(self.retirement.operational_state))
+        self.inputs = dataclasses.replace(
+            self.inputs, runtime_manifest_sha256=sha(self.runtime_manifest),
+            retirement=self.retirement)
+        driver = self._driver()
+
+        report = driver._enforce_durable_persistence(
+            driver._authenticated_runtime_manifest(), "rollback")
+        self.assertNotIn("rollbackAuthority", report)
+        frontend = json.loads(json.dumps(self.host.rows[deploy.PROCESS_NAMES["frontend"]]))
+        frontend_link = self.stable["frontend"].resolve()
+        root_identity = persistent_root.lstat().st_dev, persistent_root.lstat().st_ino
+        self.host.worker_candidate_start_fail = True
+        driver.preflight()
+        with self.assertRaisesRegex(deploy.Denied, "injected:worker_candidate_start"):
+            driver.activate()
+
+        journal = driver._journal_read()
+        self.assertEqual(journal["state"], "ROLLED_BACK")
+        self.assertEqual(journal["rollback"]["releaseRole"], "predecessor")
+        self.assertEqual(journal["rollback"]["restoredComponents"], ["worker", "api"])
+        self.assertEqual(journal["previous"]["releases"], {
+            "api": ab_release, "frontend": ab_release, "worker": ed74_release})
+        self.assertEqual(journal["previous"]["durableRollbackReleases"], {
+            "api": durable_rollback, "frontend": durable_rollback,
+            "worker": ed74_release})
+        self.assertEqual(self.stable["api"].resolve(), ab_root / "api-runtime")
+        self.assertEqual(self.stable["worker"].resolve(),
+                         self.releases / ed74_release / "worker-runtime")
+        self.assertEqual(self.stable["frontend"].resolve(), frontend_link)
+        self.assertEqual(self.host.rows[deploy.PROCESS_NAMES["frontend"]], frontend)
+        self.assertEqual((persistent_root.lstat().st_dev, persistent_root.lstat().st_ino),
+                         root_identity)
+        self.assertFalse(any("re7-admin-front" in event for event in self.host.events))
+        self.assertEqual(self.host.save_calls, 0)
+
     def test_worker_only_cannot_reuse_first_cutover_gate_v3(self) -> None:
         self.worker_only()
+        predecessor = self.configure_first_cutover_topology()
+        self.enable_read_state_cutover(predecessor_release=predecessor)
+        with self.assertRaisesRegex(deploy.Denied, "read_state_cutover_request"):
+            self.driver._read_state_cutover(
+                json.loads(self.runtime_manifest.read_text()))
+        self.assertFalse(self.transaction.exists())
+        self.assertFalse(any(event.startswith("PM2:") for event in self.host.events))
+
+    def test_api_worker_cannot_reuse_first_cutover_gate_v3(self) -> None:
+        self.api_worker()
         predecessor = self.configure_first_cutover_topology()
         self.enable_read_state_cutover(predecessor_release=predecessor)
         with self.assertRaisesRegex(deploy.Denied, "read_state_cutover_request"):
@@ -4620,13 +4854,15 @@ if config_path:
                 self.assertFalse(self.driver.acceptance.exists())
 
     def test_acceptance_materializer_accepts_all_fixed_current_profiles(self) -> None:
-        for profile in ("api", "worker", "api_frontend_worker"):
+        for profile in ("api", "worker", "api_worker", "api_frontend_worker"):
             with self.subTest(profile=profile):
                 self.tearDown(); self.setUp()
                 if profile == "api":
                     self.api_only()
                 elif profile == "worker":
                     self.worker_only()
+                elif profile == "api_worker":
+                    self.api_worker()
                 else:
                     self.three_component()
                 self.driver.preflight(); self.driver.activate()
@@ -4641,7 +4877,8 @@ if config_path:
 
     def test_three_component_acceptance_materializer_denies_noncanonical_component_sets(self) -> None:
         for components in (
-            ["api", "worker"],
+            ["worker", "api"],
+            ["frontend", "worker"],
             ["frontend", "api", "worker"],
             ["api", "frontend", "worker", "scheduler"],
         ):

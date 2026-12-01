@@ -53,3 +53,13 @@ escopo worker; e preservação dos fluxos históricos API-only, API+frontend e 3
 Esta qualificação é versionada e não constitui build, instalação ou deployment. A
 produção permanece A+B em API/frontend e ED74 no worker até autorização operacional
 posterior.
+
+## Extensão parcial API + worker
+
+O mesmo control plane admite o escopo ordenado `api,worker` quando uma geração
+integral 3/3 altera conjuntamente a API e o worker. O frontend continua selecionado
+na release A+B e é autenticado como componente preservado, sem troca de symlink,
+runtime, definição PM2, PID, start ticks ou restart count. O retorno imediato da API
+é A+B e o do worker é ED74; #444 não é reclassificado e permanece rollback durável
+de API/frontend. Activation, rollback, acceptance, finalize, release graph e
+retirement consomem a mesma lista fechada de componentes, com Gate V2 recorrente.
