@@ -64,6 +64,7 @@ type BaileysModuleLike = {
   default?: (params: Record<string, unknown>) => BaileysSocketLike;
   makeWASocket?: (params: Record<string, unknown>) => BaileysSocketLike;
   fetchLatestBaileysVersion?: () => Promise<{ version: unknown }>;
+  fetchLatestWaWebVersion?: () => Promise<{ version: unknown }>;
   Browsers?: {
     macOS?: (browserName: string) => unknown;
     ubuntu?: (browserName: string) => unknown;
@@ -153,8 +154,9 @@ export async function createBaileysSocketFromModule(
     module.Browsers?.macOS?.("Desktop") ??
     module.Browsers?.ubuntu?.(params.browserName ?? "Converta Web Session") ??
     ["Converta", "Desktop", "1.0.0"];
-  const version = module.fetchLatestBaileysVersion
-    ? (await module.fetchLatestBaileysVersion()).version
+  const fetchVersion = module.fetchLatestWaWebVersion ?? module.fetchLatestBaileysVersion;
+  const version = fetchVersion
+    ? (await fetchVersion()).version
     : undefined;
   const socket = makeWASocket({
     ...(version ? { version } : {}),
