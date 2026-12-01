@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createBaileysSocketFromModule } from "./baileysSocketFactory.js";
+import {
+  createBaileysSocketFromModule,
+  resolveBaileysWebVersion,
+} from "./baileysSocketFactory.js";
 
 test("baileys socket factory disables terminal QR and exposes safe event hooks", async () => {
   const handlers = new Map<string, (...args: never[]) => unknown>();
@@ -137,4 +140,76 @@ test("baileys socket factory disables terminal QR and exposes safe event hooks",
   assert.deepEqual(socketNodeChildAttrsKeys, ["count", "jid", "type"]);
   assert.deepEqual(socketNodeEncTypes, ["pkmsg"]);
   assert.deepEqual(batchKeys, ["messages.upsert"]);
+});
+
+test("web version resolver accepts structurally valid isLatest=false as advisory", async () => {
+  const resolved = await resolveBaileysWebVersion({
+    module: {
+      fetchLatestWaWebVersion: async () => ({
+        version: [2, 3000, 123456789],
+        isLatest: false,
+      }),
+    },
+  });
+  assert.deepEqual(resolved, {
+    version: [2, 3000, 123456789],
+    source: "wa_web",
+    isLatest: false,
+    fallbackUsed: false,
+  });
+});
+
+test("web version resolver uses explicit fallback after invalid primary result", async () => {
+  const events: unknown[] = [];
+  const resolved = await resolveBaileysWebVersion({
+    module: {
+      fetchLatestWaWebVersion: async () => ({ version: [2, "bad", 1], isLatest: true }),
+      fetchLatestBaileysVersion: async () => ({ version: [2, 3000, 222222222], isLatest: true }),
+    },
+    logger: { info: (payload) => events.push(payload) },
+  });
+  assert.equal(resolved.source, "baileys");
+  assert.equal(resolved.fallbackUsed, true);
+  assert.deepEqual(resolved.version, [2, 3000, 222222222]);
+  assert.equal(JSON.stringify(events).includes("secret"), false);
+});
+
+test("web version resolver times out primary and falls back once", async () => {
+  let fallbackCalls = 0;
+  const resolved = await resolveBaileysWebVersion({
+    module: {
+      fetchLatestWaWebVersion: async () => new Promise(() => undefined),
+      fetchLatestBaileysVersion: async () => {
+        fallbackCalls += 1;
+        return { version: [2, 3000, 333333333], isLatest: true };
+      },
+    },
+    timeoutMs: 5,
+  });
+  assert.equal(fallbackCalls, 1);
+  assert.equal(resolved.source, "baileys");
+});
+
+test("web version resolver denies error-backed or malformed fallback results", async () => {
+  await assert.rejects(
+    resolveBaileysWebVersion({
+      module: {
+        fetchLatestWaWebVersion: async () => ({
+          version: [2, 3000, 1],
+          isLatest: false,
+          error: new Error("upstream token=secret"),
+        }),
+        fetchLatestBaileysVersion: async () => ({ version: [2, 3000], isLatest: true }),
+      },
+      timeoutMs: 5,
+    }),
+    /wa_web_version_resolution_failed/
+  );
+});
+
+test("web version resolver denies absence of both supported authorities", async () => {
+  await assert.rejects(
+    resolveBaileysWebVersion({ module: {} }),
+    /wa_web_version_resolution_failed/
+  );
 });

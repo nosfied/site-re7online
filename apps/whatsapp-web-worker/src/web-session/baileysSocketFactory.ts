@@ -63,8 +63,16 @@ export type BaileysSocketNodeEvent = {
 type BaileysModuleLike = {
   default?: (params: Record<string, unknown>) => BaileysSocketLike;
   makeWASocket?: (params: Record<string, unknown>) => BaileysSocketLike;
-  fetchLatestBaileysVersion?: () => Promise<{ version: unknown }>;
-  fetchLatestWaWebVersion?: () => Promise<{ version: unknown }>;
+  fetchLatestBaileysVersion?: (options?: RequestInit) => Promise<{
+    version: unknown;
+    isLatest?: unknown;
+    error?: unknown;
+  }>;
+  fetchLatestWaWebVersion?: (options?: RequestInit) => Promise<{
+    version: unknown;
+    isLatest?: unknown;
+    error?: unknown;
+  }>;
   Browsers?: {
     macOS?: (browserName: string) => unknown;
     ubuntu?: (browserName: string) => unknown;
@@ -99,6 +107,87 @@ const silentLogger = {
     return silentLogger;
   },
 };
+
+export const WEB_SESSION_VERSION_RESOLUTION_TIMEOUT_MS = 10_000;
+
+type ResolvedWebVersion = {
+  version: [number, number, number];
+  source: "wa_web" | "baileys";
+  isLatest: boolean | null;
+  fallbackUsed: boolean;
+};
+
+function parseWebVersion(value: unknown): [number, number, number] | null {
+  if (!Array.isArray(value) || value.length !== 3) return null;
+  if (!value.every((part) => Number.isSafeInteger(part) && Number(part) >= 0)) return null;
+  return [Number(value[0]), Number(value[1]), Number(value[2])];
+}
+
+async function callVersionResolver(
+  resolver: (options?: RequestInit) => Promise<{ version: unknown; isLatest?: unknown; error?: unknown }>,
+  timeoutMs: number
+) {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    return await Promise.race([
+      resolver({ signal: controller.signal }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error("web_session_version_resolution_timeout"));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+export async function resolveBaileysWebVersion(params: {
+  module: BaileysModuleLike;
+  logger?: BaileysLoggerLike;
+  timeoutMs?: number;
+}): Promise<ResolvedWebVersion> {
+  const timeoutMs = params.timeoutMs ?? WEB_SESSION_VERSION_RESOLUTION_TIMEOUT_MS;
+  const candidates = [
+    { source: "wa_web" as const, resolver: params.module.fetchLatestWaWebVersion },
+    { source: "baileys" as const, resolver: params.module.fetchLatestBaileysVersion },
+  ].filter((candidate) => Boolean(candidate.resolver));
+  const startedAt = Date.now();
+  for (const [index, candidate] of candidates.entries()) {
+    try {
+      const result = await callVersionResolver(candidate.resolver!, timeoutMs);
+      const version = parseWebVersion(result.version);
+      if (!version || result.error !== undefined) continue;
+      const resolved = {
+        version,
+        source: candidate.source,
+        isLatest: typeof result.isLatest === "boolean" ? result.isLatest : null,
+        fallbackUsed: index > 0 || candidate.source !== "wa_web",
+      };
+      params.logger?.info?.({
+        event: "whatsapp.web.version.resolved",
+        source: resolved.source,
+        version: resolved.version.join("."),
+        isLatest: resolved.isLatest,
+        fallbackUsed: resolved.fallbackUsed,
+        durationMs: Date.now() - startedAt,
+      });
+      return resolved;
+    } catch {
+      // A falha é deliberadamente sanitizada. O próximo resolvedor, quando
+      // existente, é a única política de fallback autorizada.
+    }
+  }
+  params.logger?.warn?.({
+    event: "whatsapp.web.version.resolution_failed",
+    source: "resolver_chain",
+    reason: "wa_web_version_resolution_failed",
+    durationMs: Date.now() - startedAt,
+  });
+  throw new Error("wa_web_version_resolution_failed");
+}
 
 function sanitizeLogPayload(payload: unknown) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
@@ -154,12 +243,9 @@ export async function createBaileysSocketFromModule(
     module.Browsers?.macOS?.("Desktop") ??
     module.Browsers?.ubuntu?.(params.browserName ?? "Converta Web Session") ??
     ["Converta", "Desktop", "1.0.0"];
-  const fetchVersion = module.fetchLatestWaWebVersion ?? module.fetchLatestBaileysVersion;
-  const version = fetchVersion
-    ? (await fetchVersion()).version
-    : undefined;
+  const resolvedVersion = await resolveBaileysWebVersion({ module, logger: params.logger });
   const socket = makeWASocket({
-    ...(version ? { version } : {}),
+    version: resolvedVersion.version,
     auth: params.authState as never,
     browser,
     printQRInTerminal: false,
