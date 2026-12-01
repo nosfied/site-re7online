@@ -495,6 +495,7 @@ function handleWebSessionDisconnectAlert(params: {
   account: EligibleWebSessionAccount;
   disconnectInfo: WebSessionDisconnectInfo;
   runtimeState: ReturnType<typeof resolveWebSessionDisconnectRuntimeState>;
+  incidentGeneration: string | null;
 }) {
   const send = async (reconnectStatus: "falhou" | "nao disponivel") => {
     try {
@@ -507,6 +508,7 @@ function handleWebSessionDisconnectAlert(params: {
         observedState: params.runtimeState.observedState,
         disconnectInfo: params.disconnectInfo,
         reconnectStatus,
+        incidentGeneration: params.incidentGeneration ?? undefined,
         revalidateBeforeAttempt: async () => {
           const current = await params.prisma.channelAccount.findUnique({
             where: { id: params.account.id },
@@ -1432,6 +1434,9 @@ async function connectWebSessionAccount(params: {
     clearConnectionOpenTimer();
     const disconnectInfo = extractWebSessionDisconnectInfo(reason);
     const classification = disconnectInfo.classification;
+    const incidentGeneration = readWebSessionLifecycle(
+      effectiveAccount.metadata
+    ).disconnectIncidentStartedAt ?? new Date().toISOString();
     const stillRequested = options.stillRequested ?? await isWebSessionStillRequested({
       prisma: params.prisma,
       accountId: params.account.id,
@@ -1477,6 +1482,7 @@ async function connectWebSessionAccount(params: {
           account: effectiveAccount,
           disconnectInfo,
           runtimeState,
+          incidentGeneration,
         });
       },
       cleanup: async () => {
