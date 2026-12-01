@@ -11,6 +11,10 @@ import {
   setWebSessionDisconnectAlertRetryDelayForTests,
   WEB_SESSION_RECOVERABLE_DISCONNECT_ALERT_GRACE_MS,
 } from "./webSessionDisconnectAlerts.js";
+import { getMetricsSnapshot, resetMetricsForTest } from "../metrics/internalMetrics.js";
+import { getInternalAlertSnapshot, resetInternalAlertsForTest } from "../metrics/internalAlertManager.js";
+import { extractWebSessionDisconnectInfo, readWebSessionLifecycle } from "./webSessionLifecycle.js";
+import { webSessionMetadataPatch } from "./webSessionConnectionRuntime.js";
 
 type Account = {
   id: string;
@@ -54,6 +58,10 @@ function createFixture(accounts: Account[]) {
   const prisma = {
     channelAccount: {
       findMany: async () => accounts,
+      findUnique: async ({ where }: { where: { id: string } }) => {
+        const account = accounts.find((item) => item.id === where.id);
+        return account ? { ...account, enabled: true, runtimeEnabled: true } : null;
+      },
     },
     tenantOperationalConfig: {
       findUnique: async ({ where }: { where: { clientId: string } }) => ({
@@ -69,6 +77,11 @@ function createFixture(accounts: Account[]) {
         .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime())
         .slice(0, take),
       create: async ({ data }: { data: Omit<(typeof events)[number], "id" | "createdAt"> }) => {
+        if (events.some((event) =>
+          event.clientId === data.clientId && event.eventName === data.eventName && event.requestId === data.requestId
+        )) {
+          throw Object.assign(new Error("unique_event"), { code: "P2002" });
+        }
         eventCounter += 1;
         const row = {
           ...data,
@@ -172,7 +185,7 @@ test("recovery closes the emitted incident and a later durable incident can aler
   await closeWebSessionDisconnectAlertIncident({
     prisma: fixture.prisma as never,
     clientId: "client-a",
-    channelAccountId: "account-a-ref",
+    channelAccountId: "account-a",
     observedState: "CONNECTED",
   });
   accounts[0]!.metadata = metadata({ startedAt: "2026-12-01T13:00:00.000Z" });
@@ -184,7 +197,7 @@ test("recovery closes the emitted incident and a later durable incident can aler
   setWebSessionDisconnectAlertSenderForTests(null);
 });
 
-test("SMTP retry failure remains observable without duplicating the incident authority", async () => {
+test("SMTP retry exhaustion remains observable and terminal across later cycles", async () => {
   const fixture = createFixture([accountA()]);
   let attempts = 0;
   setWebSessionDisconnectAlertSenderForTests(async () => {
@@ -198,9 +211,119 @@ test("SMTP retry failure remains observable without duplicating the incident aut
   });
   assert.equal(attempts, 3);
   assert.equal(result.deliveryFailures, 1);
-  assert.equal(fixture.events.filter((event) => event.eventName === "web_session.disconnect_alert.failed_retryable").length, 1);
+  assert.equal(fixture.events.filter((event) => event.eventName === "web_session.disconnect_alert.retry_exhausted").length, 1);
+  await runWebSessionAvailabilityMonitorOnce({
+    prisma: fixture.prisma as never,
+    nowMs: Date.parse("2026-12-01T12:04:00.000Z"),
+  });
+  assert.equal(attempts, 3);
   setWebSessionDisconnectAlertSenderForTests(null);
   setWebSessionDisconnectAlertRetryDelayForTests(null);
+});
+
+test("monitor uses immutable account identity and worker closure opens the next incident", async () => {
+  const accounts = [accountA({ channelAccountId: "business-reference-different-from-id" })];
+  const fixture = createFixture(accounts);
+  const sent: unknown[] = [];
+  setWebSessionDisconnectAlertSenderForTests(async (message) => sent.push(message));
+  await runWebSessionAvailabilityMonitorOnce({
+    prisma: fixture.prisma as never,
+    nowMs: Date.parse("2026-12-01T12:03:00.000Z"),
+  });
+  const claimed = fixture.events.find((event) => event.eventName === "web_session.disconnect_alert.claimed");
+  assert.equal(claimed?.payloadJson.channelAccountId, "account-a");
+  await closeWebSessionDisconnectAlertIncident({
+    prisma: fixture.prisma as never,
+    clientId: "client-a",
+    channelAccountId: "account-a",
+    observedState: "CONNECTED",
+  });
+  accounts[0]!.metadata = metadata({ startedAt: "2026-12-01T13:00:00.000Z" });
+  await runWebSessionAvailabilityMonitorOnce({
+    prisma: fixture.prisma as never,
+    nowMs: Date.parse("2026-12-01T13:03:00.000Z"),
+  });
+  assert.equal(sent.length, 2);
+  setWebSessionDisconnectAlertSenderForTests(null);
+});
+
+test("stale monitor snapshot cannot alert after worker recovery or administrative disconnect", async () => {
+  const accounts = [accountA()];
+  const fixture = createFixture(accounts);
+  const originalFindUnique = fixture.prisma.channelAccount.findUnique;
+  let mode: "connected" | "administrative" | "qr" | "successor" = "connected";
+  fixture.prisma.channelAccount.findUnique = async (args: { where: { id: string } }) => {
+    const current = await originalFindUnique(args);
+    if (!current) return null;
+    return {
+      ...current,
+      metadata: mode === "connected"
+        ? metadata({ observedState: "CONNECTED", startedAt: null })
+        : mode === "administrative"
+          ? metadata({ desiredState: "DISCONNECTED", observedState: "DISCONNECTED", startedAt: null })
+          : mode === "qr"
+            ? metadata({ observedState: "QR_REQUIRED", startedAt: null })
+            : metadata({ startedAt: "2026-12-01T12:02:00.000Z" }),
+    };
+  };
+  const sent: unknown[] = [];
+  setWebSessionDisconnectAlertSenderForTests(async (message) => sent.push(message));
+  await runWebSessionAvailabilityMonitorOnce({ prisma: fixture.prisma as never, nowMs: Date.parse("2026-12-01T12:03:00.000Z") });
+  mode = "administrative";
+  await runWebSessionAvailabilityMonitorOnce({ prisma: fixture.prisma as never, nowMs: Date.parse("2026-12-01T12:03:15.000Z") });
+  mode = "qr";
+  await runWebSessionAvailabilityMonitorOnce({ prisma: fixture.prisma as never, nowMs: Date.parse("2026-12-01T12:03:30.000Z") });
+  mode = "successor";
+  await runWebSessionAvailabilityMonitorOnce({ prisma: fixture.prisma as never, nowMs: Date.parse("2026-12-01T12:03:45.000Z") });
+  assert.equal(sent.length, 0);
+  setWebSessionDisconnectAlertSenderForTests(null);
+});
+
+test("producer metrics replace each state and internal alerts resolve before a new incident", async () => {
+  resetMetricsForTest();
+  resetInternalAlertsForTest();
+  const accounts = [accountA(), accountA({ id: "account-b" }), accountA({ id: "account-c" }), accountA({ id: "account-d" })];
+  const fixture = createFixture(accounts);
+  setWebSessionDisconnectAlertSenderForTests(async () => undefined);
+  await runWebSessionAvailabilityMonitorOnce({ prisma: fixture.prisma as never, nowMs: Date.parse("2026-12-01T12:03:00.000Z") });
+  accounts[0]!.metadata = metadata({ observedState: "CONNECTED", startedAt: null });
+  accounts[1]!.metadata = metadata({ observedState: "CONNECTED", startedAt: null });
+  await runWebSessionAvailabilityMonitorOnce({ prisma: fixture.prisma as never, nowMs: Date.parse("2026-12-01T12:03:15.000Z") });
+  for (const account of accounts) account.metadata = metadata({ observedState: "CONNECTED", startedAt: null });
+  await runWebSessionAvailabilityMonitorOnce({ prisma: fixture.prisma as never, nowMs: Date.parse("2026-12-01T12:03:30.000Z") });
+  let snapshot = getMetricsSnapshot();
+  assert.deepEqual(snapshot.gauges.filter((gauge) => gauge.name === "web_session.availability.prolonged").map((gauge) => gauge.value), [0]);
+  assert.equal(getInternalAlertSnapshot().active.some((alert) => alert.fingerprint === "web_session:availability:prolonged"), false);
+  accounts[0]!.metadata = metadata({ startedAt: "2026-12-01T13:00:00.000Z", lastErrorCode: "Connection_Failure_405" });
+  await runWebSessionAvailabilityMonitorOnce({ prisma: fixture.prisma as never, nowMs: Date.parse("2026-12-01T13:03:00.000Z") });
+  snapshot = getMetricsSnapshot();
+  assert.deepEqual(snapshot.gauges.filter((gauge) => gauge.name === "web_session.availability.prolonged").map((gauge) => gauge.value), [1]);
+  assert.equal(getInternalAlertSnapshot().active.some((alert) => alert.fingerprint === "web_session:handshake:recurring"), true);
+  setWebSessionDisconnectAlertSenderForTests(null);
+});
+
+test("realistic Baileys 405 classification persists into monitor and alert evidence", async () => {
+  const disconnect = extractWebSessionDisconnectInfo({
+    lastDisconnect: { error: { output: { statusCode: 405 }, message: "Connection Failure" } },
+  });
+  assert.equal(disconnect.statusCode, 405);
+  const persisted = webSessionMetadataPatch(metadata({ startedAt: null }), {
+    observedState: "RECONNECTING",
+    lastErrorCode: `Connection_Failure_${disconnect.statusCode}`,
+    reconnectCount: 3,
+  });
+  const incidentStartedAt = readWebSessionLifecycle(persisted).disconnectIncidentStartedAt;
+  assert.ok(incidentStartedAt);
+  const fixture = createFixture([accountA({ metadata: persisted })]);
+  setWebSessionDisconnectAlertSenderForTests(async () => undefined);
+  const result = await runWebSessionAvailabilityMonitorOnce({
+    prisma: fixture.prisma as never,
+    nowMs: Date.parse(incidentStartedAt) + WEB_SESSION_RECOVERABLE_DISCONNECT_ALERT_GRACE_MS,
+  });
+  assert.equal(result.recurringHandshakeFailureCount, 1);
+  const claim = fixture.events.find((event) => event.eventName === "web_session.disconnect_alert.claimed");
+  assert.match(String(claim?.payloadJson.reasonCode), /405|connection/i);
+  setWebSessionDisconnectAlertSenderForTests(null);
 });
 
 test("monitor persistence failure is surfaced and never mutates session metadata", async () => {

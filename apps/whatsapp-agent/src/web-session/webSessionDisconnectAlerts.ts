@@ -15,16 +15,20 @@ export const WEB_SESSION_DISCONNECT_ALERT_MAX_ATTEMPTS = 3;
 const WEB_SESSION_DISCONNECT_ALERT_RETRY_DELAYS_MS = [1_000, 5_000];
 
 const ALERT_INCIDENT_EVENTS = [
+  "web_session.disconnect_alert.claimed",
   "web_session.disconnect_alert.sent",
   "web_session.disconnect_alert.failed",
   "web_session.disconnect_alert.failed_retryable",
   "web_session.disconnect_alert.failed_terminal",
+  "web_session.disconnect_alert.retry_exhausted",
   "web_session.disconnect_alert.skipped",
 ];
 
 const ALERT_DEDUPE_EVENTS = [
+  "web_session.disconnect_alert.claimed",
   "web_session.disconnect_alert.sent",
   "web_session.disconnect_alert.failed_terminal",
+  "web_session.disconnect_alert.retry_exhausted",
   "web_session.disconnect_alert.skipped",
 ];
 
@@ -117,6 +121,10 @@ function waitBeforeAlertRetry(delayMs: number) {
 
 function buildFingerprint(params: { clientId: string; channelAccountId: string }) {
   return `web_session_disconnect:${params.clientId}:${params.channelAccountId}`;
+}
+
+function isUniqueEventConflict(error: unknown) {
+  return isRecord(error) && error.code === "P2002";
 }
 
 function readAlertFingerprint(payload: unknown) {
@@ -323,13 +331,34 @@ export async function notifyWebSessionDisconnectAlert(params: {
     disconnectInfo: params.disconnectInfo,
     reconnectStatus: params.reconnectStatus,
   });
+
+  // Event.requestId is unique per tenant/event.  The latest close event is the
+  // generation boundary, so this is an atomic, durable claim for one logical
+  // incident even when the API monitor and worker observe it concurrently.
+  const claimRequestId = `web-session-alert:${params.channelAccountId}:claim:${latestClose?.id ?? "initial"}`;
+  const incidentRequestScope = latestClose?.id ?? detectedAt;
+  try {
+    await recordAlertEvent({
+      prisma: params.prisma,
+      clientId: params.clientId,
+      eventName: "web_session.disconnect_alert.claimed",
+      requestId: claimRequestId,
+      payloadJson: basePayload,
+    });
+  } catch (error) {
+    if (isUniqueEventConflict(error)) {
+      return { sent: false as const, reason: "deduped" as const };
+    }
+    throw error;
+  }
+
   let lastError: unknown = null;
   for (let attempt = 1; attempt <= WEB_SESSION_DISCONNECT_ALERT_MAX_ATTEMPTS; attempt += 1) {
     await recordAlertEvent({
       prisma: params.prisma,
       clientId: params.clientId,
       eventName: "web_session.disconnect_alert.attempt",
-      requestId: `web-session-alert:${params.channelAccountId}:attempt:${attempt}:${Date.now()}`,
+      requestId: `web-session-alert:${params.channelAccountId}:attempt:${attempt}:${incidentRequestScope}`,
       payloadJson: { ...basePayload, attempt, maxAttempts: WEB_SESSION_DISCONNECT_ALERT_MAX_ATTEMPTS },
     });
     try {
@@ -338,7 +367,7 @@ export async function notifyWebSessionDisconnectAlert(params: {
         prisma: params.prisma,
         clientId: params.clientId,
         eventName: "web_session.disconnect_alert.sent",
-        requestId: `web-session-alert:${params.channelAccountId}:sent:${Date.now()}`,
+        requestId: `web-session-alert:${params.channelAccountId}:sent:${incidentRequestScope}`,
         payloadJson: { ...basePayload, attempt, maxAttempts: WEB_SESSION_DISCONNECT_ALERT_MAX_ATTEMPTS },
       });
       return { sent: true as const, recipients: recipients.length, attempts: attempt };
@@ -361,7 +390,7 @@ export async function notifyWebSessionDisconnectAlert(params: {
           prisma: params.prisma,
           clientId: params.clientId,
           eventName: "web_session.disconnect_alert.failed_terminal",
-          requestId: `web-session-alert:${params.channelAccountId}:failed-terminal:${Date.now()}`,
+          requestId: `web-session-alert:${params.channelAccountId}:failed-terminal:${incidentRequestScope}`,
           payloadJson: { ...basePayload, reason, attempt, maxAttempts: WEB_SESSION_DISCONNECT_ALERT_MAX_ATTEMPTS },
         }).catch((eventError) => {
           logger.warn({
@@ -378,7 +407,7 @@ export async function notifyWebSessionDisconnectAlert(params: {
           prisma: params.prisma,
           clientId: params.clientId,
           eventName: "web_session.disconnect_alert.retry_scheduled",
-          requestId: `web-session-alert:${params.channelAccountId}:retry:${attempt + 1}:${Date.now()}`,
+          requestId: `web-session-alert:${params.channelAccountId}:retry:${attempt + 1}:${incidentRequestScope}`,
           payloadJson: {
             ...basePayload,
             reason,
@@ -404,8 +433,8 @@ export async function notifyWebSessionDisconnectAlert(params: {
   await recordAlertEvent({
     prisma: params.prisma,
     clientId: params.clientId,
-    eventName: "web_session.disconnect_alert.failed_retryable",
-    requestId: `web-session-alert:${params.channelAccountId}:failed-retryable:${Date.now()}`,
+    eventName: "web_session.disconnect_alert.retry_exhausted",
+    requestId: `web-session-alert:${params.channelAccountId}:retry-exhausted:${incidentRequestScope}`,
     payloadJson: {
       ...basePayload,
       reason,
@@ -419,5 +448,5 @@ export async function notifyWebSessionDisconnectAlert(params: {
       reason: eventError instanceof Error ? eventError.message.slice(0, 160) : "unknown_error",
     });
   });
-  return { sent: false as const, reason: "email_failed_retryable" as const };
+  return { sent: false as const, reason: "email_retry_exhausted" as const };
 }

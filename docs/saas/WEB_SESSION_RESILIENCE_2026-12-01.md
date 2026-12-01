@@ -47,9 +47,24 @@ chama o seletor, não abre janela, não troca provider e não produz outbound.
   alerta de QR já existente.
 
 O monitor da API consulta somente contas habilitadas `whatsapp/web_session`, usa o
-grace period canônico de três minutos e a deduplicação/retry SMTP existentes. Um
-restart não reinicia o prazo porque o início vive na metadata persistida. Falha de
-persistência ou entrega vira métrica e alerta interno; não é tratada como sucesso.
+grace period canônico de três minutos e a identidade imutável do registro
+`ChannelAccount.id`, a mesma autoridade historicamente usada pelo worker para
+abrir e fechar fingerprints. `channelAccountId` continua sendo referência de
+transporte/negócio e não participa da identidade do alerta. Um restart não reinicia
+o prazo porque o início vive na metadata persistida.
+
+Antes de emitir, o monitor reabre o registro e exige que tenant/conta, desejo,
+estado, habilitação e `disconnectIncidentStartedAt` ainda correspondam ao snapshot.
+Recuperação, QR, disconnect administrativo ou incidente sucessor tornam o snapshot
+obsoleto. Uma claim durável e única no ledger de eventos arbitra observadores
+concorrentes. Ela fornece deduplicação lógica; não promete entrega SMTP exatamente
+uma vez quando o servidor remoto aceitou a mensagem mas a confirmação se tornou
+ambígua.
+
+O orçamento SMTP é de no máximo três tentativas no incidente. Exaustão publica
+`web_session.disconnect_alert.retry_exhausted`, que sobrevive a ciclos e restart e
+impede orçamento ilimitado a cada 15 segundos. Falha de persistência ou entrega
+vira métrica e alerta interno; não é tratada como sucesso.
 Callbacks obsoletos continuam subordinados à propriedade da tentativa integrada
 pelo PR #467.
 
@@ -74,9 +89,27 @@ Ele distingue:
 - aplicação: falha do próprio monitor ou da entrega de alerta;
 - disponibilidade funcional: incidente persistido além do grace period.
 
-As métricas coletivas contêm apenas contagens. Alertas de conta continuam usando
+As métricas coletivas contêm apenas contagens e uma série estável por métrica; o
+estado deixa de ser label, portanto a amostra nova substitui a anterior e a
+recuperação resolve o alerta interno. Alertas de conta continuam usando
 destinatários autorizados do próprio tenant. Ausência de tráfego não é sinal de
 indisponibilidade e nenhum tráfego sintético é produzido.
+
+## Compatibilidade de implantação e retorno
+
+| API | Worker | Efeito sobre a nova autoridade | Cobertura de alerta durável |
+| --- | --- | --- | --- |
+| A+B | novo | worker cria/preserva os campos; escritores A+B preservam membros JSON desconhecidos | disponível após a primeira escrita do worker novo; monitor novo ainda não existe |
+| nova | ED74 | ED74 preserva membros JSON desconhecidos | incidentes já abertos continuam observáveis; ED74 não abre a nova autoridade em incidentes novos |
+| nova | novo | produtores e consumidor completos | integral |
+| retorno API para A+B | novo ou ED74 | metadata preservada, sem migration | monitor durável suspenso enquanto API nova não estiver ativa |
+| nova | retorno worker para ED74 | campos existentes preservados | incidentes existentes permanecem observáveis; incidentes novos aguardam retorno do worker novo |
+
+A ordem operacional mínima é API nova antes do worker novo. A limitação explícita
+de ED74 não bloqueia conexão, envio ou retorno independente; apenas impede prometer
+cobertura durável para um incidente iniciado exclusivamente por bytes antigos.
+Nenhum writer apaga `nextReconnectAt` ou `disconnectIncidentStartedAt` por não
+reconhecê-los. Não há migration nem dependência oculta de frontend.
 
 ## Matriz antes/depois
 
@@ -114,11 +147,12 @@ e preservado sem seleção. Essa conclusão não autoriza build ou deploy.
 
 ## Provas e próxima fronteira
 
-As regressões cobrem lifecycle, restart, múltiplas tentativas, deduplicação, retry
-SMTP, recovery, novo incidente, QR, disconnect administrativo, isolamento entre
-contas/tenants, falhas do alerta, versão válida/inválida, timeout/fallback e alertas
-coletivos sanitizados. As suites históricas cobrem transporte puro/híbrido, janela,
-billing e configuração de tenant.
+As regressões cobrem lifecycle, restart, múltiplas tentativas, identidade com
+`id != channelAccountId`, claim concorrente, orçamento SMTP terminal, recovery,
+novo incidente, snapshot obsoleto, QR, disconnect administrativo, isolamento entre
+contas/tenants, falhas do alerta, sequência coletiva 0→4→2→0→novo incidente e o
+caminho 405 realista classificação→persistência→monitor→alerta. As suites históricas
+cobrem transporte puro/híbrido, janela, billing e configuração de tenant.
 
 Após CI e revisão arquitetural independente, a próxima fronteira legítima é decisão
 do Owner sobre integração. Build de release, instalação e promoção exigem autoridade

@@ -19,6 +19,11 @@ type AvailabilityAccount = {
   client: { clientKey: string };
 };
 
+type CurrentAvailabilityAccount = AvailabilityAccount & {
+  enabled: boolean;
+  runtimeEnabled: boolean;
+};
+
 export type WebSessionAvailabilityObservation = {
   account: AvailabilityAccount;
   incidentStartedAt: string;
@@ -67,6 +72,29 @@ export function evaluateWebSessionAvailability(
   };
 }
 
+async function revalidateAvailabilityObservation(params: {
+  prisma: PrismaClient;
+  observation: WebSessionAvailabilityObservation;
+  nowMs: number;
+}) {
+  const current = await params.prisma.channelAccount.findUnique({
+    where: { id: params.observation.account.id },
+    select: {
+      id: true,
+      clientId: true,
+      channelAccountId: true,
+      metadata: true,
+      enabled: true,
+      runtimeEnabled: true,
+      client: { select: { clientKey: true } },
+    },
+  }) as CurrentAvailabilityAccount | null;
+  if (!current || !current.enabled || !current.runtimeEnabled) return null;
+  const [stillDue] = evaluateWebSessionAvailability([current], params.nowMs).due;
+  if (!stillDue || stillDue.incidentStartedAt !== params.observation.incidentStartedAt) return null;
+  return stillDue;
+}
+
 export async function runWebSessionAvailabilityMonitorOnce(params: {
   prisma: PrismaClient;
   nowMs?: number;
@@ -88,29 +116,33 @@ export async function runWebSessionAvailabilityMonitorOnce(params: {
   });
   const evaluation = evaluateWebSessionAvailability(accounts, params.nowMs);
 
-  metrics.gauge("web_session.availability.unavailable", evaluation.unavailable.length, {
-    module: "web_session_availability",
-    status: evaluation.unavailable.length > 0 ? "degraded" : "ok",
-  });
+  const stableMetricLabels = { module: "web_session_availability" };
+  metrics.gauge("web_session.availability.unavailable", evaluation.unavailable.length, stableMetricLabels);
   metrics.gauge("web_session.availability.prolonged", evaluation.due.length, {
-    module: "web_session_availability",
-    status: evaluation.due.length > 0 ? "degraded" : "ok",
+    ...stableMetricLabels,
   });
   metrics.gauge("web_session.availability.recurring_handshake_failure", evaluation.recurringHandshakeFailureCount, {
-    module: "web_session_availability",
-    status: evaluation.recurringHandshakeFailureCount > 0 ? "degraded" : "ok",
+    ...stableMetricLabels,
   });
 
   let deliveryFailures = 0;
   for (const item of evaluation.due) {
     try {
-      const lifecycle = readWebSessionLifecycle(item.account.metadata);
+      const current = await revalidateAvailabilityObservation({
+        prisma: params.prisma,
+        observation: item,
+        nowMs: params.nowMs ?? Date.now(),
+      });
+      if (!current) continue;
+      const lifecycle = readWebSessionLifecycle(current.account.metadata);
       const result = await notifyWebSessionDisconnectAlert({
         prisma: params.prisma,
-        clientId: item.account.clientId,
-        clientKey: item.account.client.clientKey,
-        tenantName: item.account.client.clientKey,
-        channelAccountId: item.account.channelAccountId,
+        clientId: current.account.clientId,
+        clientKey: current.account.client.clientKey,
+        tenantName: current.account.client.clientKey,
+        // Alert fingerprints have historically used the immutable DB account
+        // identity. channelAccountId is a mutable transport/business reference.
+        channelAccountId: current.account.id,
         observedState: lifecycle.observedState,
         disconnectInfo: {
           statusCode: null,
@@ -118,7 +150,7 @@ export async function runWebSessionAvailabilityMonitorOnce(params: {
           classification: "reconnectable",
         },
         reconnectStatus: "falhou",
-        detectedAt: item.incidentStartedAt,
+        detectedAt: current.incidentStartedAt,
       });
       if (!result.sent && result.reason !== "deduped" && result.reason !== "no_recipients") {
         deliveryFailures += 1;
@@ -134,8 +166,7 @@ export async function runWebSessionAvailabilityMonitorOnce(params: {
   }
 
   metrics.gauge("web_session.availability.alert_delivery_failures", deliveryFailures, {
-    module: "web_session_availability",
-    status: deliveryFailures > 0 ? "error" : "ok",
+    ...stableMetricLabels,
   });
   if (evaluation.due.length >= 2) {
     logger.warn({
