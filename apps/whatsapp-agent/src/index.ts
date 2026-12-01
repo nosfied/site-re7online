@@ -7,6 +7,7 @@ import { getPrisma } from "./db.js";
 import { loadTenantsJsonFallback } from "./config/tenantJsonFallback.js";
 import { startChatbotInactivityProcessor } from "./chatbot/chatbotInactivityProcessor.js";
 import { startCampaignScheduleProcessor } from "./campaigns/campaignRunner.js";
+import { startWebSessionAvailabilityMonitor } from "./web-session/webSessionAvailabilityMonitor.js";
 
 async function bootstrap() {
   const { env } = await import("./config/env.js");
@@ -186,6 +187,8 @@ async function bootstrap() {
     });
     logger.info({ event: "campaign.schedule.processor.started" });
   }
+  startWebSessionAvailabilityMonitor({ prisma: getPrisma() });
+  logger.info({ event: "web_session.availability.monitor.started" });
   server.listen(env.PORT, () => {
     logger.info({ event: "server.started", port: env.PORT });
   });

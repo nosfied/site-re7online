@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { createWebSessionQrMemoryStore } from "./qrMemoryStore.js";
 import {
+  readWebSessionLifecycle,
   readWebSessionPrePairingOutboundState,
   writeWebSessionLifecycleMetadata,
   writeWebSessionPrePairingOutboundMetadata,
@@ -28,6 +29,7 @@ export function webSessionMetadataPatch(metadata: unknown, patch: {
   };
 }) {
   const timestamp = nowIso();
+  const currentLifecycle = readWebSessionLifecycle(metadata);
   const lifecyclePatch: Parameters<typeof writeWebSessionLifecycleMetadata>[1] = {};
   if (patch.desiredState) lifecyclePatch.desiredState = patch.desiredState;
   if (patch.observedState) lifecyclePatch.observedState = patch.observedState;
@@ -43,9 +45,11 @@ export function webSessionMetadataPatch(metadata: unknown, patch: {
     lifecyclePatch.lastErrorAt = null;
     lifecyclePatch.reconnectCount = 0;
     lifecyclePatch.nextReconnectAt = null;
+    lifecyclePatch.disconnectIncidentStartedAt = null;
   }
   if (patch.observedState === "DISCONNECTED" || patch.observedState === "QR_REQUIRED") {
     lifecyclePatch.nextReconnectAt = null;
+    lifecyclePatch.disconnectIncidentStartedAt = null;
   }
   if (
     patch.observedState === "DISCONNECTED" ||
@@ -54,6 +58,13 @@ export function webSessionMetadataPatch(metadata: unknown, patch: {
     patch.observedState === "RECONNECTING"
   ) {
     lifecyclePatch.lastDisconnectedAt = timestamp;
+  }
+  if (
+    (patch.observedState === "RECONNECTING" || patch.observedState === "ERROR") &&
+    currentLifecycle.desiredState === "CONNECTED" &&
+    !currentLifecycle.disconnectIncidentStartedAt
+  ) {
+    lifecyclePatch.disconnectIncidentStartedAt = timestamp;
   }
   const next = writeWebSessionLifecycleMetadata(metadata, lifecyclePatch);
   if (patch.authorizationSnapshot) {
