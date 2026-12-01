@@ -5,6 +5,8 @@ import { createBaileysSocketFromModule } from "./baileysSocketFactory.js";
 test("baileys socket factory disables terminal QR and exposes safe event hooks", async () => {
   const handlers = new Map<string, (...args: never[]) => unknown>();
   const calls: Record<string, unknown>[] = [];
+  let baileysVersionFetchCount = 0;
+  let waWebVersionFetchCount = 0;
   const socket = {
     ev: {
       on(eventName: string, handler: (...args: never[]) => unknown) {
@@ -30,7 +32,14 @@ test("baileys socket factory disables terminal QR and exposes safe event hooks",
       calls.push(params);
       return socket;
     },
-    fetchLatestBaileysVersion: async () => ({ version: [2, 3000, 123456789] }),
+    fetchLatestBaileysVersion: async () => {
+      baileysVersionFetchCount += 1;
+      return { version: [2, 3000, 111111111] };
+    },
+    fetchLatestWaWebVersion: async () => {
+      waWebVersionFetchCount += 1;
+      return { version: [2, 3000, 123456789] };
+    },
   };
   const qrValues: string[] = [];
   let credentialsUpdated = false;
@@ -86,6 +95,8 @@ test("baileys socket factory disables terminal QR and exposes safe event hooks",
   assert.equal(calls[0]?.syncFullHistory, false);
   assert.equal("shouldSyncHistoryMessage" in (calls[0] ?? {}), false);
   assert.deepEqual(calls[0]?.version, [2, 3000, 123456789]);
+  assert.equal(waWebVersionFetchCount, 1);
+  assert.equal(baileysVersionFetchCount, 0);
   assert.deepEqual(calls[0]?.browser, ["Mac OS", "Desktop", "14.4.1"]);
   assert.equal(handlers.has("connection.update"), true);
   assert.equal(handlers.has("creds.update"), true);
