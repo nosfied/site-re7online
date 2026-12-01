@@ -65,9 +65,15 @@ autorização, ownership ou QR.
 
 `QR_REQUIRED`, inclusive conflito 440, continua fail-closed e sem reconnect
 automático. Disconnect administrativo continua terminal. Envio continua bloqueado
-sem conta e socket observados como `CONNECTED`. Alertas, grace period,
-deduplicação/retry SMTP, autenticação, transporte explícito Meta/Web e ausência de
-fallback silencioso permanecem cobertos pelas suítes existentes.
+sem conta e socket observados como `CONNECTED`. Autenticação, transporte explícito
+Meta/Web e ausência de fallback silencioso permanecem cobertos pelas suítes
+existentes.
+
+O [RCA de 01/12](WEB_SESSION_INCIDENT_RCA_2026-12-01.md) corrigiu uma conclusão
+documental desta qualificação: deduplicação e retry SMTP existem, mas o grace
+period do alerta recuperável não estava protegido. O timer era cancelado por
+`finishTerminal → onTerminal` a cada tentativa. A correção do alerta é uma frente
+preventiva pendente e não faz parte do cooldown já integrado.
 
 Não há migration, tabela, scheduler, serviço ou dependência nova. API e frontend
 aceitam o campo adicional de lifecycle, mas não dependem dele para autorizar envio.

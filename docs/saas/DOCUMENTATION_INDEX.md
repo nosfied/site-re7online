@@ -18,6 +18,9 @@
   — implementação integrada sem migration; prazo durável individual, contador
   consecutivo, reset validado e compatibilidade com ED74/A+B documentados; não
   equivale a deploy do worker.
+- [RCA da indisponibilidade coletiva Web Session](WEB_SESSION_INCIDENT_RCA_2026-12-01.md)
+  — cronologia sanitizada, gatilho indeterminado, reconnect storm, defeito do
+  alerta, recuperação natural e proposta preventiva ainda não implementada.
 - [Qualificação do control plane worker-only](WORKER_ONLY_CONTROL_PLANE_2026-11-30.md)
   — reutiliza pacote integral 3/3 e seleciona somente o worker, preservando
   API/frontend A+B, retorno ED74 e rollback durável #444; ainda não integrada nem

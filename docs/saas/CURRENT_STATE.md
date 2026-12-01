@@ -1,5 +1,25 @@
 # Estado canônico do Converta
 
+## Incidente coletivo Web Session — 30/11–01/12/2026
+
+**`RCA CONSOLIDADO / GATILHO INDETERMINADO / PRODUÇÃO RECUPERADA / PREVENÇÃO
+QUALIFICADA, NÃO IMPLEMENTADA`.** Quatro contas ficaram continuamente
+indisponíveis por aproximadamente 11h44–11h50. ED74 permaneceu selecionado e as
+sessões voltaram sem deploy, troca de autenticação ou QR. Não foi identificada via
+causal entre as operações Codex registradas e a VPS; a leitura privilegiada
+residual dos logs de sistema ficou inconclusiva porque `sudo -n` não estava
+disponível.
+
+O [RCA institucional](WEB_SESSION_INCIDENT_RCA_2026-12-01.md) confirma reconnect
+storm e um defeito no qual `finishTerminal → onTerminal` cancelava o timer do
+alerta antes do grace period. O PR #467 (cooldown) e o PR #469 (prioridade do
+resolvedor Web) estavam integrados, mas não selecionados no worker produtivo. A
+candidata anterior `236a527c` permanece inativa e superseded para o 405; a
+candidata emergencial `02a31a98` permanece instalada, inativa e disponível como
+contingência. A correção do alerta, o contrato explícito de resolução/fallback da
+versão e a detecção coletiva são proposta pendente; este registro não autoriza
+deploy nem retirement.
+
 ## Control plane worker-only — 30/11/2026
 
 **`QUALIFICADO EM BRANCH DE REVISÃO / NÃO INTEGRADO / NÃO IMPLANTADO`.** A
