@@ -205,22 +205,49 @@ export function createWebSessionAttemptTransitionCoordinator(params: {
     return result;
   }
 
-  function finalizeValidation(effect: () => Promise<"CONNECTED" | "TERMINATED">) {
-    return serialize(async () => {
-      if (phase !== "VALIDATING") return false;
-      const outcome = await effect();
-      phase = outcome;
-      if (outcome === "CONNECTED") reconnectCount = 0;
-      return true;
-    });
+  async function settleTerminal(
+    effect: () => Promise<void>,
+    cleanup?: () => Promise<void>
+  ) {
+    let terminalError: unknown;
+    try {
+      await effect();
+    } catch (error) {
+      terminalError = error;
+    }
+    try {
+      await cleanup?.();
+    } catch (error) {
+      terminalError ??= error;
+    }
+    phase = "TERMINATED";
+    if (terminalError) throw terminalError;
+    return true;
   }
 
   return {
-    beginValidation() {
+    validate(params: {
+      effect: () => Promise<"CONNECTED" | "TERMINATED">;
+      cleanup?: () => Promise<void>;
+    }) {
       return serialize(async () => {
         if (phase !== "OPENING" && phase !== "QR_REQUIRED") return false;
         phase = "VALIDATING";
-        return true;
+        let outcome: "CONNECTED" | "TERMINATED";
+        try {
+          outcome = await params.effect();
+        } catch (error) {
+          phase = "TERMINATING";
+          await settleTerminal(async () => { throw error; }, params.cleanup);
+          return true;
+        }
+        if (outcome === "CONNECTED") {
+          phase = "CONNECTED";
+          reconnectCount = 0;
+          return true;
+        }
+        phase = "TERMINATING";
+        return settleTerminal(async () => undefined, params.cleanup);
       });
     },
     markQrRequired(effect: () => Promise<void>) {
@@ -231,17 +258,11 @@ export function createWebSessionAttemptTransitionCoordinator(params: {
         return true;
       });
     },
-    finalizeValidation,
-    markConnected(effect: () => Promise<void>) {
-      return finalizeValidation(async () => {
-        await effect();
-        return "CONNECTED";
-      });
-    },
     timeout(params: {
       nowMs?: number;
       random?: () => number;
       effect: (runtimeState: ReturnType<typeof connectionOpenTimeoutRuntimeState>) => Promise<void>;
+      cleanup?: () => Promise<void>;
     }) {
       return serialize(async () => {
         if (phase !== "OPENING") return false;
@@ -252,9 +273,7 @@ export function createWebSessionAttemptTransitionCoordinator(params: {
           random: params.random,
         });
         reconnectCount = runtimeState.reconnectCount;
-        await params.effect(runtimeState);
-        phase = "TERMINATED";
-        return true;
+        return settleTerminal(() => params.effect(runtimeState), params.cleanup);
       });
     },
     disconnect(params: {
@@ -263,6 +282,7 @@ export function createWebSessionAttemptTransitionCoordinator(params: {
       nowMs?: number;
       random?: () => number;
       effect: (runtimeState: ReturnType<typeof resolveWebSessionDisconnectRuntimeState>) => Promise<void>;
+      cleanup?: () => Promise<void>;
     }) {
       return serialize(async () => {
         if (phase === "TERMINATING" || phase === "TERMINATED") return false;
@@ -275,18 +295,17 @@ export function createWebSessionAttemptTransitionCoordinator(params: {
           random: params.random,
         });
         reconnectCount = runtimeState.reconnectCount;
-        await params.effect(runtimeState);
-        phase = "TERMINATED";
-        return true;
+        return settleTerminal(() => params.effect(runtimeState), params.cleanup);
       });
     },
-    terminalFailure(effect: () => Promise<void>) {
+    terminalFailure(params: {
+      effect: () => Promise<void>;
+      cleanup?: () => Promise<void>;
+    }) {
       return serialize(async () => {
         if (phase === "TERMINATING" || phase === "TERMINATED") return false;
         phase = "TERMINATING";
-        await effect();
-        phase = "TERMINATED";
-        return true;
+        return settleTerminal(params.effect, params.cleanup);
       });
     },
     snapshot() {
@@ -1433,6 +1452,8 @@ async function connectWebSessionAccount(params: {
           reason: "connection_open_timeout",
         },
       });
+    },
+    cleanup: async () => {
       closeSocket();
       await finishTerminal();
     },
@@ -1490,6 +1511,8 @@ async function connectWebSessionAccount(params: {
           disconnectInfo,
           runtimeState,
         });
+      },
+      cleanup: async () => {
         if (options.closeSocket) closeSocket();
         await finishTerminal();
       },
@@ -1635,144 +1658,143 @@ async function connectWebSessionAccount(params: {
     },
     onConnected: async (connectedSocket) => {
       clearConnectionOpenTimer();
-      if (!await transitions.beginValidation()) return;
-      inboundCutoverAt = new Date();
-      clearWebSessionQrForRuntime(params.account.id);
-      await auth.save();
-      const observedIdentity = extractWebSessionObservedIdentity({
-        user: connectedSocket.user,
-        creds: auth.state.creds,
-      });
-      const identityLockScope = observedIdentity
-        ? `web-session-identity:${observedIdentity}`
-        : `web-session-identity:missing:${params.account.id}`;
-      const reconciliationAttempt = await withDedicatedPgAdvisoryLock({
-        scope: identityLockScope,
-        onBlocked: async (lock) => {
-          logger.warn({
-            event: "whatsapp.web.identity.lock_skipped",
-            ...webSessionLogAccount(params.account),
-            lockHash: lock.lockHash,
+      await transitions.validate({
+        effect: async () => {
+          inboundCutoverAt = new Date();
+          clearWebSessionQrForRuntime(params.account.id);
+          await auth.save();
+          const observedIdentity = extractWebSessionObservedIdentity({
+            user: connectedSocket.user,
+            creds: auth.state.creds,
           });
-        },
-        run: async () => reconcileWebSessionObservedIdentity({
-          prisma: params.prisma,
-          accountId: params.account.id,
-          observedIdentity,
-          expectedIdentity: readExpectedWebSessionIdentity(params.account.metadata),
-          requestId: `web-session-identity:${params.account.id}:${Date.now()}`,
-          source: "worker_connected",
-        }),
-      });
-      const reconciliation = reconciliationAttempt.ok
-        ? reconciliationAttempt.value
-        : { ok: false as const, error: "web_session_identity_lock_unavailable" as const };
-      if (!reconciliation.ok) {
-        await transitions.terminalFailure(async () => {
-          await authStore.discardPersisted?.({
-            tenantKey: params.account.tenantKey,
-            channelAccountId: params.account.channelAccountId,
-          });
-          await markWebSessionRuntimeState({
-            prisma: params.prisma,
-            accountId: params.account.id,
-            observedState: "ERROR",
-            status: "error",
-            errorCode: reconciliation.error,
-          });
-          await recordWebSessionWorkerEvent({
-            prisma: params.prisma,
-            account: params.account,
-            requestSuffix: `identity-${reconciliation.error}`,
-            eventName: "whatsapp.web_session.error",
-            payloadJson: {
-              channel: "whatsapp",
-              provider: "web_session",
-              ...accountEventRef(params.account),
-              reason: reconciliation.error,
-              conflict: reconciliation.error === "web_session_identity_conflict",
+          const identityLockScope = observedIdentity
+            ? `web-session-identity:${observedIdentity}`
+            : `web-session-identity:missing:${params.account.id}`;
+          const reconciliationAttempt = await withDedicatedPgAdvisoryLock({
+            scope: identityLockScope,
+            onBlocked: async (lock) => {
+              logger.warn({
+                event: "whatsapp.web.identity.lock_skipped",
+                ...webSessionLogAccount(params.account),
+                lockHash: lock.lockHash,
+              });
             },
+            run: async () => reconcileWebSessionObservedIdentity({
+              prisma: params.prisma,
+              accountId: params.account.id,
+              observedIdentity,
+              expectedIdentity: readExpectedWebSessionIdentity(params.account.metadata),
+              requestId: `web-session-identity:${params.account.id}:${Date.now()}`,
+              source: "worker_connected",
+            }),
           });
-          if (reconciliation.error === "web_session_identity_mismatch") {
+          const reconciliation = reconciliationAttempt.ok
+            ? reconciliationAttempt.value
+            : { ok: false as const, error: "web_session_identity_lock_unavailable" as const };
+          if (!reconciliation.ok) {
+            await authStore.discardPersisted?.({
+              tenantKey: params.account.tenantKey,
+              channelAccountId: params.account.channelAccountId,
+            });
+            await markWebSessionRuntimeState({
+              prisma: params.prisma,
+              accountId: params.account.id,
+              observedState: "ERROR",
+              status: "error",
+              errorCode: reconciliation.error,
+            });
             await recordWebSessionWorkerEvent({
               prisma: params.prisma,
               account: params.account,
-              requestSuffix: "identity-mismatch",
-              eventName: "whatsapp.web.number.mismatch",
+              requestSuffix: `identity-${reconciliation.error}`,
+              eventName: "whatsapp.web_session.error",
               payloadJson: {
                 channel: "whatsapp",
                 provider: "web_session",
                 ...accountEventRef(params.account),
-                expected: reconciliation.expectedIdentityMasked,
-                observed: reconciliation.observedIdentityMasked,
+                reason: reconciliation.error,
+                conflict: reconciliation.error === "web_session_identity_conflict",
               },
             });
+            if (reconciliation.error === "web_session_identity_mismatch") {
+              await recordWebSessionWorkerEvent({
+                prisma: params.prisma,
+                account: params.account,
+                requestSuffix: "identity-mismatch",
+                eventName: "whatsapp.web.number.mismatch",
+                payloadJson: {
+                  channel: "whatsapp",
+                  provider: "web_session",
+                  ...accountEventRef(params.account),
+                  expected: reconciliation.expectedIdentityMasked,
+                  observed: reconciliation.observedIdentityMasked,
+                },
+              });
+            }
+            return "TERMINATED";
           }
-          closeSocket();
-          await finishTerminal();
-        });
-        return;
-      }
-      await transitions.finalizeValidation(async () => {
-        const promotion = await authStore.promote({
-          tenantKey: params.account.tenantKey,
-          channelAccountId: reconciliation.channelAccountId,
-        });
-        if (!promotion.ok) {
+          const promotion = await authStore.promote({
+            tenantKey: params.account.tenantKey,
+            channelAccountId: reconciliation.channelAccountId,
+          });
+          if (!promotion.ok) {
+            await markWebSessionRuntimeState({
+              prisma: params.prisma,
+              accountId: params.account.id,
+              observedState: "ERROR",
+              status: "error",
+              errorCode: promotion.error,
+            });
+            await recordWebSessionWorkerEvent({
+              prisma: params.prisma,
+              account: params.account,
+              requestSuffix: `identity-promotion-${promotion.error}`,
+              eventName: "whatsapp.web_session.error",
+              payloadJson: {
+                channel: "whatsapp",
+                provider: "web_session",
+                ...accountEventRef(params.account),
+                reason: promotion.error,
+              },
+            });
+            return "TERMINATED";
+          }
+          effectiveAccount = {
+            ...effectiveAccount,
+            channelAccountId: reconciliation.channelAccountId,
+          };
+          if (activeConnections.get(params.account.id) === params.activeConnection) {
+            params.activeConnection.channelAccountId = reconciliation.channelAccountId;
+          }
           await markWebSessionRuntimeState({
             prisma: params.prisma,
             accountId: params.account.id,
-            observedState: "ERROR",
-            status: "error",
-            errorCode: promotion.error,
+            observedState: "CONNECTED",
+            status: "connected",
           });
           await recordWebSessionWorkerEvent({
             prisma: params.prisma,
-            account: params.account,
-            requestSuffix: `identity-promotion-${promotion.error}`,
-            eventName: "whatsapp.web_session.error",
+            account: effectiveAccount,
+            requestSuffix: "connected",
+            eventName: "whatsapp.web_session.connected",
             payloadJson: {
               channel: "whatsapp",
               provider: "web_session",
-              ...accountEventRef(params.account),
-              reason: promotion.error,
+              ...accountEventRef(effectiveAccount),
+              identityAction: reconciliation.action,
             },
           });
+          await safeCloseWebSessionDisconnectAlert({
+            prisma: params.prisma,
+            account: effectiveAccount,
+            observedState: "CONNECTED",
+          });
+          return "CONNECTED";
+        },
+        cleanup: async () => {
           closeSocket();
           await finishTerminal();
-          return "TERMINATED";
-        }
-        effectiveAccount = {
-          ...effectiveAccount,
-          channelAccountId: reconciliation.channelAccountId,
-        };
-        if (activeConnections.get(params.account.id) === params.activeConnection) {
-          params.activeConnection.channelAccountId = reconciliation.channelAccountId;
-        }
-        await markWebSessionRuntimeState({
-          prisma: params.prisma,
-          accountId: params.account.id,
-          observedState: "CONNECTED",
-          status: "connected",
-        });
-        await recordWebSessionWorkerEvent({
-          prisma: params.prisma,
-          account: effectiveAccount,
-          requestSuffix: "connected",
-          eventName: "whatsapp.web_session.connected",
-          payloadJson: {
-            channel: "whatsapp",
-            provider: "web_session",
-            ...accountEventRef(effectiveAccount),
-            identityAction: reconciliation.action,
-          },
-        });
-        await safeCloseWebSessionDisconnectAlert({
-          prisma: params.prisma,
-          account: effectiveAccount,
-          observedState: "CONNECTED",
-        });
-        return "CONNECTED";
+        },
       });
     },
     onDisconnected: async (reason) => {
@@ -1780,13 +1802,15 @@ async function connectWebSessionAccount(params: {
     },
   }).catch(async (error) => {
     clearConnectionOpenTimer();
-    await transitions.terminalFailure(async () => {
-      await markWebSessionRuntimeState({
-        prisma: params.prisma,
-        accountId: params.account.id,
-        ...initializationFailureRuntimeState(error),
-      });
-      await finishTerminal();
+    await transitions.terminalFailure({
+      effect: async () => {
+        await markWebSessionRuntimeState({
+          prisma: params.prisma,
+          accountId: params.account.id,
+          ...initializationFailureRuntimeState(error),
+        });
+      },
+      cleanup: finishTerminal,
     });
   });
   if (activeConnections.get(params.account.id) === params.activeConnection) {

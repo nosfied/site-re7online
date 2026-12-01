@@ -209,11 +209,13 @@ test("web session real attempt coordinator resets a high counter before the same
   };
   const transitions = createWebSessionAttemptTransitionCoordinator({ reconnectCount: 401 });
 
-  assert.equal(await transitions.beginValidation(), true);
-  assert.equal(await transitions.markConnected(async () => {
-    metadata = webSessionMetadataPatch(metadata, {
-      observedState: "CONNECTED",
-    });
+  assert.equal(await transitions.validate({
+    effect: async () => {
+      metadata = webSessionMetadataPatch(metadata, {
+        observedState: "CONNECTED",
+      });
+      return "CONNECTED";
+    },
   }), true);
   assert.equal(readWebSessionLifecycle(metadata).reconnectCount, 0);
   assert.equal(readWebSessionLifecycle(metadata).nextReconnectAt, null);
@@ -278,11 +280,14 @@ test("web session real attempt coordinator orders CONNECTED persistence before a
   const connectedBlocked = new Promise<void>((resolve) => { releaseConnected = resolve; });
   const writes: string[] = [];
   const transitions = createWebSessionAttemptTransitionCoordinator({ reconnectCount: 825 });
-  assert.equal(await transitions.beginValidation(), true);
-
-  const connected = transitions.markConnected(async () => {
-    writes.push("connected:0");
-    await connectedBlocked;
+  const connected = transitions.validate({
+    effect: async () => {
+      writes.push("validation:auth-save");
+      await connectedBlocked;
+      writes.push("validation:identity-reconcile");
+      writes.push("connected:0");
+      return "CONNECTED";
+    },
   });
   const disconnected = transitions.disconnect({
     classification: "reconnectable",
@@ -297,7 +302,82 @@ test("web session real attempt coordinator orders CONNECTED persistence before a
 
   assert.equal(await connected, true);
   assert.equal(await disconnected, true);
-  assert.deepEqual(writes, ["connected:0", "disconnected:1:2026-11-30T12:00:15.000Z"]);
+  assert.deepEqual(writes, [
+    "validation:auth-save",
+    "validation:identity-reconcile",
+    "connected:0",
+    "disconnected:1:2026-11-30T12:00:15.000Z",
+  ]);
+});
+
+test("web session validation owns auth persistence and identity reconciliation until its linearized outcome", async () => {
+  let releaseSave!: () => void;
+  const saveBlocked = new Promise<void>((resolve) => { releaseSave = resolve; });
+  const effects: string[] = [];
+  const transitions = createWebSessionAttemptTransitionCoordinator({ reconnectCount: 9 });
+
+  const validation = transitions.validate({
+    effect: async () => {
+      effects.push("auth.save:start");
+      await saveBlocked;
+      effects.push("auth.save:done");
+      effects.push("identity:reconciled");
+      return "CONNECTED";
+    },
+  });
+  const administrativeStop = transitions.disconnect({
+    classification: "terminal_manual",
+    stillRequested: false,
+    effect: async () => { effects.push("administrative:disconnected"); },
+  });
+  releaseSave();
+
+  assert.equal(await validation, true);
+  assert.equal(await administrativeStop, true);
+  assert.deepEqual(effects, [
+    "auth.save:start",
+    "auth.save:done",
+    "identity:reconciled",
+    "administrative:disconnected",
+  ]);
+  assert.deepEqual(transitions.snapshot(), { phase: "TERMINATED", reconnectCount: 0 });
+});
+
+test("web session terminal effect failures always release ownership and cannot retain TERMINATING", async () => {
+  for (const kind of ["timeout", "disconnect", "terminalFailure", "validation"] as const) {
+    const transitions = createWebSessionAttemptTransitionCoordinator({ reconnectCount: 2 });
+    const cleanup: string[] = [];
+    const failure = new Error(`${kind}_effect_failed`);
+    let operation: Promise<boolean>;
+    if (kind === "timeout") {
+      operation = transitions.timeout({
+        effect: async () => { throw failure; },
+        cleanup: async () => { cleanup.push(kind); },
+      });
+    } else if (kind === "disconnect") {
+      operation = transitions.disconnect({
+        classification: "reconnectable",
+        stillRequested: true,
+        effect: async () => { throw failure; },
+        cleanup: async () => { cleanup.push(kind); },
+      });
+    } else if (kind === "terminalFailure") {
+      operation = transitions.terminalFailure({
+        effect: async () => { throw failure; },
+        cleanup: async () => { cleanup.push(kind); },
+      });
+    } else {
+      operation = transitions.validate({
+        effect: async () => { throw failure; },
+        cleanup: async () => { cleanup.push(kind); },
+      });
+    }
+
+    await assert.rejects(operation, failure);
+    assert.deepEqual(cleanup, [kind]);
+    assert.equal(transitions.snapshot().phase, "TERMINATED");
+    assert.equal(await transitions.terminalFailure({ effect: async () => undefined }), false);
+  }
 });
 
 test("web session terminal transitions preserve admin disconnect, QR_REQUIRED and initialization ERROR", async () => {

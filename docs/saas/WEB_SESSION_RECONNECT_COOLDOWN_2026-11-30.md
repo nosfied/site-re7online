@@ -81,6 +81,40 @@ um membro JSON desconhecido e preservado, enquanto o worker antigo mantém seu
 comportamento anterior sem falhar. O cooldown não é prometido durante esse retorno,
 mas nenhum schema ou estado administrativo se torna incompatível.
 
+A comparação foi feita contra os objetos Git reais, não somente contra a fixture
+da candidata. A+B `5c67aee49ace8d16a4f69b6c7a4379bfa92a1f56` e ED74
+`ed74c483b35c6cfebbdaa1a0a16e233101c46dd4` possuem os mesmos blobs históricos:
+`webSessionLifecycle.ts` `aaafe4b790a1bb467afa500095a07389964bd1b9`,
+`webSessionConnectionAdmin.ts` `ed258c39bb15d5e137dcbbf33867ea9841b17b1a` e
+`webSessionConnectionRuntime.ts` `094b9e018ddb1a0b4e40cc6a8a0d1bb61f6ec74b`.
+O escritor histórico combina `existingWebSession` antes do estado conhecido; por
+isso preserva `nextReconnectAt` quando ED74 volta a escrever. A ação administrativa
+de A+B preserva o mesmo objeto e muda somente o desejo/estado para
+`CONNECTED/CONNECTING`; a candidata reconhece `CONNECTING` como nova tentativa,
+zera o contador capturado e, após conexão validada, persiste contador zero e prazo
+nulo. Assim, rollback para ED74 apenas suspende a garantia de cooldown; não perde a
+metadata, e a promoção posterior da candidata a retoma sem depender de bytes novos
+de API ou frontend.
+
+## Propriedade assíncrona da tentativa
+
+`auth.save()`, extração/reconciliação da identidade, promoção do auth staging e a
+persistência de `CONNECTED` pertencem à mesma transição linearizada
+`validate()`. Timeout, disconnect e encerramento administrativo entram na mesma fila
+somente para esta tentativa; handlers de mensagens e operações alheias não são
+serializados. O advisory lock de identidade e o staging por tenant/conta já
+protegiam concorrência e publicação, mas não substituíam essa propriedade de
+lifecycle. Uma tentativa sucessora só pode nascer depois de `finishTerminal()`
+retirar a tentativa corrente por identidade de objeto e liberar seu advisory lock.
+
+Toda transição terminal usa cleanup em caminho `finally` equivalente: mesmo se a
+persistência de timeout, disconnect, falha terminal ou validação lançar, o socket é
+fechado, a tentativa/lock é liberada e a fase chega a `TERMINATED`. A exceção
+original continua visível para a classificação e observabilidade; ela não é
+reclassificada como retry genérico. Regressões específicas comprovam cleanup único,
+ausência de `TERMINATING` residual, negação de segunda terminação e ordenação
+determinística entre validação e encerramento administrativo.
+
 ## Provas antes da integração
 
 As regressões usam relógio e aleatoriedade controlados e o mesmo coordenador
