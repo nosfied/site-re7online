@@ -507,6 +507,15 @@ function handleWebSessionDisconnectAlert(params: {
         observedState: params.runtimeState.observedState,
         disconnectInfo: params.disconnectInfo,
         reconnectStatus,
+        revalidateBeforeAttempt: async () => {
+          const current = await params.prisma.channelAccount.findUnique({
+            where: { id: params.account.id },
+            select: { enabled: true, runtimeEnabled: true, metadata: true },
+          });
+          if (!current || !current.enabled || !current.runtimeEnabled) return false;
+          const lifecycle = readWebSessionLifecycle(current.metadata);
+          return lifecycle.desiredState === "CONNECTED" && lifecycle.observedState === "QR_REQUIRED";
+        },
       });
     } catch (error) {
       logger.warn({

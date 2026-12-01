@@ -8,7 +8,10 @@ autoridade temporal dos alertas tenant/account-scoped, endurece a resolução da
 versão Web e acrescenta monitoramento funcional coletivo sanitizado. A mudança
 exige futuramente API+worker; frontend permanece sem alteração. Políticas Meta,
 roteamento puro/híbrido, fallback, billing e configurações tenant foram preservadas
-e protegidas por regressões. Produção continua em API/frontend A+B e worker ED74.
+e protegidas por regressões. A revisão R2 separa claim, tentativa SMTP e resultado,
+recupera claim abandonada, preserva o teto durável de três tentativas e bloqueia
+retry quando a entrega é ambígua. Produção continua em API/frontend A+B e worker
+ED74.
 
 ## Incidente coletivo Web Session — 30/11–01/12/2026
 

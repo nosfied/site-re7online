@@ -151,8 +151,18 @@ export async function runWebSessionAvailabilityMonitorOnce(params: {
         },
         reconnectStatus: "falhou",
         detectedAt: current.incidentStartedAt,
+        revalidateBeforeAttempt: async () => Boolean(await revalidateAvailabilityObservation({
+          prisma: params.prisma,
+          observation: current,
+          nowMs: params.nowMs ?? Date.now(),
+        })),
       });
-      if (!result.sent && result.reason !== "deduped" && result.reason !== "no_recipients") {
+      if (
+        !result.sent &&
+        result.reason !== "deduped" &&
+        result.reason !== "no_recipients" &&
+        result.reason !== "incident_no_longer_current"
+      ) {
         deliveryFailures += 1;
       }
     } catch (error) {

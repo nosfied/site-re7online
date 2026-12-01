@@ -69,13 +69,23 @@ function createFixture(accounts: Account[]) {
       }),
     },
     event: {
-      findMany: async ({ where, take }: {
-        where: { clientId: string; eventName: { in: string[] } };
-        take: number;
+      findMany: async ({ where }: {
+        where: {
+          clientId: string;
+          eventName: { in: string[] };
+          payloadJson?: { path: string[]; equals: string };
+        };
       }) => events
-        .filter((event) => event.clientId === where.clientId && where.eventName.in.includes(event.eventName))
-        .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime())
-        .slice(0, take),
+        .filter((event) => {
+          if (event.clientId !== where.clientId || !where.eventName.in.includes(event.eventName)) return false;
+          const filter = where.payloadJson;
+          if (!filter) return true;
+          const value = filter.path.reduce<unknown>((current, key) => (
+            current && typeof current === "object" ? (current as Record<string, unknown>)[key] : undefined
+          ), event.payloadJson);
+          return value === filter.equals;
+        })
+        .sort((left, right) => right.createdAt.getTime() - left.createdAt.getTime()),
       create: async ({ data }: { data: Omit<(typeof events)[number], "id" | "createdAt"> }) => {
         if (events.some((event) =>
           event.clientId === data.clientId && event.eventName === data.eventName && event.requestId === data.requestId

@@ -2,7 +2,7 @@
 
 **Estado:** `IMPLEMENTADO EM BRANCH DE REVISÃO / NÃO INTEGRADO / NÃO IMPLANTADO`
 
-**Baseline:** `02a31a98ba9126d50159cf841a070cf31daf13e4`
+**Baseline canônica:** `fdc83826e96da3ee42f40c727dabe0b733bbe55a`
 
 **Produção preservada:** API/frontend A+B, worker ED74 e rollback #444.
 
@@ -55,16 +55,27 @@ o prazo porque o início vive na metadata persistida.
 
 Antes de emitir, o monitor reabre o registro e exige que tenant/conta, desejo,
 estado, habilitação e `disconnectIncidentStartedAt` ainda correspondam ao snapshot.
-Recuperação, QR, disconnect administrativo ou incidente sucessor tornam o snapshot
-obsoleto. Uma claim durável e única no ledger de eventos arbitra observadores
-concorrentes. Ela fornece deduplicação lógica; não promete entrega SMTP exatamente
-uma vez quando o servidor remoto aceitou a mensagem mas a confirmação se tornou
-ambígua.
+Recuperação, QR, disconnect administrativo, desativação ou incidente sucessor
+tornam o snapshot obsoleto. Cada evento carrega a geração durável do incidente.
+A consulta PostgreSQL filtra `fingerprint` no JSON antes de ordenar, portanto
+eventos de outras contas do mesmo tenant não podem ocultar a autoridade procurada.
 
-O orçamento SMTP é de no máximo três tentativas no incidente. Exaustão publica
-`web_session.disconnect_alert.retry_exhausted`, que sobrevive a ciclos e restart e
-impede orçamento ilimitado a cada 15 segundos. Falha de persistência ou entrega
-vira métrica e alerta interno; não é tratada como sucesso.
+`claimed` registra apenas a aquisição lógica e não é evidência de tentativa nem de
+entrega. Uma claim sem `attempt` é recuperável após restart. O `attempt` com
+`requestId` determinístico faz a admissão SMTP por CAS entre emissores concorrentes;
+uma tentativa iniciada sem resultado durável fica bloqueada como entrega ambígua e
+jamais é reenviada automaticamente. O estado distingue falha comprovadamente
+retryable, falha terminal, resultado ambíguo, entrega confirmada, cancelamento por
+geração obsoleta, orçamento esgotado e fechamento do incidente. Não há promessa de
+SMTP exactly-once.
+
+O orçamento SMTP é de no máximo três tentativas iniciadas no incidente e é
+reconstruído dos eventos após restart. Somente falhas comprovadamente anteriores à
+entrega consomem retry; timeout/socket após admissão é ambíguo e terminal. Exaustão
+publica `web_session.disconnect_alert.retry_exhausted`, que impede orçamento
+ilimitado a cada 15 segundos. A geração é reaberta antes da admissão e imediatamente
+antes do sender, além de cada retry. Falha de persistência ou entrega vira métrica e
+alerta interno; não é tratada como sucesso.
 Callbacks obsoletos continuam subordinados à propriedade da tentativa integrada
 pelo PR #467.
 
@@ -147,12 +158,15 @@ e preservado sem seleção. Essa conclusão não autoriza build ou deploy.
 
 ## Provas e próxima fronteira
 
-As regressões cobrem lifecycle, restart, múltiplas tentativas, identidade com
-`id != channelAccountId`, claim concorrente, orçamento SMTP terminal, recovery,
-novo incidente, snapshot obsoleto, QR, disconnect administrativo, isolamento entre
-contas/tenants, falhas do alerta, sequência coletiva 0→4→2→0→novo incidente e o
-caminho 405 realista classificação→persistência→monitor→alerta. As suites históricas
-cobrem transporte puro/híbrido, janela, billing e configuração de tenant.
+As regressões cobrem lifecycle, restart, identidade com `id != channelAccountId`,
+claim abandonada antes de SMTP, admissão concorrente por CAS, retomada após falha
+retryable, teto acumulado de três tentativas, resultado ambíguo sem resend,
+recuperação antes da primeira emissão e durante o retry, incidente sucessor,
+snapshot obsoleto, mais de 25 eventos intervenientes de outras contas, QR,
+disconnect administrativo, isolamento entre contas/tenants, falhas do alerta,
+sequência coletiva 0→4→2→0→novo incidente e o caminho 405 realista
+classificação→persistência→monitor→alerta. As suites históricas cobrem transporte
+puro/híbrido, janela, billing e configuração de tenant.
 
 Após CI e revisão arquitetural independente, a próxima fronteira legítima é decisão
 do Owner sobre integração. Build de release, instalação e promoção exigem autoridade
