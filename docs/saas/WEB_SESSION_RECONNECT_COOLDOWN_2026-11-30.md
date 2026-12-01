@@ -39,12 +39,27 @@ nem bloquear outras contas do mesmo tenant ou de tenants diferentes.
 Esses valores são parâmetros internos operacionais do Converta. Não representam
 limite, penalidade, janela ou requisito imposto pelo WhatsApp.
 
-Timeout de abertura, falha de inicialização e desconexão reconectável produzem o
-mesmo estado `RECONNECTING/pending` e uma nova janela durável. Um guard single-use
-impede que callbacks duplicados do mesmo socket incrementem ou reprograme o ciclo.
-Locks PostgreSQL dedicados e a proteção de socket ativo permanecem inalterados.
-Uma ação administrativa explícita de conexão inicia um ciclo novo, zerando o
-contador e o prazo anteriores sem relaxar autorização, ownership ou QR.
+Cada encerramento preserva a classificação de sua autoridade. Timeout de abertura e desconexão
+explicitamente reconectável produzem `RECONNECTING/pending` e uma nova janela
+durável. Exceções genéricas de importação, configuração, storage, autenticação ou
+criação do socket preservam o contrato anterior `ERROR/error`; elas não são
+convertidas em retry automático sem autoridade nominal. Identidade inválida,
+conflito ou falha de promoção também permanecem terminais.
+
+Uma coordenação serial por tentativa arbitra timeout, QR, validação de identidade,
+`CONNECTED`, desconexão e falha terminal antes de qualquer escrita assíncrona. O
+contador usado pelo callback pertence ao ciclo vivo: depois de `CONNECTED`, uma
+desconexão do mesmo socket inicia novamente em `reconnectCount=1`, mesmo que a
+tentativa tenha começado com metadata histórico elevado. Callbacks duplicados ou
+obsoletos não podem reprogramar o prazo, sobrescrever o ciclo nem retirar/reliberar
+o socket de uma tentativa sucessora. Locks PostgreSQL dedicados e a proteção de
+socket ativo permanecem inalterados.
+
+Uma ação administrativa explícita de conexão inicia um ciclo novo. Quando a API
+A+B instalada produz o estado histórico `CONNECTING`, o worker candidato trata a
+tentativa como contador zero; a integração futura do mesmo código também remove o
+contador e o prazo diretamente no escritor administrativo, sem relaxar
+autorização, ownership ou QR.
 
 ## Preservações e compatibilidade
 
@@ -59,14 +74,23 @@ aceitam o campo adicional de lifecycle, mas não dependem dele para autorizar en
 A alteração é compatível com API/frontend A+B e não modifica o contrato durável do
 Inbox integrado pelo PR #464.
 
+A promoção pode ser exclusiva do worker. A API/frontend A+B `5c67aee4` continua
+capaz de solicitar conexão com metadata histórico sem `nextReconnectAt`; o worker
+candidato normaliza sua ausência. No retorno ao ED74, o campo adicional permanece
+um membro JSON desconhecido e preservado, enquanto o worker antigo mantém seu
+comportamento anterior sem falhar. O cooldown não é prometido durante esse retorno,
+mas nenhum schema ou estado administrativo se torna incompatível.
+
 ## Provas antes da integração
 
-As regressões usam relógio e aleatoriedade controlados para provar crescimento,
-teto, bloqueio antes do prazo, elegibilidade no prazo, isolamento entre contas,
-restart, contador histórico elevado, reset e callback duplicado. As suítes reais
-de lifecycle, administração, outbound, alertas, identidade, locks, socket e
-transporte preservam QR_REQUIRED, 440, ações administrativas, envio bloqueado e
-isolamento multitenant.
+As regressões usam relógio e aleatoriedade controlados e o mesmo coordenador
+consumido pelos callbacks reais. Elas provam crescimento, teto, bloqueio antes do
+prazo, elegibilidade no prazo, isolamento entre contas, restart, tentativa iniciada
+com contador 401, reset persistido, primeira falha posterior em 1, progressão
+seguinte em 2, timeout concorrente, `CONNECTED` concorrente, callback duplicado e
+proteção da tentativa sucessora. As suítes reais de lifecycle, administração,
+outbound, alertas, identidade, locks, socket e transporte preservam QR_REQUIRED,
+440, ações administrativas, envio bloqueado e isolamento multitenant.
 
 O workflow canônico também instala, compila e testa explicitamente
 `apps/whatsapp-web-worker`. Nenhum teste desta frente abre sessão real, gera QR,
