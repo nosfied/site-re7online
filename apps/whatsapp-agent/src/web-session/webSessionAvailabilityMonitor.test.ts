@@ -233,7 +233,9 @@ test("monitor uses immutable account identity and worker closure opens the next 
   const accounts = [accountA({ channelAccountId: "business-reference-different-from-id" })];
   const fixture = createFixture(accounts);
   const sent: unknown[] = [];
-  setWebSessionDisconnectAlertSenderForTests(async (message) => sent.push(message));
+  setWebSessionDisconnectAlertSenderForTests(async (message) => {
+    sent.push(message);
+  });
   await runWebSessionAvailabilityMonitorOnce({
     prisma: fixture.prisma as never,
     nowMs: Date.parse("2026-12-01T12:03:00.000Z"),
@@ -275,7 +277,9 @@ test("stale monitor snapshot cannot alert after worker recovery or administrativ
     };
   };
   const sent: unknown[] = [];
-  setWebSessionDisconnectAlertSenderForTests(async (message) => sent.push(message));
+  setWebSessionDisconnectAlertSenderForTests(async (message) => {
+    sent.push(message);
+  });
   await runWebSessionAvailabilityMonitorOnce({ prisma: fixture.prisma as never, nowMs: Date.parse("2026-12-01T12:03:00.000Z") });
   mode = "administrative";
   await runWebSessionAvailabilityMonitorOnce({ prisma: fixture.prisma as never, nowMs: Date.parse("2026-12-01T12:03:15.000Z") });

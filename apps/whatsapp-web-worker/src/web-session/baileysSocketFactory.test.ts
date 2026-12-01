@@ -185,7 +185,9 @@ test("Baileys 405 flows through socket classification, persistence, monitor and 
     },
   };
   const sent: unknown[] = [];
-  setWebSessionDisconnectAlertSenderForTests(async (message) => sent.push(message));
+  setWebSessionDisconnectAlertSenderForTests(async (message) => {
+    sent.push(message);
+  });
   t.after(() => setWebSessionDisconnectAlertSenderForTests(null));
 
   await createBaileysSocketFromModule({
