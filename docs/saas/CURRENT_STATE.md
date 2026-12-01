@@ -1,5 +1,15 @@
 # Estado canônico do Converta
 
+## Resiliência Web Session — 01/12/2026
+
+**`IMPLEMENTADO EM BRANCH DE REVISÃO / NÃO INTEGRADO / NÃO IMPLANTADO`.** A
+[frente consolidada](WEB_SESSION_RESILIENCE_2026-12-01.md) torna durável a
+autoridade temporal dos alertas tenant/account-scoped, endurece a resolução da
+versão Web e acrescenta monitoramento funcional coletivo sanitizado. A mudança
+exige futuramente API+worker; frontend permanece sem alteração. Políticas Meta,
+roteamento puro/híbrido, fallback, billing e configurações tenant foram preservadas
+e protegidas por regressões. Produção continua em API/frontend A+B e worker ED74.
+
 ## Control plane worker-only — 30/11/2026
 
 **`QUALIFICADO EM BRANCH DE REVISÃO / NÃO INTEGRADO / NÃO IMPLANTADO`.** A
