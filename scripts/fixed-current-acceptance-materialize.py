@@ -123,7 +123,8 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
             not all(isinstance(binding.get(name), str)
                     for name in ("release", "target", "controlPlane")) or
             binding.get("components") not in (
-                ["api"], ["api", "frontend"], ["api", "frontend", "worker"]
+                ["api"], ["api", "frontend"], ["worker"],
+                ["api", "frontend", "worker"]
             )):
         raise Denied("request_binding")
     root = Path(value["transactionRoot"])

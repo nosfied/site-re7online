@@ -5435,14 +5435,21 @@ def _fixed_current_activation_evidence(
     rollback = manifest.get("rollbackReleases")
     previous = journal.get("previous", {}).get("releases")
     selections = journal.get("preflight", {}).get("selections")
+    historical_components = (
+        isinstance(components, list) and components and
+        len(components) == len(set(components)) and
+        all(item in {"api", "frontend"} for item in components)
+    )
+    worker_components = components in (["worker"], ["api", "frontend", "worker"])
+    payload_components = ({"api", "frontend", "worker"}
+                          if worker_components else {"api", "frontend"})
     if (not isinstance(binding, dict) or
             binding.get("runtimeManifestSha256") != manifest_sha or
             not isinstance(components, list) or component not in components or
-            any(item not in {"api", "frontend"} for item in components) or
-            len(components) != len(set(components)) or
+            not (historical_components or worker_components) or
             not isinstance(candidate, str) or candidate not in source["activeReleases"] or
             not isinstance(rollback, dict) or not isinstance(previous, dict) or
-            not isinstance(selections, dict) or set(selections) != {"api", "frontend"}):
+            not isinstance(selections, dict) or set(selections) != payload_components):
         deny("release_reconciliation_activation_identity")
     selected = selections.get(component)
     release = selected.get("releaseId") if isinstance(selected, dict) else None
@@ -5562,11 +5569,16 @@ def _frontend_only_activation_evidence(
 
 def _activation_selection(value: Any, source: dict[str, list[str]],
                           release_root: Path) -> tuple[dict[str, str], dict[str, Any]]:
-    if not isinstance(value, dict) or set(value) != {"api", "frontend"}:
+    source_components = set(source.get("immediateRollbackReleases", {}))
+    expected_components = ({"api", "frontend", "worker"}
+                           if "worker" in source_components else {"api", "frontend"})
+    if not isinstance(value, dict) or set(value) != expected_components:
         deny("release_reconciliation_activation_schema")
     immediate: dict[str, str] = {}
     normalized: dict[str, Any] = {}
-    for component in ("api", "frontend"):
+    for component in ("api", "frontend", "worker"):
+        if component not in expected_components:
+            continue
         evidence = value.get(component)
         if (component == "frontend" and isinstance(evidence, dict) and
                 evidence.get("kind") == "FRONTEND_ONLY_V1"):

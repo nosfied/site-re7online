@@ -156,8 +156,9 @@ STATES = {
     "ROLLING_BACK", "ROLLED_BACK", "FAILED",
 }
 COMPONENTS = ("api", "frontend")
+WORKER_ONLY_COMPONENTS = ("worker",)
 THREE_COMPONENTS = ("api", "frontend", "worker")
-SUPPORTED_COMPONENT_SETS = (("api",), COMPONENTS, THREE_COMPONENTS)
+SUPPORTED_COMPONENT_SETS = (("api",), COMPONENTS, WORKER_ONLY_COMPONENTS, THREE_COMPONENTS)
 STABLE = {
     "api": Path("/opt/re7online/current/api"),
     "frontend": Path("/opt/re7online/current/frontend"),
@@ -851,7 +852,7 @@ class Driver:
         predecessor = "predecessorReleases" in value
         if predecessor:
             expected_keys.add("predecessorReleases")
-            if not durable or "api" not in self.inputs.components:
+            if not durable or self.inputs.components not in SUPPORTED_COMPONENT_SETS:
                 deny("runtime_manifest_predecessor_scope")
         base_schema = (5 if temporal else 4 if durable else
                        (3 if successor else (2 if worker_selected else 1)))
@@ -1027,7 +1028,7 @@ class Driver:
             deny("worker_rollback_continuation_schema")
         if (value.get("releaseId") != self.inputs.release or
                 value.get("targetCommit") != self.inputs.target or
-                self.inputs.components != THREE_COMPONENTS or
+                self.inputs.components not in {WORKER_ONLY_COMPONENTS, THREE_COMPONENTS} or
                 value.get("transactionRoot") != str(self.inputs.transaction_root) or
                 value.get("originalControlPlane") != self.inputs.control_plane or
                 not SHA40.fullmatch(str(value.get("continuationControlPlane", ""))) or
@@ -1049,8 +1050,8 @@ class Driver:
         transition = journal.get("workerActivationTransition")
         if (journal.get("state") != "FAILED" or journal.get("recoveryAction") != "rollback" or
                 journal.get("saveCount") != 0 or not isinstance(transition, dict) or
-                journal.get("components") != list(THREE_COMPONENTS) or
-                journal.get("activationAttempted") != list(THREE_COMPONENTS) or
+                journal.get("components") != list(self.inputs.components) or
+                journal.get("activationAttempted") != list(self.inputs.components) or
                 transition.get("state") != "START_CONFIRMED"):
             deny("worker_rollback_continuation_state")
         definition = value.get("candidateDefinition")
@@ -2809,7 +2810,7 @@ class Driver:
 
     def preflight(self) -> None:
         if self.inputs.components not in SUPPORTED_COMPONENT_SETS:
-            deny("components_must_be_api_api_frontend_or_three_component")
+            deny("components_must_be_api_api_frontend_worker_or_three_component")
         if self.inputs.retirement is None:
             deny("generation_retirement_binding_required")
         if self.inputs.retirement.deployment_lock != self.lock:

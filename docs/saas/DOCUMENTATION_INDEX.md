@@ -15,9 +15,13 @@
   quarentena 86D.2, origem de contatos e cooldown Web Session; define a ordem
   das próximas frentes sem autorizar implementação ou efeito produtivo.
 - [Cooldown tenant/account-scoped da WhatsApp Web Session](WEB_SESSION_RECONNECT_COOLDOWN_2026-11-30.md)
-  — implementação candidata sem migration; prazo durável individual, contador
+  — implementação integrada sem migration; prazo durável individual, contador
   consecutivo, reset validado e compatibilidade com ED74/A+B documentados; não
-  equivale a integração ou deploy do worker.
+  equivale a deploy do worker.
+- [Qualificação do control plane worker-only](WORKER_ONLY_CONTROL_PLANE_2026-11-30.md)
+  — reutiliza pacote integral 3/3 e seleciona somente o worker, preservando
+  API/frontend A+B, retorno ED74 e rollback durável #444; ainda não integrada nem
+  implantada.
 - [Protocolo canônico de assunção](../../AGENTS.md) e
   [prova isolada de continuidade](PROJECT_ASSUMPTION_CONTINUITY_2026-11-30.md) —
   porta única, hierarquia de autoridades, dez perguntas universais e source map;
