@@ -2707,6 +2707,14 @@ class ReleaseProducerTest(unittest.TestCase):
         self.assertEqual(denied.returncode, 2)
         self.assertIn("release_index_mismatch:", denied.stderr)
 
+    def test_worker_only_promotion_reuses_integral_three_component_payload(self) -> None:
+        self.assertEqual(
+            MODULE.requested_components("api,frontend,worker"),
+            MODULE.THREE_COMPONENTS,
+        )
+        with self.assertRaisesRegex(MODULE.Denied, "components"):
+            MODULE.requested_components("worker")
+
     def test_three_component_build_install_contract_is_one_integral_payload(self) -> None:
         release_id = f"immutable-{self.target[:8]}-three-component-fixture"
         # Keep the generation-review gate isolated from fixtures that intentionally

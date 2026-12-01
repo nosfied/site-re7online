@@ -120,12 +120,19 @@ legado somente pode ser liberado pelo mesmo wrapper, com journal e SHA externos
 vinculados; remoção manual é proibida. stdout/stderr/exit são criados diretamente com
 exclusividade. Wrappers inline ou improvisados são proibidos.
 
-O driver fixed-current aceita somente os escopos ordenados `api`, `api,frontend`
-e `api,frontend,worker`. O pacote e o índice permanecem API+frontend nos dois
-primeiros; o terceiro sela os três runtimes no mesmo pacote. No escopo API-only, somente
+O driver fixed-current aceita somente os escopos ordenados `api`, `api,frontend`,
+`worker` e `api,frontend,worker`. Os formatos do pacote não mudam: ele permanece
+API+frontend nos dois primeiros e sela os três runtimes quando o worker participa.
+Assim, a promoção worker-only consome o mesmo pacote integral 3/3, sem criar pacote,
+instalador ou schema alternativo. No escopo API-only, somente
 `current/api` é promovido e `re7-whatsapp-agent` reiniciado; frontend e worker são
 dependências preservadas, reautenticadas antes/depois, incluídas na validação do dump
-e nunca selecionadas ou reiniciadas. No perfil 3/3, a ordem autenticada é API,
+e nunca selecionadas ou reiniciadas. No perfil worker-only, somente o processo worker
+é removido e iniciado pela definição PM2 candidata autenticada; API/frontend A+B,
+seus symlinks, processos, PIDs e restart counts são preservados. O retorno do worker
+é a definição ED74 autenticada, enquanto #444 permanece rollback durável exclusivo
+de API/frontend. `predecessorReleases` registra a seleção operacional A+B/ED74 sem
+reclassificar esses papéis de rollback. No perfil 3/3, a ordem autenticada é API,
 frontend e worker; antes do worker novo, o registro anterior é removido e uma única
 definição PM2 autenticada é iniciada, sem `--update-env`, seguida de três amostras
 estáveis de PID/start ticks, CWD físico, entrypoint e hash. Uma falha reverte em

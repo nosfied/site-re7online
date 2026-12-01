@@ -1191,6 +1191,45 @@ class LegacyPrecontractFiveFixture:
 
 
 class GenerationRetirementTest(unittest.TestCase):
+    def test_worker_only_activation_evidence_updates_worker_role_without_reclassifying_api_frontend(self):
+        with tempfile.TemporaryDirectory(prefix="worker-only-graph-") as temporary:
+            root = Path(temporary)
+            candidate = "immutable-worker-candidate"
+            api_frontend = "immutable-ab-current"
+            worker_return = "immutable-ed74-return"
+            manifest = root / "runtime.private.json"
+            private_json(manifest, {"rollbackReleases": {
+                "api": {"releaseId": "immutable-api-rollback"},
+                "frontend": {"releaseId": "immutable-frontend-rollback"},
+                "worker": {"releaseId": worker_return},
+            }})
+            journal = root / "transaction.private.json"
+            private_json(journal, {
+                "components": ["worker"],
+                "binding": {"release": candidate, "components": ["worker"],
+                            "runtimeManifestSha256": sha(manifest)},
+                "preflight": {"selections": {
+                    "api": {"releaseId": api_frontend},
+                    "frontend": {"releaseId": api_frontend},
+                    "worker": {"releaseId": worker_return},
+                }},
+                "previous": {"releases": {
+                    "api": api_frontend, "frontend": api_frontend,
+                    "worker": worker_return,
+                }},
+            })
+            selected, rollback, evidence = MODULE._fixed_current_activation_evidence(
+                {"runtimeManifest": {"path": str(manifest), "sha256": sha(manifest)},
+                 "transactionJournal": {"path": str(journal), "sha256": sha(journal)}},
+                "worker",
+                {"activeReleases": [candidate, api_frontend],
+                 "installedVerifiedReleases": [candidate, api_frontend, worker_return]},
+            )
+            self.assertEqual((selected, rollback), (candidate, worker_return))
+            self.assertEqual(evidence["kind"], "FIXED_CURRENT")
+            self.assertEqual(evidence["selectedRelease"], candidate)
+            self.assertEqual(evidence["immediateRollback"], worker_return)
+
 
     def builder_lock_fixture(self):
         fixture, _, _, _ = self.residue_fixture()

@@ -1,14 +1,26 @@
 # Estado canônico do Converta
 
-## Candidata P1 Web Session cooldown — 30/11/2026
+## Control plane worker-only — 30/11/2026
 
-**`IMPLEMENTADO EM BRANCH DE REVISÃO / NÃO INTEGRADO / NÃO IMPLANTADO`.** A
+**`QUALIFICADO EM BRANCH DE REVISÃO / NÃO INTEGRADO / NÃO IMPLANTADO`.** A
+[qualificação](WORKER_ONLY_CONTROL_PLANE_2026-11-30.md) preserva o formato de
+pacote integral `api,frontend,worker` e acrescenta somente o escopo transacional
+`worker` ao fixed-current. API/frontend A+B são autenticados e preservados sem
+restart ou troca de symlink; ED74 permanece retorno do worker e #444 permanece
+rollback durável de API/frontend. Nenhum build, instalação ou efeito produtivo foi
+executado.
+
+## P1 Web Session cooldown integrado — 30/11/2026
+
+**`INTEGRADO / NÃO IMPLANTADO`.** A
 correção versionada de reconnect separa polling global da elegibilidade temporal
 tenant/account-scoped, persiste `nextReconnectAt` no lifecycle existente, aplica o
 backoff com `reconnectCount` consecutivo e zera o ciclo somente após `CONNECTED`
 validado. Parâmetros e provas estão em
 [WEB_SESSION_RECONNECT_COOLDOWN_2026-11-30.md](WEB_SESSION_RECONNECT_COOLDOWN_2026-11-30.md).
-Não há migration nem efeito produtivo; o worker ED74 permanece selecionado.
+O PR #467 foi integrado pelo merge `7201121c64141b2ed1cc1ae0142332a8b9d942ce`,
+tree `866626729a571e3ce8cad575acfbbafdcc865324`. Não há migration nem efeito
+produtivo; o worker ED74 permanece selecionado.
 
 ## Reconciliação final do backlog — 30/11/2026
 
