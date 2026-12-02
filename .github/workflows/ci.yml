@@ -113,7 +113,7 @@ jobs:
           --npm "$(command -v npm)"
       - name: Prove normal first finalize through the consumed driver
         run: >-
-          sudo -E unshare -m --
+          sudo -E unshare -mn --
           python3 -B scripts/ci/verify-normal-consumed-finalize-isolated.py
           --pm2 "$RUNNER_TEMP/re7-pm2-definition-tools/node_modules/.bin/pm2"
           --node "$(command -v node)"

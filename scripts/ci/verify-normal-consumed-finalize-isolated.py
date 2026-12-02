@@ -6,12 +6,16 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import hashlib
+import http.client
+import http.server
 import importlib.util
 import json
 import os
 import shutil
+import ssl
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -110,6 +114,48 @@ def bind_opt(case, node: Path) -> None:
     case.inputs = dataclasses.replace(case.inputs, retirement=case.retirement)
 
 
+class _PublicHealthProxy(http.server.BaseHTTPRequestHandler):
+    def do_GET(self) -> None:  # noqa: N802 - stdlib handler contract
+        api = self.path == "/agent-api/health"
+        connection = http.client.HTTPConnection(
+            "127.0.0.1", 3001 if api else 3000, timeout=10)
+        try:
+            connection.request("GET", "/health" if api else self.path)
+            response = connection.getresponse()
+            payload = response.read()
+            self.send_response(response.status)
+            self.send_header("Content-Type", response.getheader("Content-Type", "text/plain"))
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+        finally:
+            connection.close()
+
+    def log_message(self, _format: str, *_args: object) -> None:
+        return
+
+
+def start_public_health_proxy(case) -> tuple[http.server.ThreadingHTTPServer, Path]:
+    subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
+    certificate = case.base / "health-proxy.crt"
+    private_key = case.base / "health-proxy.key"
+    subprocess.run([
+        "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+        "-keyout", str(private_key), "-out", str(certificate), "-days", "1",
+        "-subj", "/CN=converta.re7online.com",
+        "-addext", "subjectAltName=DNS:converta.re7online.com",
+    ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    hosts = case.base / "hosts"
+    hosts.write_bytes(Path("/etc/hosts").read_bytes() + b"\n127.0.0.1 converta.re7online.com\n")
+    subprocess.run(["mount", "--bind", str(hosts), "/etc/hosts"], check=True)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 443), _PublicHealthProxy)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(certificate, private_key)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, certificate
+
+
 def drop_to_invoking_user(case) -> None:
     uid_raw = os.environ.get("SUDO_UID")
     gid_raw = os.environ.get("SUDO_GID")
@@ -135,8 +181,16 @@ def main_inside(pm2: Path, node: Path) -> None:
                        PATH=str(node.parent) + os.pathsep + os.environ.get("PATH", ""),
                        PYTHONDONTWRITEBYTECODE="1")
     host = REAL.RealPm2Host(environment)
+    public_health_proxy: http.server.ThreadingHTTPServer | None = None
     try:
         bind_opt(case, node)
+        public_health_proxy, certificate = start_public_health_proxy(case)
+        environment["SSL_CERT_FILE"] = str(certificate)
+        environment["NO_PROXY"] = "127.0.0.1,localhost,converta.re7online.com"
+        environment["no_proxy"] = environment["NO_PROXY"]
+        host.environment["SSL_CERT_FILE"] = str(certificate)
+        host.environment["NO_PROXY"] = environment["NO_PROXY"]
+        host.environment["no_proxy"] = environment["NO_PROXY"]
         drop_to_invoking_user(case)
         REAL.prepare_real_driver_fixture(case, node)
         case.host = host
@@ -245,6 +299,9 @@ def main_inside(pm2: Path, node: Path) -> None:
     finally:
         REAL.pm2_cli(pm2, environment, "delete", "all", check=False)
         REAL.pm2_cli(pm2, environment, "kill", check=False)
+        if public_health_proxy is not None:
+            public_health_proxy.shutdown()
+            public_health_proxy.server_close()
         case.tearDown()
 
 
