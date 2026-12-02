@@ -172,8 +172,8 @@ def drop_to_invoking_user(case) -> None:
 def main_inside(pm2: Path, node: Path) -> None:
     case = TEST.DeployFixture(methodName="runTest")
     case.setUp()
-    pm2_home = case.base / "real-pm2-home"
     home = case.base / "home"
+    pm2_home = home / ".pm2"
     (home / ".npm-global/bin").mkdir(parents=True, mode=0o700)
     pm2_home.mkdir(mode=0o700)
     (home / ".npm-global/bin/pm2").symlink_to(pm2)
