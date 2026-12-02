@@ -13,7 +13,8 @@
 - [Registro produtivo da resiliência Web Session 7f8870f4](releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json)
   — API+worker promovidos, frontend A+B preservado, retorno API A+B/worker ED74,
   rollback durável #444, save único e finalize pelo driver consumido; produção
-  saudável com dívida administrativa explícita no builder externo.
+  saudável e closure administrativa complementar concluída para builder, control
+  planes e resíduos Git, sem reescrever o journal produtivo histórico.
 
 - [Resiliência, alertas duráveis e disponibilidade Web Session](WEB_SESSION_RESILIENCE_2026-12-01.md)
   — contrato e evidências de implementação posteriormente implantados em
@@ -60,7 +61,7 @@
 - [Registro histórico 41D Meta DB-first](releases/META_DBFIRST_41D70B53_2026-11-20_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente produtivo durável; não é o rollback imediato vigente depois da promoção A+B.
 - [Registro histórico ED74](releases/INBOX_ED74C483_2026-11-17_DEPLOYED_RETENTION_INCOMPLETE.json) — fotografia anterior 3/3 que hoje autentica somente o worker ED74 preservado; o rollback imediato de API/frontend é #444.
 - [Registro terminal de fa10f4f5: deploy + closure do builder](releases/INBOX_FA10F4F5_2026-11-13_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente histórico de closure canônica; não substitui os receipts privados.
-- [Estado canônico atualizado](CURRENT_STATE.md) e [snapshot verificável](CURRENT_STATE.json) — API+worker `7f8870f4`, frontend A+B, retornos A+B/ED74, rollback durável #444 e dívida de retenção do builder explicitamente aberta.
+- [Estado canônico atualizado](CURRENT_STATE.md) e [snapshot verificável](CURRENT_STATE.json) — API+worker `7f8870f4`, frontend A+B, retornos A+B/ED74, rollback durável #444 e retenção administrativa complementar encerrada por receipts autenticados.
 - [Inventário VPS de 24/10](VPS_CAPACITY_AUDIT_2026-10-24.md), [inventário de 26/10](VPS_CAPACITY_AUDIT_2026-10-26.md) e [política com receipts P00](CAPACITY_RECOVERY_POLICY.md) — **históricos reaproveitáveis**, lotes terminais irrepetíveis. Não reiniciar coleta massiva; qualificar apenas delta de candidatos pendentes.
 
 ## Estado ativo

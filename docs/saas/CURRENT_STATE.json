@@ -3,7 +3,7 @@
   "updatedAtUtc": "2026-12-02T00:57:55Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
   "webSessionResilienceDeployment20261201": {
-    "state": "DEPLOYED_RETENTION_INCOMPLETE",
+    "state": "DEPLOYED_RETENTION_CLOSED",
     "record": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json",
     "releaseId": "immutable-7f8870f4-external-20261201T212910Z",
     "targetCommit": "7f8870f42d2992d6b246de8d08524413f24111d6",
@@ -23,16 +23,42 @@
     "retirementZeroActionReceiptSha256": "0dfb8eaa05e4c125e2a0a506c42bc258d87d0bcecbe559c8b8506d9c210fb89f",
     "webSessionAccountsConnected": 4,
     "readStateRoot": "/opt/re7online/runtime-data/inbox-read-state",
-    "builderRetentionDebt": {
-      "state": "PENDING_RETENTION_DEBT",
+    "builderRetentionClosure": {
+      "state": "SANITIZED",
+      "event": "CLOSURE_RECORDED",
       "root": "/home/deifson-oliveira/re7-builders/immutable-7f8870f4-external-20261201T212910Z",
       "custodyRoot": "/home/deifson-oliveira/DEIFSON/re7-disposable-builder-custody/immutable-7f8870f4-external-20261201T212910Z",
       "contractSha256": "c789dea500d5059a5358388f258c11d9455f00e975bc2ceb35dfb2f1370feac7",
-      "lifecycleSha256": "f1a4faeeb5a9e0736a6a11baceeea7787c2f7769c4b27f8fdf47e70997b3fb49",
+      "intentSha256": "25876acb5e9cee91b3910f1e8baf092147e161e0565afe396d9e20b91cf4cf9c",
+      "authorizationSha256": "8c6ac23eb64b55aba4edb0d28c2fda89f257133fdf067a3c9bc6b245bc3b7c13",
+      "terminalReceiptSha256": "f2b895562e3342d73ed3f7fe10fb1fb0d68e9cd92a4da136ead40597a5bc0b01",
+      "lifecycleSha256": "6249893ea3aea8349045aa3982bf20699a14f7c7b589f1854cdc17c085a6e7b3",
+      "journalSha256": "51c9344690aa06c1eede4be3713e3581c466bf6f5631bc77e167187df04af298",
       "exportReceiptSha256": "c23f601abcc17797abdf427556d2d1415e12d27580ad5a2af98327ba06c55f18",
-      "retainedBytes": 3393208320,
-      "retainedInodes": 92162,
+      "recoveredBytes": 3393208320,
+      "recoveredInodes": 92160,
+      "rootAbsent": true,
+      "worktreeAbsent": true,
+      "exportedCustodyPreserved": true,
       "automaticRetry": false
+    },
+    "administrativeClosure": {
+      "productiveJournalStatePreserved": "DEPLOYED_RETENTION_INCOMPLETE",
+      "productiveJournalRewritten": false,
+      "originalFinalizer": {
+        "failureReceiptSha256": "4f0fc4408dab43057aad8c13dcd8b4abff637852aa0fe151c4d180fb4c94eebe",
+        "resolutionReceiptSha256": "67817b716b8d634eec1c8409018c506a25f99a38d17c18a4c82dcce25e1771d8",
+        "terminalLifecycleSha256": "d785ee07a1cc69195cdb2622f99440de41a06cdf91fc782598c99b4f47aa111a",
+        "worktreeAbsent": true
+      },
+      "successorWrapper": {
+        "operationReceiptSha256": "992834e1e370ee0028cc95186ebaa2e126e4d18a55ffe2c4b6ef882026f91556",
+        "terminalReceiptSha256": "4d50d94f1450c74de5035612124acae916d176a912c2fe2d16f721b313c8022a",
+        "terminalLifecycleSha256": "69dd1a0f84ac1d51cabfab86bd804a21bb5b6f3c69855a6cd0fb0f543ea6aef5",
+        "worktreeAbsent": true
+      },
+      "gitResiduesClosed": true,
+      "privateCustodiesPreserved": true
     }
   },
   "webSessionResilience20261201": {
@@ -1022,7 +1048,7 @@
   },
   "production": {
     "status": "DEPLOYED_VERIFIED",
-    "statusScope": "LIVE_API_WORKER_RELEASE_VERIFIED_FRONTEND_PRESERVED_RETENTION_DEBT_OPEN",
+    "statusScope": "LIVE_API_WORKER_RELEASE_VERIFIED_FRONTEND_PRESERVED_ADMINISTRATIVE_RETENTION_CLOSED",
     "journalState": "DEPLOYED_RETENTION_INCOMPLETE",
     "journalSha256": "ec5fe0c72031bcbbcfdca3abb8b5773ee31c277e4b81cd987adbe35582982bcd",
     "historicalJournalState": "DEPLOYED_RETENTION_INCOMPLETE",
@@ -1112,8 +1138,8 @@
       "acceptanceSha256": "4b28fe432b3ca6e907916abc67cc88f05ed47f4537850735a3bec61ed8329f7e",
       "aggregateSha256": "b1ccea3f52569038344d3817449b328ec88ce57fbe5667ef4021e42865438a11",
       "markerSha256": "86df644eb54ecf3604e3cfa093922ba5f448febfa5984082a16d7533cf16b200",
-      "externalBuilderDebt": true,
-      "vpsRetentionIncomplete": true
+      "externalBuilderDebt": false,
+      "vpsRetentionIncomplete": false
     },
     "readiness": {
       "method": "THREE_CONSECUTIVE_STABLE_SAMPLES",
@@ -2709,16 +2735,16 @@
     "destructiveCommandsExecuted": 0,
     "nextAction": "AUTHORIZE_SEPARATE_EMBEDDED_DATA_MIGRATION_AND_WHOLE_RELEASE_CUSTODY_PLAN_FOR_NINE_LITERAL_RELEASES"
   },
-  "updatedAtDate": "2026-12-01",
-  "updatedAtUtcScope": "WEB_SESSION_RESILIENCE_API_WORKER_DEPLOYED_FRONTEND_AB_PRESERVED_RETENTION_DEBT_OPEN",
+  "updatedAtDate": "2026-12-02",
+  "updatedAtUtcScope": "WEB_SESSION_RESILIENCE_API_WORKER_DEPLOYED_FRONTEND_AB_PRESERVED_ADMINISTRATIVE_RETENTION_CLOSED",
   "lastOperationalChange": {
-    "state": "DEPLOYED_RETENTION_INCOMPLETE",
-    "front": "WEB_SESSION_RESILIENCE_API_WORKER_DEPLOYMENT",
+    "state": "RETENTION_CLOSURE_DOCUMENTED",
+    "front": "WEB_SESSION_RESILIENCE_ADMINISTRATIVE_RETENTION_CLOSURE",
     "record": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json",
     "releaseId": "immutable-7f8870f4-external-20261201T212910Z",
     "targetCommit": "7f8870f42d2992d6b246de8d08524413f24111d6",
     "repeatBuildInstallActivationOrRetirement": false,
-    "nextFront": "PREPARE_SHA_BOUND_DISPOSABLE_BUILDER_RETENTION_INTENT_WITHOUT_EFFECT"
+    "nextFront": "EXISTING_FUNCTIONAL_BACKLOG_PRESERVED_NO_NEW_FRONT_AUTHORIZED"
   },
   "currentVerifiedSnapshot20261113": {
     "status": "DEPLOYED_RETENTION_INCOMPLETE_WITH_SUCCESSFUL_BUILDER_CLOSURE",

@@ -4,7 +4,9 @@
 
 > **Nota temporal:** esta matriz preserva o estado observado em 30/11. O cooldown
 > e a prevenção Web Session foram depois integrados e implantados na release
-> `7f8870f4`; consulte `CURRENT_STATE` e o registro produtivo vigente.
+> `7f8870f4`; sua retenção administrativa foi encerrada complementarmente em
+> 02/12, sem alterar a ordem funcional abaixo. Consulte `CURRENT_STATE` e o
+> registro produtivo vigente.
 
 Esta reconciliação parte do HEAD canônico
 `aeb531da8d72be88362a85ac045720f527a6a4d1`. Ela registra estado observado e
