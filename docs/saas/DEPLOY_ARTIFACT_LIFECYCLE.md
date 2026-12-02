@@ -1,14 +1,37 @@
 # Ciclo de vida dos artefatos de implantação
 
-## Snapshot vigente — 01/12/2026
+## Snapshot vigente — reconciliado em 02/12/2026
 
 API e worker `7f8870f4` estão selecionados, frontend A+B está preservado, A+B e
 ED74 são retornos imediatos por componente e #444 permanece rollback durável de
 API/frontend. A implantação encerrou operacionalmente com save único, marker e lock
-liberado, mas o builder `7f8870f4` permanece `EXPORTED/AUTHORITY_EXPORTED` com
-3.393.208.320 bytes e 92.162 inodes. Sua closure futura começa somente por
-`prepare`, intenção selada e autorização `AUTHORIZE_ONCE` vinculada ao SHA; este
-documento não prepara nem autoriza a retirada.
+liberado. O journal produtivo histórico permanece
+`DEPLOYED_RETENTION_INCOMPLETE`, sem reescrita. A closure complementar posterior
+encerrou o builder em `SANITIZED/CLOSURE_RECORDED`, recuperou 3.393.208.320 bytes e
+92.160 inodes e preservou a custódia exportada; os control planes finalizadores e
+os resíduos Git autorizados também foram encerrados. Esses efeitos são terminais e
+não devem ser repetidos.
+
+### Identidade física antes da disposição de control planes
+
+Antes de preparar ou consumir uma autoridade de disposição, verificar a worktree
+inteira contra a árvore Git: bytes, modos, owner/group, caminhos físicos, ausência
+de symlink e `physicalTreeSha256`. `git status` limpo não autentica modos físicos.
+Inventariar conjuntamente todas as divergências e confrontá-las com o consumidor
+real; normalizar somente arquivos e modos nominalmente autorizados, nunca por
+`chmod` genérico. Driver consumido e controles privados permanecem na custódia.
+
+`resolve-failed-consume` é recuperação de negativa pré-efeito, não fluxo normal.
+Sua tentativa durável precede a normalização autorizada e preserva lifecycle e
+failure receipt históricos. Não provocar negativa, fabricar failure receipt ou
+editar lifecycle para alcançar essa rota. A qualification de uma geração deve
+provar também a disposição administrativa dos control planes, inclusive a
+compatibilidade entre modos privados exigidos na execução e modos Git exigidos no
+consume terminal.
+
+Encerramento Git continua usando retirada sem força e exclusão CAS/lease explícita.
+Se a conectividade impedir apenas a referência remota, registrar somente esse
+efeito pendente e retomá-lo sem repetir merge, retirada local, worktree ou auditoria.
 
 ## Gate de persistência operacional entre releases — implantado e permanente
 

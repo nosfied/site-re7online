@@ -92,10 +92,64 @@
     "retainedBytes": 3393208320,
     "retainedInodes": 92162,
     "worktreeClean": true,
-    "worktreeTargetCommit": "7f8870f42d2992d6b246de8d08524413f24111d6",
     "exportedCustodyMustBePreserved": true,
     "automaticRetry": false,
-    "nextAction": "PREPARE_CANONICAL_DISPOSABLE_BUILDER_INTENT_THEN_REQUEST_SHA_BOUND_OWNER_AUTHORIZE_ONCE"
+    "supersededBy": "builderRetentionClosure"
+  },
+  "builderRetentionClosure": {
+    "state": "SANITIZED",
+    "event": "CLOSURE_RECORDED",
+    "root": "/home/deifson-oliveira/re7-builders/immutable-7f8870f4-external-20261201T212910Z",
+    "worktree": "/home/deifson-oliveira/re7-builders/immutable-7f8870f4-external-20261201T212910Z/build-worktrees/source",
+    "custodyRoot": "/home/deifson-oliveira/DEIFSON/re7-disposable-builder-custody/immutable-7f8870f4-external-20261201T212910Z",
+    "contractSha256": "c789dea500d5059a5358388f258c11d9455f00e975bc2ceb35dfb2f1370feac7",
+    "intentSha256": "25876acb5e9cee91b3910f1e8baf092147e161e0565afe396d9e20b91cf4cf9c",
+    "authorizationSha256": "8c6ac23eb64b55aba4edb0d28c2fda89f257133fdf067a3c9bc6b245bc3b7c13",
+    "terminalReceiptSha256": "f2b895562e3342d73ed3f7fe10fb1fb0d68e9cd92a4da136ead40597a5bc0b01",
+    "lifecycleSha256": "6249893ea3aea8349045aa3982bf20699a14f7c7b589f1854cdc17c085a6e7b3",
+    "journalSha256": "51c9344690aa06c1eede4be3713e3581c466bf6f5631bc77e167187df04af298",
+    "exportReceiptSha256": "c23f601abcc17797abdf427556d2d1415e12d27580ad5a2af98327ba06c55f18",
+    "recoveredBytes": 3393208320,
+    "recoveredInodes": 92160,
+    "rootAbsent": true,
+    "worktreeAbsent": true,
+    "worktreeRegistrationAbsent": true,
+    "worktreeTargetCommit": "7f8870f42d2992d6b246de8d08524413f24111d6",
+    "exportedCustodyPreserved": true,
+    "automaticRetry": false
+  },
+  "administrativeClosure": {
+    "closedAtDate": "2026-12-02",
+    "productiveJournalRewritten": false,
+    "productiveJournalStatePreserved": "DEPLOYED_RETENTION_INCOMPLETE",
+    "originalFinalizerControlPlane": {
+      "controlCommit": "7f8870f42d2992d6b246de8d08524413f24111d6",
+      "failedConsumeReceiptSha256": "4f0fc4408dab43057aad8c13dcd8b4abff637852aa0fe151c4d180fb4c94eebe",
+      "resolutionAuthorizationSha256": "cbd65bba7468d62d8a6a1f813b07e1d5f0ef9a3d442823a6e59bf5908a25dfed",
+      "resolutionAttemptSha256": "be10907768ea9634b37ee0715bbf188dbf630b34d939a062b9f05c8190348f41",
+      "resolutionReceiptSha256": "67817b716b8d634eec1c8409018c506a25f99a38d17c18a4c82dcce25e1771d8",
+      "historicalFailedLifecycleSha256": "109492c9990e503f043e0c01eb4eac1aa1fd63bfc84a54269e617d04ee2f19ab",
+      "terminalLifecycleSha256": "d785ee07a1cc69195cdb2622f99440de41a06cdf91fc782598c99b4f47aa111a",
+      "worktreeAbsent": true
+    },
+    "successorWrapperControlPlane": {
+      "controlCommit": "e163a93cc8582b2b06d06e177a52a3a0bd32e087",
+      "consumeRequestSha256": "51b9bcad03e58e6410b044d12092483fac743a143b3088d5de39090bf8381015",
+      "operationReceiptSha256": "992834e1e370ee0028cc95186ebaa2e126e4d18a55ffe2c4b6ef882026f91556",
+      "terminalReceiptSha256": "4d50d94f1450c74de5035612124acae916d176a912c2fe2d16f721b313c8022a",
+      "terminalLifecycleSha256": "69dd1a0f84ac1d51cabfab86bd804a21bb5b6f3c69855a6cd0fb0f543ea6aef5",
+      "preservedControlCount": 5,
+      "worktreeAbsent": true
+    },
+    "gitResidues": {
+      "releaseAdmissionWorktreeAbsent": true,
+      "finalizeContinuationWorktreeAbsent": true,
+      "finalizeContinuationLocalRefAbsent": true,
+      "finalizeContinuationRemoteRefAbsent": true,
+      "removedRefExpectedSha": "31095eb6f35263156985ee72e78f9a91dd1c8170"
+    },
+    "consumedDriverSha256": "7c0f38ffd85223c95810283aa226148eb914a2e55349121d859686f536f490b0",
+    "privateCustodiesPreserved": true
   },
   "methodology": {
     "compositionMustExerciseRealConsumersTogether": true,
@@ -106,7 +160,9 @@
     "consumedDriverDenialWasExpectedNormalFlow": false,
     "pr473ScopeProved": "RECOVERY_AFTER_FAILED_FINALIZE_WITH_RECOVERY_ACTION_FINALIZE",
     "normalFirstFinalizeWithConsumedControlPlaneDriver": "NOT_COMPOSITIONALLY_PROVED",
-    "requiredBeforeNextActivation": "QUALIFY_NORMAL_FIRST_FINALIZE_PRODUCER_WRAPPER_AND_CONSUMED_DRIVER_TOGETHER"
+    "requiredBeforeNextActivation": "QUALIFY_NORMAL_FIRST_FINALIZE_PRODUCER_WRAPPER_AND_CONSUMED_DRIVER_TOGETHER",
+    "administrativeConsumeModeLesson": "RECONCILE_PRIVATE_EXECUTION_MODES_WITH_GIT_BLOB_MODES_BEFORE_CONSUME",
+    "predictableConsumeDenialIsNormalFlow": false
   },
   "productionPreserved": true,
   "documentationRecordAuthorizesEffects": false

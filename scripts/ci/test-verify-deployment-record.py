@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Regression cases for structured PM2/socket ownership evidence."""
+"""Regression cases for deployment evidence and complementary retention closure."""
 
 from __future__ import annotations
 
 import importlib.util
+import copy
+import json
+import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -58,4 +62,62 @@ expect_deny({
     "socketOwnerChain": [99],
 }, "PM2_DAEMON_OWNER")
 
-print("DEPLOYMENT_SOCKET_RELATIONS_OK: DIRECT and DESCENDANT pass; invalid and daemon ownership deny")
+
+def run_api_worker_fixture(mutator=None, expect_failure=False) -> None:
+    original_root = validator.ROOT
+    original_argv = sys.argv
+    source_state = json.loads(
+        (original_root / "docs/saas/CURRENT_STATE.json").read_text(encoding="utf-8")
+    )
+    record_relative = source_state["activeDeploymentRecord"]
+    source_record = json.loads(
+        (original_root / record_relative).read_text(encoding="utf-8")
+    )
+    state = copy.deepcopy(source_state)
+    record = copy.deepcopy(source_record)
+    if mutator:
+        mutator(state, record)
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        record_path = root / record_relative
+        record_path.parent.mkdir(parents=True)
+        record_path.write_text(json.dumps(record), encoding="utf-8")
+        state_path = root / "docs/saas/CURRENT_STATE.json"
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        state_path.write_text(json.dumps(state), encoding="utf-8")
+        validator.ROOT = root
+        sys.argv = ["verify-deployment-record.py"]
+        try:
+            validator.main()
+        except SystemExit as exc:
+            if not expect_failure or "DEPLOYMENT_RECORD_INVALID" not in str(exc):
+                raise
+        else:
+            if expect_failure:
+                raise AssertionError("tampered complementary closure unexpectedly passed")
+        finally:
+            validator.ROOT = original_root
+            sys.argv = original_argv
+
+
+run_api_worker_fixture()
+run_api_worker_fixture(
+    lambda state, record: record["builderRetentionClosure"].update(
+        {"terminalReceiptSha256": "0" * 64}
+    ),
+    expect_failure=True,
+)
+run_api_worker_fixture(
+    lambda state, record: state["production"]["lastFinalization"].update(
+        {"externalBuilderDebt": True}
+    ),
+    expect_failure=True,
+)
+run_api_worker_fixture(
+    lambda state, record: record["administrativeClosure"][
+        "successorWrapperControlPlane"
+    ].update({"worktreeAbsent": False}),
+    expect_failure=True,
+)
+
+print("DEPLOYMENT_EVIDENCE_OK: socket relations and complementary closure tamper cases verified")

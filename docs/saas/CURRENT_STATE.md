@@ -3,7 +3,7 @@
 ## Resiliência Web Session implantada — 01/12/2026
 
 **`API_WORKER_DEPLOYED / FRONTEND_PRESERVED / SAVECOUNT_1 /
-DEPLOYED_RETENTION_INCOMPLETE / PRODUCTION_PRESERVED`.** API e worker usam
+RETENTION_CLOSED / PRODUCTION_PRESERVED`.** API e worker usam
 `immutable-7f8870f4-external-20261201T212910Z`, target
 `7f8870f42d2992d6b246de8d08524413f24111d6`; o frontend permanece na A+B
 `immutable-5c67aee4-external-20261125T211634Z`. O registro verificável vigente é
@@ -28,12 +28,28 @@ dump `eb1dc91168def8d7b71e5e8606c2667e4853fded40c6177a9fd657c376d63e9f`,
 `0dfb8eaa05e4c125e2a0a506c42bc258d87d0bcecbe559c8b8506d9c210fb89f`,
 sem comandos ou caminhos removidos.
 
-O estado terminal real é `DEPLOYED_RETENTION_INCOMPLETE`: o builder externo
-permanece `EXPORTED/AUTHORITY_EXPORTED` e sua raiz permanece
-`PENDING_RETENTION_DEBT`, com 3.393.208.320 bytes e 92.162 inodes. Contrato
-`c789dea5…eac7`, lifecycle `f1a4fae…fb49` e export receipt `c23f601a…5f18`
-continuam autenticáveis na custódia exportada. Nenhuma sanitização ou closure do
-builder foi declarada.
+O journal produtivo histórico permanece byte-exato em
+`DEPLOYED_RETENTION_INCOMPLETE`; ele não foi reescrito. A closure administrativa
+complementar terminou em 02/12/2026: builder `SANITIZED/CLOSURE_RECORDED`, terminal
+receipt `f2b89556…0b01`, lifecycle `6249893e…e7b3` e journal de disposição
+`51c93446…f298`. A raiz e a worktree estão ausentes, 3.393.208.320 bytes e 92.160
+inodes foram recuperados, e a custódia exportada permanece protegida.
+
+Os control planes finalizadores também foram encerrados. O finalizador original
+`7f8870f42d29` preservou o failure receipt pré-efeito `4f0fc440…eebe` e concluiu
+pela resolução canônica, receipt `67817b71…71d8`, lifecycle final
+`d785ee07…111a`. O wrapper sucessor `e163a93cc858` concluiu consume normal, operation
+receipt `992834e1…1556`, terminal receipt `4d50d94f…022a` e lifecycle final
+`69dd1a0f…aef5`. Ambas as worktrees estão ausentes; o driver consumido
+`7c0f38ff…90b0`, controles privados, receipts e custódias permanecem autenticáveis.
+Os dois resíduos Git locais e a referência local/remota exclusiva do PR #473
+também estão ausentes por retirada sem força e CAS.
+
+A closure comprovou uma lição operacional: modos privados aplicados durante a
+execução precisam ser reconciliados com o modo do blob Git antes do consume
+administrativo. A negativa previsível não é etapa normal. A lacuna nominal do
+primeiro finalize normal com consumed control plane permanece no backlog técnico e
+deve ser fechada antes de futura ativação.
 
 Linagem integrada: #467 cooldown por conta; #468 control plane recorrente do
 worker; #469 resolvedor de versão Web; #470 RCA/autoridade institucional; #471

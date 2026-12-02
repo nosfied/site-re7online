@@ -92,11 +92,11 @@ da tree candidata pertence aos metadados Git/PR e não é autorreferenciada no t
 | Produção real | API+worker `immutable-7f8870f4-external-20261201T212910Z`; frontend A+B `immutable-5c67aee4-external-20261125T211634Z` | `CURRENT_STATE`, record `7f8870f4` |
 | Proteções e retornos | retorno imediato API A+B e worker ED74; #444 durável para API/frontend; raiz viva do Inbox, backup, banco, tenants e custódias | `CURRENT_STATE`, runbook, record da release |
 | Princípios vinculantes | multitenancy, código/estado verdade, precedentes primeiro, reuso, composição por consumidores reais, não repetição e produção viva | `WORKING_PRINCIPLES.md`, `AGENTS.md` |
-| Objetivo autorizado | somente consolidação documental e PR; nenhum efeito produtivo ou de retenção | decisão do Owner e este escopo |
-| Etapas concluídas | PRs #467–#473; build/verify/export/transfer/install; Gate V2/preflight; activate `api,worker`; acceptance 14/14 consolidado; finalize pelo driver consumido; save único; marker; lock liberado; retirement zero-action | record `7f8870f4`, journals/receipts privados referenciados |
+| Objetivo autorizado | reconciliação documental da closure já concluída; nenhum novo efeito produtivo ou de retenção | decisão do Owner e este escopo |
+| Etapas concluídas | PRs #467–#473; build/verify/export/transfer/install; Gate V2/preflight; activate `api,worker`; acceptance 14/14 consolidado; finalize pelo driver consumido; save único; marker; lock liberado; retirement zero-action; builder, control planes e resíduos Git encerrados por receipts próprios | record `7f8870f4`, journals/receipts privados referenciados |
 | Efeitos irrepetíveis | não repetir build, export, transferência, instalação, preflight, activate, acceptance, finalize, `pm2 save`, retirement ou closure operacional | record, journal terminal e princípios |
-| Pendências reais | builder `EXPORTED/AUTHORITY_EXPORTED` com 3.393.208.320 bytes/92.162 inodes; primeira chamada normal de finalize com driver consumido ainda sem prova composicional; backlog canônico preservado | lifecycle/export receipt; código/testes do PR #473; backlog |
-| Menor próxima ação | para retenção, somente `prepare` canônico, intenção selada e autorização SHA-bound; antes de nova ativação, qualificar o primeiro finalize normal em composição | lifecycle e runbook |
+| Pendências reais | primeira chamada normal de finalize com driver consumido ainda sem prova composicional; backlog funcional canônico preservado; nenhuma dívida administrativa 7f8870f4 aberta | código/testes do PR #473; receipts complementares; backlog |
+| Menor próxima ação | antes de nova ativação, qualificar o primeiro finalize normal em composição; não repetir a closure administrativa 7f8870f4 | lifecycle e runbook |
 
 ### Guardas contra confusão temporal
 
@@ -105,6 +105,9 @@ da tree candidata pertence aos metadados Git/PR e não é autorreferenciada no t
 - A+B é o frontend selecionado e o retorno imediato da API; não é a API selecionada.
 - `7f8870f4` é a seleção vigente de API e worker.
 - #444 permanece rollback durável de API/frontend e não retorno do worker.
+- O journal produtivo `DEPLOYED_RETENTION_INCOMPLETE` é histórico e byte-exato; a
+  closure complementar posterior do builder e dos control planes está terminal e
+  não é uma nova ação pendente.
 
 ### Limite nominal do PR #473
 

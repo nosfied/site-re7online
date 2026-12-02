@@ -1,6 +1,6 @@
 # Modelo operacional canônico de implantação do Converta
 
-**Status: CANÔNICO / API+WORKER 7F8870F4 / FRONTEND A+B 5C67AEE4 / RETORNOS A+B E ED74 / ROLLBACK DURÁVEL #444 / BUILDER COM RETENÇÃO PENDENTE**
+**Status: CANÔNICO / API+WORKER 7F8870F4 / FRONTEND A+B 5C67AEE4 / RETORNOS A+B E ED74 / ROLLBACK DURÁVEL #444 / RETENÇÃO ADMINISTRATIVA ENCERRADA**
 
 Este modelo deriva dos [princípios fundamentais de trabalho](WORKING_PRINCIPLES.md),
 define a arquitetura e os princípios vigentes para sua aplicação à implantação.
@@ -16,10 +16,12 @@ com recibos e limites de inferência em
 `immutable-5c67aee4-external-20261125T211634Z`. Os retornos imediatos são A+B
 para API e ED74 para worker; #444 permanece rollback durável de API/frontend.
 Houve um único `pm2 save`, marker `DEPLOYED`, lock liberado e a raiz viva do
-Inbox foi preservada. O terminal operacional é `DEPLOYED_RETENTION_INCOMPLETE`:
-o builder `7f8870f4` ainda retém 3.393.208.320 bytes/92.162 inodes sob custódia
-exportada. A+B, ED74, CB3721D4 e 41D permanecem precedentes e/ou retornos nos
-papéis declarados, não a composição produtiva atual completa.
+Inbox foi preservada. O journal operacional histórico continua
+`DEPLOYED_RETENTION_INCOMPLETE`, mas a closure administrativa complementar de
+02/12/2026 encerrou builder, control planes e resíduos Git por receipts próprios,
+recuperando 3.393.208.320 bytes/92.160 inodes e preservando custódias. A+B, ED74,
+CB3721D4 e 41D permanecem precedentes e/ou retornos nos papéis declarados, não a
+composição produtiva atual completa.
 
 **Fechamento do padrão em 18/11/2026:** os PRs #417–#420 integraram política de
 raiz durável, schema compartilhado admissão→retirement e observador privilegiado
@@ -159,6 +161,16 @@ driver original consumido. O request deve transportar ambas as identidades e o
 wrapper deve executar o driver original no caminho custodiado. A rota comprovada
 não usa autoridade artificial de runtime-cache. Testes isolados continuam úteis,
 mas não provam sozinhos essa composição integral.
+
+A qualification inclui a disposição administrativa dos control planes. Antes de
+publicar ou consumir seu request, autenticar a árvore física integral contra Git:
+bytes, modos, owner/group, paths, ausência de symlink e `physicalTreeSha256`.
+`git status` limpo não prova igualdade de modos. Divergências necessárias à
+execução privada devem ser enumeradas em conjunto e autorizadas nominalmente antes
+do consume; não usar `chmod` genérico. `resolve-failed-consume` existe somente para
+recuperar negativa pré-efeito com failure receipt real e tentativa durável, nunca
+como primeira rota planejada. Encerramento Git usa worktree remove sem força e
+CAS/lease explícita; falha remota não autoriza repetir efeitos locais concluídos.
 
 O produtor registra obrigatoriamente no contrato da geração o único overlay operacional admitido,
 `api-runtime/.data`, como `PRIVATE_DATA_NEVER_RETIRE/ACTIVE_DEPENDENCY`. O preflight
