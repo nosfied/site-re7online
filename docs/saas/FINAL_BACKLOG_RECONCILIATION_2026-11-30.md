@@ -8,6 +8,15 @@
 > 02/12, sem alterar a ordem funcional abaixo. Consulte `CURRENT_STATE` e o
 > registro produtivo vigente.
 
+> **Nota temporal de 02/12/2026:** o Owner reordenou o backlog funcional e colocou
+> relatórios/faturamento CRA-PR, relatórios de automação, detalhe por atendente e
+> apresentação gerencial na primeira posição. A origem cadastral foi movida para
+> standby indefinido. Campanhas Utility e IMAGE/VIDEO passam a ser tratadas como
+> capacidade implementada/implantada, com uso CRA-PR confirmado pelo Owner e
+> reconciliação contratual ainda separada. Para PDF, a decisão vinculante é
+> reutilizar HTML + impressão do navegador; não existe pendência de gerador ou
+> download binário próprio. Esta nota não reescreve a fotografia de 30/11.
+
 Esta reconciliação parte do HEAD canônico
 `aeb531da8d72be88362a85ac045720f527a6a4d1`. Ela registra estado observado e
 ordena o trabalho restante; não autoriza cron manual, retenção, mutação de

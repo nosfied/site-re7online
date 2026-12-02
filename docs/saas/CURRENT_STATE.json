@@ -1,7 +1,29 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-02T00:57:55Z",
+  "updatedAtUtc": "2026-12-02T12:06:45Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
+  "craPrReportingEvolution20261202": {
+    "state": "ARCHITECTURAL_PREPARATION_NO_FUNCTIONAL_CHANGE",
+    "baselineHead": "2cf7c17cbbdfc171998c74b729aad19f9a56d282",
+    "baselineTree": "395262910c1dc4976228c0a39ff267dbb3f4a17c",
+    "functionalPriority": 1,
+    "immediateFronts": [
+      "CRA_PR_CONTRACTUAL_METERING_AND_BILLING",
+      "AUTOMATION_REPORTING",
+      "COMPLETED_SERVICE_CONTACT_DETAIL",
+      "MANAGEMENT_PRESENTATION",
+      "HTML_BROWSER_PRINT_PDF_USABILITY_AND_COMPLETENESS"
+    ],
+    "campaignUtility": "IMPLEMENTED_DEPLOYED_CRA_USAGE_OWNER_CONFIRMED",
+    "campaignFormalAcceptance": "DOCUMENTARY_RECONCILIATION_PENDING",
+    "templateMedia": "IMAGE_VIDEO_DEPLOYED_PRESERVE",
+    "marketing": "STANDBY",
+    "contactOrigin": "STANDBY_INDEFINITE_LAST_PRIORITY",
+    "pdfMechanism": "EXISTING_HTML_BROWSER_PRINT_SAVE",
+    "newPdfInfrastructureAuthorized": false,
+    "functionalImplementationPerformed": false,
+    "productionMutationPerformed": false
+  },
   "webSessionResilienceDeployment20261201": {
     "state": "DEPLOYED_RETENTION_CLOSED",
     "record": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json",

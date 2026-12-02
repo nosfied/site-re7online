@@ -1,5 +1,38 @@
 # Estado canônico do Converta
 
+## Prioridade funcional CRA-PR — relatórios, automação e medição contratual — 02/12/2026
+
+**`ARCHITECTURAL_PREPARATION / NO FUNCTIONAL CHANGE / PRODUCTION PRESERVED`.**
+Por decisão do Owner, CRA-PR ocupa a primeira posição do backlog funcional. A
+próxima frente deve evoluir, nesta ordem, medição contratual/faturamento,
+relatórios de automação, detalhamento por atendente e contato e apresentação
+gerencial multitenant. Origem cadastral de contatos/leads fica em standby
+indefinido; não iniciar schema, migration ou backfill para essa demanda.
+
+Campanhas Utility e suporte IMAGE/VIDEO não são nova frente de desenvolvimento:
+o mecanismo genérico está implementado e implantado, e as campanhas manuais com
+mídia possuem homologações técnicas registradas. O Owner confirmou uso de
+campanhas pelo CRA-PR. Essa manifestação atualiza a classificação de uso, mas não
+substitui um extrato sanitizado tenant-scoped nem constitui, por si, aceite
+contratual formal de cada variante. Pendências restantes pertencem à documentação
+contratual e à medição, não à reconstrução de Campanhas ou mídia.
+
+A inspeção dirigida dos consumidores atuais confirmou que a superfície de
+relatórios já possui consultas e CSVs tenant-scoped para conversas, sessões,
+mensagens ativas, consumo Meta, satisfação e atendimentos concluídos. Lacunas
+comprovadas: escolha histórica do primeiro menu da automação não tem autoridade
+persistida confiável; o detalhe de atendimento concluído não expõe contato; o
+export de sessões possui limite fixo de 100 registros; e a impressão atual usa
+amostras/página carregada e limita protocolos a 12.
+
+O Owner declarou suficiente o mecanismo existente de HTML + impressão do
+navegador em `handleGeneratePdf`. A ação deve ser apresentada como **Imprimir /
+Salvar PDF**, reutilizando consultas, filtros, templates e estilos existentes.
+Não criar biblioteca, endpoint, worker, fila, serviço externo, armazenamento de
+PDF ou download binário próprio. Resumo e detalhe devem ser explícitos; nenhum
+resultado parcial pode ser apresentado como relatório completo. CSV permanece
+preservado. Esta seção autoriza somente preparação arquitetural/documental.
+
 ## Resiliência Web Session implantada — 01/12/2026
 
 **`API_WORKER_DEPLOYED / FRONTEND_PRESERVED / SAVECOUNT_1 /

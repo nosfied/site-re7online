@@ -1,5 +1,38 @@
 # BACKLOG — RE7ONLINE WHATSAPP AGENT
 
+## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
+
+**`PRIORIDADE FUNCIONAL 1 / SOLUÇÃO PREPARADA / IMPLEMENTAÇÃO NÃO AUTORIZADA`.**
+
+1. Medição contratual CRA-PR: compor os relatórios já existentes de sessões
+   receptivas, mensagens ativas e consumo Meta sob uma única autoridade de
+   período, filtros e memória de cálculo. Não alterar preço, franquia ou política
+   de billing; valor histórico sem autoridade deve permanecer indisponível.
+2. Automação: persistir, para eventos futuros, a opção efetivamente escolhida no
+   primeiro menu e expô-la no CSV de conversas e na apresentação gerencial. Não
+   substituir pela situação/departamento atual nem reconstruir historicamente por
+   texto mutável do fluxo.
+3. Atendimentos por usuário: enriquecer o detalhe existente por
+   `CompletedServiceSnapshot.conversationId`, com resolução tenant-scoped de
+   contato/identidade e negativa para anonimização ou identidade não comprovada;
+   preservar os agregados existentes e evitar schema quando os vínculos atuais
+   forem suficientes.
+4. Apresentação: aplicar formatadores gerenciais e remover fallbacks visuais para
+   UUID/ID; entidade histórica ausente deve receber descrição neutra, sem
+   identidade inventada.
+5. Impressão/PDF: tornar localizável a ação existente **Imprimir / Salvar PDF** e
+   reutilizar HTML + impressão do navegador. Remover amostras silenciosas
+   (`slice(0, 12)`, página carregada e limite fixo de export), distinguindo resumo
+   de detalhe. Não criar gerador, endpoint, storage ou download binário de PDF.
+
+Campanhas Utility e IMAGE/VIDEO estão implementados/implantados e não entram
+como desenvolvimento prioritário. O Owner confirma uso pelo CRA-PR; granularidade
+operacional sanitizada e aceite formal continuam como reconciliação documental.
+Marketing e canais adicionais ficam em standby. Origem cadastral passa à última
+prioridade/standby indefinido e não deve gerar nova auditoria, migration ou
+backfill. Antes de futura ativação permanece obrigatório fechar
+`NORMAL_FIRST_FINALIZE_WITH_CONSUMED_CONTROL_PLANE_DRIVER_NOT_COMPOSITIONALLY_PROVED`.
+
 ## Fechamento administrativo 7f8870f4 — concluído em 02/12/2026
 
 **`SANITIZED / CLOSURE_RECORDED / PRODUÇÃO PRESERVADA / DO_NOT_REPEAT`.** A
