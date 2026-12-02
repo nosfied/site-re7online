@@ -5,10 +5,16 @@ import { persistAcceptedDepartmentChoice } from "./chatbotDepartmentChoiceLedger
 test("department choice ledger is tenant scoped and idempotent", async () => {
   const records = new Map<string, { id: string; data: Record<string, unknown> }>();
   const delegate = {
-    findUnique: async (args: any) => records.get(args.where.clientId_eventName_requestId.requestId) ?? null,
-    create: async (args: any) => {
+    findUnique: async (args: unknown) => {
+      const parsed = args as {
+        where: { clientId_eventName_requestId: { requestId: string } };
+      };
+      return records.get(parsed.where.clientId_eventName_requestId.requestId) ?? null;
+    },
+    create: async (args: unknown) => {
+      const parsed = args as { data: Record<string, unknown> & { requestId: string } };
       const id = `event-${records.size + 1}`;
-      records.set(args.data.requestId, { id, data: args.data });
+      records.set(parsed.data.requestId, { id, data: parsed.data });
       return { id };
     },
   };
@@ -39,5 +45,6 @@ test("department choice ledger is tenant scoped and idempotent", async () => {
   assert.equal(replay.created, false);
   assert.equal(first.id, replay.id);
   assert.equal(records.size, 1);
-  assert.equal((records.values().next().value?.data.payloadJson as any).cycleId, "cycle-a");
+  const payload = records.values().next().value?.data.payloadJson as Record<string, unknown>;
+  assert.equal(payload.cycleId, "cycle-a");
 });
