@@ -232,6 +232,7 @@ def main_inside(pm2: Path, node: Path) -> None:
         driver.preflight()
         driver.activate()
         case.acceptance()
+        retirement_fixture.pm2_state.write_text(json.dumps(host.pm2_rows(pm2)))
 
         source = case.base / "control-source"
         wrapper = source / "scripts/fixed-current-finalization-continuation.py"
@@ -286,7 +287,7 @@ def main_inside(pm2: Path, node: Path) -> None:
                 f"{stderr_detail.strip()[:400]}:{journal_detail.strip()[:800]}")
         terminal = json.loads(journal.read_text())
         marker = case.releases / case.candidate / "DEPLOYED"
-        assert terminal["state"] == "DEPLOYED_SANITIZED"
+        assert terminal["state"] == "DEPLOYED_SANITIZED", terminal
         assert terminal["saveCount"] == 1
         assert marker.is_file() and not case.lock.exists()
         dump_before = sha(case.dump)
