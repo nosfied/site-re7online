@@ -296,7 +296,6 @@ import {
   projectTenantReceptiveSessionReport,
 } from "../reports/tenantBillingReportProjection.js";
 import {
-  evaluateMetaUsageThresholdAlerts,
   getTenantMetaUsageSummary,
   parseMetaUsageMonth,
   resolveTenantMetaUsagePolicy,
@@ -16000,16 +15999,6 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         json(res, 403, httpError("client_inactive", "Client inactive"));
         return;
       }
-      // This tenant endpoint remains deliberately non-disclosing, but it keeps
-      // the pre-existing internal threshold evaluator alive. The evaluator is
-      // tenant-scoped and its P2002 ledger is the deduplication authority.
-      const summary = await getTenantMetaUsageSummary({
-        prisma,
-        clientId: client.id,
-        tenantKey: client.clientKey,
-        month,
-      });
-      await evaluateMetaUsageThresholdAlerts({ prisma, clientId: client.id, summary });
       json(res, 403, httpError(
         "internal_provider_costs_forbidden",
         "Provider cost summaries are restricted to internal Re7 administration"

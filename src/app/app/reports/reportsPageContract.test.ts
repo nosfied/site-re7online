@@ -23,8 +23,10 @@ test("reports print action keeps the existing browser HTML/PDF path and loads co
 test("tenant management surface is transport neutral and hides provider internals", () => {
   assert.ok(pageSource.includes('id: "measurement"'));
   assert.ok(pageSource.includes("Conversas operacionais"));
-  assert.ok(pageSource.includes("Sessões receptivas do WhatsApp"));
-  assert.ok(pageSource.includes("Mensagens ativas faturáveis"));
+  assert.ok(pageSource.includes("Evidências técnicas de sessões receptivas"));
+  assert.ok(pageSource.includes("Evidências técnicas de mensagens ativas"));
+  assert.ok(pageSource.includes("Equivalência contratual não comprovada"));
+  assert.ok(pageSource.includes("contractualAuthority"));
   assert.ok(!pageSource.includes("Custo Meta estimado"));
   assert.ok(!pageSource.includes("metaEstimatedCostUsd"));
   assert.ok(!pageSource.includes("fetchAppMetaUsageMonthlyReport"));

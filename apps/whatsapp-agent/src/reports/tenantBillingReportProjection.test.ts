@@ -32,4 +32,9 @@ test("tenant billing projections expose functional WhatsApp without provider ide
   assert.equal(receptive.contractualAuthority.contractualEquivalence, "not_proven");
   assert.equal(active.contractualAuthority.priceAuthority, "not_configured");
   assert.match(tenantCsv, /WhatsApp/);
+  assert.match(tenantCsv, /technical_ledger/);
+  assert.match(tenantCsv, /not_proven/);
+  assert.match(tenantCsv, /not_configured/);
+  assert.match(tenantCsv, /technicalDeliveredEvidence/);
+  assert.doesNotMatch(tenantCsv, /billableDelivered/);
 });

@@ -57,11 +57,11 @@ function csvCell(value: string | number | null | undefined) {
 }
 
 export function buildTenantReceptiveSessionCsv(report: TenantReceptiveSessionReport) {
-  const rows: Array<Array<string | number | null>> = [["sessionStartedAt", "sessionEndsAt", "channel", "maskedContact", "unitPrice", "currency"], ...report.rows.map((row) => [row.sessionStartedAt, row.sessionEndsAt, row.channelName, row.maskedContact, report.unitPrice, report.currency])];
+  const rows: Array<Array<string | number | null>> = [["sessionStartedAt", "sessionEndsAt", "channel", "maskedContact", "quantityEvidence", "contractualEquivalence", "priceAuthority", "unitPrice", "currency"], ...report.rows.map((row) => [row.sessionStartedAt, row.sessionEndsAt, row.channelName, row.maskedContact, report.contractualAuthority.quantityEvidence, report.contractualAuthority.contractualEquivalence, report.contractualAuthority.priceAuthority, report.unitPrice, report.currency])];
   return `${rows.map((row) => row.map(csvCell).join(",")).join("\n")}\n`;
 }
 
 export function buildTenantActiveMessageCsv(report: TenantActiveMessageReport) {
-  const rows: Array<Array<string | number | null>> = [["campaign", "template", "category", "processed", "sent", "delivered", "read", "failed", "rejected", "blocked", "optOut", "billableDelivered", "unitPrice", "total"], ...report.rows.map((row) => [row.campaignName, row.template, row.category, row.processed, row.sent, row.delivered, row.read, row.failed, row.rejected, row.blocked, row.optOut, row.billableDelivered, row.unitPrice, row.total])];
+  const rows: Array<Array<string | number | null>> = [["campaign", "template", "category", "processed", "sent", "delivered", "read", "failed", "rejected", "blocked", "optOut", "technicalDeliveredEvidence", "quantityEvidence", "contractualEquivalence", "priceAuthority", "unitPrice", "total"], ...report.rows.map((row) => [row.campaignName, row.template, row.category, row.processed, row.sent, row.delivered, row.read, row.failed, row.rejected, row.blocked, row.optOut, row.billableDelivered, report.contractualAuthority.quantityEvidence, report.contractualAuthority.contractualEquivalence, report.contractualAuthority.priceAuthority, row.unitPrice, row.total])];
   return `${rows.map((row) => row.map(csvCell).join(",")).join("\n")}\n`;
 }

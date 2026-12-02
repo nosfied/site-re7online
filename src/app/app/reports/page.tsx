@@ -1262,8 +1262,8 @@ export default function AppReportsPage() {
     const measurementRows = printTableRows(
       [
         ["Conversas operacionais", report.totalConversations, "Autoridade operacional do período"],
-        ["Sessões receptivas do WhatsApp", receptiveSessionReport?.summary.sessionCount ?? "Indisponível", "Janelas receptivas de 24h"],
-        ["Mensagens ativas faturáveis", activeMessageReport?.summary.billableDelivered ?? "Indisponível", "Delivery/read confirmado"],
+        ["Evidências técnicas de sessões receptivas", receptiveSessionReport?.summary.sessionCount ?? "Indisponível", receptiveSessionReport?.contractualAuthority.contractualEquivalence === "not_proven" ? "Equivalência contratual não comprovada" : "Autoridade contratual disponível"],
+        ["Evidências técnicas de mensagens ativas", activeMessageReport?.summary.billableDelivered ?? "Indisponível", activeMessageReport?.contractualAuthority.contractualEquivalence === "not_proven" ? "Equivalência contratual não comprovada" : "Autoridade contratual disponível"],
         ["Valor contratual receptivo", receptiveSessionReport?.total ?? "Não configurado", "Não inferido"],
         ["Valor contratual ativo", activeMessageReport?.summary.total ?? "Não configurado", "Não inferido"],
       ],
@@ -1449,7 +1449,7 @@ export default function AppReportsPage() {
                 <p class="section-description">Autoridades independentes de operação, sessões receptivas e mensagens ativas para ${escapeHtml(billingMonth)}.</p>
               </div>
               <table><thead><tr><th>Indicador</th><th>Valor</th><th>Autoridade</th></tr></thead><tbody>${measurementRows}</tbody></table>
-              <div class="note">Valores contratuais ausentes não são inferidos.</div>
+              <div class="note">As quantidades exibidas são evidências técnicas dos ledgers. Equivalência contratual não comprovada e preços não configurados não são inferidos.</div>
             </section>
 
             <section class="section">
@@ -2355,9 +2355,9 @@ export default function AppReportsPage() {
           <>
             <section className="report-section flex flex-col gap-3 rounded-lg border border-white/10 bg-white/5 p-4 md:flex-row md:items-end md:justify-between">
               <div>
-                <h2 className="text-sm font-semibold text-white">Medição contratual</h2>
+                <h2 className="text-sm font-semibold text-white">Medição técnica e autoridade contratual</h2>
                 <p className="mt-1 max-w-3xl text-xs leading-relaxed text-white/55">
-                  Mantém separadas conversas operacionais, sessões receptivas do WhatsApp e mensagens ativas faturáveis. Valores contratuais só aparecem quando há preço autorizado na autoridade de origem.
+                  Mantém separadas conversas operacionais, evidências técnicas de sessões receptivas e de mensagens ativas. Quantidades técnicas não são apresentadas como medição contratual validada quando a equivalência não está comprovada.
                 </p>
               </div>
               <label className="text-xs text-white/65">
@@ -2373,13 +2373,13 @@ export default function AppReportsPage() {
             {measurementLoading ? <p className="text-sm text-white/65">Carregando autoridades de medição...</p> : null}
             <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <KpiCard label="Conversas operacionais" value={report?.totalConversations ?? "-"} tone="info" detail="Recorte operacional selecionado acima." />
-              <KpiCard label="Sessões receptivas do WhatsApp" value={receptiveSessionReport?.summary.sessionCount ?? "-"} tone="neutral" detail="Janelas receptivas de 24h registradas." />
-              <KpiCard label="Mensagens ativas faturáveis" value={activeMessageReport?.summary.billableDelivered ?? "-"} tone="neutral" detail="Delivery/read confirmado na autoridade existente." />
+              <KpiCard label="Evidências técnicas de sessões receptivas" value={receptiveSessionReport?.summary.sessionCount ?? "-"} tone="neutral" detail={receptiveSessionReport?.contractualAuthority.contractualEquivalence === "not_proven" ? "Equivalência contratual não comprovada." : "Autoridade contratual disponível."} />
+              <KpiCard label="Evidências técnicas de mensagens ativas" value={activeMessageReport?.summary.billableDelivered ?? "-"} tone="neutral" detail={activeMessageReport?.contractualAuthority.contractualEquivalence === "not_proven" ? "Equivalência contratual não comprovada." : "Autoridade contratual disponível."} />
             </section>
             <div className="grid gap-4 xl:grid-cols-2">
               {[
-                { kind: "receptive" as const, title: "Sessões receptivas", report: receptiveSessionReport, detail: receptiveSessionReport ? `${receptiveSessionReport.summary.sessionCount} sessões · valor contratual ${receptiveSessionReport.total === null ? "não configurado" : receptiveSessionReport.total}` : "Autoridade indisponível" },
-                { kind: "active" as const, title: "Mensagens ativas", report: activeMessageReport, detail: activeMessageReport ? `${activeMessageReport.summary.billableDelivered} unidades · valor contratual ${activeMessageReport.summary.total ?? "não configurado"}` : "Autoridade indisponível" },
+                { kind: "receptive" as const, title: "Sessões receptivas", report: receptiveSessionReport, detail: receptiveSessionReport ? `${receptiveSessionReport.summary.sessionCount} evidências técnicas · equivalência contratual ${receptiveSessionReport.contractualAuthority.contractualEquivalence === "not_proven" ? "não comprovada" : "comprovada"} · preço ${receptiveSessionReport.contractualAuthority.priceAuthority === "not_configured" ? "não configurado" : "configurado"}` : "Autoridade indisponível" },
+                { kind: "active" as const, title: "Mensagens ativas", report: activeMessageReport, detail: activeMessageReport ? `${activeMessageReport.summary.billableDelivered} evidências técnicas · equivalência contratual ${activeMessageReport.contractualAuthority.contractualEquivalence === "not_proven" ? "não comprovada" : "comprovada"} · preço ${activeMessageReport.contractualAuthority.priceAuthority === "not_configured" ? "não configurado" : "configurado"}` : "Autoridade indisponível" },
               ].map((item) => (
                 <section key={item.kind} className="report-section rounded-xl border border-white/10 bg-white/5 p-4">
                   <h2 className="text-sm font-semibold">{item.title}</h2>
@@ -2399,7 +2399,7 @@ export default function AppReportsPage() {
               {activeMessageReport?.rows.length ? (
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[900px] text-sm">
-                    <thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Campanha</th><th className="px-3 py-2">Template</th><th className="px-3 py-2">Categoria</th><th className="px-3 py-2 text-right">Processadas</th><th className="px-3 py-2 text-right">Entregues</th><th className="px-3 py-2 text-right">Faturáveis</th><th className="px-3 py-2 text-right">Valor contratual</th></tr></thead>
+                    <thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Campanha</th><th className="px-3 py-2">Template</th><th className="px-3 py-2">Categoria</th><th className="px-3 py-2 text-right">Processadas</th><th className="px-3 py-2 text-right">Entregues</th><th className="px-3 py-2 text-right">Evidências técnicas</th><th className="px-3 py-2 text-right">Valor contratual</th></tr></thead>
                     <tbody>{activeMessageReport.rows.map((item) => (
                       <tr key={`${item.campaignName}:${item.template}`} className="border-t border-white/10"><td className="px-3 py-2">{item.campaignName}</td><td className="px-3 py-2">{item.template}</td><td className="px-3 py-2">{item.category ?? "Não classificada"}</td><td className="px-3 py-2 text-right">{item.processed}</td><td className="px-3 py-2 text-right">{item.delivered + item.read}</td><td className="px-3 py-2 text-right">{item.billableDelivered}</td><td className="px-3 py-2 text-right">{item.total ?? "Não configurado"}</td></tr>
                     ))}</tbody>
@@ -2408,7 +2408,7 @@ export default function AppReportsPage() {
               ) : <EmptyState>Nenhuma unidade de mensagem ativa disponível para o mês selecionado.</EmptyState>}
             </ReportSection>
             <section className="report-info-panel rounded-lg border border-amber-300/20 bg-amber-500/10 p-3 text-sm text-amber-50">
-              Nenhuma política de billing foi alterada. Preços ausentes não são inferidos.
+              Nenhuma política de billing foi alterada. As quantidades são evidências técnicas; equivalência contratual não comprovada e preços ausentes não são inferidos.
             </section>
           </>
         ) : null}

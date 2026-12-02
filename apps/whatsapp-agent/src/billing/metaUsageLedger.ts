@@ -1,4 +1,9 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
+import { logger } from "../logger/logger.js";
+import {
+  evaluateMetaUsageThresholdAlerts,
+  getTenantMetaUsageSummary,
+} from "./metaUsageSummary.js";
 
 export type MetaUsageSource =
   | "inbox_text"
@@ -307,22 +312,7 @@ export function estimateMetaBilling(input: MetaUsageLedgerInput) {
 }
 
 export async function recordMetaUsageLedgerEvent(params: {
-  prisma: {
-    event: {
-      create(args: {
-        data: {
-          clientId: string;
-          conversationId?: string;
-          waId?: string;
-          waIdCanonical?: string;
-          messageId?: string;
-          requestId?: string;
-          eventName: string;
-          payloadJson: Prisma.InputJsonValue;
-        };
-      }): Promise<unknown>;
-    };
-  };
+  prisma: Pick<PrismaClient, "event" | "outboundMessage" | "tenantOperationalConfig">;
   clientId: string;
   eventName?: "meta.usage.estimated" | "meta.usage.updated";
   requestId?: string | null;
@@ -359,9 +349,32 @@ export async function recordMetaUsageLedgerEvent(params: {
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
     ) {
-      return payload;
+      // A replay may be recovering after the durable ledger write but before
+      // threshold evaluation. Continue to the idempotent evaluator.
+    } else {
+      throw error;
     }
-    throw error;
+  }
+  const usageTimestamp = payload.deliveredAt ?? payload.sentAt;
+  const usageMonth = usageTimestamp?.match(/^\d{4}-\d{2}/)?.[0] ?? new Date().toISOString().slice(0, 7);
+  try {
+    const summary = await getTenantMetaUsageSummary({
+      prisma: params.prisma,
+      clientId: params.clientId,
+      month: usageMonth,
+    });
+    await evaluateMetaUsageThresholdAlerts({
+      prisma: params.prisma,
+      clientId: params.clientId,
+      summary,
+    });
+  } catch (error) {
+    logger.error({
+      event: "meta.usage.threshold_evaluation_failed",
+      clientId: params.clientId,
+      usageMonth,
+      errorName: error instanceof Error ? error.name : "unknown_error",
+    });
   }
   return payload;
 }

@@ -809,6 +809,7 @@ export type AppReceptiveSessionMonthlyReport = {
   currency: string | null;
   unitPrice: number | null;
   total: number | null;
+  contractualAuthority: AppContractualMeasurementAuthority;
   summary: {
     sessionCount: number;
     evidenceCount: number;
@@ -835,6 +836,7 @@ export type AppActiveMessageBillingReport = {
   generatedAt: string;
   unitPrice: string | null;
   currency: string;
+  contractualAuthority: AppContractualMeasurementAuthority;
   summary: {
     campaigns: number;
     processed: number;
@@ -866,6 +868,12 @@ export type AppActiveMessageBillingReport = {
     total: string | null;
   }>;
   notes: string[];
+};
+
+export type AppContractualMeasurementAuthority = {
+  quantityEvidence: "technical_ledger";
+  contractualEquivalence: "not_proven";
+  priceAuthority: "not_configured";
 };
 
 export type AppSessionAuditStatus = "OPEN" | "CLOSED" | "EXPIRED";

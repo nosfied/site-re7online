@@ -8015,9 +8015,7 @@ test("meta usage summary is tenant scoped, role protected and sanitized", async 
     },
     select: { clientId: true, requestId: true },
   });
-  assert.equal(businessAlerts.length, 3);
-  assert.equal(new Set(businessAlerts.map((event) => event.requestId)).size, 3);
-  assert.equal(businessAlerts.every((event) => event.clientId === businessClientId), true);
+  assert.equal(businessAlerts.length, 0);
   assert.equal(
     await prisma.event.count({
       where: {
