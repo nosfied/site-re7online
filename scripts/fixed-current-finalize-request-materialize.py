@@ -135,6 +135,26 @@ def absolute(value: Any, predicate: str) -> Path:
 def load_request(path: Path, expected: str) -> dict[str, Any]:
     raw = bound_regular(path, expected, modes={0o600})
     value = json_object(raw, path.name)
+    if value.get("action") == "materialize_consumed_control_plane_finalize_continuation":
+        required = {
+            "schemaVersion", "action", "transactionRoot", "transactionJournal",
+            "transactionJournalSha256", "priorRequest", "priorRequestSha256",
+            "lockPath", "lockSha256", "wrapper", "wrapperSha256",
+            "wrapperControlPlane",
+            "finalizeRequestOutput",
+        }
+        if set(value) != required or value.get("schemaVersion") != 1:
+            raise Denied("consumed_continuation_request_schema")
+        for name in ("transactionRoot", "transactionJournal", "priorRequest",
+                     "lockPath", "wrapper", "finalizeRequestOutput"):
+            absolute(value.get(name), f"consumed_continuation_request_path:{name}")
+        for name in ("transactionJournalSha256", "priorRequestSha256",
+                     "lockSha256", "wrapperSha256"):
+            if not SHA256.fullmatch(str(value.get(name, ""))):
+                raise Denied(f"consumed_continuation_request_sha256:{name}")
+        if not SHA40.fullmatch(str(value.get("wrapperControlPlane", ""))):
+            raise Denied("consumed_continuation_request_control_plane")
+        return value
     if value.get("action") == "materialize_fixed_current_finalize_continuation":
         required_continuation = {
             "schemaVersion", "action", "transactionRoot", "transactionJournal",
@@ -241,6 +261,32 @@ def authenticate_checkout(driver: Path, driver_sha: str, wrapper: Path,
         raise Denied("checkout_identity")
 
 
+def authenticate_wrapper_checkout(wrapper: Path, wrapper_sha: str,
+                                  expected_head: str) -> None:
+    """Authenticate the successor wrapper without treating it as the driver."""
+    if (wrapper.name != "fixed-current-finalization-continuation.py" or
+            wrapper.parent.name != "scripts" or not SHA40.fullmatch(expected_head)):
+        raise Denied("wrapper_checkout_layout")
+    repo = wrapper.parent.parent
+    commands = {
+        "head": ["git", "-C", str(repo), "rev-parse", "HEAD"],
+        "tracked": ["git", "-C", str(repo), "ls-files", "--error-unmatch", "--",
+                    "scripts/fixed-current-finalization-continuation.py"],
+        "blob": ["git", "-C", str(repo), "show",
+                 f"{expected_head}:scripts/fixed-current-finalization-continuation.py"],
+        "status": ["git", "-C", str(repo), "status", "--porcelain=v1",
+                   "--untracked-files=all"],
+    }
+    results = {name: subprocess.run(command, check=False, capture_output=True)
+               for name, command in commands.items()}
+    if (any(result.returncode for result in results.values()) or
+            results["head"].stdout.decode().strip() != expected_head or
+            results["tracked"].stdout.decode().strip() !=
+            "scripts/fixed-current-finalization-continuation.py" or
+            results["status"].stdout or sha256(results["blob"].stdout) != wrapper_sha):
+        raise Denied("wrapper_checkout_identity")
+
+
 def authenticate_retirement(binding: Any, lock: Path) -> list[str]:
     required = {
         "tool", "toolSha256", "intent", "intentSha256", "authorization",
@@ -284,10 +330,10 @@ def authenticate_retirement(binding: Any, lock: Path) -> list[str]:
     ]
 
 
-def authenticate_consumed_control_plane(
+def consumed_control_plane_execution(
         binding: Any, control_tree: Any, *, control_plane: str,
         runtime_manifest: Path, runtime_manifest_sha256: str,
-        transaction_root: Path) -> list[str]:
+        transaction_root: Path) -> tuple[Path, dict[str, Any]]:
     if (not SHA40.fullmatch(str(control_tree or "")) or
             not isinstance(binding, dict) or
             set(binding) != {"authority", "authoritySha256"} or
@@ -316,6 +362,18 @@ def authenticate_consumed_control_plane(
         bound_regular(absolute(item.get("path"),
                                f"consumed_control_plane_execution:{name}"),
                       item["sha256"], modes={0o600})
+    return path, execution
+
+
+def authenticate_consumed_control_plane(
+        binding: Any, control_tree: Any, *, control_plane: str,
+        runtime_manifest: Path, runtime_manifest_sha256: str,
+        transaction_root: Path) -> list[str]:
+    path, _ = consumed_control_plane_execution(
+        binding, control_tree, control_plane=control_plane,
+        runtime_manifest=runtime_manifest,
+        runtime_manifest_sha256=runtime_manifest_sha256,
+        transaction_root=transaction_root)
     return [
         "--control-plane-tree", str(control_tree),
         "--consumed-control-plane-execution", str(path),
@@ -1029,6 +1087,157 @@ def derive_failed_finalize_continuation(
     return new_cache, next_request
 
 
+def derive_consumed_driver_finalize_continuation(
+    request: dict[str, Any]
+) -> dict[str, Any]:
+    """Continue finalize with the driver sealed by the consumed authority.
+
+    The successor checkout supplies only this administrative wrapper.  The
+    executable driver is derived from the original consumed execution binding;
+    callers cannot nominate or replace it and no cache authority is created.
+    """
+    root = Path(request["transactionRoot"])
+    authenticate_root(root)
+    journal_path = Path(request["transactionJournal"])
+    lock_path = Path(request["lockPath"])
+    if journal_path != root / "transaction.v1.private.json":
+        raise Denied("consumed_continuation_journal_path")
+    journal = json_object(bound_regular(
+        journal_path, request["transactionJournalSha256"], modes={0o600}),
+        journal_path.name)
+    if (journal.get("state") != "FAILED" or
+            journal.get("recoveryAction") != "finalize" or
+            journal.get("saveCount") not in (0, 1) or
+            journal.get("deployedMarkerCreated") is not False or
+            journal.get("lockDigest") != request["lockSha256"]):
+        raise Denied("consumed_continuation_journal_state")
+    bound_regular(lock_path, request["lockSha256"], modes={0o600})
+    binding = journal.get("binding")
+    if (not isinstance(binding, dict) or
+            "consumedControlPlaneExecution" not in binding or
+            "controlPlaneTree" not in binding):
+        raise Denied("consumed_continuation_journal_binding")
+
+    prior_path = Path(request["priorRequest"])
+    prior = json_object(bound_regular(
+        prior_path, request["priorRequestSha256"], modes={0o600}), prior_path.name)
+    prior_action = prior.get("action")
+    base_keys = {"schemaVersion", "action", "lockPath", "transactionRoot",
+                 "driver", "driverSha256", "finalizeArgv"}
+    if prior_action == "finalize":
+        expected_keys = base_keys
+        ordinal, required_save = 2, 0
+        evidence_paths = {
+            name: root / f"fixed-current-finalize-continuation.{name}.private.txt"
+            for name in ("stdout", "stderr", "exit")
+        }
+        allowed_stderr = {b"DEPLOY_DENY:consumed_control_plane_driver\n"}
+    elif prior_action == "finalize_continuation":
+        expected_keys = base_keys | {
+            "attemptOrdinal", "evidenceOutputs", "recovery", "wrapper", "wrapperSha256",
+            "wrapperControlPlane"}
+        if prior.get("attemptOrdinal") != 2:
+            raise Denied("consumed_continuation_prior_ordinal")
+        ordinal, required_save = 3, 1
+        evidence_paths = {
+            name: root /
+            f"fixed-current-finalize-continuation-attempt-02.{name}.private.txt"
+            for name in ("stdout", "stderr", "exit")
+        }
+        if prior.get("evidenceOutputs") != {
+                name: str(path) for name, path in evidence_paths.items()}:
+            raise Denied("consumed_continuation_prior_evidence_scope")
+        allowed_stderr = {
+            b"DEPLOY_DENY:final_dump_field:api:logs\n",
+            b"DEPLOY_DENY:final_dump_field:frontend:logs\n",
+            b"DEPLOY_DENY:final_dump_field:worker:logs\n",
+        }
+    else:
+        raise Denied("consumed_continuation_prior_request")
+    if (set(prior) != expected_keys or prior.get("schemaVersion") != 1 or
+            prior.get("transactionRoot") != str(root) or
+            prior.get("lockPath") != str(lock_path) or
+            journal.get("saveCount") != required_save):
+        raise Denied("consumed_continuation_prior_request")
+    original = prior.get("finalizeArgv")
+    if (not isinstance(original, list) or len(original) < 5 or
+            original[:4] != ["/usr/bin/python3", "-B", prior["driver"], "finalize"] or
+            "--runtime-cache-reconciliation" in original or
+            "--runtime-cache-reconciliation-sha256" in original):
+        raise Denied("consumed_continuation_prior_argv")
+    expected_scope = {
+        "--release": binding.get("release"),
+        "--target": binding.get("target"),
+        "--control-plane": binding.get("controlPlane"),
+        "--components": ",".join(binding.get("components", [])),
+        "--transaction-root": str(root),
+    }
+    if any(continuation_argument(original, flag) != value
+           for flag, value in expected_scope.items()):
+        raise Denied("consumed_continuation_prior_scope")
+
+    runtime_manifest = absolute(binding.get("runtimeManifest"),
+                                "consumed_continuation_runtime_manifest")
+    consumed_path, consumed = consumed_control_plane_execution(
+        binding["consumedControlPlaneExecution"], binding["controlPlaneTree"],
+        control_plane=binding["controlPlane"], runtime_manifest=runtime_manifest,
+        runtime_manifest_sha256=binding["runtimeManifestSha256"],
+        transaction_root=root)
+    consumed_driver = consumed["driver"]
+    driver = Path(consumed_driver["path"])
+    driver_sha = consumed_driver["sha256"]
+    if (driver_sha != prior.get("driverSha256") or
+            continuation_argument(original, "--control-plane-tree") !=
+            binding["controlPlaneTree"] or
+            continuation_argument(original, "--consumed-control-plane-execution") !=
+            str(consumed_path) or
+            continuation_argument(original,
+                                  "--consumed-control-plane-execution-sha256") !=
+            binding["consumedControlPlaneExecution"]["authoritySha256"]):
+        raise Denied("consumed_continuation_driver_binding")
+
+    evidence: dict[str, dict[str, str]] = {}
+    for name, path in evidence_paths.items():
+        raw, _ = stable_regular(path, modes={0o600})
+        evidence[name] = {"path": str(path), "sha256": sha256(raw)}
+    stderr, _ = stable_regular(evidence_paths["stderr"], modes={0o600})
+    exit_bytes, _ = stable_regular(evidence_paths["exit"], modes={0o600})
+    if stderr not in allowed_stderr or exit_bytes != b"2\n":
+        raise Denied("consumed_continuation_prior_failure_evidence")
+
+    wrapper = Path(request["wrapper"])
+    bound_regular(wrapper, request["wrapperSha256"], modes={0o500, 0o600})
+    authenticate_wrapper_checkout(
+        wrapper, request["wrapperSha256"], request["wrapperControlPlane"])
+
+    output = Path(request["finalizeRequestOutput"])
+    if output.parent != prior_path.parent or output == prior_path:
+        raise Denied("consumed_continuation_output_scope")
+    argv = list(original)
+    argv[2] = str(driver)
+    outputs = {
+        name: str(root /
+                  f"fixed-current-finalize-continuation-attempt-{ordinal:02d}.{name}.private.txt")
+        for name in ("stdout", "stderr", "exit")
+    }
+    return {
+        "schemaVersion": 1, "action": "finalize_continuation",
+        "attemptOrdinal": ordinal, "lockPath": str(lock_path),
+        "transactionRoot": str(root), "driver": str(driver),
+        "driverSha256": driver_sha, "wrapper": str(wrapper),
+        "wrapperSha256": request["wrapperSha256"],
+        "wrapperControlPlane": request["wrapperControlPlane"], "finalizeArgv": argv,
+        "evidenceOutputs": outputs,
+        "recovery": {
+            "priorRequest": str(prior_path),
+            "priorRequestSha256": request["priorRequestSha256"],
+            "negativeJournal": str(journal_path),
+            "negativeJournalSha256": request["transactionJournalSha256"],
+            "priorEvidence": evidence,
+        },
+    }
+
+
 def publish_failed_finalize_continuation(request: dict[str, Any]) -> dict[str, Any]:
     cache, next_request = derive_failed_finalize_continuation(request)
     journal_receipt = None
@@ -1057,7 +1266,11 @@ def main() -> int:
     args = parser.parse_args()
     try:
         request = load_request(args.request, args.request_sha256)
-        receipt = (publish_failed_finalize_continuation(request)
+        receipt = (publish(
+                       request, derive_consumed_driver_finalize_continuation(request))
+                   if request["action"] ==
+                   "materialize_consumed_control_plane_finalize_continuation"
+                   else publish_failed_finalize_continuation(request)
                    if request["action"] == "materialize_fixed_current_finalize_continuation"
                    else publish_initial_cache_finalize(request)
                    if "cacheManifestOutput" in request

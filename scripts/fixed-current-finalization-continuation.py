@@ -370,6 +370,76 @@ def _validate_checkout_driver(value: dict[str, Any], argv: list[str]) -> None:
         raise Denied("request_driver_checkout")
 
 
+def _validate_wrapper_checkout(value: dict[str, Any]) -> None:
+    wrapper = Path(value["wrapper"])
+    if (wrapper.resolve() != Path(__file__).resolve() or
+            wrapper.name != "fixed-current-finalization-continuation.py" or
+            wrapper.parent.name != "scripts" or
+            sha256(stable_regular(wrapper, modes={0o500, 0o600})) !=
+            value["wrapperSha256"]):
+        raise Denied("request_wrapper_checkout")
+    repo = wrapper.parent.parent
+    commands = {
+        "head": ["git", "-C", str(repo), "rev-parse", "HEAD"],
+        "tracked": ["git", "-C", str(repo), "ls-files", "--error-unmatch", "--",
+                    "scripts/fixed-current-finalization-continuation.py"],
+        "status": ["git", "-C", str(repo), "status", "--porcelain=v1",
+                   "--untracked-files=all"],
+    }
+    results = {name: subprocess.run(command, check=False, capture_output=True)
+               for name, command in commands.items()}
+    if (any(result.returncode for result in results.values()) or
+            results["tracked"].stdout.decode().strip() !=
+            "scripts/fixed-current-finalization-continuation.py" or
+            results["status"].stdout):
+        raise Denied("request_wrapper_checkout")
+    head = results["head"].stdout.decode().strip()
+    if head != value["wrapperControlPlane"]:
+        raise Denied("request_wrapper_checkout")
+    blob = subprocess.run(
+        ["git", "-C", str(repo), "show",
+         f"{head}:scripts/fixed-current-finalization-continuation.py"],
+        check=False, capture_output=True)
+    if blob.returncode or sha256(blob.stdout) != value["wrapperSha256"]:
+        raise Denied("request_wrapper_checkout")
+
+
+def _validate_consumed_driver(value: dict[str, Any], argv: list[str]) -> None:
+    if _runtime_cache_arguments(argv) is not None:
+        raise Denied("request_consumed_driver_cache")
+    authority_path = Path(_argv_value(argv, "--consumed-control-plane-execution"))
+    authority_sha = _argv_value(argv, "--consumed-control-plane-execution-sha256")
+    raw = _bound_regular(authority_path, authority_sha)
+    try:
+        execution = json.loads(raw)
+    except json.JSONDecodeError as error:
+        raise Denied("request_consumed_driver_json") from error
+    required = {"schemaVersion", "kind", "controlCommit", "controlTree", "driver",
+                "controlPlaneSuccession", "runtimeManifest", "transactionRoot"}
+    if (not isinstance(execution, dict) or set(execution) != required or
+            execution.get("schemaVersion") != 1 or
+            execution.get("kind") != "CONVERTA_CONSUMED_CONTROL_PLANE_EXECUTION_V1" or
+            execution.get("controlCommit") != _argv_value(argv, "--control-plane") or
+            execution.get("controlTree") != _argv_value(argv, "--control-plane-tree") or
+            execution.get("transactionRoot") != value["transactionRoot"] or
+            execution.get("runtimeManifest") != {
+                "path": _argv_value(argv, "--runtime-manifest"),
+                "sha256": _argv_value(argv, "--runtime-manifest-sha256"),
+            }):
+        raise Denied("request_consumed_driver_authority")
+    for name in ("driver", "controlPlaneSuccession"):
+        binding = execution.get(name)
+        if (not isinstance(binding, dict) or set(binding) != {"path", "sha256"} or
+                not isinstance(binding.get("path"), str) or
+                not Path(binding["path"]).is_absolute() or
+                not _sha256_value(binding.get("sha256"))):
+            raise Denied("request_consumed_driver_authority")
+        _bound_regular(Path(binding["path"]), binding["sha256"])
+    if (execution["driver"] != {
+            "path": value["driver"], "sha256": value["driverSha256"]}):
+        raise Denied("request_consumed_driver_binding")
+
+
 def _validate_cache_successor_refresh(
     prior: dict[str, Any], current: dict[str, Any]
 ) -> None:
@@ -472,6 +542,8 @@ def _validate_finalize_continuation(value: dict[str, Any], argv: list[str]) -> N
                       "driver", "driverSha256", "finalizeArgv"}
     if prior_action == "finalize_continuation":
         prior_required |= {"attemptOrdinal", "evidenceOutputs", "recovery"}
+        if "wrapper" in prior or "wrapperSha256" in prior:
+            prior_required |= {"wrapper", "wrapperSha256", "wrapperControlPlane"}
     if (set(prior) != prior_required or prior.get("schemaVersion") != 1 or
             prior_action not in {"finalize", "finalize_continuation"} or
             prior.get("lockPath") != value["lockPath"] or
@@ -547,7 +619,11 @@ def _validate_finalize_continuation(value: dict[str, Any], argv: list[str]) -> N
         raise Denied("request_recovery_exit") from error
     if exit_code == 0:
         raise Denied("request_recovery_exit")
-    _validate_checkout_driver(value, argv)
+    if "wrapper" in value:
+        _validate_wrapper_checkout(value)
+        _validate_consumed_driver(value, argv)
+    else:
+        _validate_checkout_driver(value, argv)
 
 
 def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
@@ -566,6 +642,8 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
         required = common | {"driver", "driverSha256", "finalizeArgv"}
         if action == "finalize_continuation":
             required |= {"attemptOrdinal", "evidenceOutputs", "recovery"}
+            if "wrapper" in value or "wrapperSha256" in value:
+                required |= {"wrapper", "wrapperSha256", "wrapperControlPlane"}
         if action == "finalize_runtime_cache_continuation":
             required |= {"attemptOrdinal", "evidenceOutputs"}
         if set(value) != required:
@@ -574,6 +652,13 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
             item = value.get(name)
             if not isinstance(item, str) or not Path(item).is_absolute():
                 raise Denied(f"request_path:{name}")
+        if "wrapper" in value:
+            if (not isinstance(value.get("wrapper"), str) or
+                    not Path(value["wrapper"]).is_absolute() or
+                    not _sha256_value(value.get("wrapperSha256")) or
+                    not isinstance(value.get("wrapperControlPlane"), str) or
+                    not re.fullmatch(r"[0-9a-f]{40}", value["wrapperControlPlane"])):
+                raise Denied("request_wrapper_binding")
         if not _sha256_value(value.get("driverSha256")):
             raise Denied("request_driver_sha256")
         argv = value.get("finalizeArgv")
