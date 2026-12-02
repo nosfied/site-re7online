@@ -207,7 +207,16 @@ def main_inside(pm2: Path, node: Path) -> None:
 
         completed = run([
             sys.executable, "-B", str(wrapper), "--request", str(output),
-            "--request-sha256", sha(output)], environment)
+            "--request-sha256", sha(output)], environment, check=False)
+        if completed.returncode:
+            driver_stderr = (
+                case.transaction / "fixed-current-finalize-continuation.stderr.private.txt")
+            journal_detail = journal.read_text() if journal.is_file() else "journal_absent"
+            stderr_detail = (driver_stderr.read_text() if driver_stderr.is_file()
+                             else "driver_stderr_absent")
+            raise AssertionError(
+                f"normal_finalize_failed:{completed.returncode}:"
+                f"{stderr_detail.strip()[:400]}:{journal_detail.strip()[:800]}")
         terminal = json.loads(journal.read_text())
         marker = case.releases / case.candidate / "DEPLOYED"
         assert terminal["state"] == "DEPLOYED_SANITIZED"
