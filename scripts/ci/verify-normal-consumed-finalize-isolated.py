@@ -13,6 +13,7 @@ import json
 import os
 import shutil
 import ssl
+import stat
 import subprocess
 import sys
 import threading
@@ -80,7 +81,10 @@ def install_zero_action_retirement(case):
         destination = control / name
         shutil.copyfile(ROOT / "scripts" / name, destination)
         destination.chmod(0o600)
-    receipt_root = fixture.evidence_root / "normal-finalize-receipt"
+    receipt_parent = fixture.evidence_root / "normal-finalize-execution"
+    receipt_parent.mkdir(mode=0o700)
+    assert stat.S_IMODE(receipt_parent.stat().st_mode) == 0o700
+    receipt_root = receipt_parent / "receipt"
     case.retirement = dataclasses.replace(
         case.retirement, tool=tool, tool_sha256=sha(tool),
         intent=fixture.intent, intent_sha256=sha(fixture.intent),
