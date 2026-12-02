@@ -187,20 +187,29 @@ def load_request(path: Path, expected: str) -> dict[str, Any]:
         "lockPath", "lockSha256", "driver", "driverSha256", "wrapper",
         "wrapperSha256", "finalizeRequestOutput", "optionalAuthorities",
     }
+    consumed = (required - {"driver", "driverSha256"}) | {"wrapperControlPlane"}
     initial_cache = required | {"cacheManifestOutput", "acceptanceJournalOutput"}
-    if (set(value) not in (required, initial_cache) or value.get("schemaVersion") != 1 or
+    if (set(value) not in (required, consumed, initial_cache) or
+            value.get("schemaVersion") != 1 or
             value.get("action") != "materialize_fixed_current_finalize_request"):
         raise Denied("request_schema")
     for name in ("transactionRoot", "transactionJournal", "acceptance", "lockPath",
-                 "driver", "wrapper", "finalizeRequestOutput"):
+                 "wrapper", "finalizeRequestOutput"):
         absolute(value.get(name), f"request_path:{name}")
+    if "driver" in value:
+        absolute(value.get("driver"), "request_path:driver")
     for name in ("cacheManifestOutput", "acceptanceJournalOutput"):
         if name in value:
             absolute(value.get(name), f"request_path:{name}")
     for name in ("transactionJournalSha256", "acceptanceSha256", "lockSha256",
-                 "driverSha256", "wrapperSha256"):
+                 "wrapperSha256"):
         if not SHA256.fullmatch(str(value.get(name, ""))):
             raise Denied(f"request_sha256:{name}")
+    if "driverSha256" in value and not SHA256.fullmatch(str(value["driverSha256"])):
+        raise Denied("request_sha256:driverSha256")
+    if ("wrapperControlPlane" in value and
+            not SHA40.fullmatch(str(value["wrapperControlPlane"]))):
+        raise Denied("request_wrapper_control_plane")
     optional = value.get("optionalAuthorities")
     if not isinstance(optional, dict) or not set(optional).issubset({
             "runtimeCacheReconciliation", "privateDataReconciliation"}):
@@ -481,7 +490,8 @@ def derive(request: dict[str, Any]) -> dict[str, Any]:
         raise Denied("journal_binding")
     if (journal.get("schemaVersion") != 1 or journal.get("state") != "AWAITING_ACCEPTANCE" or
             journal.get("saveCount") != 0 or journal.get("deployedMarkerCreated") is not False or
-            journal.get("activationProgress") != binding["components"]):
+            journal.get("activationProgress") != binding["components"] or
+            journal.get("lockDigest") != request["lockSha256"]):
         raise Denied("journal_state")
     runtime_manifest = absolute(binding["runtimeManifest"], "runtime_manifest_path")
     runtime_raw = bound_regular(runtime_manifest, binding["runtimeManifestSha256"],
@@ -505,13 +515,35 @@ def derive(request: dict[str, Any]) -> dict[str, Any]:
         helper.enforce(persistence, "finalize",
                        lambda predicate: (_ for _ in ()).throw(Denied(predicate)),
                        base=helper_path.parent, transaction_root=root)
-    driver = Path(request["driver"]); wrapper = Path(request["wrapper"])
-    bound_regular(driver, request["driverSha256"], modes={0o500, 0o600})
+    wrapper = Path(request["wrapper"])
     bound_regular(wrapper, request["wrapperSha256"], modes={0o500, 0o600})
     successor = runtime_cache_head(request, journal, request["acceptanceSha256"],
                                    request["lockSha256"])
-    authenticate_checkout(driver, request["driverSha256"], wrapper,
-                          request["wrapperSha256"], successor or binding["controlPlane"])
+    consumed_binding = binding.get("consumedControlPlaneExecution")
+    consumed_execution: tuple[Path, dict[str, Any]] | None = None
+    if consumed_binding is not None and successor is None:
+        if set(request).intersection({"driver", "driverSha256"}):
+            raise Denied("consumed_normal_request_binding")
+        authenticate_wrapper_checkout(
+            wrapper, request["wrapperSha256"], request["wrapperControlPlane"])
+        consumed_execution = consumed_control_plane_execution(
+            consumed_binding, binding["controlPlaneTree"],
+            control_plane=binding["controlPlane"], runtime_manifest=runtime_manifest,
+            runtime_manifest_sha256=binding["runtimeManifestSha256"],
+            transaction_root=root)
+        consumed_driver = consumed_execution[1]["driver"]
+        driver = Path(consumed_driver["path"])
+        driver_sha256 = consumed_driver["sha256"]
+    else:
+        if "driver" not in request or "driverSha256" not in request or \
+                "wrapperControlPlane" in request:
+            raise Denied("checkout_driver_request_binding")
+        driver = Path(request["driver"])
+        driver_sha256 = request["driverSha256"]
+        bound_regular(driver, driver_sha256, modes={0o500, 0o600})
+        authenticate_checkout(driver, driver_sha256, wrapper,
+                              request["wrapperSha256"],
+                              successor or binding["controlPlane"])
     argv = [
         "/usr/bin/python3", "-B", str(driver), "finalize",
         "--release", binding["release"], "--target", binding["target"],
@@ -522,12 +554,20 @@ def derive(request: dict[str, Any]) -> dict[str, Any]:
         "--transaction-root", str(root),
     ]
     argv.extend(authenticate_retirement(binding["generationRetirement"], lock))
-    if "consumedControlPlaneExecution" in binding:
-        argv.extend(authenticate_consumed_control_plane(
-            binding["consumedControlPlaneExecution"], binding["controlPlaneTree"],
-            control_plane=binding["controlPlane"], runtime_manifest=runtime_manifest,
-            runtime_manifest_sha256=binding["runtimeManifestSha256"],
-            transaction_root=root))
+    if consumed_binding is not None:
+        consumed_path = (consumed_execution[0] if consumed_execution is not None else
+                         consumed_control_plane_execution(
+                             consumed_binding, binding["controlPlaneTree"],
+                             control_plane=binding["controlPlane"],
+                             runtime_manifest=runtime_manifest,
+                             runtime_manifest_sha256=binding["runtimeManifestSha256"],
+                             transaction_root=root)[0])
+        argv.extend([
+            "--control-plane-tree", binding["controlPlaneTree"],
+            "--consumed-control-plane-execution", str(consumed_path),
+            "--consumed-control-plane-execution-sha256",
+            consumed_binding["authoritySha256"],
+        ])
     for name, flag in (("privateDataReconciliation", "--private-data-reconciliation"),
                        ("runtimeCacheReconciliation", "--runtime-cache-reconciliation")):
         argv.extend(optional_argument(request, name, flag))
@@ -541,11 +581,17 @@ def derive(request: dict[str, Any]) -> dict[str, Any]:
             path = absolute(item.get("manifest"), f"journal_binding:{name}")
             bound_regular(path, item["manifestSha256"], modes={0o600})
             argv.extend([flag, str(path), f"{flag}-sha256", item["manifestSha256"]])
-    return {
+    result = {
         "schemaVersion": 1, "action": "finalize", "lockPath": str(lock),
         "transactionRoot": str(root), "driver": str(driver),
-        "driverSha256": request["driverSha256"], "finalizeArgv": argv,
+        "driverSha256": driver_sha256, "finalizeArgv": argv,
     }
+    if consumed_execution is not None:
+        result.update({
+            "wrapper": str(wrapper), "wrapperSha256": request["wrapperSha256"],
+            "wrapperControlPlane": request["wrapperControlPlane"],
+        })
+    return result
 
 
 def publish(request: dict[str, Any], value: dict[str, Any]) -> dict[str, Any]:

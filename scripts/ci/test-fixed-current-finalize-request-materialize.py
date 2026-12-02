@@ -53,6 +53,7 @@ class ProducerFixture:
                  *, live_read_state: bool = False,
                  consumed_control_plane: bool = False):
         self.test = test
+        self.consumed_control_plane = consumed_control_plane
         self.deploy = deploy_tests.DeployFixture(methodName="runTest")
         self.deploy.setUp()
         if profile == "api":
@@ -172,7 +173,7 @@ class ProducerFixture:
     def _input_value(self) -> dict[str, object]:
         journal = self.deploy.transaction / "transaction.v1.private.json"
         acceptance = self.deploy.transaction / "acceptance.private.txt"
-        return {
+        value = {
             "schemaVersion": 1,
             "action": "materialize_fixed_current_finalize_request",
             "transactionRoot": str(self.deploy.transaction),
@@ -180,10 +181,14 @@ class ProducerFixture:
             "transactionJournalSha256": digest(journal),
             "acceptance": str(acceptance), "acceptanceSha256": digest(acceptance),
             "lockPath": str(self.deploy.lock), "lockSha256": digest(self.deploy.lock),
-            "driver": str(self.driver), "driverSha256": digest(self.driver),
             "wrapper": str(self.wrapper), "wrapperSha256": digest(self.wrapper),
             "finalizeRequestOutput": str(self.output), "optionalAuthorities": {},
         }
+        if self.consumed_control_plane:
+            value["wrapperControlPlane"] = self.head()
+        else:
+            value.update(driver=str(self.driver), driverSha256=digest(self.driver))
+        return value
 
     def run(self) -> subprocess.CompletedProcess[str]:
         environment = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
@@ -261,16 +266,100 @@ class ProducerFixture:
         cache_output = self.custody / "runtime-cache-v2.private.json"
         journal_output = self.custody / "acceptance-journal.private.json"
         self.value.update({
+            "driver": str(self.driver),
             "driverSha256": digest(self.driver),
             "wrapperSha256": digest(self.wrapper),
             "cacheManifestOutput": str(cache_output),
             "acceptanceJournalOutput": str(journal_output),
         })
+        self.value.pop("wrapperControlPlane", None)
         private_json(self.input, self.value)
         return cache_output, journal_output
 
 
 class FixedCurrentFinalizeRequestMaterializerTests(unittest.TestCase):
+    def test_normal_consumed_finalize_derives_driver_and_authenticates_wrapper_separately(
+            self) -> None:
+        fixture = ProducerFixture(
+            self, "api_frontend_worker", consumed_control_plane=True)
+        try:
+            loaded = producer.load_request(fixture.input, digest(fixture.input))
+            produced = producer.derive(loaded)
+            journal = json.loads((fixture.deploy.transaction /
+                                  "transaction.v1.private.json").read_text())
+            consumed_binding = journal["binding"]["consumedControlPlaneExecution"]
+            consumed = json.loads(Path(consumed_binding["authority"]).read_text())
+            self.assertEqual(produced["driver"], consumed["driver"]["path"])
+            self.assertEqual(produced["driverSha256"], consumed["driver"]["sha256"])
+            self.assertEqual(produced["finalizeArgv"][2], consumed["driver"]["path"])
+            self.assertEqual(produced["wrapper"], str(fixture.wrapper))
+            self.assertEqual(produced["wrapperControlPlane"], fixture.head())
+            self.assertNotEqual(Path(produced["driver"]).parent,
+                                Path(produced["wrapper"]).parent)
+            private_json(fixture.output, produced)
+            with patch.object(continuation, "__file__", str(fixture.wrapper)):
+                self.assertEqual(
+                    continuation.load_request(fixture.output, digest(fixture.output)),
+                    produced)
+        finally:
+            fixture.close()
+
+    def test_normal_consumed_finalize_denies_effective_driver_wrapper_and_authority_drift(
+            self) -> None:
+        for variant in ("driver", "wrapper_tree", "execution_sha"):
+            with self.subTest(variant=variant):
+                fixture = ProducerFixture(
+                    self, "api_frontend_worker", consumed_control_plane=True)
+                try:
+                    produced = producer.derive(producer.load_request(
+                        fixture.input, digest(fixture.input)))
+                    if variant == "driver":
+                        produced["driverSha256"] = "0" * 64
+                    elif variant == "wrapper_tree":
+                        produced["wrapperControlPlane"] = "0" * 40
+                    else:
+                        index = produced["finalizeArgv"].index(
+                            "--consumed-control-plane-execution-sha256") + 1
+                        produced["finalizeArgv"][index] = "0" * 64
+                    private_json(fixture.output, produced)
+                    with patch.object(continuation, "__file__", str(fixture.wrapper)), \
+                            self.assertRaises(continuation.Denied):
+                        continuation.load_request(fixture.output, digest(fixture.output))
+                finally:
+                    fixture.close()
+
+    def test_normal_consumed_finalize_denies_journal_acceptance_and_lock_drift(
+            self) -> None:
+        for variant in ("journal", "acceptance", "lock"):
+            with self.subTest(variant=variant):
+                fixture = ProducerFixture(
+                    self, "api_frontend_worker", consumed_control_plane=True)
+                try:
+                    journal_path = (fixture.deploy.transaction /
+                                    "transaction.v1.private.json")
+                    acceptance = fixture.deploy.transaction / "acceptance.private.txt"
+                    if variant == "journal":
+                        journal = json.loads(journal_path.read_text())
+                        journal["state"] = "FAILED"
+                        private_json(journal_path, journal)
+                        fixture.value["transactionJournalSha256"] = digest(journal_path)
+                    elif variant == "acceptance":
+                        acceptance.write_text("ACEITE NÃO AUTORIZADO\n")
+                        acceptance.chmod(0o600)
+                        fixture.value["acceptanceSha256"] = digest(acceptance)
+                    else:
+                        fixture.deploy.lock.write_text("drift\n")
+                        fixture.deploy.lock.chmod(0o600)
+                        fixture.value["lockSha256"] = digest(fixture.deploy.lock)
+                    private_json(fixture.input, fixture.value)
+                    with self.assertRaises(producer.Denied):
+                        producer.derive(producer.load_request(
+                            fixture.input, digest(fixture.input)))
+                    self.assertFalse(fixture.output.exists())
+                    self.assertEqual(fixture.deploy.host.save_calls, 0)
+                finally:
+                    fixture.close()
+
     def test_runtime_schema6_cannot_bypass_acceptance_v2_by_omitting_binding(self) -> None:
         fixture = ProducerFixture(
             self, "api_frontend", live_read_state=True,
@@ -779,13 +868,20 @@ class FixedCurrentFinalizeRequestMaterializerTests(unittest.TestCase):
         fixture = ProducerFixture(
             self, "api_worker", consumed_control_plane=True)
         try:
-            # The DeployFixture's consumed custody is intentionally outside its
-            # synthetic Git checkout.  Materialize the already-proven initial
-            # request while bypassing only that fixture topology mismatch; the
-            # recovery producer and both recovery consumers below run unpatched.
+            # Preserve a byte-shaped historical request from before the normal
+            # route derived the consumed driver.  Recovery must remain able to
+            # authenticate that already-published evidence without making the
+            # legacy mismatch producible again.
             loaded_initial = producer.load_request(fixture.input, digest(fixture.input))
-            with patch.object(producer, "authenticate_checkout"):
-                private_json(fixture.output, producer.derive(loaded_initial))
+            normal = producer.derive(loaded_initial)
+            legacy = dict(normal)
+            for name in ("wrapper", "wrapperSha256", "wrapperControlPlane"):
+                legacy.pop(name)
+            legacy["driver"] = str(fixture.driver)
+            legacy["driverSha256"] = digest(fixture.driver)
+            legacy["finalizeArgv"] = list(legacy["finalizeArgv"])
+            legacy["finalizeArgv"][2] = str(fixture.driver)
+            private_json(fixture.output, legacy)
             prior = fixture.custody / "consumed-driver-prior-finalize.private.json"
             prior.write_bytes(fixture.output.read_bytes()); prior.chmod(0o600)
             journal_path = fixture.deploy.transaction / "transaction.v1.private.json"
@@ -916,8 +1012,15 @@ class FixedCurrentFinalizeRequestMaterializerTests(unittest.TestCase):
             self, "api_worker", consumed_control_plane=True)
         try:
             loaded_initial = producer.load_request(fixture.input, digest(fixture.input))
-            with patch.object(producer, "authenticate_checkout"):
-                private_json(fixture.output, producer.derive(loaded_initial))
+            normal = producer.derive(loaded_initial)
+            legacy = dict(normal)
+            for name in ("wrapper", "wrapperSha256", "wrapperControlPlane"):
+                legacy.pop(name)
+            legacy["driver"] = str(fixture.driver)
+            legacy["driverSha256"] = digest(fixture.driver)
+            legacy["finalizeArgv"] = list(legacy["finalizeArgv"])
+            legacy["finalizeArgv"][2] = str(fixture.driver)
+            private_json(fixture.output, legacy)
             prior = fixture.custody / "consumed-driver-real-prior.private.json"
             prior.write_bytes(fixture.output.read_bytes()); prior.chmod(0o600)
             journal_path = fixture.deploy.transaction / "transaction.v1.private.json"

@@ -542,8 +542,8 @@ def _validate_finalize_continuation(value: dict[str, Any], argv: list[str]) -> N
                       "driver", "driverSha256", "finalizeArgv"}
     if prior_action == "finalize_continuation":
         prior_required |= {"attemptOrdinal", "evidenceOutputs", "recovery"}
-        if "wrapper" in prior or "wrapperSha256" in prior:
-            prior_required |= {"wrapper", "wrapperSha256", "wrapperControlPlane"}
+    if any(name in prior for name in ("wrapper", "wrapperSha256", "wrapperControlPlane")):
+        prior_required |= {"wrapper", "wrapperSha256", "wrapperControlPlane"}
     if (set(prior) != prior_required or prior.get("schemaVersion") != 1 or
             prior_action not in {"finalize", "finalize_continuation"} or
             prior.get("lockPath") != value["lockPath"] or
@@ -640,6 +640,10 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
     action = value.get("action")
     if action in {"finalize", "finalize_continuation", "finalize_runtime_cache_continuation"}:
         required = common | {"driver", "driverSha256", "finalizeArgv"}
+        if action == "finalize" and any(
+                name in value for name in
+                ("wrapper", "wrapperSha256", "wrapperControlPlane")):
+            required |= {"wrapper", "wrapperSha256", "wrapperControlPlane"}
         if action == "finalize_continuation":
             required |= {"attemptOrdinal", "evidenceOutputs", "recovery"}
             if "wrapper" in value or "wrapperSha256" in value:
@@ -702,6 +706,11 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
             _validate_finalize_continuation(value, argv)
         elif _runtime_cache_arguments(argv) is not None:
             _validate_checkout_driver(value, argv)
+        elif "wrapper" in value:
+            _validate_wrapper_checkout(value)
+            _validate_consumed_driver(value, argv)
+        elif "--consumed-control-plane-execution" in argv:
+            raise Denied("request_consumed_driver_wrapper")
     elif action == "release_terminal_lock":
         required = common | {
             "transactionJournalSha256", "lockSha256", "receiptOutput",
