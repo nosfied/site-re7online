@@ -8333,8 +8333,9 @@ test("receptive sessions monthly report is tenant scoped, role protected and CSV
   assert.match(csv.contentType ?? "", /text\/csv/);
   assert.match(
     csv.text,
-    /^sessionStartedAt,sessionEndsAt,channel,maskedContact,unitPrice,currency\n/
+    /^sessionStartedAt,sessionEndsAt,channel,maskedContact,quantityEvidence,contractualEquivalence,priceAuthority,unitPrice,currency\n/
   );
+  assert.match(csv.text, /technical_ledger,not_proven,not_configured/);
   assert.match(csv.text, /2026-11-01T10:00:00.000Z/);
   assert.equal(csv.text.includes("meta_cloud"), false);
   assert.equal(csv.text.includes(`${prefix}.wamid.1`), false);
@@ -8569,9 +8570,9 @@ test("active message billing report is tenant scoped, role protected and CSV rea
   assert.match(csv.contentType ?? "", /text\/csv/);
   assert.match(
     csv.text,
-    /^campaign,template,category,processed,sent,delivered,read,failed,rejected,blocked,optOut,billableDelivered,unitPrice,total\n/
+    /^campaign,template,category,processed,sent,delivered,read,failed,rejected,blocked,optOut,technicalDeliveredEvidence,quantityEvidence,contractualEquivalence,priceAuthority,unitPrice,total\n/
   );
-  assert.match(csv.text, /Active Billing Campaign,cra_utility_notice,utility,6,0,1,1,1,1,1,1,2,,/);
+  assert.match(csv.text, /Active Billing Campaign,cra_utility_notice,utility,6,0,1,1,1,1,1,1,2,technical_ledger,not_proven,not_configured,,/);
   assert.equal(csv.text.includes("0.0300"), false);
   assert.equal(csv.text.includes("5584999991111"), false);
   assert.equal(csv.text.includes("Nao deve aparecer"), false);

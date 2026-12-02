@@ -2,7 +2,8 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { logger } from "../logger/logger.js";
 import {
   evaluateMetaUsageThresholdAlerts,
-  getTenantMetaUsageSummary,
+  getTenantMetaUsageAlertSummary,
+  resolveTenantMetaUsagePolicy,
 } from "./metaUsageSummary.js";
 
 export type MetaUsageSource =
@@ -312,7 +313,7 @@ export function estimateMetaBilling(input: MetaUsageLedgerInput) {
 }
 
 export async function recordMetaUsageLedgerEvent(params: {
-  prisma: Pick<PrismaClient, "event" | "outboundMessage" | "tenantOperationalConfig">;
+  prisma: Pick<PrismaClient, "$queryRaw" | "event" | "tenantOperationalConfig">;
   clientId: string;
   eventName?: "meta.usage.estimated" | "meta.usage.updated";
   requestId?: string | null;
@@ -358,10 +359,27 @@ export async function recordMetaUsageLedgerEvent(params: {
   const usageTimestamp = payload.deliveredAt ?? payload.sentAt;
   const usageMonth = usageTimestamp?.match(/^\d{4}-\d{2}/)?.[0] ?? new Date().toISOString().slice(0, 7);
   try {
-    const summary = await getTenantMetaUsageSummary({
+    const policy = await resolveTenantMetaUsagePolicy({
+      prisma: params.prisma,
+      clientId: params.clientId,
+    });
+    if (
+      !policy.enabled ||
+      (policy.monthlyLimitUsd === null && policy.monthlyMessageLimit === null) ||
+      payload.estimatedBillable !== true ||
+      !(
+        payload.deliveryStatus === "delivered" ||
+        payload.deliveryStatus === "read" ||
+        (!policy.includeDeliveredOnly && payload.deliveryStatus === "sent")
+      )
+    ) {
+      return payload;
+    }
+    const summary = await getTenantMetaUsageAlertSummary({
       prisma: params.prisma,
       clientId: params.clientId,
       month: usageMonth,
+      policy,
     });
     await evaluateMetaUsageThresholdAlerts({
       prisma: params.prisma,
