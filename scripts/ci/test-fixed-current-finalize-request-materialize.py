@@ -775,6 +775,214 @@ class FixedCurrentFinalizeRequestMaterializerTests(unittest.TestCase):
         finally:
             fixture.close()
 
+    def test_consumed_driver_failed_finalize_derives_original_driver_without_cache(self) -> None:
+        fixture = ProducerFixture(
+            self, "api_worker", consumed_control_plane=True)
+        try:
+            # The DeployFixture's consumed custody is intentionally outside its
+            # synthetic Git checkout.  Materialize the already-proven initial
+            # request while bypassing only that fixture topology mismatch; the
+            # recovery producer and both recovery consumers below run unpatched.
+            loaded_initial = producer.load_request(fixture.input, digest(fixture.input))
+            with patch.object(producer, "authenticate_checkout"):
+                private_json(fixture.output, producer.derive(loaded_initial))
+            prior = fixture.custody / "consumed-driver-prior-finalize.private.json"
+            prior.write_bytes(fixture.output.read_bytes()); prior.chmod(0o600)
+            journal_path = fixture.deploy.transaction / "transaction.v1.private.json"
+            journal = json.loads(journal_path.read_text())
+            journal.update(
+                state="FAILED", recoveryAction="finalize",
+                failure="consumed_control_plane_driver", saveCount=0,
+                deployedMarkerCreated=False)
+            private_json(journal_path, journal)
+            prior_evidence = {}
+            for name, content in (
+                ("stdout", ""),
+                ("stderr", "DEPLOY_DENY:consumed_control_plane_driver\n"),
+                ("exit", "2\n"),
+            ):
+                path = fixture.deploy.transaction / (
+                    f"fixed-current-finalize-continuation.{name}.private.txt")
+                path.write_text(content); path.chmod(0o600)
+                prior_evidence[name] = path.read_bytes()
+            fixture.output = fixture.custody / "consumed-driver-continuation.private.json"
+            fixture.value = {
+                "schemaVersion": 1,
+                "action": "materialize_consumed_control_plane_finalize_continuation",
+                "transactionRoot": str(fixture.deploy.transaction),
+                "transactionJournal": str(journal_path),
+                "transactionJournalSha256": digest(journal_path),
+                "priorRequest": str(prior), "priorRequestSha256": digest(prior),
+                "lockPath": str(fixture.deploy.lock),
+                "lockSha256": digest(fixture.deploy.lock),
+                "wrapper": str(fixture.wrapper),
+                "wrapperSha256": digest(fixture.wrapper),
+                "wrapperControlPlane": fixture.head(),
+                "finalizeRequestOutput": str(fixture.output),
+            }
+            private_json(fixture.input, fixture.value)
+            before_journal = journal_path.read_bytes()
+            result = fixture.run()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            produced = json.loads(fixture.output.read_text())
+            consumed_binding = journal["binding"]["consumedControlPlaneExecution"]
+            consumed = json.loads(Path(consumed_binding["authority"]).read_text())
+            self.assertEqual(produced["driver"], consumed["driver"]["path"])
+            self.assertEqual(produced["driverSha256"], consumed["driver"]["sha256"])
+            self.assertEqual(produced["finalizeArgv"][2], consumed["driver"]["path"])
+            self.assertNotIn("runtime-cache-reconciliation", " ".join(
+                produced["finalizeArgv"]))
+            self.assertNotIn("driver", fixture.value)
+            self.assertEqual(journal_path.read_bytes(), before_journal)
+            self.assertEqual({
+                name: (fixture.deploy.transaction /
+                       f"fixed-current-finalize-continuation.{name}.private.txt").read_bytes()
+                for name in prior_evidence
+            }, prior_evidence)
+
+            with patch.object(continuation, "__file__", str(fixture.wrapper)):
+                loaded = continuation.load_request(fixture.output, digest(fixture.output))
+                wrong_driver = json.loads(fixture.output.read_text())
+                wrong_driver["driver"] = str(fixture.driver)
+                wrong_driver["finalizeArgv"][2] = str(fixture.driver)
+                private_json(fixture.output, wrong_driver)
+                with self.assertRaisesRegex(
+                        continuation.Denied, "request_consumed_driver_binding"):
+                    continuation.load_request(fixture.output, digest(fixture.output))
+                private_json(fixture.output, loaded)
+
+                wrong_wrapper = json.loads(fixture.output.read_text())
+                wrong_wrapper["wrapperControlPlane"] = "0" * 40
+                private_json(fixture.output, wrong_wrapper)
+                with self.assertRaisesRegex(
+                        continuation.Denied, "request_wrapper_checkout"):
+                    continuation.load_request(fixture.output, digest(fixture.output))
+                private_json(fixture.output, loaded)
+
+                crossed = json.loads(fixture.output.read_text())
+                index = crossed["finalizeArgv"].index(
+                    "--consumed-control-plane-execution-sha256") + 1
+                crossed["finalizeArgv"][index] = "0" * 64
+                private_json(fixture.output, crossed)
+                with self.assertRaises(continuation.Denied):
+                    continuation.load_request(fixture.output, digest(fixture.output))
+                private_json(fixture.output, loaded)
+
+                before_rows = json.loads(json.dumps(fixture.deploy.host.rows))
+                lock_fd = continuation.acquire_lock(fixture.deploy.lock)
+                try:
+                    self.assertEqual(continuation.run(
+                        loaded, lock_fd,
+                        runner=lambda argv, **kwargs: subprocess.CompletedProcess(argv, 0)), 0)
+                finally:
+                    fcntl.flock(lock_fd, fcntl.LOCK_UN); os.close(lock_fd)
+                self.assertEqual(fixture.deploy.host.rows, before_rows)
+                self.assertEqual(fixture.deploy.host.save_calls, 0)
+
+            # A post-save denial is resumable without a second save or a cache
+            # authority: the next request remains bound to ordinal 02, the
+            # FAILED journal and the same original consumed driver.
+            journal = json.loads(journal_path.read_text())
+            journal.update(saveCount=1, failure="final_dump_field:worker:logs")
+            private_json(journal_path, journal)
+            for name, content in (
+                ("stdout", ""),
+                ("stderr", "DEPLOY_DENY:final_dump_field:worker:logs\n"),
+                ("exit", "2\n"),
+            ):
+                path = fixture.deploy.transaction / (
+                    f"fixed-current-finalize-continuation-attempt-02.{name}.private.txt")
+                path.write_text(content); path.chmod(0o600)
+            ordinal2 = fixture.output
+            ordinal3 = fixture.custody / "consumed-driver-continuation-03.private.json"
+            fixture.value.update(
+                transactionJournalSha256=digest(journal_path),
+                priorRequest=str(ordinal2), priorRequestSha256=digest(ordinal2),
+                finalizeRequestOutput=str(ordinal3))
+            private_json(fixture.input, fixture.value)
+            result = fixture.run()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            resumed = json.loads(ordinal3.read_text())
+            self.assertEqual(resumed["attemptOrdinal"], 3)
+            self.assertEqual(resumed["driver"], consumed["driver"]["path"])
+            self.assertEqual(resumed["driverSha256"], consumed["driver"]["sha256"])
+            self.assertNotIn("runtime-cache-reconciliation", " ".join(
+                resumed["finalizeArgv"]))
+        finally:
+            fixture.close()
+
+    def test_consumed_driver_recovery_runs_real_driver_once_in_isolation(self) -> None:
+        fixture = ProducerFixture(
+            self, "api_worker", consumed_control_plane=True)
+        try:
+            loaded_initial = producer.load_request(fixture.input, digest(fixture.input))
+            with patch.object(producer, "authenticate_checkout"):
+                private_json(fixture.output, producer.derive(loaded_initial))
+            prior = fixture.custody / "consumed-driver-real-prior.private.json"
+            prior.write_bytes(fixture.output.read_bytes()); prior.chmod(0o600)
+            journal_path = fixture.deploy.transaction / "transaction.v1.private.json"
+            journal = json.loads(journal_path.read_text())
+            journal.update(
+                state="FAILED", recoveryAction="finalize",
+                failure="consumed_control_plane_driver", saveCount=0,
+                deployedMarkerCreated=False)
+            private_json(journal_path, journal)
+            for name, content in (
+                ("stdout", ""),
+                ("stderr", "DEPLOY_DENY:consumed_control_plane_driver\n"),
+                ("exit", "2\n"),
+            ):
+                path = fixture.deploy.transaction / (
+                    f"fixed-current-finalize-continuation.{name}.private.txt")
+                path.write_text(content); path.chmod(0o600)
+            fixture.output = fixture.custody / "consumed-driver-real-continuation.private.json"
+            fixture.value = {
+                "schemaVersion": 1,
+                "action": "materialize_consumed_control_plane_finalize_continuation",
+                "transactionRoot": str(fixture.deploy.transaction),
+                "transactionJournal": str(journal_path),
+                "transactionJournalSha256": digest(journal_path),
+                "priorRequest": str(prior), "priorRequestSha256": digest(prior),
+                "lockPath": str(fixture.deploy.lock),
+                "lockSha256": digest(fixture.deploy.lock),
+                "wrapper": str(fixture.wrapper),
+                "wrapperSha256": digest(fixture.wrapper),
+                "wrapperControlPlane": fixture.head(),
+                "finalizeRequestOutput": str(fixture.output),
+            }
+            private_json(fixture.input, fixture.value)
+            result = fixture.run()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with patch.object(continuation, "__file__", str(fixture.wrapper)):
+                request = continuation.load_request(
+                    fixture.output, digest(fixture.output))
+                lock_fd = continuation.acquire_lock(fixture.deploy.lock)
+                rows_before = json.loads(json.dumps(fixture.deploy.host.rows))
+
+                def real_consumed_driver(argv, **kwargs):
+                    previous = os.environ.get(continuation.LOCK_ENV)
+                    os.environ[continuation.LOCK_ENV] = kwargs["env"][continuation.LOCK_ENV]
+                    try:
+                        fixture.deploy.driver.finalize()
+                    finally:
+                        if previous is None:
+                            os.environ.pop(continuation.LOCK_ENV, None)
+                        else:
+                            os.environ[continuation.LOCK_ENV] = previous
+                    return subprocess.CompletedProcess(argv, 0)
+
+                try:
+                    self.assertEqual(continuation.run(
+                        request, lock_fd, runner=real_consumed_driver), 0)
+                finally:
+                    fcntl.flock(lock_fd, fcntl.LOCK_UN); os.close(lock_fd)
+            self.assertEqual(fixture.deploy.host.save_calls, 1)
+            self.assertEqual(fixture.deploy.driver._journal_read()["saveCount"], 1)
+            self.assertEqual(fixture.deploy.host.rows, rows_before)
+            self.assertNotIn("frontend", fixture.deploy.driver._journal_read()["binding"]["components"])
+        finally:
+            fixture.close()
+
     def test_three_component_runtime_cache_successor_is_derived_and_consumed(self) -> None:
         fixture = ProducerFixture(self, "api_frontend_worker")
         try:
