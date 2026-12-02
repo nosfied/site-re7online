@@ -141,6 +141,11 @@ Precedentes orientam a solução; não são comandos para repetição:
 - ED74: worker preservado e fechamento 3/3;
 - A+B `5c67aee4`: build-once, rollback #444, read-state durável, activation,
   acceptance, finalize/save único, rollback/recovery e closures;
+- `7f8870f4`: pacote integral 3/3 com promoção parcial `api,worker`, frontend A+B
+  preservado, retornos imediatos A+B/ED74, Gate V2 recorrente, acceptance 14/14,
+  driver consumido original, wrapper sucessor autenticado, save único, marker,
+  liberação do lock e retirement zero-action; o terminal produtivo permanece
+  `DEPLOYED_RETENTION_INCOMPLETE` até closure autônoma do builder;
 - PR #464: enforcement permanente do Inbox para futuras implantações.
 
 Os registros estão indexados em `docs/saas/DOCUMENTATION_INDEX.md`. Ao reutilizar
@@ -152,6 +157,20 @@ timeouts finitos e evolução legítima de arquivos vivos.
 
 Não crie script paralelo para mecanismo existente e não acrescente gate burocrático
 sem redução demonstrável de risco.
+
+Antes de alterar código ou operar uma release, percorra primeiro os precedentes e
+prove a composição completa nos consumidores reais: build, instalação, control
+plane consumido, preflight, activate, acceptance, produtor do finalize, wrapper,
+driver efetivamente executado, save, marker, retirement e closure. Compare
+produtor/wrapper/driver por identidade física; acompanhe também o estado funcional
+das sessões, não apenas health de processo. Em incidente, confronte primeiro as
+intervenções internas registradas antes de atribuir causalidade externa. Consolide
+autorizações quando os hashes já existirem e nunca repita efeito irreversível.
+
+Distinga sempre `integrado`, `instalado`, `selecionado/ativo`, `aceito` e
+`validado funcionalmente`. Fechamento operacional e quitação de retenção são
+autoridades independentes: produção pode estar terminal e saudável enquanto uma
+dívida administrativa de builder permanece aberta.
 
 ## Protocolo universal antes de propor mudança
 

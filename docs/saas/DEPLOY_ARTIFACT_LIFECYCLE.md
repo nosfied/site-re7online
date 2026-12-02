@@ -1,5 +1,15 @@
 # Ciclo de vida dos artefatos de implantação
 
+## Snapshot vigente — 01/12/2026
+
+API e worker `7f8870f4` estão selecionados, frontend A+B está preservado, A+B e
+ED74 são retornos imediatos por componente e #444 permanece rollback durável de
+API/frontend. A implantação encerrou operacionalmente com save único, marker e lock
+liberado, mas o builder `7f8870f4` permanece `EXPORTED/AUTHORITY_EXPORTED` com
+3.393.208.320 bytes e 92.162 inodes. Sua closure futura começa somente por
+`prepare`, intenção selada e autorização `AUTHORIZE_ONCE` vinculada ao SHA; este
+documento não prepara nem autoriza a retirada.
+
 ## Gate de persistência operacional entre releases — implantado e permanente
 
 Novas gerações devem declarar superfícies persistentes afetadas. O gate

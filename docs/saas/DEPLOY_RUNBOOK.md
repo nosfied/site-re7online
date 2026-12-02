@@ -3,7 +3,6 @@
 Este documento permanece limitado a 340 linhas pelo validador obrigatório do job
 `Repository contracts`; mudanças que excedam o teto devem extrair detalhes para a
 documentação operacional especializada, não ampliar silenciosamente o limite.
-
 Esta é a única instrução executável vigente para releases normais do Converta e aplica
 os [princípios fundamentais](WORKING_PRINCIPLES.md). Arquitetura e razões dos gates
 ficam no [modelo operacional](DEPLOYMENT_OPERATING_MODEL.md).
@@ -138,6 +137,7 @@ Não usar retry, force, prune, glob ou caminhos alternativos.
 Retomadas sucessivas encadeiam cumulativamente os hashes dos intents, receipts e
 journals anteriores; cada nova autorização contém somente caminhos ainda pendentes.
 
+Antes de autorizar activation, a qualification deve provar em composição — não apenas em suítes isoladas — os consumidores reais de build/verify/export, instalação, bindings, control plane consumido, preflight, activation, acceptance, produtor de finalize, wrapper, driver executado, save único, dump, marker, retirement e terminal. Em continuação, `wrapperControlPlane` é autenticado separadamente de `controlCommit/controlTree` e executa o driver original custodiado; não reconstruir o driver nem criar autoridade artificial de cache. `7f8870f4` é o precedente `api,worker`, com frontend A+B, retornos A+B/ED74, #444, save único e zero-action, mas seu builder segue `DEPLOYED_RETENTION_INCOMPLETE`. O PR #473 prova somente continuação após `FAILED/recoveryAction=finalize`; `consumed_control_plane_driver` não é passo normal. Antes da próxima ativação, provar que o primeiro finalize deriva diretamente o driver selado, sem usar uma falha como produtor da continuação.
 Na preparação ou execução da retenção, qualquer `DERIVED_STAGING` ainda pendente
 ativa a validação física sob demanda da raiz staging antes do lock e de qualquer
 comando: diretório real, sem symlink, identidade e modo autorizados e ancestrais

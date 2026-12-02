@@ -1,26 +1,25 @@
 # Modelo operacional canônico de implantação do Converta
 
-**Status: CANÔNICO / API+FRONTEND A+B 5C67AEE4 / WORKER ED74 / ROLLBACK DURÁVEL #444 / RETENÇÃO ENCERRADA POR RECEIPTS COMPLEMENTARES**
+**Status: CANÔNICO / API+WORKER 7F8870F4 / FRONTEND A+B 5C67AEE4 / RETORNOS A+B E ED74 / ROLLBACK DURÁVEL #444 / BUILDER COM RETENÇÃO PENDENTE**
 
 Este modelo deriva dos [princípios fundamentais de trabalho](WORKING_PRINCIPLES.md),
 define a arquitetura e os princípios vigentes para sua aplicação à implantação.
 A única instrução executável permanece o [runbook](DEPLOY_RUNBOOK.md). O estado
-produtivo reconciliado em 29/11/2026 está em [CURRENT_STATE.md](CURRENT_STATE.md)
+produtivo reconciliado em 01/12/2026 está em [CURRENT_STATE.md](CURRENT_STATE.md)
 e no registro ativo
-[CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json](releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json),
+[WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json](releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json),
 com recibos e limites de inferência em
 [CAPACITY_INVENTORY_AND_EXTERNAL_RELEASE_STANDARD_2026-11-13.md](CAPACITY_INVENTORY_AND_EXTERNAL_RELEASE_STANDARD_2026-11-13.md).
 
-**Fotografia vigente, sem nova coleta:** API/frontend A+B
-`immutable-5c67aee4-external-20261125T211634Z` e worker ED74 estão selecionados;
-o rollback imediato é a release durável #444. O frontend tem BUILD_ID
-`CLHGA2Frg9voBv6HPHPX3`; houve um único `pm2 save`, marker `DEPLOYED`, lock
-liberado e aggregate CB-only 17/17 verificado na raiz externa. O journal
-produtivo original permanece imutável em `DEPLOYED_RETENTION_INCOMPLETE`; builder
-e control planes foram encerrados posteriormente por receipts complementares.
-Essa closure administrativa não reescreve nem reclassifica retroativamente o
-journal. CB3721D4 e 41D permanecem precedentes históricos comprovados, não a
-seleção nem o rollback imediatos atuais.
+**Fotografia vigente, sem nova coleta:** API e worker usam
+`immutable-7f8870f4-external-20261201T212910Z`; o frontend permanece em
+`immutable-5c67aee4-external-20261125T211634Z`. Os retornos imediatos são A+B
+para API e ED74 para worker; #444 permanece rollback durável de API/frontend.
+Houve um único `pm2 save`, marker `DEPLOYED`, lock liberado e a raiz viva do
+Inbox foi preservada. O terminal operacional é `DEPLOYED_RETENTION_INCOMPLETE`:
+o builder `7f8870f4` ainda retém 3.393.208.320 bytes/92.162 inodes sob custódia
+exportada. A+B, ED74, CB3721D4 e 41D permanecem precedentes e/ou retornos nos
+papéis declarados, não a composição produtiva atual completa.
 
 **Fechamento do padrão em 18/11/2026:** os PRs #417–#420 integraram política de
 raiz durável, schema compartilhado admissão→retirement e observador privilegiado
@@ -148,6 +147,18 @@ antes e depois de cada fase e não sofrem restart ou reload. O retorno transacio
 imediato é A+B para API e ED74 para worker; #444 continua autoridade distinta de
 rollback durável para API/frontend. Esse perfil consome Gate V2 recorrente e não
 admite Gate V3 do primeiro cutover.
+
+O precedente produtivo `7f8870f4` fecha também a composição de finalização desse
+perfil. Qualification não termina na prova isolada de produtor, instalador,
+driver ou wrapper: deve exercitar conjuntamente os consumidores reais de build,
+instalação, control plane consumido, preflight, activation, acceptance,
+materializador do request de finalize, wrapper, driver efetivamente executado,
+save, dump, marker, retirement e estado terminal. Uma continuação pode autenticar
+bytes sucessores do wrapper, mas não substitui silenciosamente a autoridade do
+driver original consumido. O request deve transportar ambas as identidades e o
+wrapper deve executar o driver original no caminho custodiado. A rota comprovada
+não usa autoridade artificial de runtime-cache. Testes isolados continuam úteis,
+mas não provam sozinhos essa composição integral.
 
 O produtor registra obrigatoriamente no contrato da geração o único overlay operacional admitido,
 `api-runtime/.data`, como `PRIVATE_DATA_NEVER_RETIRE/ACTIVE_DEPENDENCY`. O preflight

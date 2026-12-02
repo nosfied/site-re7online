@@ -1275,6 +1275,51 @@ def main() -> None:
 
     if (record.get("schemaVersion") == 1 and
             record.get("recordType") ==
+            "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLOYMENT"):
+        require(not (walk_keys(record) & FORBIDDEN_KEYS),
+                "sensitive identifier key in API-worker record")
+        require(record.get("status") == "DEPLOYED_VERIFIED" and
+                record.get("state") == "DEPLOYED_RETENTION_INCOMPLETE" and
+                record.get("componentsPromoted") == ["api", "worker"],
+                "API-worker state and scope")
+        require(bool(re.fullmatch(r"[0-9a-f]{40}", record.get("targetCommit", ""))) and
+                bool(re.fullmatch(r"[0-9a-f]{40}", record.get("targetTree", ""))),
+                "API-worker Git identity")
+        artifacts = record.get("artifacts", {})
+        for field in ("packageSha256", "manifestSha256", "indexSha256",
+                      "apiEntrySha256", "workerEntrySha256"):
+            require(bool(SHA256.fullmatch(artifacts.get(field, ""))),
+                    f"API-worker {field}")
+        finalization = record.get("finalization", {})
+        require(finalization.get("pm2SaveCount") == 1 and
+                finalization.get("lockReleased") is True and
+                finalization.get("retirementCommandsAttempted") == 0 and
+                finalization.get("retirementCommandsCompleted") == 0 and
+                all(bool(SHA256.fullmatch(finalization.get(field, "")))
+                    for field in ("journalSha256", "markerSha256", "pm2DumpSha256",
+                                  "retirementZeroActionReceiptSha256")),
+                "API-worker finalization")
+        debt = record.get("builderRetentionDebt", {})
+        require(debt.get("state") == "PENDING_RETENTION_DEBT" and
+                positive_int(debt.get("retainedBytes")) and
+                positive_int(debt.get("retainedInodes")) and
+                debt.get("exportedCustodyMustBePreserved") is True and
+                debt.get("automaticRetry") is False,
+                "API-worker builder retention debt")
+        state = read_json(ROOT / "docs/saas/CURRENT_STATE.json")
+        production = state.get("production", {})
+        require(state.get("activeDeploymentRecord") ==
+                record_path.relative_to(ROOT).as_posix() and
+                production.get("releaseId") == record.get("releaseId") and
+                production.get("targetCommit") == record.get("targetCommit") and
+                production.get("pm2", {}).get("dumpSha256") ==
+                finalization.get("pm2DumpSha256"),
+                "active API-worker state")
+        print("DEPLOYMENT_RECORD_OK: API-worker partial promotion and retention debt agree")
+        return
+
+    if (record.get("schemaVersion") == 1 and
+            record.get("recordType") ==
             "API_FRONTEND_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLOYMENT"):
         require(not (walk_keys(record) & FORBIDDEN_KEYS),
                 "sensitive identifier key in three-component record")

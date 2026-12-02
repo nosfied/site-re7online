@@ -1,10 +1,12 @@
 # Resiliência, alertas duráveis e disponibilidade da Web Session
 
-**Estado:** `IMPLEMENTADO EM BRANCH DE REVISÃO / NÃO INTEGRADO / NÃO IMPLANTADO`
+**Estado:** `INTEGRADO E IMPLANTADO EM 7F8870F4 / PRODUÇÃO SAUDÁVEL / RETENÇÃO DO BUILDER PENDENTE`
 
 **Baseline canônica:** `fdc83826e96da3ee42f40c727dabe0b733bbe55a`
 
-**Produção preservada:** API/frontend A+B, worker ED74 e rollback #444.
+**Produção vigente:** API+worker `7f8870f4`; frontend A+B; retornos imediatos API
+A+B/worker ED74; rollback durável #444. A baseline abaixo é histórica da
+implementação, não a identidade produtiva atual.
 
 ## Objetivo e limites
 

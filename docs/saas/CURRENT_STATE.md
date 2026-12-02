@@ -1,22 +1,60 @@
 # Estado canônico do Converta
 
-## Resiliência Web Session — 01/12/2026
+## Resiliência Web Session implantada — 01/12/2026
 
-**`IMPLEMENTADO EM BRANCH DE REVISÃO / NÃO INTEGRADO / NÃO IMPLANTADO`.** A
+**`API_WORKER_DEPLOYED / FRONTEND_PRESERVED / SAVECOUNT_1 /
+DEPLOYED_RETENTION_INCOMPLETE / PRODUCTION_PRESERVED`.** API e worker usam
+`immutable-7f8870f4-external-20261201T212910Z`, target
+`7f8870f42d2992d6b246de8d08524413f24111d6`; o frontend permanece na A+B
+`immutable-5c67aee4-external-20261125T211634Z`. O registro verificável vigente é
+[WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json](releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json).
+
+O perfil parcial promoveu somente `api,worker`. O retorno imediato da API é A+B;
+o retorno do worker é ED74; #444 continua rollback durável exclusivo de
+API/frontend. A raiz viva `/opt/re7online/runtime-data/inbox-read-state` permanece
+`deploy:deploy 0700`, sem reconciliação histórica ou restauração de estado. Quatro
+Web Sessions foram observadas `CONNECTED` depois do finalize. O Owner relatou
+“aparentemente tudo pass”; essa manifestação não é ampliada para cenários humanos
+específicos. QR, SMTP real, indisponibilidade provocada e caminhos de falha/retry
+não foram exercitados em produção.
+
+O finalize consumiu uma continuação autenticada: o wrapper do merge
+`e163a93cc8582b2b06d06e177a52a3a0bd32e087` autenticou e executou o driver
+original já consumido, sem reconstruí-lo e sem autoridade artificial de cache.
+Journal terminal `ec5fe0c72031bcbbcfdca3abb8b5773ee31c277e4b81cd987adbe35582982bcd`,
+marker `86df644eb54ecf3604e3cfa093922ba5f448febfa5984082a16d7533cf16b200`,
+dump `eb1dc91168def8d7b71e5e8606c2667e4853fded40c6177a9fd657c376d63e9f`,
+`saveCount=1`, lock ausente. O retirement foi zero-action, receipt
+`0dfb8eaa05e4c125e2a0a506c42bc258d87d0bcecbe559c8b8506d9c210fb89f`,
+sem comandos ou caminhos removidos.
+
+O estado terminal real é `DEPLOYED_RETENTION_INCOMPLETE`: o builder externo
+permanece `EXPORTED/AUTHORITY_EXPORTED` e sua raiz permanece
+`PENDING_RETENTION_DEBT`, com 3.393.208.320 bytes e 92.162 inodes. Contrato
+`c789dea5…eac7`, lifecycle `f1a4fae…fb49` e export receipt `c23f601a…5f18`
+continuam autenticáveis na custódia exportada. Nenhuma sanitização ou closure do
+builder foi declarada.
+
+Linagem integrada: #467 cooldown por conta; #468 control plane recorrente do
+worker; #469 resolvedor de versão Web; #470 RCA/autoridade institucional; #471
+alertas duráveis e disponibilidade coletiva; #472 geração terminal e perfil
+API+worker; #473 continuação de finalize com separação wrapper/driver consumido.
+
+## Resiliência Web Session — checkpoint anterior à implantação
+
+**`CHECKPOINT HISTÓRICO SUPERADO`.** A
 [frente consolidada](WEB_SESSION_RESILIENCE_2026-12-01.md) torna durável a
 autoridade temporal dos alertas tenant/account-scoped, endurece a resolução da
 versão Web e acrescenta monitoramento funcional coletivo sanitizado. A mudança
-exige futuramente API+worker; frontend permanece sem alteração. Políticas Meta,
+foi posteriormente implantada em API+worker; frontend permaneceu sem alteração. Políticas Meta,
 roteamento puro/híbrido, fallback, billing e configurações tenant foram preservadas
-e protegidas por regressões. A revisão R2 separa claim, tentativa SMTP e resultado,
+e protegidas por regressões. A revisão R2 separou claim, tentativa SMTP e resultado,
 recupera claim abandonada, preserva o teto durável de três tentativas e bloqueia
-retry quando a entrega é ambígua. Produção continua em API/frontend A+B e worker
-ED74.
+retry quando a entrega é ambígua. O estado produtivo vigente está na seção acima.
 
 ## Incidente coletivo Web Session — 30/11–01/12/2026
 
-**`RCA CONSOLIDADO / GATILHO INDETERMINADO / PRODUÇÃO RECUPERADA / PREVENÇÃO
-QUALIFICADA, NÃO IMPLEMENTADA`.** Quatro contas ficaram continuamente
+**`RCA CONSOLIDADO / GATILHO INDETERMINADO / PREVENÇÃO IMPLANTADA`.** Quatro contas ficaram continuamente
 indisponíveis por aproximadamente 11h44–11h50. ED74 permaneceu selecionado e as
 sessões voltaram sem deploy, troca de autenticação ou QR. Não foi identificada via
 causal entre as operações Codex registradas e a VPS; a leitura privilegiada
@@ -24,36 +62,33 @@ residual dos logs de sistema ficou inconclusiva porque `sudo -n` não estava
 disponível.
 
 O [RCA institucional](WEB_SESSION_INCIDENT_RCA_2026-12-01.md) confirma reconnect
-storm e um defeito no qual `finishTerminal → onTerminal` cancelava o timer do
-alerta antes do grace period. O PR #467 (cooldown) e o PR #469 (prioridade do
-resolvedor Web) estavam integrados, mas não selecionados no worker produtivo. A
-candidata anterior `236a527c` permanece inativa e superseded para o 405; a
-candidata emergencial `02a31a98` permanece instalada, inativa e disponível como
-contingência. A correção do alerta, o contrato explícito de resolução/fallback da
-versão e a detecção coletiva são proposta pendente; este registro não autoriza
-deploy nem retirement.
+storm e o defeito no timer do alerta. Cooldown, resolução/fallback da versão,
+alertas duráveis e detecção coletiva foram posteriormente implantados em
+`7f8870f4`; o gatilho original permanece indeterminado. As candidatas anteriores
+`236a527c` e `02a31a98` permanecem inativas e não foram reclassificadas nem
+retiradas por esta documentação.
 
 ## Control plane worker-only — 30/11/2026
 
-**`QUALIFICADO EM BRANCH DE REVISÃO / NÃO INTEGRADO / NÃO IMPLANTADO`.** A
+**`CAPACIDADE INTEGRADA / PERFIL WORKER-ONLY NÃO FOI A PROMOÇÃO FINAL`.** A
 [qualificação](WORKER_ONLY_CONTROL_PLANE_2026-11-30.md) preserva o formato de
 pacote integral `api,frontend,worker` e acrescenta somente o escopo transacional
 `worker` ao fixed-current. API/frontend A+B são autenticados e preservados sem
 restart ou troca de symlink; ED74 permanece retorno do worker e #444 permanece
-rollback durável de API/frontend. Nenhum build, instalação ou efeito produtivo foi
-executado.
+rollback durável de API/frontend. A implantação final selecionou o perfil distinto
+`api,worker`, preservando somente o frontend A+B.
 
 ## P1 Web Session cooldown integrado — 30/11/2026
 
-**`INTEGRADO / NÃO IMPLANTADO`.** A
+**`INTEGRADO / IMPLANTADO EM 7F8870F4`.** A
 correção versionada de reconnect separa polling global da elegibilidade temporal
 tenant/account-scoped, persiste `nextReconnectAt` no lifecycle existente, aplica o
 backoff com `reconnectCount` consecutivo e zera o ciclo somente após `CONNECTED`
 validado. Parâmetros e provas estão em
 [WEB_SESSION_RECONNECT_COOLDOWN_2026-11-30.md](WEB_SESSION_RECONNECT_COOLDOWN_2026-11-30.md).
 O PR #467 foi integrado pelo merge `7201121c64141b2ed1cc1ae0142332a8b9d942ce`,
-tree `866626729a571e3ce8cad575acfbbafdcc865324`. Não há migration nem efeito
-produtivo; o worker ED74 permanece selecionado.
+tree `866626729a571e3ce8cad575acfbbafdcc865324`. Não houve migration; o worker
+ED74 passou a retorno imediato e o worker `7f8870f4` está selecionado.
 
 ## Reconciliação final do backlog — 30/11/2026
 
@@ -70,8 +105,8 @@ scheduler equivalente, com 5.676 candidatos `NOISE` antigos e incompatibilidade
 de bytes entre a política da A+B e o checkout operacional legado; a quarentena
 86D.2 não possui proveniência/receipt suficientes; origem de contato é projeção
 por eventos com lacuna no escritor inbound oficial Meta/WhatsApp; e a lacuna Web
-Session recebeu correção candidata, ainda sem integração ou deploy. Ordem após a
-revisão desta frente: proveniência de contatos, dry-run version-correct
+Session foi posteriormente integrada e implantada em `7f8870f4`. Ordem funcional
+remanescente: proveniência de contatos, dry-run version-correct
 de Event Retention e, por último, recuperação nominal 86D.2 se houver nova fonte.
 Nada foi limpo, executado, reconectado ou alterado em produção.
 
@@ -105,10 +140,10 @@ A governança efetiva está em
 Nada nesta seção altera a produção descrita abaixo ou concede autorização
 operacional.
 
-## A+B ativa, aceita e com retenção encerrada — 29/11/2026
+## Precedente histórico A+B — ativa e aceita em 29/11/2026, hoje frontend e retorno da API
 
 **`A_B_DEPLOYED / ACCEPTED / RETENTION_CLOSED / PRODUCTION_PRESERVED`.** API e
-frontend usam `immutable-5c67aee4-external-20261125T211634Z`; o worker ED74 foi
+frontend usavam `immutable-5c67aee4-external-20261125T211634Z`; o worker ED74 foi
 preservado e o rollback durável #444 continua instalado e protegido. O primeiro
 cutover durável terminou com aggregate CB-only 17/17 verificado, nove aceites
 humanos e quatro complementos técnicos PASS. O registro verificável vigente é
@@ -414,13 +449,13 @@ aberta e replay checks não efetivamente invocados na homologação real. Detalh
 e limites estão na
 [consolidação definitiva](../reviews/CONVERTA_EXTERNAL_BUILDER_CONSOLIDATION_2026-11-17.md).
 
-## ED74 histórica em API/frontend; ativa no worker e protegida como rollback — 17/11/2026
+## Precedente ED74 — histórica em API/frontend e hoje retorno do worker — 17/11/2026
 
 **DEPLOYED_RETENTION_INCOMPLETE / PRODUCTION HEALTHY / BUILDER ROOT EXTERNALLY
 ABSENT.** Esta entrada é a fotografia terminal de 17/11 e foi superada pela 41D
 para API/frontend. A release
 `immutable-ed74c483-external-20261115T162015Z`, target
-`ed74c483b35c6cfebbdaa1a0a16e233101c46dd4`, permanece selecionada no worker e
+`ed74c483b35c6cfebbdaa1a0a16e233101c46dd4`, permaneceu selecionada no worker e
 protegida como rollback imediato de API/frontend; seu frontend histórico tem
 BUILD_ID `DL7flKybPJUYQKtRLSuch`. O aceite humano
 5/5 e o aceite técnico `1427ff7dd23e5a1059295fa400bc9f5d9def1c7d8395ff54a2cb3c47d238de7a`

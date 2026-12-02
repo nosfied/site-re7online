@@ -1,11 +1,12 @@
 # Cooldown tenant/account-scoped da WhatsApp Web Session
 
-**Estado: IMPLEMENTADO EM CANDIDATA / PR E DEPLOY PENDENTES**
+**Estado: INTEGRADO E IMPLANTADO NA RELEASE 7F8870F4 EM 01/12/2026**
 
 Esta frente corrige somente a elegibilidade temporal de reconexão do worker Web
-Session. A produção continua usando o worker ED74 até uma promoção futura
-autorizada; API/frontend A+B, rollback #444 e a raiz durável do Inbox não são
-alterados por esta implementação.
+Session. O texto abaixo preserva a qualificação anterior à promoção. No estado
+vigente, API e worker `7f8870f4` estão ativos, frontend A+B permanece selecionado,
+ED74 é retorno imediato do worker, #444 continua rollback durável de API/frontend
+e a raiz durável do Inbox foi preservada.
 
 ## Causa e contrato
 
