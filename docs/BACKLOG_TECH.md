@@ -1,24 +1,23 @@
 # BACKLOG — RE7ONLINE WHATSAPP AGENT
 
-## P1 — dívida administrativa do builder 7f8870f4
+## Fechamento administrativo 7f8870f4 — concluído em 02/12/2026
 
-**`PENDING_RETENTION_DEBT / PRODUÇÃO PRESERVADA / DISPOSIÇÃO NÃO AUTORIZADA`.**
-A implantação de resiliência Web Session terminou com API+worker
+**`SANITIZED / CLOSURE_RECORDED / PRODUÇÃO PRESERVADA / DO_NOT_REPEAT`.** A
+implantação de resiliência Web Session permanece com API+worker
 `immutable-7f8870f4-external-20261201T212910Z`, frontend A+B preservado,
-`saveCount=1`, marker e lock liberado. A dívida restante é exclusivamente a raiz
-descartável
-`/home/deifson-oliveira/re7-builders/immutable-7f8870f4-external-20261201T212910Z`:
-3.393.208.320 bytes, 92.162 inodes, lifecycle `EXPORTED/AUTHORITY_EXPORTED` e
-worktree limpa no target `7f8870f4…11d6`. A custódia exportada, contrato
-`c789dea5…eac7`, lifecycle `f1a4fae…fb49` e receipt `c23f601a…5f18` são
-dependências protegidas.
+`saveCount=1`, marker e lock liberado. O builder descartável foi encerrado pelo
+lifecycle canônico: terminal receipt `f2b89556…0b01`, lifecycle
+`6249893e…e7b3`, journal `51c93446…f298`, 3.393.208.320 bytes e 92.160 inodes
+recuperados. A raiz/worktree estão ausentes e a custódia exportada permanece
+protegida. Os control planes `7f8870f42d29` e `e163a93cc858` e os resíduos Git
+autorizados também foram encerrados por receipts próprios.
 
-Menor próxima ação: executar somente `prepare` do lifecycle descartável com as
-autoridades físicas vigentes, publicar a intenção selada e solicitar
-`AUTHORIZE_ONCE` vinculada ao SHA produzido. Somente autorização posterior pode
-permitir `execute`; sem retry automático, sem retirar custódia exportada e sem
-misturar worktrees/candidatas inativas. Registro:
-[deploy 7f8870f4](saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json).
+O journal produtivo histórico continua `DEPLOYED_RETENTION_INCOMPLETE`; isso não
+reabre a dívida complementar já quitada. Não repetir `prepare`, `execute`,
+`resolve-failed-consume`, consume ou cleanup Git. A pendência real antes de futura
+ativação é
+`NORMAL_FIRST_FINALIZE_WITH_CONSUMED_CONTROL_PLANE_DRIVER_NOT_COMPOSITIONALLY_PROVED`.
+Registro: [deploy 7f8870f4](saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json).
 
 ## Backlog reconciliado — 30/11/2026
 

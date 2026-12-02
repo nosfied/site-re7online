@@ -85,6 +85,76 @@ if record.get("recordType") == "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLO
     require(debt["state"] == "PENDING_RETENTION_DEBT" and
             debt["retainedBytes"] > 0 and debt["retainedInodes"] > 0,
             "API-worker retention debt")
+    closure = record.get("builderRetentionClosure")
+    administrative = record.get("administrativeClosure")
+    if closure is not None or administrative is not None:
+        require(isinstance(closure, dict) and isinstance(administrative, dict),
+                "API-worker complementary closure pair")
+        require(debt.get("supersededBy") == "builderRetentionClosure" and
+                closure.get("state") == "SANITIZED" and
+                closure.get("event") == "CLOSURE_RECORDED" and
+                closure.get("rootAbsent") is True and
+                closure.get("worktreeAbsent") is True and
+                closure.get("worktreeRegistrationAbsent") is True and
+                closure.get("exportedCustodyPreserved") is True and
+                closure.get("recoveredBytes") == 3393208320 and
+                closure.get("recoveredInodes") == 92160 and
+                all(SHA.fullmatch(closure.get(field, ""))
+                    for field in ("terminalReceiptSha256", "lifecycleSha256",
+                                  "journalSha256", "exportReceiptSha256")),
+                "API-worker builder complementary closure")
+        original = administrative.get("originalFinalizerControlPlane", {})
+        successor = administrative.get("successorWrapperControlPlane", {})
+        git_residues = administrative.get("gitResidues", {})
+        require(administrative.get("productiveJournalRewritten") is False and
+                administrative.get("productiveJournalStatePreserved") ==
+                "DEPLOYED_RETENTION_INCOMPLETE" and
+                original.get("worktreeAbsent") is True and
+                successor.get("worktreeAbsent") is True and
+                all(SHA.fullmatch(original.get(field, "")) for field in
+                    ("failedConsumeReceiptSha256", "resolutionAuthorizationSha256",
+                     "resolutionAttemptSha256", "resolutionReceiptSha256",
+                     "historicalFailedLifecycleSha256", "terminalLifecycleSha256")) and
+                all(SHA.fullmatch(successor.get(field, "")) for field in
+                    ("consumeRequestSha256", "operationReceiptSha256",
+                     "terminalReceiptSha256", "terminalLifecycleSha256")) and
+                all(git_residues.get(field) is True for field in
+                    ("releaseAdmissionWorktreeAbsent",
+                     "finalizeContinuationWorktreeAbsent",
+                     "finalizeContinuationLocalRefAbsent",
+                     "finalizeContinuationRemoteRefAbsent")) and
+                administrative.get("privateCustodiesPreserved") is True,
+                "API-worker administrative complementary closure")
+        current = state.get("webSessionResilienceDeployment20261201", {})
+        current_closure = current.get("builderRetentionClosure", {})
+        current_administrative = current.get("administrativeClosure", {})
+        require(current.get("state") == "DEPLOYED_RETENTION_CLOSED" and
+                current_closure.get("terminalReceiptSha256") ==
+                closure.get("terminalReceiptSha256") and
+                current_closure.get("lifecycleSha256") == closure.get("lifecycleSha256") and
+                current_closure.get("journalSha256") == closure.get("journalSha256") and
+                current_closure.get("recoveredBytes") == closure.get("recoveredBytes") and
+                current_closure.get("recoveredInodes") == closure.get("recoveredInodes") and
+                current_closure.get("rootAbsent") is True and
+                current_closure.get("worktreeAbsent") is True and
+                current_closure.get("exportedCustodyPreserved") is True and
+                current_administrative.get("productiveJournalRewritten") is False and
+                current_administrative.get("originalFinalizer", {}).get(
+                    "resolutionReceiptSha256") == original.get("resolutionReceiptSha256") and
+                current_administrative.get("originalFinalizer", {}).get(
+                    "terminalLifecycleSha256") == original.get("terminalLifecycleSha256") and
+                current_administrative.get("successorWrapper", {}).get(
+                    "operationReceiptSha256") == successor.get("operationReceiptSha256") and
+                current_administrative.get("successorWrapper", {}).get(
+                    "terminalReceiptSha256") == successor.get("terminalReceiptSha256") and
+                current_administrative.get("successorWrapper", {}).get(
+                    "terminalLifecycleSha256") == successor.get("terminalLifecycleSha256") and
+                current_administrative.get("privateCustodiesPreserved") is True and
+                production.get("lastFinalization", {}).get("externalBuilderDebt") is False and
+                production.get("lastFinalization", {}).get("vpsRetentionIncomplete") is False and
+                state.get("lastOperationalChange", {}).get("state") ==
+                "RETENTION_CLOSURE_DOCUMENTED",
+                "API-worker current complementary closure")
 elif record.get("recordType") == "API_FRONTEND_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLOYMENT":
     release = record["release"]
     selection = record["selection"]

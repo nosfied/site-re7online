@@ -144,8 +144,10 @@ Precedentes orientam a solução; não são comandos para repetição:
 - `7f8870f4`: pacote integral 3/3 com promoção parcial `api,worker`, frontend A+B
   preservado, retornos imediatos A+B/ED74, Gate V2 recorrente, acceptance 14/14,
   driver consumido original, wrapper sucessor autenticado, save único, marker,
-  liberação do lock e retirement zero-action; o terminal produtivo permanece
-  `DEPLOYED_RETENTION_INCOMPLETE` até closure autônoma do builder;
+  liberação do lock e retirement zero-action; o journal produtivo histórico
+  permanece `DEPLOYED_RETENTION_INCOMPLETE`, mas a closure administrativa
+  complementar do builder, dos dois control planes e dos resíduos Git terminou em
+  `SANITIZED/CLOSURE_RECORDED`, sem reescrever esse journal;
 - PR #464: enforcement permanente do Inbox para futuras implantações.
 
 Os registros estão indexados em `docs/saas/DOCUMENTATION_INDEX.md`. Ao reutilizar
@@ -170,7 +172,9 @@ autorizações quando os hashes já existirem e nunca repita efeito irreversíve
 Distinga sempre `integrado`, `instalado`, `selecionado/ativo`, `aceito` e
 `validado funcionalmente`. Fechamento operacional e quitação de retenção são
 autoridades independentes: produção pode estar terminal e saudável enquanto uma
-dívida administrativa de builder permanece aberta.
+dívida administrativa de builder permanece aberta. Quando a closure complementar
+existir, consulte seus receipts e lifecycles terminais; não reabra a dívida apenas
+porque o journal produtivo histórico conserva o estado anterior.
 
 ## Protocolo universal antes de propor mudança
 
