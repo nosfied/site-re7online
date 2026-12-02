@@ -27,16 +27,15 @@
   quarentena 86D.2, origem de contatos e cooldown Web Session; define a ordem
   das próximas frentes sem autorizar implementação ou efeito produtivo.
 - [Cooldown tenant/account-scoped da WhatsApp Web Session](WEB_SESSION_RECONNECT_COOLDOWN_2026-11-30.md)
-  — implementação integrada sem migration; prazo durável individual, contador
-  consecutivo, reset validado e compatibilidade com ED74/A+B documentados; não
-  equivale a deploy do worker.
+  — implementação sem migration, integrada e implantada em `7f8870f4`; prazo
+  durável individual, contador consecutivo e reset validado.
 - [RCA da indisponibilidade coletiva Web Session](WEB_SESSION_INCIDENT_RCA_2026-12-01.md)
   — cronologia sanitizada, gatilho indeterminado, reconnect storm, defeito do
-  alerta, recuperação natural e proposta preventiva ainda não implementada.
+  alerta, recuperação natural e prevenção posteriormente implantada; não atribui
+  causa externa sem prova.
 - [Qualificação do control plane worker-only](WORKER_ONLY_CONTROL_PLANE_2026-11-30.md)
-  — reutiliza pacote integral 3/3 e seleciona somente o worker, preservando
-  API/frontend A+B, retorno ED74 e rollback durável #444; ainda não integrada nem
-  implantada.
+  — precedente integrado do pacote 3/3 e Gate V2 recorrente. A implantação final
+  selecionou `api,worker`, preservando frontend A+B, retornos A+B/ED74 e #444.
 - [Protocolo canônico de assunção](../../AGENTS.md) e
   [prova isolada de continuidade](PROJECT_ASSUMPTION_CONTINUITY_2026-11-30.md) —
   porta única, hierarquia de autoridades, dez perguntas universais e source map;
@@ -45,7 +44,7 @@
   — branch protegida, quatro checks obrigatórios do App 15368, commits assinados
   e prova SSH remota válida, distinguindo readback independente de confirmação do
   Owner.
-- [Registro ativo A+B e closure integral](releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json) — API/frontend A+B ativos e aceitos, worker ED74 e rollback durável #444 preservados; builder e control planes encerrados por receipts complementares sem reescrever o journal produtivo histórico.
+- [Registro histórico A+B e closure integral](releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json) — precedente aceito; hoje A+B permanece no frontend e como retorno imediato da API, ED74 é retorno do worker e #444 segue durável. Builder e control planes foram encerrados por receipts complementares sem reescrever o journal histórico.
 - [Saneamento administrativo Git e classificação nominal](GIT_ADMINISTRATIVE_SANITATION_2026-11-29.json) — 231 registros prunable retirados após custódia, 57 refs de auditoria, branches e lifecycles classificados sem exclusão adicional.
 - [Plano nominal de organização das branches](GIT_BRANCH_ORGANIZATION_AUTHORIZATION_2026-11-29.json), [solicitação consolidada ao Owner](GIT_BRANCH_ORGANIZATION_OWNER_AUTHORIZATION_2026-11-29.json) e [closure efetiva](GIT_BRANCH_ORGANIZATION_CLOSURE_2026-11-30.json) — 192 branches lógicas/375 operações CAS concluídas; 15 branches com drift e todas as referências protegidas preservadas; zero registros prunable.
 - [Disposição formal dos lifecycles históricos](HISTORICAL_LIFECYCLE_DISPOSITION_2026-11-29.json) — quatro controles classificados individualmente como preservação justificada, cada um com condição futura explícita de liberação e sem autorização de remoção.

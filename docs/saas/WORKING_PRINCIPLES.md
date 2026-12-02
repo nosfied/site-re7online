@@ -159,11 +159,24 @@ que já funcionou, identificar a diferença atual e testar a transição complet
 CI verde de módulos isolados não prova compatibilidade entre produtor e consumidor.
 Dados de diagnóstico voláteis não são identidade imutável do artefato.
 
+A qualificação deve começar pelos precedentes aplicáveis e atravessar, em composição,
+os consumidores reais de build, instalação, control plane consumido, preflight,
+ativação, acceptance, materializador de finalize, wrapper, driver executado, save,
+marker, retirement e closure. Produtor, wrapper e driver são autoridades distintas e
+devem ser comparados por path, bytes, hash, tree e binding físico. A observação inclui
+health técnico e estado funcional das integrações vivas. Em incidente, a cronologia
+das próprias intervenções é confrontada antes de se atribuir causalidade externa.
+
 Falha previsível exige regressão e correção na origem. A retomada começa na última
 fase válida, com seus hashes preservados e somente as observações vencidas
 recapturadas. Cada negativa deve informar causa, efeito ocorrido, prova reaproveitável
 e menor próxima ação. O mesmo escopo já autorizado não exige nova confirmação a
 cada etapa; uma ampliação real de escopo ou efeito continua exigindo decisão própria.
+
+Quando as identidades já existem, autorizações dependentes devem ser consolidadas sem
+antecipar hashes. `Integrado`, `instalado`, `ativo`, `aceito` e `validado
+funcionalmente` não são sinônimos. Closure operacional e closure de retenção também
+são estados independentes; nenhuma delas autoriza repetir efeito irreversível da outra.
 
 ## Ordem obrigatória de decisão
 

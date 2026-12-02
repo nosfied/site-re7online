@@ -2,6 +2,10 @@
 
 **Estado: AUDITORIA READ-ONLY CONCLUÍDA / PRODUÇÃO PRESERVADA**
 
+> **Nota temporal:** esta matriz preserva o estado observado em 30/11. O cooldown
+> e a prevenção Web Session foram depois integrados e implantados na release
+> `7f8870f4`; consulte `CURRENT_STATE` e o registro produtivo vigente.
+
 Esta reconciliação parte do HEAD canônico
 `aeb531da8d72be88362a85ac045720f527a6a4d1`. Ela registra estado observado e
 ordena o trabalho restante; não autoriza cron manual, retenção, mutação de

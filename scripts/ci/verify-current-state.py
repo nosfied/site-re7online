@@ -58,7 +58,34 @@ if state["schemaVersion"] in (8, 9):
                 "ledgerFault": None,
             }, "transition audit evidence")
 
-if record.get("recordType") == "API_FRONTEND_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLOYMENT":
+if record.get("recordType") == "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLOYMENT":
+    composition = record["componentComposition"]
+    finalization = record["finalization"]
+    debt = record["builderRetentionDebt"]
+    require(record["schemaVersion"] == 1 and
+            record["state"] == "DEPLOYED_RETENTION_INCOMPLETE" and
+            record["componentsPromoted"] == ["api", "worker"],
+            "API-worker record schema")
+    require(production["targetCommit"] == record["targetCommit"] and
+            production["releaseId"] == record["releaseId"] and
+            production["api"]["selectedReleaseId"] == composition["api"] and
+            production["worker"]["selectedReleaseId"] == composition["worker"] and
+            production["frontend"]["selectedReleaseId"] == composition["frontend"],
+            "API-worker component selection")
+    require(production["api"]["entrySha256"] ==
+            record["artifacts"]["apiEntrySha256"] and
+            production["worker"]["entrySha256"] ==
+            record["artifacts"]["workerEntrySha256"],
+            "API-worker entries")
+    require(production["pm2"]["dumpSha256"] ==
+            finalization["pm2DumpSha256"] and
+            finalization["pm2SaveCount"] == 1 and
+            finalization["lockReleased"] is True,
+            "API-worker finalization")
+    require(debt["state"] == "PENDING_RETENTION_DEBT" and
+            debt["retainedBytes"] > 0 and debt["retainedInodes"] > 0,
+            "API-worker retention debt")
+elif record.get("recordType") == "API_FRONTEND_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLOYMENT":
     release = record["release"]
     selection = record["selection"]
     require(state["schemaVersion"] == 9 and record["schemaVersion"] == 1 and
@@ -309,7 +336,9 @@ if record.get("recordType") in ("FRONTEND_ONLY_IMMUTABLE_RELEASE_DEPLOYMENT",
             media["frontendPresentationDeploymentRecord"] ==
             state["activeDeploymentRecord"],
             "media split deployment records")
-elif record.get("recordType") == "API_ONLY_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLOYMENT":
+elif record.get("recordType") in (
+        "API_ONLY_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLOYMENT",
+        "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLOYMENT"):
     require(media["deploymentRecord"] == state["activeDeploymentRecord"] and
             (ROOT / media["frontendPresentationDeploymentRecord"]).is_file(),
             "media API-only deployment and preserved frontend record")

@@ -10,7 +10,7 @@ autoridade operacional. Respostas vigentes continuam em `AGENTS.md`,
 `CURRENT_STATE` e `DOCUMENTATION_INDEX`; esta prova apenas mostra de onde foram
 derivadas.
 
-## Método
+## Método da prova original
 
 A reconstrução usou somente arquivos da tree
 `0c2883be5abf4e80b99278f5901b487430e92902`, código/testes versionados e readbacks
@@ -73,6 +73,50 @@ reescritos.
 - controles humanos Owner/Arquiteto não são apresentados como approvals impostos
   automaticamente pelo GitHub;
 - nenhuma operação de produção foi autorizada por esta prova.
+
+## Revalidação isolada após a implantação 7f8870f4 — 01/12/2026
+
+A revalidação foi feita exclusivamente na árvore documental candidata derivada do
+commit assinado `aa60af69be0072b723606ec1584830f7fbbf881b`, cuja base integrada é
+`e163a93cc8582b2b06d06e177a52a3a0bd32e087`. Foram lidos somente `AGENTS.md`,
+autoridades canônicas, código/testes versionados e o registro imutável da release;
+nenhuma conversa, dado de tenant ou mutação produtiva foi usado. A identidade final
+da tree candidata pertence aos metadados Git/PR e não é autorreferenciada no texto.
+
+### Dez respostas vigentes reconstruídas
+
+| Pergunta | Resposta vigente | Autoridade |
+| --- | --- | --- |
+| Branch canônica | `review/campaign-recovery-20260926` | `AGENTS.md`, `CURRENT_STATE.json` |
+| HEAD integrado | `e163a93cc8582b2b06d06e177a52a3a0bd32e087`; o PR documental candidato não é estado integrado | ref canônica e record da release |
+| Produção real | API+worker `immutable-7f8870f4-external-20261201T212910Z`; frontend A+B `immutable-5c67aee4-external-20261125T211634Z` | `CURRENT_STATE`, record `7f8870f4` |
+| Proteções e retornos | retorno imediato API A+B e worker ED74; #444 durável para API/frontend; raiz viva do Inbox, backup, banco, tenants e custódias | `CURRENT_STATE`, runbook, record da release |
+| Princípios vinculantes | multitenancy, código/estado verdade, precedentes primeiro, reuso, composição por consumidores reais, não repetição e produção viva | `WORKING_PRINCIPLES.md`, `AGENTS.md` |
+| Objetivo autorizado | somente consolidação documental e PR; nenhum efeito produtivo ou de retenção | decisão do Owner e este escopo |
+| Etapas concluídas | PRs #467–#473; build/verify/export/transfer/install; Gate V2/preflight; activate `api,worker`; acceptance 14/14 consolidado; finalize pelo driver consumido; save único; marker; lock liberado; retirement zero-action | record `7f8870f4`, journals/receipts privados referenciados |
+| Efeitos irrepetíveis | não repetir build, export, transferência, instalação, preflight, activate, acceptance, finalize, `pm2 save`, retirement ou closure operacional | record, journal terminal e princípios |
+| Pendências reais | builder `EXPORTED/AUTHORITY_EXPORTED` com 3.393.208.320 bytes/92.162 inodes; primeira chamada normal de finalize com driver consumido ainda sem prova composicional; backlog canônico preservado | lifecycle/export receipt; código/testes do PR #473; backlog |
+| Menor próxima ação | para retenção, somente `prepare` canônico, intenção selada e autorização SHA-bound; antes de nova ativação, qualificar o primeiro finalize normal em composição | lifecycle e runbook |
+
+### Guardas contra confusão temporal
+
+- `02a31a98` é candidata emergencial inativa; não é a release corrente.
+- ED74 é o retorno imediato autenticado do worker; não é o worker selecionado.
+- A+B é o frontend selecionado e o retorno imediato da API; não é a API selecionada.
+- `7f8870f4` é a seleção vigente de API e worker.
+- #444 permanece rollback durável de API/frontend e não retorno do worker.
+
+### Limite nominal do PR #473
+
+O produtor `derive_consumed_driver_finalize_continuation()` exige journal `FAILED`,
+`recoveryAction=finalize`, evidência da negativa anterior e request `finalize` ou
+`finalize_continuation`; seus testes exercitam essa recuperação. Portanto o PR #473
+comprova a continuação autenticada após falha, não o primeiro `finalize` normal. A
+negativa `consumed_control_plane_driver` que ocorreu em produção não é etapa normal
+aceitável. Permanece a lacuna nominal
+`NORMAL_FIRST_FINALIZE_WITH_CONSUMED_CONTROL_PLANE_DRIVER_NOT_COMPOSITIONALLY_PROVED`:
+antes de nova ativação, a rota normal deve provar conjuntamente produtor, wrapper e
+driver consumido original, sem depender de criar primeiro um journal `FAILED`.
 
 ## Resultado
 

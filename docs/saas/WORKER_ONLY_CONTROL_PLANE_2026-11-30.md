@@ -1,5 +1,10 @@
 # Control plane worker-only — qualificação de 30/11/2026
 
+> **Estado histórico:** esta qualificação foi integrada e serviu de base ao perfil
+> recorrente. A promoção produtiva final de 01/12 selecionou `api,worker`, não
+> worker-only: API+worker `7f8870f4`, frontend A+B, retornos A+B/ED74 e #444
+> durável. O texto abaixo preserva a decisão e as regressões do perfil worker-only.
+
 ## Decisão
 
 A promoção exclusiva do WhatsApp Web Session reutiliza o pacote imutável integral
@@ -48,7 +53,7 @@ seleção worker-only; nenhuma mutação PM2 ou symlink de API/frontend; rollbac
 do worker; retomada idempotente depois de interrupção; save único; marker e grafo com
 escopo worker; e preservação dos fluxos históricos API-only, API+frontend e 3/3.
 
-## Estado
+## Estado na data da qualificação
 
 Esta qualificação é versionada e não constitui build, instalação ou deployment. A
 produção permanece A+B em API/frontend e ED74 no worker até autorização operacional

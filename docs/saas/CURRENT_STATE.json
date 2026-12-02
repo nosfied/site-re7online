@@ -98,7 +98,7 @@
       "eventRetention62c": "EXECUTED_WITH_PENDING_VERSION_CORRECT_DRY_RUN",
       "quarantine86d2": "EVIDENCE_INSUFFICIENT",
       "contactOrigin": "EVENT_PROJECTION_PARTIAL_WRITER_COVERAGE",
-      "webSessionCooldown": "INTEGRATED_NOT_DEPLOYED"
+      "webSessionCooldown": "DEPLOYED_IN_IMMUTABLE_7F8870F4"
     },
     "nextFronts": [
       "P1_CONTACT_ORIGIN_WRITER_COVERAGE_AND_DURABILITY",
@@ -1667,7 +1667,7 @@
   },
   "templateCampaignMedia": {
     "state": "TECHNICALLY_DEPLOYED",
-    "deploymentRecord": "docs/saas/releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json",
+    "deploymentRecord": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json",
     "apiDeploymentRecord": "docs/saas/releases/PRIVACY_CB3721D4_2026-11-21_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json",
     "components": [
       "api",

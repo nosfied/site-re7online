@@ -32,7 +32,9 @@ require(state["templateCampaignMedia"]["state"] == "TECHNICALLY_DEPLOYED",
 media = state["templateCampaignMedia"]
 require(media["deploymentRecord"] == state["activeApiDeploymentRecord"],
         "media API deployment record")
-if record.get("recordType") == "API_ONLY_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLOYMENT":
+if record.get("recordType") in (
+        "API_ONLY_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLOYMENT",
+        "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLOYMENT"):
     require((ROOT / media["frontendPresentationDeploymentRecord"]).is_file(),
             "preserved frontend presentation deployment record")
 else:

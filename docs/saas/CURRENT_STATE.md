@@ -140,10 +140,10 @@ A governança efetiva está em
 Nada nesta seção altera a produção descrita abaixo ou concede autorização
 operacional.
 
-## A+B ativa, aceita e com retenção encerrada — 29/11/2026
+## Precedente histórico A+B — ativa e aceita em 29/11/2026, hoje frontend e retorno da API
 
 **`A_B_DEPLOYED / ACCEPTED / RETENTION_CLOSED / PRODUCTION_PRESERVED`.** API e
-frontend usam `immutable-5c67aee4-external-20261125T211634Z`; o worker ED74 foi
+frontend usavam `immutable-5c67aee4-external-20261125T211634Z`; o worker ED74 foi
 preservado e o rollback durável #444 continua instalado e protegido. O primeiro
 cutover durável terminou com aggregate CB-only 17/17 verificado, nove aceites
 humanos e quatro complementos técnicos PASS. O registro verificável vigente é
@@ -449,13 +449,13 @@ aberta e replay checks não efetivamente invocados na homologação real. Detalh
 e limites estão na
 [consolidação definitiva](../reviews/CONVERTA_EXTERNAL_BUILDER_CONSOLIDATION_2026-11-17.md).
 
-## ED74 histórica em API/frontend; ativa no worker e protegida como rollback — 17/11/2026
+## Precedente ED74 — histórica em API/frontend e hoje retorno do worker — 17/11/2026
 
 **DEPLOYED_RETENTION_INCOMPLETE / PRODUCTION HEALTHY / BUILDER ROOT EXTERNALLY
 ABSENT.** Esta entrada é a fotografia terminal de 17/11 e foi superada pela 41D
 para API/frontend. A release
 `immutable-ed74c483-external-20261115T162015Z`, target
-`ed74c483b35c6cfebbdaa1a0a16e233101c46dd4`, permanece selecionada no worker e
+`ed74c483b35c6cfebbdaa1a0a16e233101c46dd4`, permaneceu selecionada no worker e
 protegida como rollback imediato de API/frontend; seu frontend histórico tem
 BUILD_ID `DL7flKybPJUYQKtRLSuch`. O aceite humano
 5/5 e o aceite técnico `1427ff7dd23e5a1059295fa400bc9f5d9def1c7d8395ff54a2cb3c47d238de7a`

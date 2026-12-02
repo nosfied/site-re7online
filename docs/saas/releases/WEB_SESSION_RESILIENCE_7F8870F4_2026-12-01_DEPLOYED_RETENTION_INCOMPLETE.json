@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "WEB_SESSION_RESILIENCE_API_WORKER_DEPLOYMENT_RECORD_V1",
-  "recordType": "IMMUTABLE_RELEASE_DEPLOYMENT",
+  "recordType": "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLOYMENT",
   "status": "DEPLOYED_VERIFIED",
   "state": "DEPLOYED_RETENTION_INCOMPLETE",
   "result": "API_WORKER_PROMOTED_FRONTEND_PRESERVED_PRODUCTION_HEALTHY",
@@ -73,6 +73,12 @@
     "NO_QR_OR_REAL_SMTP_EXPERIMENT_WAS_EXECUTED",
     "FAILURE_RETRY_AND_AMBIGUOUS_SMTP_PATHS_REMAIN_PROVED_BY_ISOLATED_REGRESSIONS_NOT_LIVE_MUTATION"
   ],
+  "acceptanceProfile": {
+    "requiredAuthorities": 14,
+    "result": "PASS_CONSOLIDATED",
+    "humanEvidence": "OWNER_REPORTED_APPARENTLY_ALL_PASS",
+    "humanScenarioByScenarioAttestation": false
+  },
   "builderRetentionDebt": {
     "state": "PENDING_RETENTION_DEBT",
     "sourceState": "EXPORTED",
@@ -96,7 +102,11 @@
     "isolatedComponentTestsSufficientForFullChain": false,
     "successfulRoute": "qualification-admission-build-verify-export-transfer-install-bindings-preflight-activate-acceptance-successor-wrapper-original-consumed-driver-single-save-marker-zero-action-retirement-terminal-journal",
     "successorWrapperReplacesConsumedDriverAuthority": false,
-    "artificialRuntimeCacheAuthorityUsed": false
+    "artificialRuntimeCacheAuthorityUsed": false,
+    "consumedDriverDenialWasExpectedNormalFlow": false,
+    "pr473ScopeProved": "RECOVERY_AFTER_FAILED_FINALIZE_WITH_RECOVERY_ACTION_FINALIZE",
+    "normalFirstFinalizeWithConsumedControlPlaneDriver": "NOT_COMPOSITIONALLY_PROVED",
+    "requiredBeforeNextActivation": "QUALIFY_NORMAL_FIRST_FINALIZE_PRODUCER_WRAPPER_AND_CONSUMED_DRIVER_TOGETHER"
   },
   "productionPreserved": true,
   "documentationRecordAuthorizesEffects": false

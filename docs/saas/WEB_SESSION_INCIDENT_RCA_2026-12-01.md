@@ -1,7 +1,11 @@
 # RCA — indisponibilidade coletiva da WhatsApp Web Session em 30/11/2026
 
-**Estado:** `RCA CONSOLIDADO / GATILHO INDETERMINADO / PRODUÇÃO RECUPERADA /
-PREVENÇÃO QUALIFICADA, NÃO IMPLEMENTADA`.
+**Estado:** `RCA CONSOLIDADO / GATILHO INDETERMINADO / PREVENÇÃO INTEGRADA E
+IMPLANTADA EM 7F8870F4 / PRODUÇÃO RECUPERADA`.
+
+O plano preventivo descrito historicamente neste RCA foi implementado pelos PRs
+#467–#472 e promovido em 01/12/2026. Isso não transforma o gatilho externo em
+causa comprovada nem reclassifica as limitações da investigação original.
 
 Este registro consolida o RCA original e a investigação complementar. Ele é
 sanitizado: não contém números, identificadores físicos de contas, credenciais,
