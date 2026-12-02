@@ -5,11 +5,25 @@ export type TenantReceptiveSessionReport = Omit<MonthlyReceptiveSessionReport, "
   summary: Pick<MonthlyReceptiveSessionReport["summary"], "sessionCount" | "evidenceCount" | "windowHours"> & { channel: "whatsapp"; channelName: "WhatsApp" };
   rows: Array<Pick<MonthlyReceptiveSessionReport["rows"][number], "sessionStartedAt" | "sessionEndsAt" | "maskedContact"> & { channel: "whatsapp"; channelName: "WhatsApp" }>;
   notes: string[];
+  contractualAuthority: TenantContractualMeasurementAuthority;
 };
 
 export type TenantActiveMessageReport = Omit<ActiveMessageBillingReport, "rows" | "notes"> & {
   rows: Array<Omit<ActiveMessageBillingReport["rows"][number], "campaignId" | "metaEstimatedCostUsd">>;
   notes: string[];
+  contractualAuthority: TenantContractualMeasurementAuthority;
+};
+
+export type TenantContractualMeasurementAuthority = {
+  quantityEvidence: "technical_ledger";
+  contractualEquivalence: "not_proven";
+  priceAuthority: "not_configured";
+};
+
+const UNCONFIGURED_CONTRACTUAL_AUTHORITY: TenantContractualMeasurementAuthority = {
+  quantityEvidence: "technical_ledger",
+  contractualEquivalence: "not_proven",
+  priceAuthority: "not_configured",
 };
 
 export function projectTenantReceptiveSessionReport(report: MonthlyReceptiveSessionReport): TenantReceptiveSessionReport {
@@ -18,7 +32,8 @@ export function projectTenantReceptiveSessionReport(report: MonthlyReceptiveSess
     month: report.month, generatedAt: report.generatedAt, currency: report.currency, unitPrice: report.unitPrice, total: report.total,
     summary: { sessionCount: report.summary.sessionCount, evidenceCount: report.summary.evidenceCount, channel: "whatsapp", channelName: "WhatsApp", windowHours: report.summary.windowHours },
     rows: report.rows.map((row) => ({ sessionStartedAt: row.sessionStartedAt, sessionEndsAt: row.sessionEndsAt, maskedContact: row.maskedContact, channel: "whatsapp", channelName: "WhatsApp" })),
-    notes: ["Cada linha representa uma sessão receptiva do canal funcional WhatsApp.", "A distinção técnica de transporte e seus identificadores não integram relatórios gerenciais do tenant.", "Preço contratual ausente permanece não configurado."],
+    contractualAuthority: UNCONFIGURED_CONTRACTUAL_AUTHORITY,
+    notes: ["Cada linha representa uma evidência técnica de sessão receptiva do canal funcional WhatsApp.", "A equivalência dessa contagem com a medição contratual depende de autoridade contratual específica e permanece não comprovada.", "A distinção técnica de transporte e seus identificadores não integram relatórios gerenciais do tenant.", "Preço contratual ausente permanece não configurado."],
   };
 }
 
@@ -31,7 +46,8 @@ export function projectTenantActiveMessageReport(report: ActiveMessageBillingRep
       delete row.metaEstimatedCostUsd;
       return row as TenantActiveMessageReport["rows"][number];
     }),
-    notes: ["Unidades faturáveis contratuais usam delivery/read confirmado e categoria aplicável.", "Custos e identificadores internos do provedor não integram relatórios gerenciais do tenant.", "Preço contratual ausente permanece não configurado."],
+    contractualAuthority: UNCONFIGURED_CONTRACTUAL_AUTHORITY,
+    notes: ["A quantidade técnica usa delivery/read confirmado e categoria aplicável.", "A equivalência dessa quantidade com a medição contratual depende de autoridade contratual específica e permanece não comprovada.", "Custos e identificadores internos do provedor não integram relatórios gerenciais do tenant.", "Preço contratual ausente permanece não configurado."],
   };
 }
 

@@ -88,6 +88,21 @@ linhas passaram localmente; as integrações PostgreSQL tenant-scoped seguem com
 gate obrigatório da CI do PR. Não houve consulta ou mutação produtiva, e este
 registro não equivale a integração, implantação ou aceite funcional do Owner.
 
+A revisão R2 fixou a abrangência como produto multitenant: CRA-PR permanece o
+motivador contratual, mas não existe hardcoding de tenant. Duas configurações de
+tenant distintas são exercitadas com isolamento negativo. As rotas tenant de
+custos Meta continuam negadas, enquanto o consumidor interno de alertas de
+limite permanece ativo e deduplicado sem expor custo ou transporte ao tenant.
+Escolhas de departamento só ganham autoridade gerencial depois da confirmação
+do estado operacional; rollback, CAS perdido ou handoff rejeitado não fabricam
+aceite. A identidade dos detalhes atribuídos usa a mesma tupla histórica exata
+dos concluídos, sem LID, UUID, identificador técnico ou dado anonimizado.
+
+As contagens de sessões receptivas e mensagens ativas são evidências técnicas
+dos respectivos ledgers. Sem autoridade contratual específica, sua equivalência
+ao faturamento permanece `not_proven`, e preço permanece `not_configured`; isso
+não bloqueia os relatórios gerenciais independentes nem altera billing.
+
 ## Resiliência Web Session implantada — 01/12/2026
 
 **`API_WORKER_DEPLOYED / FRONTEND_PRESERVED / SAVECOUNT_1 /

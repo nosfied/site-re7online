@@ -8007,6 +8007,26 @@ test("meta usage summary is tenant scoped, role protected and sanitized", async 
     assert.equal(denied.status, 403);
     assert.equal(getErrorCode(denied.body), "internal_provider_costs_forbidden");
   }
+  const businessAlerts = await prisma.event.findMany({
+    where: {
+      clientId: businessClientId,
+      eventName: { in: ["meta.usage.threshold_reached", "meta.usage.limit_exceeded"] },
+      requestId: { startsWith: `meta-usage-threshold:${businessClientId}:2026-08:` },
+    },
+    select: { clientId: true, requestId: true },
+  });
+  assert.equal(businessAlerts.length, 3);
+  assert.equal(new Set(businessAlerts.map((event) => event.requestId)).size, 3);
+  assert.equal(businessAlerts.every((event) => event.clientId === businessClientId), true);
+  assert.equal(
+    await prisma.event.count({
+      where: {
+        clientId: overrideClientId,
+        requestId: { startsWith: `meta-usage-threshold:${businessClientId}:2026-08:` },
+      },
+    }),
+    0
+  );
 });
 
 test("meta usage cost preview validates tenant template and returns sanitized estimate", async () => {
@@ -8268,6 +8288,7 @@ test("receptive sessions monthly report is tenant scoped, role protected and CSV
     reportType: string;
     unitPrice: number | null;
     total: number | null;
+    contractualAuthority: { quantityEvidence: string; contractualEquivalence: string; priceAuthority: string };
     summary: { sessionCount: number; evidenceCount: number; channel: string; channelName: string };
     rows: Array<{ maskedContact: string | null; channelName: string }>;
   }>(
@@ -8283,12 +8304,27 @@ test("receptive sessions monthly report is tenant scoped, role protected and CSV
   assert.equal(report.body.summary.channelName, "WhatsApp");
   assert.equal(report.body.unitPrice, null);
   assert.equal(report.body.total, null);
+  assert.deepEqual(report.body.contractualAuthority, {
+    quantityEvidence: "technical_ledger",
+    contractualEquivalence: "not_proven",
+    priceAuthority: "not_configured",
+  });
   assert.equal(report.body.rows[0]?.maskedContact, "***7777");
   assert.equal(report.body.rows[0]?.channelName, "WhatsApp");
   const serialized = JSON.stringify(report.body);
   assert.equal(serialized.includes("5584999997777"), false);
   assert.equal(serialized.includes("Nao deve aparecer"), false);
   assert.equal(serialized.includes("rawPayload"), false);
+
+  const otherTenant = await request<typeof report.body>(
+    "GET",
+    `/app/usage/receptive-sessions/report?month=${reportMonth}`,
+    overrideAdmin
+  );
+  assert.equal(otherTenant.status, 200, JSON.stringify(otherTenant.body));
+  assert.equal(otherTenant.body.summary.sessionCount, 1);
+  assert.equal(otherTenant.body.rows[0]?.maskedContact, "***8888");
+  assert.equal(JSON.stringify(otherTenant.body).includes("***7777"), false);
 
   const csv = await requestText(
     "GET",
@@ -9305,9 +9341,21 @@ test("conversation reports separate human message activity from assignment metri
       waIdCanonical: `${prefix}-report-wa-a`,
       channel: "whatsapp",
       provider: "meta",
+      channelAccountId: `${prefix}-report-account-a`,
+      externalUserHash: `${prefix}-report-hash-a`,
       createdAt: new Date("2030-02-01T08:00:00.000Z"),
     },
     select: { id: true, waId: true },
+  });
+  await prisma.contactChannelIdentity.create({
+    data: {
+      clientId: businessClientId,
+      channel: "whatsapp",
+      provider: "meta",
+      channelAccountId: `${prefix}-report-account-a`,
+      externalUserHash: `${prefix}-report-hash-a`,
+      externalUserRef: "+1 202 555 0199",
+    },
   });
   const conversationB = await prisma.conversation.create({
     data: {
@@ -9474,8 +9522,20 @@ test("conversation reports separate human message activity from assignment metri
       },
     ],
   });
-  await prisma.event.create({
-    data: {
+  await prisma.event.createMany({
+    data: [{
+      clientId: businessClientId,
+      conversationId: conversationA.id,
+      requestId: `${prefix}-protocol-start-report`,
+      eventName: "conversation.protocol.started",
+      payloadJson: {
+        protocol: "CVT-REPORTA00001",
+        cycleId: `${prefix}-cycle-report-a`,
+        issuedAt: "2030-02-01T08:00:00.000Z",
+        source: "meta_cloud",
+      },
+      createdAt: new Date("2030-02-01T08:00:00.000Z"),
+    }, {
       clientId: businessClientId,
       conversationId: conversationA.id,
       requestId: `${prefix}-department-choice-report`,
@@ -9486,9 +9546,11 @@ test("conversation reports separate human message activity from assignment metri
         departmentId: "department-report-a",
         queueId: null,
         selectedAt: "2030-02-01T08:05:00.000Z",
+        cycleId: `${prefix}-cycle-report-a`,
+        protocol: "CVT-REPORTA00001",
       },
       createdAt: new Date("2030-02-01T08:05:00.000Z"),
-    },
+    }],
   });
 
   const response = await request<{
@@ -9497,7 +9559,7 @@ test("conversation reports separate human message activity from assignment metri
     assignedConversationsByAgent: Array<{ userId: string; conversations: number; avgResponseTimeSec: number | null }>;
     byAgent: Array<{ userId: string; conversations: number; avgResponseTimeSec: number | null }>;
     notes: string[];
-    conversations: Array<{ conversationId: string; automationChoice: { optionLabel: string; selectedAt: string } | null }>;
+    conversations: Array<{ conversationId: string; contactPhone: string | null; automationChoice: { optionLabel: string; selectedAt: string } | null }>;
   }>(
     "GET",
     `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&clientId=malicious`,
@@ -9515,6 +9577,9 @@ test("conversation reports separate human message activity from assignment metri
     response.body.conversations.find((item) => item.conversationId === conversationA.id)?.automationChoice?.optionLabel,
     "Atendimento institucional"
   );
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.contactPhone, "12025550199");
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationB.id)?.contactPhone, null);
+  assert.equal(JSON.stringify(response.body).includes(conversationA.waId), false);
 
   const assignmentsByUser = new Map(
     response.body.assignedConversationsByAgent.map((item) => [item.userId, item.conversations])
@@ -9534,6 +9599,8 @@ test("conversation reports separate human message activity from assignment metri
   assert.equal(choiceCsv.status, 200, choiceCsv.text);
   assert.match(choiceCsv.text, /automationFirstChoice/);
   assert.match(choiceCsv.text, /Atendimento institucional/);
+  assert.match(choiceCsv.text, /12025550199/);
+  assert.equal(choiceCsv.text.includes(conversationA.waId), false);
 });
 
 test("completed service reports aggregate immutable snapshots with RBAC scope", async () => {
@@ -10108,9 +10175,9 @@ test("app reports scope supervisors to all active department memberships", async
     supervisor
   );
   assert.equal(csv.status, 200, csv.text);
-  assert.match(csv.text, new RegExp(`${prefix}-report-scope-wa-0`));
-  assert.match(csv.text, new RegExp(`${prefix}-report-scope-wa-1`));
-  assert.match(csv.text, new RegExp(`${prefix}-report-scope-wa-2`));
+  assert.doesNotMatch(csv.text, new RegExp(`${prefix}-report-scope-wa-0`));
+  assert.doesNotMatch(csv.text, new RegExp(`${prefix}-report-scope-wa-1`));
+  assert.doesNotMatch(csv.text, new RegExp(`${prefix}-report-scope-wa-2`));
   assert.doesNotMatch(csv.text, new RegExp(`${prefix}-report-scope-wa-3`));
 
   const sessionReport = await request<{ ok: true; total: number; items: Array<{ userId: string }> }>(

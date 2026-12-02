@@ -287,8 +287,20 @@ function fakePrisma() {
             clientVersion: "test",
           });
         }
-        state.events.push({ createdAt: new Date(), ...data });
-        return { id: `event_${state.events.length}` };
+        const id = `event_${state.events.length + 1}`;
+        state.events.push({ id, createdAt: new Date(), ...data });
+        return { id };
+      },
+      findUnique: async ({ where }: { where: { clientId_eventName_requestId?: { clientId: string; eventName: string; requestId: string } } }) => {
+        const unique = where.clientId_eventName_requestId;
+        if (!unique) return null;
+        const row = state.events.find(
+          (event) =>
+            event.clientId === unique.clientId &&
+            event.eventName === unique.eventName &&
+            event.requestId === unique.requestId
+        );
+        return row ? { id: String(row.id) } : null;
       },
       findFirst: async ({ where }: { where: Record<string, unknown> }) =>
         state.events.find((event) => {
@@ -2571,6 +2583,9 @@ test("chatbot handoff opens a new human service cycle with persisted operational
   assert.equal(handoffEvents[0]?.queueName, "Fila Geral");
   assert.equal(handoffEvents[0]?.lastInboundAt, "2026-08-11T12:00:00.000Z");
   assert.equal(handoffEvents[0]?.notificationMessage?.createdAt, "2026-08-11T12:00:00.000Z");
+  const departmentChoices = state.events.filter((event) => event.eventName === "chatbot.department_choice.accepted.v1");
+  assert.equal(departmentChoices.length, 1);
+  assert.equal((departmentChoices[0]?.payloadJson as Record<string, unknown>)?.cycleId, operationalProtocol?.cycleId);
 });
 
 test("web session clears active chatbot runtime when persisted flow is inactive", async () => {

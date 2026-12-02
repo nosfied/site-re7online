@@ -370,7 +370,7 @@ export function provenHistoricalWhatsappPhone(value: unknown) {
   return null;
 }
 
-async function loadCompletedServiceContacts(
+export async function loadCompletedServiceContacts(
   prisma: Prisma.TransactionClient | PrismaClient,
   clientId: string,
   conversationIds: Array<string | null>

@@ -166,6 +166,12 @@ autenticados, e canais funcionalmente distintos permanecem separados. Agregaçõ
 não podem somar duas vezes a mesma operação só porque existem evidências de mais
 de um transporte.
 
+Essas capacidades gerenciais pertencem ao produto multitenant Converta: CRA-PR
+é motivador e prioridade contratual, não chave de habilitação. Todo tenant com a
+feature correspondente e RBAC suficiente recebe o mesmo mecanismo, sem
+hardcoding de slug, nome ou identificador; dados, configurações, preços,
+políticas e autoridades continuam estritamente tenant-scoped.
+
 ## Qualificação do procedimento antes de produção
 
 Os princípios também se aplicam ao próprio control plane. Antes de recomendar uma

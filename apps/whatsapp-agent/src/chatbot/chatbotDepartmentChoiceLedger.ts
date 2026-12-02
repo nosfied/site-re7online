@@ -29,7 +29,7 @@ export async function persistAcceptedDepartmentChoice(params: {
     params.clientId,
     params.conversationId ?? "conversation-unavailable",
     params.cycle.cycleId,
-    params.inboundRequestId,
+    params.messageId,
     params.choice.optionIdentity,
   ].join(":");
   const unique = {
@@ -65,6 +65,7 @@ export async function persistAcceptedDepartmentChoice(params: {
           departmentId: params.choice.departmentId,
           queueId: params.choice.queueId,
           selectedAt: params.choice.selectedAt,
+          inboundRequestId: params.inboundRequestId,
           cycleId: params.cycle.cycleId,
           protocol: params.cycle.protocol,
         } satisfies Prisma.InputJsonObject,

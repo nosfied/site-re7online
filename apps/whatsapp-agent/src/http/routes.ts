@@ -296,6 +296,7 @@ import {
   projectTenantReceptiveSessionReport,
 } from "../reports/tenantBillingReportProjection.js";
 import {
+  evaluateMetaUsageThresholdAlerts,
   getTenantMetaUsageSummary,
   parseMetaUsageMonth,
   resolveTenantMetaUsagePolicy,
@@ -651,7 +652,7 @@ import {
   buildCompletedServiceReport,
   buildCompletedServiceReportCsv,
   CompletedServiceDetailLimitError,
-  provenHistoricalWhatsappPhone,
+  loadCompletedServiceContacts,
 } from "../reports/completedServiceReport.js";
 import {
   closeRealtimeConnectionsForClientSupport,
@@ -13680,6 +13681,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           departmentNameById: reportData.departmentNameById,
           agentMessageActivity,
           automationChoices,
+          contactIdentityByConversationId: reportData.contactIdentityByConversationId,
         })
       );
       logger.info({
@@ -13800,6 +13802,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           serviceCyclesByConversationId: reportData.serviceCyclesByConversationId,
           departmentNameById: reportData.departmentNameById,
           automationChoices,
+          contactIdentityByConversationId: reportData.contactIdentityByConversationId,
         })
       );
       logger.info({
@@ -15975,6 +15978,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
   }
 
   if (req.method === "GET" && pathname === "/app/usage/meta/summary") {
+    const prisma = getPrisma();
     const clientAuth = requireClientAuth(req, res);
     if (!clientAuth) return;
     try {
@@ -15982,6 +15986,30 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         json(res, 403, httpError("forbidden", "Forbidden"));
         return;
       }
+      const month = parseMetaUsageMonth(typeof query.month === "string" ? query.month : null);
+      if (!month) {
+        json(res, 400, httpError("invalid_month", "Month must use YYYY-MM format"));
+        return;
+      }
+      const client = await getScopedClientById(prisma, clientAuth.clientId);
+      if (!client) {
+        json(res, 404, httpError("client_not_found", "Client not found"));
+        return;
+      }
+      if (client.status !== "ACTIVE") {
+        json(res, 403, httpError("client_inactive", "Client inactive"));
+        return;
+      }
+      // This tenant endpoint remains deliberately non-disclosing, but it keeps
+      // the pre-existing internal threshold evaluator alive. The evaluator is
+      // tenant-scoped and its P2002 ledger is the deduplication authority.
+      const summary = await getTenantMetaUsageSummary({
+        prisma,
+        clientId: client.id,
+        tenantKey: client.clientKey,
+        month,
+      });
+      await evaluateMetaUsageThresholdAlerts({ prisma, clientId: client.id, summary });
       json(res, 403, httpError(
         "internal_provider_costs_forbidden",
         "Provider cost summaries are restricted to internal Re7 administration"
@@ -29012,6 +29040,11 @@ async function loadConversationReportData(
     },
   });
   const conversationIds = Array.from(new Set(metrics.map((item) => item.conversationId)));
+  const contactIdentityByConversationId = await loadCompletedServiceContacts(
+    prisma,
+    options.clientId,
+    conversationIds
+  );
   const serviceCycleEvents = conversationIds.length
     ? await prisma.event.findMany({
         where: {
@@ -29086,6 +29119,7 @@ async function loadConversationReportData(
     stateByWaId: buildReportRuntimeStateMap(runtimeStates),
     currentStateByWaId: buildReportRuntimeStateMap(currentRuntimeStates),
     serviceCyclesByConversationId: buildServiceCycleHistoryMap(serviceCycleEvents),
+    contactIdentityByConversationId,
     leadIdentityByWaId,
     slaConfig,
     departmentNameById: new Map(departments.map((item) => [item.id, item.name])),
@@ -29183,6 +29217,7 @@ function buildConversationReportSummary(options: {
   departmentNameById: Map<string, string>;
   agentMessageActivity: Array<{ userId: string; userName: string | null; outboundMessages: number }>;
   automationChoices: Map<string, ConversationReportAutomationChoice>;
+  contactIdentityByConversationId: Awaited<ReturnType<typeof loadCompletedServiceContacts>>;
 }) {
   const totalConversations = options.filteredMetrics.length;
   const firstResponseValues = options.filteredMetrics
@@ -29292,11 +29327,7 @@ function buildConversationReportSummary(options: {
       protocol:
         cycle?.protocol ?? getServiceCycleForDisplay(runtimeState)?.protocol ??
         buildConversationProtocol({ id: item.conversationId, createdAt: item.startedAt }),
-      waId: item.conversation.waId,
-      contactPhone:
-        normalizeReportChannelLabel(item.conversation.channel).channel === "whatsapp"
-          ? provenHistoricalWhatsappPhone(item.conversation.waIdCanonical ?? item.conversation.waId)
-          : null,
+      contactPhone: options.contactIdentityByConversationId.get(item.conversationId)?.contactPhone ?? null,
       channel: normalizeReportChannelLabel(item.conversation.channel).channel,
       channelName: normalizeReportChannelLabel(item.conversation.channel).channelName,
       departmentId: departmentBucket.departmentId,
@@ -29444,13 +29475,14 @@ function buildConversationReportCsv(options: {
   serviceCyclesByConversationId: Map<string, ServiceCycleHistory[]>;
   departmentNameById: Map<string, string>;
   automationChoices: Map<string, ConversationReportAutomationChoice>;
+  contactIdentityByConversationId: Awaited<ReturnType<typeof loadCompletedServiceContacts>>;
 }) {
   return [
     [
       "conversationId",
       "cycleId",
       "protocol",
-      "waId",
+      "contactPhone",
       "channel",
       "departmentId",
       "departmentName",
@@ -29484,7 +29516,7 @@ function buildConversationReportCsv(options: {
             cycle?.protocol ?? getServiceCycleForDisplay(runtimeState)?.protocol ??
               buildConversationProtocol({ id: item.conversationId, createdAt: item.startedAt })
           ),
-          csvCell(item.conversation.waId),
+          csvCell(options.contactIdentityByConversationId.get(item.conversationId)?.contactPhone ?? null),
           csvCell(normalizeReportChannelLabel(item.conversation.channel).channelName),
           csvCell(departmentId),
           csvCell(departmentId ? options.departmentNameById.get(departmentId) ?? null : null),

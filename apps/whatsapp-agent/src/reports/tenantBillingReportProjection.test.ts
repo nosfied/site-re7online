@@ -29,5 +29,7 @@ test("tenant billing projections expose functional WhatsApp without provider ide
     assert.equal(tenantCsv.includes(forbidden), false, forbidden);
   }
   assert.equal(receptive.summary.channelName, "WhatsApp");
+  assert.equal(receptive.contractualAuthority.contractualEquivalence, "not_proven");
+  assert.equal(active.contractualAuthority.priceAuthority, "not_configured");
   assert.match(tenantCsv, /WhatsApp/);
 });
