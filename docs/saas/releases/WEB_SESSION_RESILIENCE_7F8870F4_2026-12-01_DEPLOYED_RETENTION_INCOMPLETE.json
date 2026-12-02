@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "kind": "WEB_SESSION_RESILIENCE_API_WORKER_DEPLOYMENT_RECORD_V1",
+  "recordType": "IMMUTABLE_RELEASE_DEPLOYMENT",
+  "status": "DEPLOYED_VERIFIED",
+  "state": "DEPLOYED_RETENTION_INCOMPLETE",
+  "result": "API_WORKER_PROMOTED_FRONTEND_PRESERVED_PRODUCTION_HEALTHY",
+  "releaseId": "immutable-7f8870f4-external-20261201T212910Z",
+  "targetCommit": "7f8870f42d2992d6b246de8d08524413f24111d6",
+  "targetTree": "54313763b35b8df95d97b9d750a6ce9e2d30d409",
+  "controlPlaneContinuationMerge": "e163a93cc8582b2b06d06e177a52a3a0bd32e087",
+  "controlPlaneContinuationTree": "10351d54ee3dd84294c63a61fa41f62a62c1c331",
+  "componentsPromoted": ["api", "worker"],
+  "componentComposition": {
+    "api": "immutable-7f8870f4-external-20261201T212910Z",
+    "frontend": "immutable-5c67aee4-external-20261125T211634Z",
+    "worker": "immutable-7f8870f4-external-20261201T212910Z"
+  },
+  "returns": {
+    "immediateApi": "immutable-5c67aee4-external-20261125T211634Z",
+    "immediateWorker": "immutable-ed74c483-external-20261115T162015Z",
+    "durableApiFrontend": "immutable-c2829640-rollback-external-20261125T124933Z"
+  },
+  "artifacts": {
+    "packageSha256": "20e131298a5045b9d0e155abf385514904d47254a7cc0ab93e0c19a40742fd2d",
+    "manifestSha256": "561b818ef7a3ea11d0f9424a475933a28db72397530ff9d5cc9ddd95011bf290",
+    "indexSha256": "9b1d4a68507aa628c73868683e1a5e3eeec35dfa5ed6c109ebd93f5df94945ef",
+    "releasePath": "/opt/re7online/releases/immutable-7f8870f4-external-20261201T212910Z",
+    "apiEntrySha256": "887e9a1c8225db9ad105d451d6b266c6873a5a5d7d3d5990175ddb33da23ac29",
+    "workerEntrySha256": "7d19a9b80da847de0d9234b7738dd919d86ffb3f3a495b6415b2de585a665afd"
+  },
+  "pullRequestLineage": [
+    {"pr": 467, "merge": "7201121c64141b2ed1cc1ae0142332a8b9d942ce", "delivery": "tenant-account reconnect cooldown"},
+    {"pr": 468, "merge": "236a527c6c20fe449ceb4ab33a7b56a2d5284ea4", "delivery": "worker-only recurring control plane"},
+    {"pr": 469, "merge": "02a31a98ba9126d50159cf841a070cf31daf13e4", "delivery": "WhatsApp Web version resolver priority"},
+    {"pr": 470, "merge": "fdc83826e96da3ee42f40c727dabe0b733bbe55a", "delivery": "institutional RCA and resilience authority"},
+    {"pr": 471, "merge": "b06ff7a56e2ba66436e3e33a3d6d7e144c2e46ac", "delivery": "durable alerts and collective availability"},
+    {"pr": 472, "merge": "7f8870f42d2992d6b246de8d08524413f24111d6", "delivery": "terminal incident generation and api-worker control plane"},
+    {"pr": 473, "merge": "e163a93cc8582b2b06d06e177a52a3a0bd32e087", "delivery": "consumed-driver finalize continuation"}
+  ],
+  "finalization": {
+    "journalState": "DEPLOYED_RETENTION_INCOMPLETE",
+    "journalSha256": "ec5fe0c72031bcbbcfdca3abb8b5773ee31c277e4b81cd987adbe35582982bcd",
+    "acceptanceSha256": "4b28fe432b3ca6e907916abc67cc88f05ed47f4537850735a3bec61ed8329f7e",
+    "markerSha256": "86df644eb54ecf3604e3cfa093922ba5f448febfa5984082a16d7533cf16b200",
+    "pm2DumpSha256": "eb1dc91168def8d7b71e5e8606c2667e4853fded40c6177a9fd657c376d63e9f",
+    "pm2SaveCount": 1,
+    "lockReleased": true,
+    "retirementZeroActionReceiptSha256": "0dfb8eaa05e4c125e2a0a506c42bc258d87d0bcecbe559c8b8506d9c210fb89f",
+    "retirementCommandsAttempted": 0,
+    "retirementCommandsCompleted": 0,
+    "removedPaths": []
+  },
+  "persistentStorage": {
+    "readStateRoot": "/opt/re7online/runtime-data/inbox-read-state",
+    "owner": "deploy",
+    "group": "deploy",
+    "directoryMode": "0700",
+    "firstCutoverAggregateAuthorityPreserved": true,
+    "historicalReadStateRestored": false
+  },
+  "runtimeReadback": {
+    "apiOnline": true,
+    "frontendOnline": true,
+    "workerOnline": true,
+    "webSessionAccountsConnected": 4,
+    "frontendRestartedByThisDeployment": false,
+    "migrationExecuted": false
+  },
+  "acceptanceLimitations": [
+    "OWNER_REPORTED_APPARENTLY_ALL_PASS_WITHOUT_SCENARIO_BY_SCENARIO_ATTESTATION",
+    "NO_PRODUCTION_INCIDENT_WAS_PROVOKED_TO_TEST_ALERTS",
+    "NO_QR_OR_REAL_SMTP_EXPERIMENT_WAS_EXECUTED",
+    "FAILURE_RETRY_AND_AMBIGUOUS_SMTP_PATHS_REMAIN_PROVED_BY_ISOLATED_REGRESSIONS_NOT_LIVE_MUTATION"
+  ],
+  "builderRetentionDebt": {
+    "state": "PENDING_RETENTION_DEBT",
+    "sourceState": "EXPORTED",
+    "sourceEvent": "AUTHORITY_EXPORTED",
+    "root": "/home/deifson-oliveira/re7-builders/immutable-7f8870f4-external-20261201T212910Z",
+    "worktree": "/home/deifson-oliveira/re7-builders/immutable-7f8870f4-external-20261201T212910Z/build-worktrees/source",
+    "custodyRoot": "/home/deifson-oliveira/DEIFSON/re7-disposable-builder-custody/immutable-7f8870f4-external-20261201T212910Z",
+    "contractSha256": "c789dea500d5059a5358388f258c11d9455f00e975bc2ceb35dfb2f1370feac7",
+    "lifecycleSha256": "f1a4faeeb5a9e0736a6a11baceeea7787c2f7769c4b27f8fdf47e70997b3fb49",
+    "exportReceiptSha256": "c23f601abcc17797abdf427556d2d1415e12d27580ad5a2af98327ba06c55f18",
+    "retainedBytes": 3393208320,
+    "retainedInodes": 92162,
+    "worktreeClean": true,
+    "worktreeTargetCommit": "7f8870f42d2992d6b246de8d08524413f24111d6",
+    "exportedCustodyMustBePreserved": true,
+    "automaticRetry": false,
+    "nextAction": "PREPARE_CANONICAL_DISPOSABLE_BUILDER_INTENT_THEN_REQUEST_SHA_BOUND_OWNER_AUTHORIZE_ONCE"
+  },
+  "methodology": {
+    "compositionMustExerciseRealConsumersTogether": true,
+    "isolatedComponentTestsSufficientForFullChain": false,
+    "successfulRoute": "qualification-admission-build-verify-export-transfer-install-bindings-preflight-activate-acceptance-successor-wrapper-original-consumed-driver-single-save-marker-zero-action-retirement-terminal-journal",
+    "successorWrapperReplacesConsumedDriverAuthority": false,
+    "artificialRuntimeCacheAuthorityUsed": false
+  },
+  "productionPreserved": true,
+  "documentationRecordAuthorizesEffects": false
+}

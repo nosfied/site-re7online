@@ -149,6 +149,18 @@ imediato é A+B para API e ED74 para worker; #444 continua autoridade distinta d
 rollback durável para API/frontend. Esse perfil consome Gate V2 recorrente e não
 admite Gate V3 do primeiro cutover.
 
+O precedente produtivo `7f8870f4` fecha também a composição de finalização desse
+perfil. Qualification não termina na prova isolada de produtor, instalador,
+driver ou wrapper: deve exercitar conjuntamente os consumidores reais de build,
+instalação, control plane consumido, preflight, activation, acceptance,
+materializador do request de finalize, wrapper, driver efetivamente executado,
+save, dump, marker, retirement e estado terminal. Uma continuação pode autenticar
+bytes sucessores do wrapper, mas não substitui silenciosamente a autoridade do
+driver original consumido. O request deve transportar ambas as identidades e o
+wrapper deve executar o driver original no caminho custodiado. A rota comprovada
+não usa autoridade artificial de runtime-cache. Testes isolados continuam úteis,
+mas não provam sozinhos essa composição integral.
+
 O produtor registra obrigatoriamente no contrato da geração o único overlay operacional admitido,
 `api-runtime/.data`, como `PRIVATE_DATA_NEVER_RETIRE/ACTIVE_DEPENDENCY`. O preflight
 autentica contrato, raiz física, confinamento, owner/group e modo `0755` (leitura e

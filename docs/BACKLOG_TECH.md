@@ -1,5 +1,25 @@
 # BACKLOG — RE7ONLINE WHATSAPP AGENT
 
+## P1 — dívida administrativa do builder 7f8870f4
+
+**`PENDING_RETENTION_DEBT / PRODUÇÃO PRESERVADA / DISPOSIÇÃO NÃO AUTORIZADA`.**
+A implantação de resiliência Web Session terminou com API+worker
+`immutable-7f8870f4-external-20261201T212910Z`, frontend A+B preservado,
+`saveCount=1`, marker e lock liberado. A dívida restante é exclusivamente a raiz
+descartável
+`/home/deifson-oliveira/re7-builders/immutable-7f8870f4-external-20261201T212910Z`:
+3.393.208.320 bytes, 92.162 inodes, lifecycle `EXPORTED/AUTHORITY_EXPORTED` e
+worktree limpa no target `7f8870f4…11d6`. A custódia exportada, contrato
+`c789dea5…eac7`, lifecycle `f1a4fae…fb49` e receipt `c23f601a…5f18` são
+dependências protegidas.
+
+Menor próxima ação: executar somente `prepare` do lifecycle descartável com as
+autoridades físicas vigentes, publicar a intenção selada e solicitar
+`AUTHORIZE_ONCE` vinculada ao SHA produzido. Somente autorização posterior pode
+permitir `execute`; sem retry automático, sem retirar custódia exportada e sem
+misturar worktrees/candidatas inativas. Registro:
+[deploy 7f8870f4](saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json).
+
 ## Backlog reconciliado — 30/11/2026
 
 **`AUDITED_READ_ONLY / NEXT_FRONTS_ORDERED / PRODUCTION_PRESERVED`.** A matriz
@@ -8,13 +28,15 @@ vigente está em
 Backup P1 V2, campanha CRM `out.10` e a inconsistência histórica da conversa
 Tendência 3209 estão encerrados e não devem ser repetidos.
 
-Ordem ativa: (1) cooldown real do WhatsApp Web Session, pois `reconnectCount` não
-alimenta o backoff do loop; (2) completar a proveniência de contatos/leads nos
-escritores reais e tornar sua autoridade durável, reutilizando primeiro os
-eventos existentes; (3) fornecer dry-run de Event Retention compatível com a
-release A+B e somente depois deliberar sobre os 5.676 candidatos `NOISE`; (4)
-recuperar a proveniência nominal 86D.2 apenas se surgir fonte nova. Nenhum item
-desta seção autoriza implementation, migration, retenção ou mutação produtiva.
+O cooldown e a resiliência Web Session foram implantados pela release `7f8870f4`;
+não permanecem como frente funcional aberta. Ordem funcional preservada: (1)
+completar a proveniência de contatos/leads nos escritores reais e tornar sua
+autoridade durável, reutilizando primeiro os eventos existentes; (2) fornecer
+dry-run de Event Retention compatível com a release vigente e somente depois
+deliberar sobre os 5.676 candidatos `NOISE`; (3) recuperar a proveniência nominal
+86D.2 apenas se surgir fonte nova. A dívida administrativa do builder acima é
+separada desse backlog funcional. Nenhum item desta seção autoriza implementação,
+migration, retenção ou mutação produtiva.
 
 As entradas A+B `NOT_DEPLOYED`, backup aguardando primeiro cron e reparação
 dirigida 3209 abaixo são checkpoints históricos superados pelo estado canônico.

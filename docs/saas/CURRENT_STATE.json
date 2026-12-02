@@ -1,9 +1,42 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-01T18:14:49Z",
+  "updatedAtUtc": "2026-12-02T00:57:55Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
+  "webSessionResilienceDeployment20261201": {
+    "state": "DEPLOYED_RETENTION_INCOMPLETE",
+    "record": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json",
+    "releaseId": "immutable-7f8870f4-external-20261201T212910Z",
+    "targetCommit": "7f8870f42d2992d6b246de8d08524413f24111d6",
+    "targetTree": "54313763b35b8df95d97b9d750a6ce9e2d30d409",
+    "continuationControlPlane": "e163a93cc8582b2b06d06e177a52a3a0bd32e087",
+    "continuationControlTree": "10351d54ee3dd84294c63a61fa41f62a62c1c331",
+    "componentsPromoted": ["api", "worker"],
+    "frontendPreservedRelease": "immutable-5c67aee4-external-20261125T211634Z",
+    "immediateApiReturn": "immutable-5c67aee4-external-20261125T211634Z",
+    "immediateWorkerReturn": "immutable-ed74c483-external-20261115T162015Z",
+    "durableApiFrontendRollback": "immutable-c2829640-rollback-external-20261125T124933Z",
+    "journalSha256": "ec5fe0c72031bcbbcfdca3abb8b5773ee31c277e4b81cd987adbe35582982bcd",
+    "markerSha256": "86df644eb54ecf3604e3cfa093922ba5f448febfa5984082a16d7533cf16b200",
+    "pm2DumpSha256": "eb1dc91168def8d7b71e5e8606c2667e4853fded40c6177a9fd657c376d63e9f",
+    "pm2SaveCount": 1,
+    "lockReleased": true,
+    "retirementZeroActionReceiptSha256": "0dfb8eaa05e4c125e2a0a506c42bc258d87d0bcecbe559c8b8506d9c210fb89f",
+    "webSessionAccountsConnected": 4,
+    "readStateRoot": "/opt/re7online/runtime-data/inbox-read-state",
+    "builderRetentionDebt": {
+      "state": "PENDING_RETENTION_DEBT",
+      "root": "/home/deifson-oliveira/re7-builders/immutable-7f8870f4-external-20261201T212910Z",
+      "custodyRoot": "/home/deifson-oliveira/DEIFSON/re7-disposable-builder-custody/immutable-7f8870f4-external-20261201T212910Z",
+      "contractSha256": "c789dea500d5059a5358388f258c11d9455f00e975bc2ceb35dfb2f1370feac7",
+      "lifecycleSha256": "f1a4faeeb5a9e0736a6a11baceeea7787c2f7769c4b27f8fdf47e70997b3fb49",
+      "exportReceiptSha256": "c23f601abcc17797abdf427556d2d1415e12d27580ad5a2af98327ba06c55f18",
+      "retainedBytes": 3393208320,
+      "retainedInodes": 92162,
+      "automaticRetry": false
+    }
+  },
   "webSessionResilience20261201": {
-    "state": "IMPLEMENTED_IN_REVIEW_BRANCH_NOT_MERGED_NOT_DEPLOYED",
+    "state": "HISTORICAL_IMPLEMENTATION_RECORD_SUPERSEDED_BY_DEPLOYMENT",
     "record": "docs/saas/WEB_SESSION_RESILIENCE_2026-12-01.md",
     "baselineCanonicalHead": "fdc83826e96da3ee42f40c727dabe0b733bbe55a",
     "requiredComponents": ["api", "worker"],
@@ -19,12 +52,13 @@
     "hybridRoutingInvariant": true,
     "billingPolicyInvariant": true,
     "tenantConfigurationPreserved": true,
-    "productionMutationPerformed": false
+    "productionMutationPerformed": true,
+    "supersededBy": "webSessionResilienceDeployment20261201"
   },
   "webSessionIncidentRca20261201": {
-    "state": "RCA_CONSOLIDATED_TRIGGER_INDETERMINATE_PRODUCTION_RECOVERED_PREVENTION_QUALIFIED_NOT_IMPLEMENTED",
+    "state": "RCA_CONSOLIDATED_TRIGGER_INDETERMINATE_PREVENTION_DEPLOYED",
     "record": "docs/saas/WEB_SESSION_INCIDENT_RCA_2026-12-01.md",
-    "productionWorker": "immutable-ed74c483-external-20261115T162015Z",
+    "productionWorker": "immutable-7f8870f4-external-20261201T212910Z",
     "affectedAccountCount": 4,
     "continuousUnavailabilityRange": "PT11H44M23S/PT11H50M07S",
     "trigger": "INDETERMINATE",
@@ -35,11 +69,12 @@
     "naturalRecoveryConfirmed": true,
     "previousInactiveCandidate": "236a527c_SUPERSEDED_FOR_405",
     "emergencyInactiveCandidate": "02a31a98ba9126d50159cf841a070cf31daf13e4_CONTINGENCY",
-    "functionalImplementationPerformed": false,
-    "productionMutationPerformed": false
+    "functionalImplementationPerformed": true,
+    "productionMutationPerformed": true,
+    "deploymentRecord": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json"
   },
   "workerOnlyControlPlane20261130": {
-    "state": "QUALIFIED_IN_REVIEW_BRANCH_NOT_MERGED_NOT_DEPLOYED",
+    "state": "INTEGRATED_CAPABILITY_NOT_SELECTED_AS_FINAL_PROMOTION_PROFILE",
     "record": "docs/saas/WORKER_ONLY_CONTROL_PLANE_2026-11-30.md",
     "baselineCanonicalHead": "7201121c64141b2ed1cc1ae0142332a8b9d942ce",
     "baselineCanonicalTree": "866626729a571e3ce8cad575acfbbafdcc865324",
@@ -66,7 +101,6 @@
       "webSessionCooldown": "INTEGRATED_NOT_DEPLOYED"
     },
     "nextFronts": [
-      "P1_WEB_SESSION_RECONNECT_COOLDOWN_REVIEW_AND_INTEGRATION",
       "P1_CONTACT_ORIGIN_WRITER_COVERAGE_AND_DURABILITY",
       "P2_EVENT_RETENTION_VERSION_CORRECT_DRY_RUN",
       "P3_QUARANTINE_86D2_NOMINAL_PROVENANCE_IF_NEW_SOURCE_APPEARS"
@@ -75,13 +109,14 @@
     "repeatScheduledJobsOrConversationRepair": false
   },
   "webSessionReconnectCooldown20261130": {
-    "state": "INTEGRATED_NOT_DEPLOYED",
+    "state": "INTEGRATED_AND_DEPLOYED_IN_7F8870F4",
     "record": "docs/saas/WEB_SESSION_RECONNECT_COOLDOWN_2026-11-30.md",
     "baselineCanonicalHead": "1fe97c672ce2fde5275c20a24a7e34ab0aed3e86",
     "integrationMerge": "7201121c64141b2ed1cc1ae0142332a8b9d942ce",
     "integrationTree": "866626729a571e3ce8cad575acfbbafdcc865324",
     "component": "whatsapp-web-worker",
-    "productionWorkerPreserved": "immutable-ed74c483-external-20261115T162015Z",
+    "productionWorkerPreserved": false,
+    "productionWorkerRelease": "immutable-7f8870f4-external-20261201T212910Z",
     "migrationRequired": false,
     "durableMetadataField": "webSession.nextReconnectAt",
     "counter": "webSession.reconnectCount",
@@ -308,9 +343,9 @@
     "residualB3": "PREEXISTING_MITIGATED",
     "productionMutationAuthorizedByThisRecord": false
   },
-  "activeDeploymentRecord": "docs/saas/releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json",
-  "activeOperationalRecord": "docs/saas/releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json",
-  "activeApiDeploymentRecord": "docs/saas/releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json",
+  "activeDeploymentRecord": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json",
+  "activeOperationalRecord": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json",
+  "activeApiDeploymentRecord": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json",
   "transitionAudit": {
     "state": "E0_PASS",
     "closureRecord": "docs/saas/releases/CONVERTA_E0_HISTORICAL_AUDIT_PROCESS_TERMINATION_2026-11-12.json",
@@ -987,20 +1022,22 @@
   },
   "production": {
     "status": "DEPLOYED_VERIFIED",
-    "statusScope": "LIVE_RELEASE_VERIFIED_WITH_RETENTION_CLOSED_BY_COMPLEMENTARY_RECEIPTS",
+    "statusScope": "LIVE_API_WORKER_RELEASE_VERIFIED_FRONTEND_PRESERVED_RETENTION_DEBT_OPEN",
+    "journalState": "DEPLOYED_RETENTION_INCOMPLETE",
+    "journalSha256": "ec5fe0c72031bcbbcfdca3abb8b5773ee31c277e4b81cd987adbe35582982bcd",
     "historicalJournalState": "DEPLOYED_RETENTION_INCOMPLETE",
     "historicalJournalSha256": "16144029b3fba59543da6539876df093ef3c92aaab5c5a3ffe4662c8f840c74b",
     "historicalJournalRewritten": false,
     "certifiedByThisFile": false,
-    "releaseId": "immutable-5c67aee4-external-20261125T211634Z",
-    "releasePath": "/opt/re7online/releases/immutable-5c67aee4-external-20261125T211634Z",
-    "targetCommit": "5c67aee49ace8d16a4f69b6c7a4379bfa92a1f56",
+    "releaseId": "immutable-7f8870f4-external-20261201T212910Z",
+    "releasePath": "/opt/re7online/releases/immutable-7f8870f4-external-20261201T212910Z",
+    "targetCommit": "7f8870f42d2992d6b246de8d08524413f24111d6",
     "api": {
       "stablePath": "/opt/re7online/current/api",
-      "entrySha256": "304ef14eb3db321a4380af768534750ac0a6823438bdae6fb3cb265b5d11bff1",
+      "entrySha256": "887e9a1c8225db9ad105d451d6b266c6873a5a5d7d3d5990175ddb33da23ac29",
       "entrySha256Scope": "CURRENT_FIXED_CURRENT_RELEASE",
-      "selectedTargetCommit": "5c67aee49ace8d16a4f69b6c7a4379bfa92a1f56",
-      "selectedReleaseId": "immutable-5c67aee4-external-20261125T211634Z"
+      "selectedTargetCommit": "7f8870f42d2992d6b246de8d08524413f24111d6",
+      "selectedReleaseId": "immutable-7f8870f4-external-20261201T212910Z"
     },
     "frontend": {
       "stablePath": "/opt/re7online/current/frontend",
@@ -1011,12 +1048,12 @@
       "selectedReleaseId": "immutable-5c67aee4-external-20261125T211634Z"
     },
     "worker": {
-      "releasePath": "/opt/re7online/releases/immutable-ed74c483-external-20261115T162015Z/worker-runtime",
+      "releasePath": "/opt/re7online/releases/immutable-7f8870f4-external-20261201T212910Z/worker-runtime",
       "entrySha256": "7d19a9b80da847de0d9234b7738dd919d86ffb3f3a495b6415b2de585a665afd",
-      "selectedTargetCommit": "ed74c483b35c6cfebbdaa1a0a16e233101c46dd4",
-      "selectedReleaseId": "immutable-ed74c483-external-20261115T162015Z",
-      "preserved": true,
-      "changed": false,
+      "selectedTargetCommit": "7f8870f42d2992d6b246de8d08524413f24111d6",
+      "selectedReleaseId": "immutable-7f8870f4-external-20261201T212910Z",
+      "preserved": false,
+      "changed": true,
       "restartCount": 0
     },
     "database": {
@@ -1036,15 +1073,15 @@
       "directoryMode": "0700"
     },
     "pm2": {
-      "dumpSha256": "58c2198e2b9475adb135de59a99282972d7f8ac49d12e5304290c5b59e5f609b",
+      "dumpSha256": "eb1dc91168def8d7b71e5e8606c2667e4853fded40c6177a9fd657c376d63e9f",
       "dumpSha256Scope": "CURRENT_FIXED_CURRENT_TOPOLOGY",
-      "currentDumpSha256": "58c2198e2b9475adb135de59a99282972d7f8ac49d12e5304290c5b59e5f609b",
-      "rollbackSha256": "02402c127c328f088a36d2663b547297f0f4a337a5324ce63611d58236e43ade",
+      "currentDumpSha256": "eb1dc91168def8d7b71e5e8606c2667e4853fded40c6177a9fd657c376d63e9f",
+      "rollbackSha256": "58c2198e2b9475adb135de59a99282972d7f8ac49d12e5304290c5b59e5f609b",
       "mode": "0600",
       "owner": "deploy",
       "group": "deploy",
       "savedExactlyOnce": true,
-      "previousDumpSha256": "02402c127c328f088a36d2663b547297f0f4a337a5324ce63611d58236e43ade",
+      "previousDumpSha256": "58c2198e2b9475adb135de59a99282972d7f8ac49d12e5304290c5b59e5f609b",
       "saveCount": 1,
       "instancesRepresentation": {
         "apiFrontend": "LIVE_ONE_EQUALS_DUMP_OMITTED_ONLY_FOR_AUTHENTICATED_PM2_6_0_14_FORK_MODE_SINGLETON",
@@ -1052,14 +1089,14 @@
       },
       "representationLookup": "TOP_LEVEL_THEN_PM2_ENV_CANONICAL_AND_ALIASES_WITHOUT_UNPROVEN_DEFAULTS"
     },
-    "markerSha256": "53462596971607efddaa7d01c36dcb4017d19d78db1a2ba117b1baa90d4b20d7",
-    "markerSha256Scope": "CURRENT_AB_5C67AEE4_API_FRONTEND_WORKER_ED74_PRESERVED",
-    "currentMarkerSha256": "53462596971607efddaa7d01c36dcb4017d19d78db1a2ba117b1baa90d4b20d7",
+    "markerSha256": "86df644eb54ecf3604e3cfa093922ba5f448febfa5984082a16d7533cf16b200",
+    "markerSha256Scope": "CURRENT_7F8870F4_API_WORKER_FRONTEND_AB_PRESERVED",
+    "currentMarkerSha256": "86df644eb54ecf3604e3cfa093922ba5f448febfa5984082a16d7533cf16b200",
     "releaseGraphSha256": "dd877e4d68716573b0feaa8d75e9ebcea6f36511e1cede6c7117b1e24a512c1d",
     "releaseGraphSha256Scope": "HISTORICAL_CB3721D4_PREFLIGHT_GRAPH_AUTHORITY_WITH_41D_ROLLBACK_NOT_CURRENT_SELECTION",
     "operationalStateSha256": "e9cb4166429ee5004949d23df34276b3321afd04cd7c19e66329977a35cac26d",
     "operationalStateSha256Scope": "HISTORICAL_CB3721D4_PREFLIGHT_OPERATIONAL_AUTHORITY_NOT_CURRENT_SELECTION",
-    "currentSelectionAuthorityRecord": "docs/saas/releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json",
+    "currentSelectionAuthorityRecord": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json",
     "immediateDurableRollback": {
       "releaseId": "immutable-c2829640-rollback-external-20261125T124933Z",
       "installed": true,
@@ -1067,31 +1104,34 @@
       "readStateRoot": "/opt/re7online/runtime-data/inbox-read-state"
     },
     "lastFinalization": {
-      "component": "api,frontend",
-      "journalState": "DEPLOYED_RETENTION_INCOMPLETE_HISTORICAL_WITH_COMPLEMENTARY_CLOSURE",
+      "component": "api,worker",
+      "journalState": "DEPLOYED_RETENTION_INCOMPLETE",
       "lockReleased": true,
       "pm2SaveCount": 1,
-      "retirementReceiptSha256": "9b2a02fd1736bbbf98e91a9d947c23cab863f07b4e0fd609f189c09be3efa927",
-      "acceptanceSha256": "1427ff7dd23e5a1059295fa400bc9f5d9def1c7d8395ff54a2cb3c47d238de7a",
+      "retirementReceiptSha256": "0dfb8eaa05e4c125e2a0a506c42bc258d87d0bcecbe559c8b8506d9c210fb89f",
+      "acceptanceSha256": "4b28fe432b3ca6e907916abc67cc88f05ed47f4537850735a3bec61ed8329f7e",
       "aggregateSha256": "b1ccea3f52569038344d3817449b328ec88ce57fbe5667ef4021e42865438a11",
-      "markerSha256": "53462596971607efddaa7d01c36dcb4017d19d78db1a2ba117b1baa90d4b20d7",
-      "externalBuilderDebt": false,
-      "vpsRetentionIncomplete": false
+      "markerSha256": "86df644eb54ecf3604e3cfa093922ba5f448febfa5984082a16d7533cf16b200",
+      "externalBuilderDebt": true,
+      "vpsRetentionIncomplete": true
     },
     "readiness": {
       "method": "THREE_CONSECUTIVE_STABLE_SAMPLES",
       "requiredStableSamples": 3,
       "apiResult": "READINESS_PASS",
       "frontendResult": "READINESS_PASS",
-      "activationMethod": "API_FRONTEND_FIXED_CURRENT_WORKER_PRESERVED"
+      "workerResult": "READINESS_PASS",
+      "activationMethod": "API_WORKER_FIXED_CURRENT_FRONTEND_PRESERVED"
     },
     "fixedCurrentCapabilities": {
       "acceptedComponentSets": [
         "api",
         "api,frontend",
+        "worker",
+        "api,worker",
         "api,frontend,worker"
       ],
-      "payloadComponents": ["api", "frontend"],
+      "payloadComponents": ["api", "frontend", "worker"],
       "apiOnlyPreserves": [
         "frontend",
         "worker"
@@ -1100,10 +1140,10 @@
     },
     "observation": {
       "source": "DIRECT_LOCAL_AND_VPS_READ_ONLY_RECONCILIATION",
-      "reportedDate": "2026-11-29",
+      "reportedDate": "2026-12-01",
       "timezone": "America/Fortaleza",
-      "independentVpsInspectionByDocumentationEditor": false,
-      "scope": "A+B 5c67aee4 API and frontend active and accepted; ED74 worker preserved; durable rollback #444 protected; save durable; builder and control-plane retention closed by complementary receipts"
+      "independentVpsInspectionByDocumentationEditor": true,
+      "scope": "7f8870f4 API and worker active; A+B frontend preserved; A+B and ED74 immediate returns; durable rollback #444 protected; save durable; builder retention debt open"
     },
     "p00TenantRuntime": {
       "state": "DB_FIRST_API_DEPLOYED",
@@ -2669,16 +2709,16 @@
     "destructiveCommandsExecuted": 0,
     "nextAction": "AUTHORIZE_SEPARATE_EMBEDDED_DATA_MIGRATION_AND_WHOLE_RELEASE_CUSTODY_PLAN_FOR_NINE_LITERAL_RELEASES"
   },
-  "updatedAtDate": "2026-11-21",
-  "updatedAtUtcScope": "PRIVACY_34_OF_34_ANONYMIZED_VERIFIED_CB3721D4_DEPLOYED_BUILDER_SANITIZED_VPS_RETENTION_INCOMPLETE",
+  "updatedAtDate": "2026-12-01",
+  "updatedAtUtcScope": "WEB_SESSION_RESILIENCE_API_WORKER_DEPLOYED_FRONTEND_AB_PRESERVED_RETENTION_DEBT_OPEN",
   "lastOperationalChange": {
-    "state": "PRIVACY_34_OF_34_ANONYMIZED_VERIFIED",
-    "front": "PRIVACY_SUBJECT_ANONYMIZATION_OPERATIONAL_CLOSURE",
-    "record": "docs/saas/releases/PRIVACY_CB3721D4_2026-11-21_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json",
-    "releaseId": "immutable-cb3721d4-external-20261120T220635Z",
-    "targetCommit": "cb3721d4db5c1c870c5c5fbdbab063a6e1c654b9",
+    "state": "DEPLOYED_RETENTION_INCOMPLETE",
+    "front": "WEB_SESSION_RESILIENCE_API_WORKER_DEPLOYMENT",
+    "record": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json",
+    "releaseId": "immutable-7f8870f4-external-20261201T212910Z",
+    "targetCommit": "7f8870f42d2992d6b246de8d08524413f24111d6",
     "repeatBuildInstallActivationOrRetirement": false,
-    "nextFront": "PRODUCT_BACKLOG_WITH_READ_STATE_DEBT_AND_VPS_STAGING_EVIDENCE_REQUIRED_RETAIN"
+    "nextFront": "PREPARE_SHA_BOUND_DISPOSABLE_BUILDER_RETENTION_INTENT_WITHOUT_EFFECT"
   },
   "currentVerifiedSnapshot20261113": {
     "status": "DEPLOYED_RETENTION_INCOMPLETE_WITH_SUCCESSFUL_BUILDER_CLOSURE",

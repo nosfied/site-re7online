@@ -138,6 +138,20 @@ Não usar retry, force, prune, glob ou caminhos alternativos.
 Retomadas sucessivas encadeiam cumulativamente os hashes dos intents, receipts e
 journals anteriores; cada nova autorização contém somente caminhos ainda pendentes.
 
+Antes de autorizar activation, a qualification deve executar uma prova de
+composição — não apenas suítes isoladas — sobre os consumidores reais da rota
+completa: build/verify/export, instalação, bindings, control plane consumido,
+preflight, activation, acceptance, produtor de finalize, wrapper, driver
+executado, save único, dump, marker, retirement e estado terminal. Para
+continuação de finalize, distinguir obrigatoriamente `wrapperControlPlane` do
+`controlCommit/controlTree` da transação: o wrapper sucessor é autenticado por
+seus próprios bytes e executa o driver original custodiado. Não reconstruir o
+driver consumido nem criar autoridade de cache apenas para transpor o finalize.
+O perfil produtivo `api,worker` de `7f8870f4` é o precedente dessa rota; ele
+preserva frontend A+B, retorno imediato API A+B/worker ED74, rollback durável
+#444, um único save e retirement zero-action. Seu estado
+`DEPLOYED_RETENTION_INCOMPLETE` não autoriza nem repete a disposição do builder.
+
 Na preparação ou execução da retenção, qualquer `DERIVED_STAGING` ainda pendente
 ativa a validação física sob demanda da raiz staging antes do lock e de qualquer
 comando: diretório real, sem symlink, identidade e modo autorizados e ancestrais
