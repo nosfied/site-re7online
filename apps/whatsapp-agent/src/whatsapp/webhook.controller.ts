@@ -136,9 +136,11 @@ import {
   extractChatbotFlowId,
   getInitialChatbotAwaitingNodeId,
   validateChatbotFlowDefinition,
+  type ChatbotExecutionEvent,
   type ChatbotExecutionResult,
   type ChatbotPendingHandoff,
 } from "../chatbot/chatbotFlow.js";
+import { persistAcceptedDepartmentChoice } from "../chatbot/chatbotDepartmentChoiceLedger.js";
 import { executeChatbotFlowWithConsent } from "../chatbot/chatbotConsentRuntime.js";
 import { resolveDepartmentAwareHandoff } from "../chatbot/departmentAwareHandoff.js";
 import {
@@ -5563,6 +5565,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
       flowId: string | null;
       pendingHandoff?: ChatbotPendingHandoff;
       managementInteraction?: ChatbotExecutionResult["managementInteraction"];
+      events?: ChatbotExecutionResult["events"];
     } = {
       handled: false,
       state: updatedConversation,
@@ -5572,6 +5575,34 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
       managementInteraction: undefined,
     };
     let chatbotReplyProgressCheckpoint: ConversationState | null = null;
+    let departmentChoicesPersisted = false;
+    const persistCommittedDepartmentChoices = async () => {
+      if (departmentChoicesPersisted || !tenantClientId) return;
+      const choices = (chatbotFlowResult.events ?? []).filter(
+        (event): event is Extract<ChatbotExecutionEvent, { event: "flow.department_option.accepted" }> =>
+          event.event === "flow.department_option.accepted"
+      );
+      if (!choices.length) return;
+      departmentChoicesPersisted = true;
+      for (const choice of choices) {
+        try {
+          const persistedChoice = await persistAcceptedDepartmentChoice({
+            eventDelegate: prisma.event,
+            clientId: tenantClientId,
+            conversationId: directConversationForInbound?.id ?? null,
+            waId: normalizedFrom,
+            waIdCanonical: canonicalizeBrazilWaId(normalizedFrom),
+            messageId: message.messageId,
+            inboundRequestId: meta?.requestId ?? `meta-inbound:${message.messageId}`,
+            cycle: activeCycleResult.cycle,
+            choice,
+          });
+          logger.info({ event: persistedChoice.created ? "chatbot.department_choice.persisted" : "chatbot.department_choice.deduped", eventId: persistedChoice.id, clientId: tenantClientId, clientKey: tenantClientKey, conversationId: directConversationForInbound?.id ?? null, requestId: meta?.requestId });
+        } catch (error) {
+          logger.error({ event: "chatbot.department_choice.persistence_failed", message: (error as Error).message, clientId: tenantClientId, clientKey: tenantClientKey, conversationId: directConversationForInbound?.id ?? null, cycleId: activeCycleResult.cycle.cycleId, requestId: meta?.requestId });
+        }
+      }
+    };
 
     if (!handoffResult.handled) {
       const previousHandoffStatus = updatedConversation.handoff.status;
@@ -5895,6 +5926,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
                 ? chatbotResult.pendingHandoff
                 : undefined,
               managementInteraction: chatbotResult.managementInteraction,
+              events: chatbotResult.events,
             };
             if (chatbotResult.pendingHandoff && !tenantAutomaticHandoffEnabled) {
               updatedConversation = chatbotProgressBeforeReply;
@@ -5905,6 +5937,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
                 flowId: chatbotFlow.id,
                 pendingHandoff: undefined,
                 managementInteraction: chatbotResult.managementInteraction,
+                events: [],
               };
               logger.info({
                 event: "handoff.automatic.skipped",
@@ -6071,7 +6104,19 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
     if (flowResult.handled) {
       updatedConversation = flowResult.state ?? updatedConversation;
     }
+    const chatbotStateIntendedForCommit = updatedConversation;
     updatedConversation = await upsertConversationSafe(updatedConversation);
+    const departmentChoiceRuntimeCommitted =
+      chatbotStateIntendedForCommit.chatbotNodeId === updatedConversation.chatbotNodeId &&
+      chatbotStateIntendedForCommit.chatbotActive === updatedConversation.chatbotActive &&
+      chatbotStateIntendedForCommit.flow === updatedConversation.flow;
+    if (
+      departmentChoiceRuntimeCommitted &&
+      !chatbotFlowResult.pendingHandoff &&
+      !chatbotFlowResult.replyText?.trim()
+    ) {
+      await persistCommittedDepartmentChoices();
+    }
     logConversationWindow(updatedConversation, meta);
     logConversationIntent(updatedConversation, meta);
     await persistEventSafe(
@@ -6526,6 +6571,9 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
         queueId: chatbotHandoffDecision?.queueId ?? activatedHandoff.state.queueId ?? null,
       });
       updatedConversation = await upsertConversationSafe(updatedConversation);
+      if (departmentChoiceRuntimeCommitted) {
+        await persistCommittedDepartmentChoices();
+      }
       await persistConversationSafe({
         waId: updatedConversation.waId,
         windowIsOpen: updatedConversation.window.isOpen,
@@ -8702,6 +8750,9 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
             updatedConversation,
             result.messageId
           );
+          if (departmentChoiceRuntimeCommitted) {
+            await persistCommittedDepartmentChoices();
+          }
           logger.info({
             event: "reply.sent",
             messageId: message.messageId,

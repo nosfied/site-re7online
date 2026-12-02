@@ -395,7 +395,7 @@ export type ConversationReportConversationItem = {
   conversationId: string;
   cycleId: string | null;
   protocol: string;
-  waId: string;
+  contactPhone: string | null;
   channel: "whatsapp" | "messenger" | "instagram" | "webchat" | "telegram" | "support" | "unknown";
   channelName: string;
   departmentId: string | null;
@@ -404,6 +404,12 @@ export type ConversationReportConversationItem = {
   status: string | null;
   startedAt: string;
   closedAt: string | null;
+  automationChoice: {
+    optionLabel: string;
+    selectedAt: string;
+    departmentId: string;
+    queueId: string | null;
+  } | null;
 };
 
 export type ConversationReportResponse = {

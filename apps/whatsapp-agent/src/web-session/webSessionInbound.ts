@@ -11,6 +11,7 @@ import {
   validateChatbotFlowDefinition,
 } from "../chatbot/chatbotFlow.js";
 import { executeChatbotFlowWithConsent, isChatbotConsentRequired } from "../chatbot/chatbotConsentRuntime.js";
+import { persistAcceptedDepartmentChoice } from "../chatbot/chatbotDepartmentChoiceLedger.js";
 import { resolveInitialContactLifecycle } from "../contacts/contactLifecycle.js";
 import { reactivateOperationallyExcludedContactIfNeeded } from "../contacts/contactOperationalExclusion.js";
 import { resolveDepartmentAwareHandoff } from "../chatbot/departmentAwareHandoff.js";
@@ -3227,6 +3228,10 @@ export async function ingestWebSessionInboundMessage(params: {
               : handoffDecision?.kind === "blocked"
                 ? undefined
                 : chatbotResult.replyText;
+          let departmentChoiceProcessingCommitted = !(
+            handoffDecision?.kind === "blocked" ||
+            (handoffDecision?.kind === "closed" && !queueClosedHandoff)
+          );
           for (const event of chatbotResult.events ?? []) {
             logger.info({
               ...event,
@@ -3262,6 +3267,7 @@ export async function ingestWebSessionInboundMessage(params: {
                 reason: botReplyResult.reason ?? "unknown",
               });
               if (botReplyResult.reason === "window_closed") {
+                departmentChoiceProcessingCommitted = false;
                 runtimeConversationState = {
                   ...stateBeforeChatbotFlow,
                   answers: chatbotResult.state.answers,
@@ -3321,6 +3327,22 @@ export async function ingestWebSessionInboundMessage(params: {
             expected: runtimeConversationState.runtimeWriteToken,
           });
           if (!persisted) return { ok: true, action: "persisted", waId: params.message.sender, messageId, conversationId: conversation?.id ?? null };
+          if (departmentChoiceProcessingCommitted) {
+            const cycle = getActiveServiceCycle(runtimeConversationState);
+            for (const event of chatbotResult.events ?? []) {
+              if (event.event !== "flow.department_option.accepted") continue;
+              if (!cycle) {
+                logger.warn({ event: "chatbot.department_choice.not_persisted", reason: "active_service_cycle_missing", clientId: params.message.clientId, provider: "web_session", conversationId: conversation?.id ?? null, requestId });
+                continue;
+              }
+              try {
+                const persistedChoice = await persistAcceptedDepartmentChoice({ eventDelegate: prisma.event, clientId: params.message.clientId, conversationId: conversation?.id ?? null, waId: params.message.sender, waIdCanonical: params.message.senderCanonical, messageId, inboundRequestId: requestId, cycle, choice: event });
+                logger.info({ event: persistedChoice.created ? "chatbot.department_choice.persisted" : "chatbot.department_choice.deduped", eventId: persistedChoice.id, clientId: params.message.clientId, provider: "web_session", conversationId: conversation?.id ?? null, requestId });
+              } catch (error) {
+                logger.error({ event: "chatbot.department_choice.persistence_failed", message: (error as Error).message, clientId: params.message.clientId, provider: "web_session", conversationId: conversation?.id ?? null, cycleId: cycle.cycleId, requestId });
+              }
+            }
+          }
           const postFlowRuntime = await prisma.conversationRuntimeState.findUnique({
             where: {
               clientId_waId: {

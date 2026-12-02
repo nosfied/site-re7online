@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 
 type PrismaLike = {
   outboundMessage: {
@@ -226,7 +226,7 @@ function resolveThreshold(params: {
 }
 
 export async function resolveTenantMetaUsagePolicy(params: {
-  prisma: PrismaLike;
+  prisma: Pick<PrismaLike, "tenantOperationalConfig">;
   clientId: string;
 }) {
   const record = await params.prisma.tenantOperationalConfig.findUnique({
@@ -349,6 +349,96 @@ export async function getTenantMetaUsageSummary(params: {
   } satisfies MetaUsageSummary;
 }
 
+type MetaUsageAlertAggregateRow = {
+  deliveredBillableCount: bigint | number;
+  deliveredEstimatedCostUsd: Prisma.Decimal | number | string;
+  billableUnknownCostCount: bigint | number;
+};
+
+export async function getTenantMetaUsageAlertSummary(params: {
+  prisma: Pick<PrismaClient, "$queryRaw">;
+  clientId: string;
+  month: string;
+  policy: MetaUsagePolicy;
+  now?: Date;
+}) {
+  const range = monthRange(params.month);
+  const rows = await params.prisma.$queryRaw<MetaUsageAlertAggregateRow[]>(Prisma.sql`
+    WITH usage_rows AS (
+      SELECT "rawPayload"->'metaUsage' AS usage
+      FROM "OutboundMessage"
+      WHERE "clientId" = CAST(${params.clientId} AS uuid)
+        AND "createdAt" >= ${range.gte}
+        AND "createdAt" < ${range.lt}
+        AND jsonb_typeof("rawPayload"->'metaUsage') = 'object'
+    ), eligible AS (
+      SELECT usage
+      FROM usage_rows
+      WHERE COALESCE(usage->>'direction', 'outbound') <> 'inbound'
+        AND usage->'estimatedBillable' = 'true'::jsonb
+        AND (
+          usage->>'deliveryStatus' IN ('delivered', 'read')
+          OR (${!params.policy.includeDeliveredOnly} AND usage->>'deliveryStatus' = 'sent')
+        )
+        AND CASE usage->>'metaCategory'
+          WHEN 'service' THEN ${params.policy.categories.service}
+          WHEN 'utility' THEN ${params.policy.categories.utility}
+          WHEN 'marketing' THEN ${params.policy.categories.marketing}
+          WHEN 'authentication' THEN ${params.policy.categories.authentication}
+          ELSE true
+        END
+    )
+    SELECT
+      COUNT(*)::bigint AS "deliveredBillableCount",
+      COALESCE(SUM(
+        CASE WHEN jsonb_typeof(usage->'estimatedMetaCostUsd') = 'number'
+          THEN (usage->>'estimatedMetaCostUsd')::numeric
+          ELSE 0
+        END
+      ), 0)::numeric AS "deliveredEstimatedCostUsd",
+      COUNT(*) FILTER (
+        WHERE jsonb_typeof(usage->'estimatedMetaCostUsd') <> 'number'
+           OR usage->'estimatedMetaCostUsd' IS NULL
+      )::bigint AS "billableUnknownCostCount"
+    FROM eligible
+  `);
+  const aggregate = rows[0];
+  const deliveredBillableCount = Number(aggregate?.deliveredBillableCount ?? 0);
+  const deliveredEstimatedCostUsd = Number(aggregate?.deliveredEstimatedCostUsd ?? 0);
+  const billableUnknownCostCount = Number(aggregate?.billableUnknownCostCount ?? 0);
+  const usagePercentUsd = percent(deliveredEstimatedCostUsd, params.policy.monthlyLimitUsd);
+  const usagePercentMessages = percent(deliveredBillableCount, params.policy.monthlyMessageLimit);
+  const threshold = resolveThreshold({
+    thresholds: params.policy.alertThresholds,
+    usagePercentUsd,
+    usagePercentMessages,
+  });
+  const limitExceeded = (usagePercentUsd ?? 0) >= 100 || (usagePercentMessages ?? 0) >= 100;
+  return {
+    month: params.month,
+    tenantKey: null,
+    policyMode: params.policy.mode,
+    policyEnabled: params.policy.enabled,
+    monthlyLimitUsd: params.policy.monthlyLimitUsd,
+    monthlyMessageLimit: params.policy.monthlyMessageLimit,
+    deliveredBillableCount,
+    deliveredEstimatedCostUsd,
+    billableUnknownCostCount,
+    sentPendingCount: 0,
+    failedCount: 0,
+    byCategory: {},
+    bySource: {},
+    usagePercentUsd,
+    usagePercentMessages,
+    thresholdReached: threshold.thresholdReached,
+    nextThreshold: threshold.nextThreshold,
+    limitExceeded,
+    shouldBlock: shouldBlockByMetaUsage(params.policy, { limitExceeded }),
+    generatedAt: (params.now ?? new Date()).toISOString(),
+    policy: params.policy,
+  } satisfies MetaUsageSummary;
+}
+
 function resolveLimitType(summary: MetaUsageSummary) {
   const usd = summary.usagePercentUsd ?? 0;
   const messages = summary.usagePercentMessages ?? 0;
@@ -358,7 +448,7 @@ function resolveLimitType(summary: MetaUsageSummary) {
 }
 
 export async function evaluateMetaUsageThresholdAlerts(params: {
-  prisma: PrismaLike;
+  prisma: Pick<PrismaLike, "event">;
   clientId: string;
   summary: MetaUsageSummary;
 }) {

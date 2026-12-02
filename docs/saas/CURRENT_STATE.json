@@ -1,12 +1,13 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-02T12:34:07Z",
+  "updatedAtUtc": "2026-12-02T15:45:09Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
   "craPrReportingEvolution20261202": {
-    "state": "ARCHITECTURAL_PREPARATION_NO_FUNCTIONAL_CHANGE",
+    "state": "FUNCTIONAL_IMPLEMENTATION_CANDIDATE_LOCALLY_VERIFIED_NOT_MERGED_NOT_DEPLOYED",
     "baselineHead": "2cf7c17cbbdfc171998c74b729aad19f9a56d282",
     "baselineTree": "395262910c1dc4976228c0a39ff267dbb3f4a17c",
     "functionalPriority": 1,
+    "productScope": "ALL_ELIGIBLE_TENANTS_WITH_FEATURE_AND_RBAC_CRA_PR_IS_MOTIVATOR_NOT_IMPLEMENTATION_BOUNDARY",
     "priorityAuthority": "CURRENT_STATE.md#prioridade-funcional-cra-pr--relatórios-automação-e-medição-contratual--02122026",
     "immediateFronts": [
       "CRA_PR_CONTRACTUAL_METERING_AND_BILLING",
@@ -34,11 +35,36 @@
       "historicalAutomationChoiceWithoutAuthority": "UNAVAILABLE_DO_NOT_INFER",
       "completedServiceIdentity": "USE_EXISTING_RELATIONSHIPS_ONLY_WHEN_HISTORICAL_IDENTITY_PROVED_PRESERVE_ANONYMIZATION_RBAC",
       "userServiceScope": "EXAMINE_COMPLETED_ASSIGNMENT_PARTICIPATION_AND_HUMAN_ACTIVITY",
-      "metering": "PRESERVE_SEPARATE_RECEPTIVE_ACTIVE_META_COST_AND_CONTRACTUAL_VALUE_AUTHORITIES",
+      "metering": "TENANT_REPORTS_EXPOSE_FUNCTIONAL_WHATSAPP_AND_CONTRACTUAL_AUTHORITIES_ONLY_INTERNAL_PROVIDER_COSTS_REMAIN_INTERNAL",
+      "tenantWhatsappReporting": "TRANSPORT_NEUTRAL_ACROSS_JSON_CSV_AND_PRINT_TENANT_ADMIN_IS_NOT_RE7_INTERNAL_ADMIN",
+      "tenantEnablement": "NO_TENANT_NAME_SLUG_OR_ID_HARDCODING_FEATURE_AND_RBAC_GOVERN",
       "billingPolicyChangeAuthorized": false
     },
     "futureActivationCondition": "NORMAL_FIRST_FINALIZE_WITH_CONSUMED_CONTROL_PLANE_DRIVER_NOT_COMPOSITIONALLY_PROVED",
-    "functionalImplementationPerformed": false,
+    "functionalImplementationPerformed": true,
+    "implementationEvidence": {
+      "schemaOrMigrationAdded": false,
+      "automationChoiceAuthority": "EVENT_TENANT_CONVERSATION_CYCLE_IDEMPOTENT_CRITICAL_RETENTION",
+      "historicalChoiceWithoutAuthority": "UNAVAILABLE_NOT_INFERRED",
+      "completedServiceContact": "EXACT_HISTORICAL_CHANNEL_IDENTITY_ONLY_INTERNATIONAL_SUPPORTED_ANONYMIZATION_PRESERVED",
+      "userServiceDetail": "COMPLETED_ASSIGNMENT_ACTIVITY_PROTOCOL_AND_PROVEN_CONTACT",
+      "sessionCsv": "BOUNDED_5000_STABLE_TOTAL_UNIQUE_ROWS_NO_PARTIAL_OUTPUT",
+      "browserPrint": "BOUNDED_5000_STABLE_TOTAL_UNIQUE_ROWS_EXISTING_HTML_PRINT_PATH_NO_PARTIAL_OUTPUT",
+      "tenantWhatsappProjection": "FUNCTIONAL_CHANNEL_ONLY_NO_PROVIDER_IDENTIFIERS_OR_INTERNAL_COSTS",
+      "metaUsageAlerts": "INTERNAL_TENANT_SCOPED_DEDUPED_EVALUATOR_PRESERVED_TENANT_COST_ENDPOINT_DENIED",
+      "automationChoiceCommitBoundary": "DURABLE_INBOUND_IDENTITY_AND_RUNTIME_COMMIT_REQUIRED_ROLLBACK_OR_STALE_CAS_NOT_CONFIRMED",
+      "assignedConversationContact": "EXACT_HISTORICAL_CHANNEL_IDENTITY_SHARED_WITH_COMPLETED_SERVICES_NO_LID_UUID_ANONYMIZED_OR_TECHNICAL_ID",
+      "multitenantProof": "TWO_DISTINCT_TENANTS_POSITIVE_WITH_NEGATIVE_CROSS_TENANT_ISOLATION",
+      "contractualQuantityAuthority": "TECHNICAL_LEDGER_ONLY_CONTRACTUAL_EQUIVALENCE_NOT_PROVEN",
+      "contractualPricesAbsent": "EXPLICITLY_NOT_CONFIGURED",
+      "localVerification": [
+        "FRONTEND_BUILD_PASS",
+        "BACKEND_BUILD_PASS",
+        "CHATBOT_FLOW_60_OF_60_PASS",
+        "LEDGER_RETENTION_SESSION_EXPORT_5_OF_5_PASS"
+      ],
+      "postgresIntegration": "REQUIRED_BY_PULL_REQUEST_CI"
+    },
     "productionMutationPerformed": false
   },
   "webSessionResilienceDeployment20261201": {

@@ -138,6 +138,17 @@ const DEFAULT_HANDOFF_FEEDBACK_TEXT = "Vou te transferir para um atendente human
 
 export type ChatbotExecutionEvent =
   | {
+      event: "flow.department_option.accepted";
+      flowId: string;
+      nodeId: string;
+      optionIndex: number;
+      optionIdentity: string;
+      optionLabel: string;
+      departmentId: string;
+      queueId: string | null;
+      selectedAt: string;
+    }
+  | {
       event: "flow.node.auto_advanced";
       flowId: string;
       fromNodeId: string;
@@ -204,6 +215,35 @@ export function getInitialChatbotAwaitingNodeId(definition: ChatbotFlowDefinitio
     nodeId = node.next;
   }
   return nodeId;
+}
+
+/** Finds the first department-selection menus on every reachable branch. */
+export function getInitialDepartmentMenuNodeIds(definition: ChatbotFlowDefinition) {
+  const result = new Set<string>();
+  const pending = [definition.start];
+  const visited = new Set<string>();
+  while (pending.length > 0 && visited.size < Object.keys(definition.nodes).length + 1) {
+    const nodeId = pending.shift();
+    if (!nodeId || visited.has(nodeId)) continue;
+    visited.add(nodeId);
+    const node = definition.nodes[nodeId];
+    if (!node) continue;
+    if (node.type === "menu" && node.options.some((option) => Boolean(option.departmentId))) {
+      result.add(nodeId);
+      continue;
+    }
+    if (node.type === "text") {
+      if (node.next) pending.push(node.next);
+    } else if (node.type === "capture") {
+      pending.push(node.next);
+    } else if (node.type === "consent") {
+      pending.push(node.onAccepted);
+      if (node.onDeclined) pending.push(node.onDeclined);
+    } else if (node.type === "menu") {
+      for (const option of node.options) pending.push(option.next);
+    }
+  }
+  return result;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -2076,6 +2116,29 @@ export function executeChatbotFlow(params: {
 
   const selectedOption = visibleOptions[selectedOptionIndex]!;
   const events: ChatbotExecutionEvent[] = [];
+  const initialDepartmentMenuNodeIds = getInitialDepartmentMenuNodeIds(params.definition);
+  if (initialDepartmentMenuNodeIds.has(params.state.chatbotNodeId) && selectedOption.departmentId) {
+    events.push({
+      event: "flow.department_option.accepted",
+      flowId: params.flowId,
+      nodeId: params.state.chatbotNodeId,
+      optionIndex: selectedOptionIndex + 1,
+      optionIdentity: createHash("sha256")
+        .update(JSON.stringify({
+          flowId: params.flowId,
+          nodeId: params.state.chatbotNodeId,
+          optionIndex: selectedOptionIndex + 1,
+          label: selectedOption.label,
+          departmentId: selectedOption.departmentId,
+          queueId: selectedOption.queueId ?? null,
+        }))
+        .digest("hex"),
+      optionLabel: selectedOption.label,
+      departmentId: selectedOption.departmentId,
+      queueId: selectedOption.queueId ?? null,
+      selectedAt: params.nowIso,
+    });
+  }
   const stateWithOptionContext = mergeFlowMetadata({
     state: clearChatbotInvalidReplyRepeat(params.state),
     metadata: selectedOption,

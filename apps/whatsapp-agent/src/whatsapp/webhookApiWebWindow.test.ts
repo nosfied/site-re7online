@@ -71,6 +71,9 @@ test.after(async () => {
   await prisma.waPhoneNumber.deleteMany({ where: { clientId: { in: clientIds } } });
   await prisma.chatbotFlow.deleteMany({ where: { clientId: { in: clientIds } } });
   await prisma.channelAccount.deleteMany({ where: { clientId: { in: clientIds } } });
+  await prisma.departmentBusinessHour.deleteMany({ where: { clientId: { in: clientIds } } });
+  await prisma.tenantOperationalConfig.deleteMany({ where: { clientId: { in: clientIds } } });
+  await prisma.department.deleteMany({ where: { clientId: { in: clientIds } } });
   await prisma.client.deleteMany({ where: { id: { in: clientIds } } });
   await prisma.$disconnect();
 });
@@ -732,4 +735,103 @@ test("API to WEB handler advances chatbot node when window remains open", async 
   assert.equal(row.chatbotNodeId, null);
   assert.equal(row.chatbotActive, false);
   assert.equal(await prisma.outboundMessage.count({ where: { clientId: f.client.id, status: "SENT" } }), 1);
+});
+
+test("Meta inbound confirms a department choice only after the committed runtime transition", async () => {
+  const f = await fixture("department-choice-commit");
+  await prisma.channelAccount.create({
+    data: {
+      clientId: f.client.id,
+      provider: "meta",
+      channel: "whatsapp",
+      channelAccountId: f.phoneNumberId,
+      enabled: true,
+      runtimeEnabled: true,
+      inboundPersistenceEnabled: true,
+      outboundEnabled: true,
+      automationEnabled: true,
+      status: "connected",
+      tokenStatus: "configured",
+    },
+  });
+  const department = await prisma.department.create({
+    data: {
+      clientId: f.client.id,
+      name: "Reporting choice",
+      slug: `reporting-choice-${crypto.randomUUID()}`,
+      isActive: true,
+    },
+  });
+  await prisma.departmentBusinessHour.createMany({
+    data: Array.from({ length: 7 }, (_, weekday) => ({
+      clientId: f.client.id,
+      departmentId: department.id,
+      weekday,
+      startMinute: 0,
+      endMinute: 1440,
+    })),
+  });
+  await prisma.tenantOperationalConfig.create({
+    data: {
+      clientId: f.client.id,
+      config: {
+        timezone: "America/Fortaleza",
+        baseConfig: {
+          allowlist: [f.waId],
+          handoffAttendantWaid: "5581888888888",
+          defaultLanguage: "pt_BR",
+          disableAutoReply: false,
+        },
+      },
+    },
+  });
+  const definition = {
+    start: "menu",
+    nodes: {
+      menu: {
+        type: "menu",
+        text: "Menu",
+        options: [{ label: "Info", next: "info", departmentId: department.id }],
+      },
+      info: { type: "text", text: "Informacoes gerais." },
+    },
+  };
+  const validated = validateChatbotFlowDefinition(definition);
+  assert.equal(validated.ok, true);
+  if (!validated.ok) throw new Error("invalid committed-choice definition");
+  const flow = await prisma.chatbotFlow.findFirstOrThrow({ where: { clientId: f.client.id, entryPoint: true } });
+  await prisma.chatbotFlow.update({
+    where: { id: flow.id },
+    data: { definition: validated.definition as unknown as Prisma.InputJsonValue },
+  });
+  await prisma.conversationRuntimeState.update({
+    where: { clientId_waId: { clientId: f.client.id, waId: f.waId } },
+    data: {
+      answers: {
+        preserved: true,
+        chatbotRuntime: {
+          flowStructureHash: getChatbotFlowStructureHash(validated.definition),
+          flowStartNodeId: validated.definition.start,
+        },
+      },
+    },
+  });
+
+  const payload = metaWebhook({ phoneNumberId: f.phoneNumberId, waId: f.waId, text: "1", timestamp: new Date() });
+  await receiveWebhook(payload, {
+    requestId: "api-web-department-choice-commit",
+    route: "/webhook",
+    method: "POST",
+    rawBodyLength: 0,
+  });
+  let accepted: Awaited<ReturnType<typeof prisma.event.findMany>> = [];
+  for (let attempt = 0; attempt < 50 && accepted.length === 0; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    accepted = await prisma.event.findMany({
+      where: { clientId: f.client.id, eventName: "chatbot.department_choice.accepted.v1" },
+    });
+  }
+  assert.equal(accepted.length, 1);
+  assert.equal((accepted[0]?.payloadJson as Record<string, unknown>).departmentId, department.id);
+  assert.equal(typeof (accepted[0]?.payloadJson as Record<string, unknown>).cycleId, "string");
 });

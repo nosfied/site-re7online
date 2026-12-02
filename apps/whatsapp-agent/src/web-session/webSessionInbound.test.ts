@@ -159,6 +159,14 @@ function fakePrisma() {
     }
   };
   const prisma = {
+    client: {
+      findFirst: async ({ where }: { where: { id?: string; clientKey?: string } }) => {
+        const client = state.channelAccounts
+          .map((account) => account.client as Record<string, unknown> | undefined)
+          .find((item) => item && (!where.id || item.id === where.id) && (!where.clientKey || item.clientKey === where.clientKey));
+        return client ?? null;
+      },
+    },
     conversation: {
       findMany: async ({ where }: { where: { clientId: string; OR: Array<Record<string, { in?: string[]; endsWith?: string }>> } }) => {
         const row = state.conversation;
@@ -240,6 +248,7 @@ function fakePrisma() {
       },
     },
     outboundMessage: {
+      findMany: async () => state.outboundMessages,
       findFirst: async ({ where }: { where: Record<string, unknown> }) =>
         state.outboundMessages.find((item) => {
           if (item.clientId !== where.clientId) return false;
@@ -287,8 +296,20 @@ function fakePrisma() {
             clientVersion: "test",
           });
         }
-        state.events.push({ createdAt: new Date(), ...data });
-        return { id: `event_${state.events.length}` };
+        const id = `event_${state.events.length + 1}`;
+        state.events.push({ id, createdAt: new Date(), ...data });
+        return { id };
+      },
+      findUnique: async ({ where }: { where: { clientId_eventName_requestId?: { clientId: string; eventName: string; requestId: string } } }) => {
+        const unique = where.clientId_eventName_requestId;
+        if (!unique) return null;
+        const row = state.events.find(
+          (event) =>
+            event.clientId === unique.clientId &&
+            event.eventName === unique.eventName &&
+            event.requestId === unique.requestId
+        );
+        return row ? { id: String(row.id) } : null;
       },
       findFirst: async ({ where }: { where: Record<string, unknown> }) =>
         state.events.find((event) => {
@@ -2446,6 +2467,7 @@ test("close command does not close normal bot conversation", async () => {
 });
 
 test("chatbot handoff opens a new human service cycle with persisted operational protocol", async () => {
+  const inboundAt = new Date().toISOString();
   const closePolicy = closeConfig();
   closePolicy.chatbotCloseCommand.command = "!SAIR!";
   const handoffEvents: Array<Extract<InboxRealtimeEvent, { type: "conversation.handoff.updated" }>> = [];
@@ -2518,7 +2540,7 @@ test("chatbot handoff opens a new human service cycle with persisted operational
     const result = await ingestText(
       "1",
       "MSG_HANDOFF_CYCLE",
-      "2026-08-11T12:00:00.000Z",
+      inboundAt,
       undefined,
       publishHandoffRealtime
     );
@@ -2526,7 +2548,7 @@ test("chatbot handoff opens a new human service cycle with persisted operational
     const replay = await ingestText(
       "1",
       "MSG_HANDOFF_CYCLE",
-      "2026-08-11T12:00:00.000Z",
+      inboundAt,
       undefined,
       publishHandoffRealtime
     );
@@ -2569,8 +2591,11 @@ test("chatbot handoff opens a new human service cycle with persisted operational
   assert.equal(handoffEvents[0]?.departmentName, "Atendimento Geral");
   assert.equal(handoffEvents[0]?.queueId, "queue_general");
   assert.equal(handoffEvents[0]?.queueName, "Fila Geral");
-  assert.equal(handoffEvents[0]?.lastInboundAt, "2026-08-11T12:00:00.000Z");
-  assert.equal(handoffEvents[0]?.notificationMessage?.createdAt, "2026-08-11T12:00:00.000Z");
+  assert.equal(handoffEvents[0]?.lastInboundAt, inboundAt);
+  assert.equal(handoffEvents[0]?.notificationMessage?.createdAt, inboundAt);
+  const departmentChoices = state.events.filter((event) => event.eventName === "chatbot.department_choice.accepted.v1");
+  assert.equal(departmentChoices.length, 1);
+  assert.equal((departmentChoices[0]?.payloadJson as Record<string, unknown>)?.cycleId, operationalProtocol?.cycleId);
 });
 
 test("web session clears active chatbot runtime when persisted flow is inactive", async () => {

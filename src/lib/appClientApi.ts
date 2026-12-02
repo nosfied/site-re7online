@@ -799,6 +799,83 @@ export type AppMetaUsageMonthlyReport = {
   notes: string[];
 };
 
+export type AppReceptiveSessionMonthlyReport = {
+  ok: true;
+  reportType: "receptive_sessions_monthly";
+  tenantKey: string | null;
+  tenantName: string | null;
+  month: string;
+  generatedAt: string;
+  currency: string | null;
+  unitPrice: number | null;
+  total: number | null;
+  contractualAuthority: AppContractualMeasurementAuthority;
+  summary: {
+    sessionCount: number;
+    evidenceCount: number;
+    channel: "whatsapp";
+    channelName: "WhatsApp";
+    windowHours: 24;
+  };
+  rows: Array<{
+    sessionStartedAt: string;
+    sessionEndsAt: string;
+    channel: string;
+    channelName: "WhatsApp";
+    maskedContact: string | null;
+  }>;
+  notes: string[];
+};
+
+export type AppActiveMessageBillingReport = {
+  ok: true;
+  reportType: "active_message_billing";
+  month: string | null;
+  from: string;
+  to: string;
+  generatedAt: string;
+  unitPrice: string | null;
+  currency: string;
+  contractualAuthority: AppContractualMeasurementAuthority;
+  summary: {
+    campaigns: number;
+    processed: number;
+    sent: number;
+    delivered: number;
+    read: number;
+    failed: number;
+    rejected: number;
+    blocked: number;
+    optOut: number;
+    billableDelivered: number;
+    total: string | null;
+  };
+  rows: Array<{
+    campaignName: string;
+    template: string;
+    category: string | null;
+    firstActivityAt: string | null;
+    processed: number;
+    sent: number;
+    delivered: number;
+    read: number;
+    failed: number;
+    rejected: number;
+    blocked: number;
+    optOut: number;
+    billableDelivered: number;
+    unitPrice: string | null;
+    total: string | null;
+  }>;
+  notes: string[];
+};
+
+export type AppContractualMeasurementAuthority = {
+  quantityEvidence: "technical_ledger";
+  contractualEquivalence: "not_proven";
+  priceAuthority: "not_configured";
+};
+
 export type AppSessionAuditStatus = "OPEN" | "CLOSED" | "EXPIRED";
 
 export type AppSessionAuditItem = {
@@ -859,6 +936,9 @@ export type AppCompletedServiceReportDetailRow = {
   queueName: string;
   closeReason: string | null;
   closeSource: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  contactUnavailableReason: "anonymized" | "not_recorded" | null;
 };
 
 export type AppCompletedServiceReport = {
@@ -4397,6 +4477,7 @@ export async function fetchAppCompletedServiceReport(
     to?: string | null;
     assignedUserId?: string | null;
     departmentId?: string | null;
+    details?: boolean;
   }
 ): Promise<AppCompletedServiceReport> {
   const query = new URLSearchParams();
@@ -4404,6 +4485,7 @@ export async function fetchAppCompletedServiceReport(
   if (params.to) query.set("to", params.to);
   if (params.assignedUserId) query.set("assignedUserId", params.assignedUserId);
   if (params.departmentId) query.set("departmentId", params.departmentId);
+  if (params.details) query.set("details", "true");
   const suffix = query.toString() ? `?${query.toString()}` : "";
   return requestAppJson(session, `/app/reports/completed-services${suffix}`);
 }
@@ -4996,6 +5078,46 @@ export async function downloadAppMetaUsageMonthlyReportCsv(
   return requestAppBlob(session, `/app/usage/meta/report.csv${suffix}`, {
     timeoutMs: 20000,
   });
+}
+
+export async function fetchAppReceptiveSessionMonthlyReport(
+  session: AppSession,
+  month?: string | null
+): Promise<AppReceptiveSessionMonthlyReport> {
+  const params = new URLSearchParams();
+  if (month?.trim()) params.set("month", month.trim());
+  const suffix = params.toString() ? `?${params.toString()}` : "";
+  return requestAppJson(session, `/app/usage/receptive-sessions/report${suffix}`);
+}
+
+export async function downloadAppReceptiveSessionMonthlyReportCsv(
+  session: AppSession,
+  month?: string | null
+) {
+  const params = new URLSearchParams();
+  if (month?.trim()) params.set("month", month.trim());
+  const suffix = params.toString() ? `?${params.toString()}` : "";
+  return requestAppBlob(session, `/app/usage/receptive-sessions/report.csv${suffix}`, { timeoutMs: 20000 });
+}
+
+export async function fetchAppActiveMessageBillingReport(
+  session: AppSession,
+  month?: string | null
+): Promise<AppActiveMessageBillingReport> {
+  const params = new URLSearchParams();
+  if (month?.trim()) params.set("month", month.trim());
+  const suffix = params.toString() ? `?${params.toString()}` : "";
+  return requestAppJson(session, `/app/usage/active-messages/report${suffix}`);
+}
+
+export async function downloadAppActiveMessageBillingReportCsv(
+  session: AppSession,
+  month?: string | null
+) {
+  const params = new URLSearchParams();
+  if (month?.trim()) params.set("month", month.trim());
+  const suffix = params.toString() ? `?${params.toString()}` : "";
+  return requestAppBlob(session, `/app/usage/active-messages/report.csv${suffix}`, { timeoutMs: 20000 });
 }
 
 export async function fetchAppCrmContactDetail(

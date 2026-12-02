@@ -4,7 +4,34 @@ import {
   buildMetaUsageEventPayload,
   estimateMetaBilling,
   inferCountryFromWaId,
+  recordMetaUsageLedgerEvent,
 } from "./metaUsageLedger.js";
+
+test("disabled alert policy records the ledger without scanning monthly usage", async () => {
+  let rawAggregateCalls = 0;
+  const payload = await recordMetaUsageLedgerEvent({
+    prisma: {
+      event: { create: async () => ({}) },
+      tenantOperationalConfig: { findUnique: async () => null },
+      $queryRaw: async () => {
+        rawAggregateCalls += 1;
+        throw new Error("monthly aggregate must not run for a disabled policy");
+      },
+    } as never,
+    clientId: "00000000-0000-0000-0000-000000000001",
+    requestId: "meta-usage-disabled-policy",
+    input: {
+      source: "campaign",
+      messageKind: "template",
+      templateCategory: "utility",
+      status: "delivered",
+      deliveredAt: "2026-12-02T12:00:00.000Z",
+    },
+  });
+
+  assert.equal(payload.deliveryStatus, "delivered");
+  assert.equal(rawAggregateCalls, 0);
+});
 
 test("inbound usage is not Meta billable", () => {
   const payload = buildMetaUsageEventPayload({

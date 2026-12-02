@@ -8002,59 +8002,29 @@ test("meta usage summary is tenant scoped, role protected and sanitized", async 
   assert.equal(agent.status, 403);
   assert.equal(getErrorCode(agent.body), "forbidden");
 
-  const invalidMonth = await request<ErrorPayload>(
-    "GET",
-    "/app/usage/meta/summary?month=2026-13",
-    businessAdmin
+  for (const auth of [businessAdmin, businessSupervisor, overrideAdmin]) {
+    const denied = await request<ErrorPayload>("GET", "/app/usage/meta/summary?month=2026-08", auth);
+    assert.equal(denied.status, 403);
+    assert.equal(getErrorCode(denied.body), "internal_provider_costs_forbidden");
+  }
+  const businessAlerts = await prisma.event.findMany({
+    where: {
+      clientId: businessClientId,
+      eventName: { in: ["meta.usage.threshold_reached", "meta.usage.limit_exceeded"] },
+      requestId: { startsWith: `meta-usage-threshold:${businessClientId}:2026-08:` },
+    },
+    select: { clientId: true, requestId: true },
+  });
+  assert.equal(businessAlerts.length, 0);
+  assert.equal(
+    await prisma.event.count({
+      where: {
+        clientId: overrideClientId,
+        requestId: { startsWith: `meta-usage-threshold:${businessClientId}:2026-08:` },
+      },
+    }),
+    0
   );
-  assert.equal(invalidMonth.status, 400);
-  assert.equal(getErrorCode(invalidMonth.body), "invalid_month");
-
-  const first = await request<{
-    ok: true;
-    summary: {
-      month: string;
-      tenantKey: string | null;
-      deliveredBillableCount: number;
-      deliveredEstimatedCostUsd: number;
-      thresholdReached: number | null;
-      limitExceeded: boolean;
-      byCategory: Record<string, { deliveredBillableCount: number }>;
-    };
-    alerts: { created: number; skipped: boolean };
-  }>("GET", "/app/usage/meta/summary?month=2026-08&clientId=malicious", businessAdmin);
-  assert.equal(first.status, 200, JSON.stringify(first.body));
-  assert.equal(first.body.ok, true);
-  assert.equal(first.body.summary.deliveredBillableCount, 1);
-  assert.equal(first.body.summary.deliveredEstimatedCostUsd, 0.008);
-  assert.equal(first.body.summary.byCategory.utility.deliveredBillableCount, 1);
-  assert.equal(first.body.summary.byCategory.marketing, undefined);
-  assert.equal(first.body.summary.thresholdReached, 100);
-  assert.equal(first.body.summary.limitExceeded, true);
-  assert.equal(first.body.alerts.created, 3);
-  const serialized = JSON.stringify(first.body);
-  assert.equal(serialized.includes("5584999991111"), false);
-  assert.equal(serialized.includes("Nao deve vazar"), false);
-  assert.equal(serialized.includes("rawPayload"), false);
-  assert.equal(serialized.includes("token"), false);
-
-  const second = await request<{ alerts: { created: number; skipped: boolean } }>(
-    "GET",
-    "/app/usage/meta/summary?month=2026-08",
-    businessSupervisor
-  );
-  assert.equal(second.status, 200, JSON.stringify(second.body));
-  assert.equal(second.body.alerts.created, 0);
-
-  const otherTenant = await request<{
-    ok: true;
-    summary: { deliveredBillableCount: number; deliveredEstimatedCostUsd: number };
-    alerts: { created: number; skipped: boolean };
-  }>("GET", "/app/usage/meta/summary?month=2026-08", overrideAdmin);
-  assert.equal(otherTenant.status, 200, JSON.stringify(otherTenant.body));
-  assert.equal(otherTenant.body.summary.deliveredBillableCount, 1);
-  assert.equal(otherTenant.body.summary.deliveredEstimatedCostUsd, 9);
-  assert.equal(otherTenant.body.alerts.skipped, true);
 });
 
 test("meta usage cost preview validates tenant template and returns sanitized estimate", async () => {
@@ -8245,66 +8215,13 @@ test("meta usage monthly report exposes sanitized JSON and CSV", async () => {
   assert.equal(agent.status, 403);
   assert.equal(getErrorCode(agent.body), "forbidden");
 
-  const invalidMonth = await request<ErrorPayload>("GET", "/app/usage/meta/report?month=2026-00", businessAdmin);
-  assert.equal(invalidMonth.status, 400);
-  assert.equal(getErrorCode(invalidMonth.body), "invalid_month");
-
-  const jsonReport = await request<{
-    ok: true;
-    reportType: string;
-    month: string;
-    summary: {
-      totalOutboundWithUsage: number;
-      deliveredBillableCount: number;
-      deliveredEstimatedCostUsd: number;
-      sentPendingCount: number;
-    };
-    byCategory: Record<string, { deliveredBillableCount: number }>;
-    bySource: Record<string, { sentPendingCount: number }>;
-  }>("GET", `/app/usage/meta/report?month=${reportMonth}&clientId=malicious`, businessAdmin);
-  assert.equal(jsonReport.status, 200, JSON.stringify(jsonReport.body));
-  assert.equal(jsonReport.body.ok, true);
-  assert.equal(jsonReport.body.reportType, "meta_usage_monthly");
-  assert.equal(jsonReport.body.month, reportMonth);
-  assert.equal(jsonReport.body.summary.totalOutboundWithUsage, 2);
-  assert.equal(jsonReport.body.summary.deliveredBillableCount, 1);
-  assert.equal(jsonReport.body.summary.deliveredEstimatedCostUsd, 0.008);
-  assert.equal(jsonReport.body.summary.sentPendingCount, 1);
-  assert.equal(jsonReport.body.byCategory.utility.deliveredBillableCount, 1);
-  assert.equal(jsonReport.body.byCategory.marketing.deliveredBillableCount, 0);
-  assert.equal(jsonReport.body.bySource.inbox_text.sentPendingCount, 1);
-  const serialized = JSON.stringify(jsonReport.body);
-  assert.equal(serialized.includes("5584999993333"), false);
-  assert.equal(serialized.includes("3333"), false);
-  assert.equal(serialized.includes("Nao deve aparecer"), false);
-  assert.equal(serialized.includes("bodyText"), false);
-  assert.equal(serialized.includes("rawPayload"), false);
-  assert.equal(serialized.includes("metaMessageId"), false);
-  assert.equal(serialized.includes("token-nao-deve-vazar"), false);
-
+  for (const auth of [businessAdmin, businessSupervisor, overrideAdmin]) {
+    const denied = await request<ErrorPayload>("GET", `/app/usage/meta/report?month=${reportMonth}`, auth);
+    assert.equal(denied.status, 403);
+    assert.equal(getErrorCode(denied.body), "internal_provider_costs_forbidden");
+  }
   const csv = await requestText("GET", `/app/usage/meta/report.csv?month=${reportMonth}`, businessSupervisor);
-  assert.equal(csv.status, 200);
-  assert.match(csv.contentType ?? "", /text\/csv/);
-  assert.match(
-    csv.text,
-    /^month,groupType,groupKey,source,metaCategory,deliveryStatus,messageKind,deliveredBillableCount,deliveredEstimatedCostUsd,billableUnknownCostCount,sentPendingCount,failedCount,nonBillableCount,rateCardVersion,billingRule,notes\n/
-  );
-  assert.match(csv.text, /2026-11,category,utility,,utility,,/);
-  assert.equal(csv.text.includes("5584999993333"), false);
-  assert.equal(csv.text.includes("3333"), false);
-  assert.equal(csv.text.includes("Nao deve aparecer"), false);
-  assert.equal(csv.text.includes("rawPayload"), false);
-  assert.equal(csv.text.includes("metaMessageId"), false);
-  assert.equal(csv.text.includes("token"), false);
-
-  const otherTenant = await request<{
-    ok: true;
-    summary: { totalOutboundWithUsage: number; deliveredBillableCount: number; deliveredEstimatedCostUsd: number };
-  }>("GET", `/app/usage/meta/report?month=${reportMonth}`, overrideAdmin);
-  assert.equal(otherTenant.status, 200, JSON.stringify(otherTenant.body));
-  assert.equal(otherTenant.body.summary.totalOutboundWithUsage, 1);
-  assert.equal(otherTenant.body.summary.deliveredBillableCount, 1);
-  assert.equal(otherTenant.body.summary.deliveredEstimatedCostUsd, 7);
+  assert.equal(csv.status, 403);
 });
 
 test("receptive sessions monthly report is tenant scoped, role protected and CSV ready", async () => {
@@ -8369,8 +8286,9 @@ test("receptive sessions monthly report is tenant scoped, role protected and CSV
     reportType: string;
     unitPrice: number | null;
     total: number | null;
-    summary: { sessionCount: number; evidenceCount: number; channel: string; provider: string };
-    rows: Array<{ maskedContact: string | null; providerMessageId: string | null }>;
+    contractualAuthority: { quantityEvidence: string; contractualEquivalence: string; priceAuthority: string };
+    summary: { sessionCount: number; evidenceCount: number; channel: string; channelName: string };
+    rows: Array<{ maskedContact: string | null; channelName: string }>;
   }>(
     "GET",
     `/app/usage/receptive-sessions/report?month=${reportMonth}&unitPrice=0,005&clientId=malicious`,
@@ -8381,15 +8299,30 @@ test("receptive sessions monthly report is tenant scoped, role protected and CSV
   assert.equal(report.body.summary.sessionCount, 1);
   assert.equal(report.body.summary.evidenceCount, 1);
   assert.equal(report.body.summary.channel, "whatsapp");
-  assert.equal(report.body.summary.provider, "meta_cloud");
-  assert.equal(report.body.unitPrice, 0.005);
-  assert.equal(report.body.total, 0.005);
+  assert.equal(report.body.summary.channelName, "WhatsApp");
+  assert.equal(report.body.unitPrice, null);
+  assert.equal(report.body.total, null);
+  assert.deepEqual(report.body.contractualAuthority, {
+    quantityEvidence: "technical_ledger",
+    contractualEquivalence: "not_proven",
+    priceAuthority: "not_configured",
+  });
   assert.equal(report.body.rows[0]?.maskedContact, "***7777");
-  assert.equal(report.body.rows[0]?.providerMessageId, `${prefix}.wamid.1`);
+  assert.equal(report.body.rows[0]?.channelName, "WhatsApp");
   const serialized = JSON.stringify(report.body);
   assert.equal(serialized.includes("5584999997777"), false);
   assert.equal(serialized.includes("Nao deve aparecer"), false);
   assert.equal(serialized.includes("rawPayload"), false);
+
+  const otherTenant = await request<typeof report.body>(
+    "GET",
+    `/app/usage/receptive-sessions/report?month=${reportMonth}`,
+    overrideAdmin
+  );
+  assert.equal(otherTenant.status, 200, JSON.stringify(otherTenant.body));
+  assert.equal(otherTenant.body.summary.sessionCount, 1);
+  assert.equal(otherTenant.body.rows[0]?.maskedContact, "***8888");
+  assert.equal(JSON.stringify(otherTenant.body).includes("***7777"), false);
 
   const csv = await requestText(
     "GET",
@@ -8400,10 +8333,12 @@ test("receptive sessions monthly report is tenant scoped, role protected and CSV
   assert.match(csv.contentType ?? "", /text\/csv/);
   assert.match(
     csv.text,
-    /^sessionStartedAt,sessionEndsAt,channel,provider,maskedContact,sourceInboundMessageId,providerMessageId,meterVersion,unitPrice,currency\n/
+    /^sessionStartedAt,sessionEndsAt,channel,maskedContact,quantityEvidence,contractualEquivalence,priceAuthority,unitPrice,currency\n/
   );
+  assert.match(csv.text, /technical_ledger,not_proven,not_configured/);
   assert.match(csv.text, /2026-11-01T10:00:00.000Z/);
-  assert.match(csv.text, /SUMMARY,2026-11,sessionCount,1,total,0.005,,/);
+  assert.equal(csv.text.includes("meta_cloud"), false);
+  assert.equal(csv.text.includes(`${prefix}.wamid.1`), false);
   assert.equal(csv.text.includes("5584999997777"), false);
   assert.equal(csv.text.includes("Nao deve aparecer"), false);
 });
@@ -8591,7 +8526,6 @@ test("active message billing report is tenant scoped, role protected and CSV rea
     currency: string;
     summary: { campaigns: number; billableDelivered: number; total: string | null; optOut: number };
     rows: Array<{
-      campaignId: string;
       sent: number;
       delivered: number;
       read: number;
@@ -8600,7 +8534,6 @@ test("active message billing report is tenant scoped, role protected and CSV rea
       optOut: number;
       billableDelivered: number;
       total: string | null;
-      metaEstimatedCostUsd: string | null;
     }>;
   }>(
     "GET",
@@ -8609,13 +8542,12 @@ test("active message billing report is tenant scoped, role protected and CSV rea
   );
   assert.equal(report.status, 200, JSON.stringify(report.body));
   assert.equal(report.body.reportType, "active_message_billing");
-  assert.equal(report.body.unitPrice, "0.0444167");
+  assert.equal(report.body.unitPrice, null);
   assert.equal(report.body.currency, "BRL");
   assert.equal(report.body.summary.campaigns, 1);
   assert.equal(report.body.summary.billableDelivered, 2);
-  assert.equal(report.body.summary.total, "0.0888334");
+  assert.equal(report.body.summary.total, null);
   assert.equal(report.body.summary.optOut, 1);
-  assert.equal(report.body.rows[0]?.campaignId, campaign.id);
   assert.equal(report.body.rows[0]?.sent, 0);
   assert.equal(report.body.rows[0]?.delivered, 1);
   assert.equal(report.body.rows[0]?.read, 1);
@@ -8623,8 +8555,7 @@ test("active message billing report is tenant scoped, role protected and CSV rea
   assert.equal(report.body.rows[0]?.rejected, 1);
   assert.equal(report.body.rows[0]?.optOut, 1);
   assert.equal(report.body.rows[0]?.billableDelivered, 2);
-  assert.equal(report.body.rows[0]?.total, "0.0888334");
-  assert.equal(report.body.rows[0]?.metaEstimatedCostUsd, "0.0300");
+  assert.equal(report.body.rows[0]?.total, null);
   const serialized = JSON.stringify(report.body);
   assert.equal(serialized.includes("5584999991111"), false);
   assert.equal(serialized.includes("Nao deve aparecer"), false);
@@ -8639,9 +8570,10 @@ test("active message billing report is tenant scoped, role protected and CSV rea
   assert.match(csv.contentType ?? "", /text\/csv/);
   assert.match(
     csv.text,
-    /^campaign,template,category,processed,sent,delivered,read,failed,rejected,blocked,optOut,billableDelivered,unitPrice,total,metaEstimatedCostUsd\n/
+    /^campaign,template,category,processed,sent,delivered,read,failed,rejected,blocked,optOut,technicalDeliveredEvidence,quantityEvidence,contractualEquivalence,priceAuthority,unitPrice,total\n/
   );
-  assert.match(csv.text, /Active Billing Campaign,cra_utility_notice,utility,6,0,1,1,1,1,1,1,2,0.0444167,0.0888334,0.0300/);
+  assert.match(csv.text, /Active Billing Campaign,cra_utility_notice,utility,6,0,1,1,1,1,1,1,2,technical_ledger,not_proven,not_configured,,/);
+  assert.equal(csv.text.includes("0.0300"), false);
   assert.equal(csv.text.includes("5584999991111"), false);
   assert.equal(csv.text.includes("Nao deve aparecer"), false);
 });
@@ -9408,9 +9340,21 @@ test("conversation reports separate human message activity from assignment metri
       waIdCanonical: `${prefix}-report-wa-a`,
       channel: "whatsapp",
       provider: "meta",
+      channelAccountId: `${prefix}-report-account-a`,
+      externalUserHash: `${prefix}-report-hash-a`,
       createdAt: new Date("2030-02-01T08:00:00.000Z"),
     },
     select: { id: true, waId: true },
+  });
+  await prisma.contactChannelIdentity.create({
+    data: {
+      clientId: businessClientId,
+      channel: "whatsapp",
+      provider: "meta",
+      channelAccountId: `${prefix}-report-account-a`,
+      externalUserHash: `${prefix}-report-hash-a`,
+      externalUserRef: "+1 202 555 0199",
+    },
   });
   const conversationB = await prisma.conversation.create({
     data: {
@@ -9577,6 +9521,36 @@ test("conversation reports separate human message activity from assignment metri
       },
     ],
   });
+  await prisma.event.createMany({
+    data: [{
+      clientId: businessClientId,
+      conversationId: conversationA.id,
+      requestId: `${prefix}-protocol-start-report`,
+      eventName: "conversation.protocol.started",
+      payloadJson: {
+        protocol: "CVT-REPORTA00001",
+        cycleId: `${prefix}-cycle-report-a`,
+        issuedAt: "2030-02-01T08:00:00.000Z",
+        source: "meta_cloud",
+      },
+      createdAt: new Date("2030-02-01T08:00:00.000Z"),
+    }, {
+      clientId: businessClientId,
+      conversationId: conversationA.id,
+      requestId: `${prefix}-department-choice-report`,
+      eventName: "chatbot.department_choice.accepted.v1",
+      payloadJson: {
+        schemaVersion: 1,
+        optionLabel: "Atendimento institucional",
+        departmentId: "department-report-a",
+        queueId: null,
+        selectedAt: "2030-02-01T08:05:00.000Z",
+        cycleId: `${prefix}-cycle-report-a`,
+        protocol: "CVT-REPORTA00001",
+      },
+      createdAt: new Date("2030-02-01T08:05:00.000Z"),
+    }],
+  });
 
   const response = await request<{
     ok: true;
@@ -9584,6 +9558,7 @@ test("conversation reports separate human message activity from assignment metri
     assignedConversationsByAgent: Array<{ userId: string; conversations: number; avgResponseTimeSec: number | null }>;
     byAgent: Array<{ userId: string; conversations: number; avgResponseTimeSec: number | null }>;
     notes: string[];
+    conversations: Array<{ conversationId: string; contactPhone: string | null; automationChoice: { optionLabel: string; selectedAt: string } | null }>;
   }>(
     "GET",
     `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&clientId=malicious`,
@@ -9597,6 +9572,13 @@ test("conversation reports separate human message activity from assignment metri
   assert.equal(activityByUser.get(businessSupervisor.id), 1);
   assert.equal(activityByUser.has(governmentAdmin.id), false);
   assert.equal(response.body.agentMessageActivity.length, 2);
+  assert.equal(
+    response.body.conversations.find((item) => item.conversationId === conversationA.id)?.automationChoice?.optionLabel,
+    "Atendimento institucional"
+  );
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.contactPhone, "12025550199");
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationB.id)?.contactPhone, null);
+  assert.equal(JSON.stringify(response.body).includes(conversationA.waId), false);
 
   const assignmentsByUser = new Map(
     response.body.assignedConversationsByAgent.map((item) => [item.userId, item.conversations])
@@ -9608,6 +9590,16 @@ test("conversation reports separate human message activity from assignment metri
     response.body.notes.some((note) => note.includes("mensagens historicas anteriores")),
     true
   );
+  const choiceCsv = await requestText(
+    "GET",
+    `/app/reports/conversations/export?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}`,
+    businessAdmin
+  );
+  assert.equal(choiceCsv.status, 200, choiceCsv.text);
+  assert.match(choiceCsv.text, /automationFirstChoice/);
+  assert.match(choiceCsv.text, /Atendimento institucional/);
+  assert.match(choiceCsv.text, /12025550199/);
+  assert.equal(choiceCsv.text.includes(conversationA.waId), false);
 });
 
 test("completed service reports aggregate immutable snapshots with RBAC scope", async () => {
@@ -9648,11 +9640,42 @@ test("completed service reports aggregate immutable snapshots with RBAC scope", 
   });
   await assignUserDepartments({ clientId: businessClientId, userId: agentA.id, departmentIds: [departmentA.id] });
   await assignUserDepartments({ clientId: businessClientId, userId: agentB.id, departmentIds: [departmentB.id] });
+  const identifiedConversation = await prisma.conversation.create({
+    data: {
+      clientId: businessClientId,
+      waId: "5581991234567",
+      waIdCanonical: "5581991234567",
+      channel: "whatsapp",
+      provider: "meta",
+    },
+    select: { id: true },
+  });
+  await prisma.lead.create({
+    data: {
+      tenantId: businessClientId,
+      waId: "5581991234567",
+      waIdCanonical: "5581991234567",
+      phone: "(81) 99123-4567",
+      name: "Contato comprovado",
+      channel: "whatsapp",
+    },
+  });
+  const anonymizedConversation = await prisma.conversation.create({
+    data: {
+      clientId: businessClientId,
+      waId: `anon:${prefix}-completed-contact`,
+      waIdCanonical: `anon:${prefix}-completed-contact`,
+      channel: "whatsapp",
+      provider: "meta",
+      anonymizedAt: new Date("2031-04-01T09:00:00.000Z"),
+    },
+    select: { id: true },
+  });
   await prisma.completedServiceSnapshot.createMany({
     data: [
       {
         clientId: businessClientId,
-        conversationId: null,
+        conversationId: identifiedConversation.id,
         cycleId: `${prefix}-completed-cycle-a-local-previous-day`,
         protocol: "CVT-COMPLETED-A0",
         closedAt: new Date("2031-04-01T02:30:00.000Z"),
@@ -9665,7 +9688,7 @@ test("completed service reports aggregate immutable snapshots with RBAC scope", 
       },
       {
         clientId: businessClientId,
-        conversationId: null,
+        conversationId: anonymizedConversation.id,
         cycleId: `${prefix}-completed-cycle-a-1`,
         protocol: "CVT-COMPLETED-A1",
         closedAt: new Date("2031-04-01T10:00:00.000Z"),
@@ -9867,12 +9890,14 @@ test("completed service reports aggregate immutable snapshots with RBAC scope", 
   assert.match(detailCsv.contentType ?? "", /text\/csv/);
   assert.match(
     detailCsv.text,
-    /^"PROTOCOLO","DATA\/HORA FECHAMENTO","ATENDENTE","SETOR","FILA","MOTIVO FECHAMENTO","ORIGEM FECHAMENTO"\n/
+    /^"PROTOCOLO","DATA\/HORA FECHAMENTO","ATENDENTE","CONTATO","TELEFONE","SETOR","FILA","MOTIVO FECHAMENTO","ORIGEM FECHAMENTO"\n/
   );
   assert.match(detailCsv.text, /"CVT-COMPLETED-A0"/);
   assert.match(detailCsv.text, /"CVT-COMPLETED-A1"/);
+  assert.match(detailCsv.text, /"Contato comprovado","5581991234567"/);
+  assert.doesNotMatch(detailCsv.text, new RegExp(`${prefix}-completed-contact`));
   assert.match(detailCsv.text, new RegExp(`"${queueA.name}"`));
-  assert.match(detailCsv.text, /"Sem atendente","Sem setor","Sem fila","system","system"/);
+  assert.match(detailCsv.text, /"Sem atendente","Indisponivel","Indisponivel","Sem setor","Sem fila","system","system"/);
   assert.doesNotMatch(detailCsv.text, /CVT-COMPLETED-OTHER/);
   assert.equal(detailCsv.text.split("\n").filter(Boolean).length, 7);
 
@@ -10149,9 +10174,9 @@ test("app reports scope supervisors to all active department memberships", async
     supervisor
   );
   assert.equal(csv.status, 200, csv.text);
-  assert.match(csv.text, new RegExp(`${prefix}-report-scope-wa-0`));
-  assert.match(csv.text, new RegExp(`${prefix}-report-scope-wa-1`));
-  assert.match(csv.text, new RegExp(`${prefix}-report-scope-wa-2`));
+  assert.doesNotMatch(csv.text, new RegExp(`${prefix}-report-scope-wa-0`));
+  assert.doesNotMatch(csv.text, new RegExp(`${prefix}-report-scope-wa-1`));
+  assert.doesNotMatch(csv.text, new RegExp(`${prefix}-report-scope-wa-2`));
   assert.doesNotMatch(csv.text, new RegExp(`${prefix}-report-scope-wa-3`));
 
   const sessionReport = await request<{ ok: true; total: number; items: Array<{ userId: string }> }>(

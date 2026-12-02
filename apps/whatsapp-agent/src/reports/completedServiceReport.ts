@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
+import { classifyCrmWhatsappIdentity, isAnonymizedMarker } from "../crm/crmWhatsappIdentity.js";
 
 export type CompletedServiceReportFilters = {
   clientId: string;
@@ -39,6 +40,9 @@ export type CompletedServiceReportDetailRow = {
   queueName: string;
   closeReason: string | null;
   closeSource: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  contactUnavailableReason: "anonymized" | "not_recorded" | null;
 };
 
 export type CompletedServiceReportResponse = {
@@ -57,6 +61,15 @@ export type CompletedServiceReportResponse = {
   details: CompletedServiceReportDetailRow[];
   notes: string[];
 };
+
+export const COMPLETED_SERVICE_SAFE_DETAIL_LIMIT = 5_000;
+export class CompletedServiceDetailLimitError extends Error {
+  readonly code = "completed_service_detail_limit_exceeded";
+  constructor() {
+    super("completed_service_detail_limit_exceeded");
+    this.name = "CompletedServiceDetailLimitError";
+  }
+}
 
 type CompletedServiceDelegate = Prisma.TransactionClient["completedServiceSnapshot"];
 
@@ -212,8 +225,10 @@ export async function buildCompletedServiceReport(
         ? (prisma.completedServiceSnapshot as CompletedServiceDelegate).findMany({
             where,
             orderBy: [{ closedAt: "asc" }, { id: "asc" }],
+            take: COMPLETED_SERVICE_SAFE_DETAIL_LIMIT + 1,
             select: {
               id: true,
+              conversationId: true,
               protocol: true,
               closedAt: true,
               assignedUserId: true,
@@ -225,6 +240,10 @@ export async function buildCompletedServiceReport(
           })
         : [],
     ]);
+
+  if (detailRaw.length > COMPLETED_SERVICE_SAFE_DETAIL_LIMIT) {
+    throw new CompletedServiceDetailLimitError();
+  }
 
   const { userNameById, departmentNameById, queueNameById } = await loadNameMaps(prisma, params.clientId, {
     userIds: [
@@ -239,6 +258,11 @@ export async function buildCompletedServiceReport(
     ],
     queueIds: detailRaw.map((row) => row.queueId),
   });
+  const contactByConversationId = await loadCompletedServiceContacts(
+    prisma,
+    params.clientId,
+    detailRaw.map((row) => row.conversationId)
+  );
 
   return {
     ok: true,
@@ -282,9 +306,15 @@ export async function buildCompletedServiceReport(
       queueName: queueName(row.queueId, queueNameById),
       closeReason: row.closeReason ?? null,
       closeSource: row.closeSource ?? null,
+      ...(contactByConversationId.get(row.conversationId ?? "") ?? {
+        contactName: null,
+        contactPhone: null,
+        contactUnavailableReason: "not_recorded" as const,
+      }),
     })),
     notes: [
       "Cada atendimento concluido corresponde a um ciclo/protocolo encerrado, contabilizado no momento do fechamento.",
+      "Nome e telefone sao exibidos somente quando vinculados a identidade ativa comprovada; registros anonimizados permanecem indisponiveis.",
       tenantCutoff._min.closedAt
         ? `Dados disponiveis a partir de ${tenantCutoff._min.closedAt.toISOString()}.`
         : "Este indicador ainda nao possui historico disponivel.",
@@ -303,11 +333,13 @@ export function buildCompletedServiceReportCsv(
 ) {
   if (view === "detail") {
     const rows = [
-      ["PROTOCOLO", "DATA/HORA FECHAMENTO", "ATENDENTE", "SETOR", "FILA", "MOTIVO FECHAMENTO", "ORIGEM FECHAMENTO"],
+      ["PROTOCOLO", "DATA/HORA FECHAMENTO", "ATENDENTE", "CONTATO", "TELEFONE", "SETOR", "FILA", "MOTIVO FECHAMENTO", "ORIGEM FECHAMENTO"],
       ...report.details.map((item) => [
         item.protocol,
         item.closedAt,
         item.agentName,
+        item.contactName ?? "Indisponivel",
+        item.contactPhone ?? "Indisponivel",
         item.departmentName,
         item.queueName,
         item.closeReason ?? "",
@@ -326,4 +358,131 @@ export function buildCompletedServiceReportCsv(
           ),
         ];
   return `${rows.map((row) => row.map((cell) => csvCell(cell)).join(",")).join("\n")}\n`;
+}
+
+export function provenHistoricalWhatsappPhone(value: unknown) {
+  const raw = String(value ?? "").trim();
+  if (!raw || isAnonymizedMarker(raw) || /@lid$/i.test(raw)) return null;
+  if (!/^\+?[0-9][0-9\s().-]*$/.test(raw)) return null;
+  const classified = classifyCrmWhatsappIdentity(raw);
+  if (classified.status === "SUPPORTED") return classified.identity.crmCanonicalPhone;
+  if (classified.status === "UNSUPPORTED_INTERNATIONAL") return classified.digits;
+  return null;
+}
+
+export async function loadCompletedServiceContacts(
+  prisma: Prisma.TransactionClient | PrismaClient,
+  clientId: string,
+  conversationIds: Array<string | null>
+) {
+  const ids = Array.from(new Set(conversationIds.filter((id): id is string => Boolean(id))));
+  const result = new Map<string, Pick<CompletedServiceReportDetailRow, "contactName" | "contactPhone" | "contactUnavailableReason">>();
+  if (!ids.length) return result;
+  const conversations = await prisma.conversation.findMany({
+    where: { clientId, id: { in: ids } },
+    select: {
+      id: true,
+      waId: true,
+      waIdCanonical: true,
+      channel: true,
+      provider: true,
+      channelAccountId: true,
+      externalUserHash: true,
+      externalUserRef: true,
+      legacyWaId: true,
+      anonymizedAt: true,
+    },
+  });
+  const identityKey = (value: { channel: string; provider: string; channelAccountId: string; externalUserHash: string }) =>
+    `${value.channel}\u0000${value.provider}\u0000${value.channelAccountId}\u0000${value.externalUserHash}`;
+  const identityTuples = conversations.flatMap((conversation) =>
+    conversation.channel && conversation.provider && conversation.channelAccountId && conversation.externalUserHash
+      ? [{
+          channel: conversation.channel,
+          provider: conversation.provider,
+          channelAccountId: conversation.channelAccountId,
+          externalUserHash: conversation.externalUserHash,
+        }]
+      : []
+  );
+  const identityRows = identityTuples.length
+    ? await prisma.contactChannelIdentity.findMany({
+        where: { clientId, OR: identityTuples },
+        select: {
+          channel: true,
+          provider: true,
+          channelAccountId: true,
+          externalUserHash: true,
+          externalUserRef: true,
+          legacyWaId: true,
+          displayName: true,
+          contact: { select: { name: true, waId: true, operationallyExcludedAt: true } },
+          leads: {
+            where: { tenantId: clientId },
+            select: { name: true, phone: true, waId: true, waIdCanonical: true, externalUserRef: true, legacyWaId: true },
+          },
+        },
+      })
+    : [];
+  const identitiesByKey = new Map<string, typeof identityRows>();
+  for (const identity of identityRows) {
+    const key = identityKey(identity);
+    identitiesByKey.set(key, [...(identitiesByKey.get(key) ?? []), identity]);
+  }
+  for (const conversation of conversations) {
+    const markers = [conversation.waId, conversation.waIdCanonical, conversation.externalUserRef, conversation.legacyWaId];
+    const anonymized = Boolean(conversation.anonymizedAt) || markers.some(isAnonymizedMarker);
+    if (anonymized) {
+      result.set(conversation.id, { contactName: null, contactPhone: null, contactUnavailableReason: "anonymized" });
+      continue;
+    }
+    if (!conversation.channel || !conversation.provider || !conversation.channelAccountId || !conversation.externalUserHash) {
+      result.set(conversation.id, { contactName: null, contactPhone: null, contactUnavailableReason: "not_recorded" });
+      continue;
+    }
+    const identities = identitiesByKey.get(identityKey({
+      channel: conversation.channel,
+      provider: conversation.provider,
+      channelAccountId: conversation.channelAccountId,
+      externalUserHash: conversation.externalUserHash,
+    })) ?? [];
+    if (identities.length !== 1 || identities[0].leads.length > 1) {
+      result.set(conversation.id, { contactName: null, contactPhone: null, contactUnavailableReason: "not_recorded" });
+      continue;
+    }
+    const identity = identities[0];
+    const lead = identity.leads[0] ?? null;
+    const values = [
+      identity.externalUserRef,
+      identity.legacyWaId,
+      identity.displayName,
+      identity.contact?.name,
+      identity.contact?.waId,
+      lead?.name,
+      lead?.phone,
+      lead?.waId,
+      lead?.waIdCanonical,
+      lead?.externalUserRef,
+      lead?.legacyWaId,
+    ];
+    if (identity.contact?.operationallyExcludedAt || values.some(isAnonymizedMarker)) {
+      result.set(conversation.id, { contactName: null, contactPhone: null, contactUnavailableReason: "anonymized" });
+      continue;
+    }
+    const isWhatsapp = conversation.channel.toLowerCase() === "whatsapp";
+    const contactPhone = isWhatsapp
+      ? [lead?.phone, lead?.waIdCanonical, lead?.externalUserRef, identity.externalUserRef, lead?.waId, identity.legacyWaId]
+          .map(provenHistoricalWhatsappPhone)
+          .find((value): value is string => Boolean(value)) ?? null
+      : null;
+    const contactName = [lead?.name, identity.contact?.name, identity.displayName]
+      .map((value) => (typeof value === "string" ? value.trim() : ""))
+      .find(Boolean) ?? null;
+    result.set(conversation.id, {
+      contactName,
+      contactPhone,
+      contactUnavailableReason: contactName || contactPhone ? null : "not_recorded",
+    });
+  }
+  return result;
 }

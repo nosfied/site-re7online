@@ -2,7 +2,8 @@
 
 ## Prioridade funcional CRA-PR — relatórios, automação e medição contratual — 02/12/2026
 
-**`ARCHITECTURAL_PREPARATION / NO FUNCTIONAL CHANGE / PRODUCTION PRESERVED`.**
+**`FUNCTIONAL_IMPLEMENTATION_CANDIDATE / LOCALLY VERIFIED / NOT MERGED / NOT
+DEPLOYED / PRODUCTION PRESERVED`.**
 Por decisão do Owner, CRA-PR ocupa a primeira posição do backlog funcional. A
 próxima frente deve evoluir, nesta ordem, medição contratual/faturamento,
 relatórios de automação, detalhamento por atendente e contato e apresentação
@@ -60,7 +61,47 @@ Salvar PDF**, reutilizando consultas, filtros, templates e estilos existentes.
 Não criar biblioteca, endpoint, worker, fila, serviço externo, armazenamento de
 PDF ou download binário próprio. Resumo e detalhe devem ser explícitos; nenhum
 resultado parcial pode ser apresentado como relatório completo. CSV permanece
-preservado. Esta seção autoriza somente preparação arquitetural/documental.
+preservado.
+
+A candidata funcional de 02/12/2026 implementa as cinco frentes sem schema ou
+migration. A projeção tenant-scoped apresenta WhatsApp como canal funcional e
+remove provedor, identificadores e custos internos de JSON, CSV e impressão,
+preservando consumidores internos. Persiste prospectivamente a escolha aceita do
+primeiro menu de departamentos alcançável após consentimento e nós intermediários,
+vinculada a tenant, conversa e ciclo, com idempotência concorrente e categoria de
+retenção `CRITICAL`; falha do ledger gerencial não interrompe o inbound válido.
+
+Atendimentos concluídos só exibem nome e telefone quando a identidade histórica
+exata do canal está comprovada, inclusive telefones internacionais válidos, sem
+heurística de registro mais recente, LID, UUID ou dado anonimizado. A visão por
+atendente inclui atribuição, atividade e detalhe de protocolo/contato. Exportações
+e impressão usam limite seguro de 5.000 linhas, conferem total estável e unicidade
+entre páginas e negam o recorte em vez de publicar resultado parcial.
+
+Histórico de escolha sem a nova autoridade continua indisponível. Parâmetros
+arbitrários de preço ou moeda enviados pelo tenant não constituem autoridade
+contratual; valores não configurados permanecem explicitamente ausentes. A
+implementação reutiliza HTML/impressão do
+navegador e os endpoints/formatadores existentes. Build frontend e backend,
+regressões do fluxo de chatbot, ledger, retenção e exportação superior a 100
+linhas passaram localmente; as integrações PostgreSQL tenant-scoped seguem como
+gate obrigatório da CI do PR. Não houve consulta ou mutação produtiva, e este
+registro não equivale a integração, implantação ou aceite funcional do Owner.
+
+A revisão R2 fixou a abrangência como produto multitenant: CRA-PR permanece o
+motivador contratual, mas não existe hardcoding de tenant. Duas configurações de
+tenant distintas são exercitadas com isolamento negativo. As rotas tenant de
+custos Meta continuam negadas, enquanto o consumidor interno de alertas de
+limite permanece ativo e deduplicado sem expor custo ou transporte ao tenant.
+Escolhas de departamento só ganham autoridade gerencial depois da confirmação
+do estado operacional; rollback, CAS perdido ou handoff rejeitado não fabricam
+aceite. A identidade dos detalhes atribuídos usa a mesma tupla histórica exata
+dos concluídos, sem LID, UUID, identificador técnico ou dado anonimizado.
+
+As contagens de sessões receptivas e mensagens ativas são evidências técnicas
+dos respectivos ledgers. Sem autoridade contratual específica, sua equivalência
+ao faturamento permanece `not_proven`, e preço permanece `not_configured`; isso
+não bloqueia os relatórios gerenciais independentes nem altera billing.
 
 ## Resiliência Web Session implantada — 01/12/2026
 

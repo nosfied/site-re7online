@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getPrisma } from "../db.js";
 import {
-  evaluateMetaUsageThresholdAlerts,
   getTenantMetaUsageSummary,
   normalizeMetaUsagePolicy,
   shouldBlockByMetaUsage,
 } from "./metaUsageSummary.js";
+import { recordMetaUsageLedgerEvent } from "./metaUsageLedger.js";
 
 const prisma = getPrisma();
 const prefix = `meta-usage-summary-${process.pid}-${Date.now()}`;
@@ -175,18 +175,38 @@ test("summarizes delivered billable usage without PII and leaves sent as pending
   assert.equal(serialized.includes("bodyText"), false);
   assert.equal(serialized.includes("rawPayload"), false);
 
-  const firstAlerts = await evaluateMetaUsageThresholdAlerts({
+  await recordMetaUsageLedgerEvent({
     prisma,
     clientId: client.id,
-    summary,
+    requestId: `${prefix}.operational-alert-consumer`,
+    messageId: `${prefix}.delivered`,
+    input: {
+      source: "campaign",
+      messageKind: "template",
+      templateCategory: "utility",
+      status: "delivered",
+      deliveredAt: "2026-08-02T10:00:00.000Z",
+    },
   });
-  const secondAlerts = await evaluateMetaUsageThresholdAlerts({
+  await recordMetaUsageLedgerEvent({
     prisma,
     clientId: client.id,
-    summary,
+    requestId: `${prefix}.operational-alert-consumer`,
+    messageId: `${prefix}.delivered`,
+    input: {
+      source: "campaign",
+      messageKind: "template",
+      templateCategory: "utility",
+      status: "delivered",
+      deliveredAt: "2026-08-02T10:00:00.000Z",
+    },
   });
-  assert.equal(firstAlerts.created, 3);
-  assert.equal(secondAlerts.created, 0);
+  assert.equal(
+    await prisma.event.count({
+      where: { clientId: client.id, requestId: `${prefix}.operational-alert-consumer` },
+    }),
+    1
+  );
   const events = await prisma.event.findMany({
     where: { clientId: client.id, eventName: { in: ["meta.usage.threshold_reached", "meta.usage.limit_exceeded"] } },
     select: { eventName: true, payloadJson: true },
