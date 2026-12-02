@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildSessionAuditReport } from "./sessionAuditReport.js";
+import { buildSessionAuditReport, SessionAuditExportLimitError } from "./sessionAuditReport.js";
 
 test("session CSV authority can read every row while list pagination remains explicit", async () => {
   const createdAt = new Date("2032-01-01T10:00:00.000Z");
@@ -33,5 +33,21 @@ test("session CSV authority can read every row while list pagination remains exp
   assert.equal(report.total, 137);
   assert.equal(report.items.length, 137);
   assert.equal(report.totalPages, 1);
-  assert.equal(Object.prototype.hasOwnProperty.call(findManyArgs, "take"), false);
+  assert.equal((findManyArgs as Record<string, unknown> | null)?.take, 5_001);
+});
+
+test("session CSV denies a recorte over the safe limit instead of returning a partial file", async () => {
+  const createdAt = new Date("2032-01-01T10:00:00.000Z");
+  const rows = Array.from({ length: 5_001 }, (_, index) => ({
+    id: `session-${index}`, userId: `user-${index}`, createdAt,
+    expiresAt: createdAt, lastSeenAt: createdAt, revokedAt: null, revokeReason: null,
+    user: { id: `user-${index}`, name: `User ${index}`, role: "AGENT" },
+  }));
+  const prisma = { appAuthSession: { count: async () => rows.length, findMany: async () => rows } };
+  await assert.rejects(
+    buildSessionAuditReport(prisma as never, {
+      clientId: "tenant-a", from: createdAt, to: createdAt, exportAll: true,
+    }),
+    SessionAuditExportLimitError
+  );
 });

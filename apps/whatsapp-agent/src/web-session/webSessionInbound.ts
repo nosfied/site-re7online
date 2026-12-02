@@ -3232,7 +3232,8 @@ export async function ingestWebSessionInboundMessage(params: {
             if (event.event === "flow.department_option.accepted") {
               const cycle = getActiveServiceCycle(runtimeConversationState);
               if (cycle) {
-                const persistedChoice = await persistAcceptedDepartmentChoice({
+                try {
+                  const persistedChoice = await persistAcceptedDepartmentChoice({
                   eventDelegate: prisma.event,
                   clientId: params.message.clientId,
                   conversationId: conversation?.id ?? null,
@@ -3243,7 +3244,7 @@ export async function ingestWebSessionInboundMessage(params: {
                   cycle,
                   choice: event,
                 });
-                logger.info({
+                  logger.info({
                   event: persistedChoice.created
                     ? "chatbot.department_choice.persisted"
                     : "chatbot.department_choice.deduped",
@@ -3252,7 +3253,18 @@ export async function ingestWebSessionInboundMessage(params: {
                   provider: "web_session",
                   conversationId: conversation?.id ?? null,
                   requestId,
-                });
+                  });
+                } catch (error) {
+                  logger.error({
+                    event: "chatbot.department_choice.persistence_failed",
+                    message: (error as Error).message,
+                    clientId: params.message.clientId,
+                    provider: "web_session",
+                    conversationId: conversation?.id ?? null,
+                    cycleId: cycle.cycleId,
+                    requestId,
+                  });
+                }
               } else {
                 logger.warn({
                   event: "chatbot.department_choice.not_persisted",

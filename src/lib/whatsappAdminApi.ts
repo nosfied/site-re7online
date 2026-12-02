@@ -396,6 +396,7 @@ export type ConversationReportConversationItem = {
   cycleId: string | null;
   protocol: string;
   waId: string;
+  contactPhone: string | null;
   channel: "whatsapp" | "messenger" | "instagram" | "webchat" | "telegram" | "support" | "unknown";
   channelName: string;
   departmentId: string | null;

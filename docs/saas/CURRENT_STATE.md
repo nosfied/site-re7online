@@ -64,18 +64,24 @@ resultado parcial pode ser apresentado como relatório completo. CSV permanece
 preservado.
 
 A candidata funcional de 02/12/2026 implementa as cinco frentes sem schema ou
-migration: apresenta separadamente conversas operacionais, sessões receptivas,
-mensagens ativas e custos Meta; persiste prospectivamente a primeira escolha
-aceita do menu de departamentos em `Event`, vinculada a tenant, conversa e ciclo,
-com idempotência concorrente e categoria de retenção `CRITICAL`; enriquece
-atendimentos concluídos com nome e telefone somente quando a identidade ativa é
-comprovada; remove identificadores técnicos da apresentação gerencial; e torna a
-impressão completa, carregando todas as páginas de protocolos, sessões,
-satisfação e detalhes. O CSV de sessões deixou de ter teto de 100 registros.
+migration. A projeção tenant-scoped apresenta WhatsApp como canal funcional e
+remove provedor, identificadores e custos internos de JSON, CSV e impressão,
+preservando consumidores internos. Persiste prospectivamente a escolha aceita do
+primeiro menu de departamentos alcançável após consentimento e nós intermediários,
+vinculada a tenant, conversa e ciclo, com idempotência concorrente e categoria de
+retenção `CRITICAL`; falha do ledger gerencial não interrompe o inbound válido.
 
-Histórico de escolha sem a nova autoridade continua indisponível. Valores
-contratuais não configurados permanecem explicitamente ausentes; custo Meta não
-é tratado como preço contratual. A implementação reutiliza HTML/impressão do
+Atendimentos concluídos só exibem nome e telefone quando a identidade histórica
+exata do canal está comprovada, inclusive telefones internacionais válidos, sem
+heurística de registro mais recente, LID, UUID ou dado anonimizado. A visão por
+atendente inclui atribuição, atividade e detalhe de protocolo/contato. Exportações
+e impressão usam limite seguro de 5.000 linhas, conferem total estável e unicidade
+entre páginas e negam o recorte em vez de publicar resultado parcial.
+
+Histórico de escolha sem a nova autoridade continua indisponível. Parâmetros
+arbitrários de preço ou moeda enviados pelo tenant não constituem autoridade
+contratual; valores não configurados permanecem explicitamente ausentes. A
+implementação reutiliza HTML/impressão do
 navegador e os endpoints/formatadores existentes. Build frontend e backend,
 regressões do fluxo de chatbot, ledger, retenção e exportação superior a 100
 linhas passaram localmente; as integrações PostgreSQL tenant-scoped seguem como

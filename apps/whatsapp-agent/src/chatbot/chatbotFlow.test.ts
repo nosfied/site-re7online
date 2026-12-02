@@ -8,6 +8,7 @@ import {
   executeChatbotFlow,
   getChatbotFlowStructureHash,
   getInitialChatbotAwaitingNodeId,
+  getInitialDepartmentMenuNodeIds,
   validateChatbotFlowDefinition,
 } from "./chatbotFlow.js";
 import { executeChatbotFlowWithConsent } from "./chatbotConsentRuntime.js";
@@ -2589,4 +2590,41 @@ test("accepted first department menu choice emits prospective report authority",
   assert.equal(choice.queueId, "queue-1");
   assert.equal(choice.optionLabel, "1. Atendimento");
   assert.match(choice.optionIdentity, /^[a-f0-9]{64}$/);
+});
+
+test("initial department authority follows consent and intermediate nodes but excludes later department menus", () => {
+  const validated = validateChatbotFlowDefinition({
+    start: "consent",
+    nodes: {
+      consent: { type: "consent", purpose: "attendance", textVersion: "v1", message: "Aceite", acceptOption: "1", onAccepted: "intro" },
+      intro: { type: "text", text: "Bem-vindo", next: "profile" },
+      profile: { type: "menu", text: "Perfil", options: [{ label: "Cidadão", next: "departments" }] },
+      departments: { type: "menu", text: "Setor", options: [{ label: "Atendimento", next: "later", departmentId: "department-1", queueId: "queue-1" }] },
+      later: { type: "menu", text: "Outro setor", options: [{ label: "Financeiro", next: "done", departmentId: "department-2", queueId: "queue-2" }] },
+      done: { type: "text", text: "Fim" },
+    },
+  });
+  assert.equal(validated.ok, true);
+  if (!validated.ok) return;
+  assert.deepEqual([...getInitialDepartmentMenuNodeIds(validated.definition)], ["departments"]);
+});
+
+test("department option identity is stable for the same accepted option and changes with its historical definition", () => {
+  function acceptedIdentity(label: string) {
+    const validated = validateChatbotFlowDefinition({
+      start: "departments",
+      nodes: {
+        departments: { type: "menu", text: "Setor", options: [{ label, next: "done", departmentId: "department-1" }] },
+        done: { type: "text", text: "Fim" },
+      },
+    });
+    assert.equal(validated.ok, true);
+    if (!validated.ok) return "";
+    const prompt = executeChatbotFlow({ flowId: "flow", definition: validated.definition, state: makeState(), inboundText: "oi", nowIso: "2032-01-01T10:00:00.000Z" });
+    const accepted = executeChatbotFlow({ flowId: "flow", definition: validated.definition, state: prompt.state, inboundText: "1", nowIso: "2032-01-01T10:01:00.000Z" });
+    const event = accepted.events?.find((item) => item.event === "flow.department_option.accepted");
+    return event?.event === "flow.department_option.accepted" ? event.optionIdentity : "";
+  }
+  assert.equal(acceptedIdentity("Atendimento"), acceptedIdentity("Atendimento"));
+  assert.notEqual(acceptedIdentity("Atendimento"), acceptedIdentity("Atendimento geral"));
 });

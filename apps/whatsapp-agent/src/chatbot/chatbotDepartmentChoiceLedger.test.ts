@@ -47,4 +47,10 @@ test("department choice ledger is tenant scoped and idempotent", async () => {
   assert.equal(records.size, 1);
   const payload = records.values().next().value?.data.payloadJson as Record<string, unknown>;
   assert.equal(payload.cycleId, "cycle-a");
+  const successorCycle = await persistAcceptedDepartmentChoice({
+    ...input,
+    cycle: { cycleId: "cycle-b", protocol: "CVT-B" },
+  });
+  assert.equal(successorCycle.created, true);
+  assert.equal(records.size, 2);
 });

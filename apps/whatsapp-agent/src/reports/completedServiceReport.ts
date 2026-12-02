@@ -1,4 +1,5 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
+import { classifyCrmWhatsappIdentity, isAnonymizedMarker } from "../crm/crmWhatsappIdentity.js";
 
 export type CompletedServiceReportFilters = {
   clientId: string;
@@ -60,6 +61,15 @@ export type CompletedServiceReportResponse = {
   details: CompletedServiceReportDetailRow[];
   notes: string[];
 };
+
+export const COMPLETED_SERVICE_SAFE_DETAIL_LIMIT = 5_000;
+export class CompletedServiceDetailLimitError extends Error {
+  readonly code = "completed_service_detail_limit_exceeded";
+  constructor() {
+    super("completed_service_detail_limit_exceeded");
+    this.name = "CompletedServiceDetailLimitError";
+  }
+}
 
 type CompletedServiceDelegate = Prisma.TransactionClient["completedServiceSnapshot"];
 
@@ -215,6 +225,7 @@ export async function buildCompletedServiceReport(
         ? (prisma.completedServiceSnapshot as CompletedServiceDelegate).findMany({
             where,
             orderBy: [{ closedAt: "asc" }, { id: "asc" }],
+            take: COMPLETED_SERVICE_SAFE_DETAIL_LIMIT + 1,
             select: {
               id: true,
               conversationId: true,
@@ -229,6 +240,10 @@ export async function buildCompletedServiceReport(
           })
         : [],
     ]);
+
+  if (detailRaw.length > COMPLETED_SERVICE_SAFE_DETAIL_LIMIT) {
+    throw new CompletedServiceDetailLimitError();
+  }
 
   const { userNameById, departmentNameById, queueNameById } = await loadNameMaps(prisma, params.clientId, {
     userIds: [
@@ -345,14 +360,14 @@ export function buildCompletedServiceReportCsv(
   return `${rows.map((row) => row.map((cell) => csvCell(cell)).join(",")).join("\n")}\n`;
 }
 
-function isAnonymizedMarker(value: unknown) {
-  const normalized = String(value ?? "").trim().toLowerCase();
-  return normalized.startsWith("anon:") || normalized.startsWith("hash:anon:") || normalized.includes("usuario anonimizado");
-}
-
-function provenBrazilPhone(value: unknown) {
-  const digits = String(value ?? "").replace(/\D/g, "");
-  return /^55\d{10,11}$/.test(digits) ? digits : null;
+export function provenHistoricalWhatsappPhone(value: unknown) {
+  const raw = String(value ?? "").trim();
+  if (!raw || isAnonymizedMarker(raw) || /@lid$/i.test(raw)) return null;
+  if (!/^\+?[0-9][0-9\s().-]*$/.test(raw)) return null;
+  const classified = classifyCrmWhatsappIdentity(raw);
+  if (classified.status === "SUPPORTED") return classified.identity.crmCanonicalPhone;
+  if (classified.status === "UNSUPPORTED_INTERNATIONAL") return classified.digits;
+  return null;
 }
 
 async function loadCompletedServiceContacts(
@@ -365,38 +380,104 @@ async function loadCompletedServiceContacts(
   if (!ids.length) return result;
   const conversations = await prisma.conversation.findMany({
     where: { clientId, id: { in: ids } },
-    select: { id: true, waId: true, waIdCanonical: true, channel: true, anonymizedAt: true },
+    select: {
+      id: true,
+      waId: true,
+      waIdCanonical: true,
+      channel: true,
+      provider: true,
+      channelAccountId: true,
+      externalUserHash: true,
+      externalUserRef: true,
+      legacyWaId: true,
+      anonymizedAt: true,
+    },
   });
-  const identities = Array.from(new Set(conversations.flatMap((row) => [row.waId, row.waIdCanonical].filter((value): value is string => Boolean(value)))));
-  const leads = identities.length
-    ? await prisma.lead.findMany({
-        where: {
-          tenantId: clientId,
-          OR: [{ waId: { in: identities } }, { waIdCanonical: { in: identities } }],
+  const identityKey = (value: { channel: string; provider: string; channelAccountId: string; externalUserHash: string }) =>
+    `${value.channel}\u0000${value.provider}\u0000${value.channelAccountId}\u0000${value.externalUserHash}`;
+  const identityTuples = conversations.flatMap((conversation) =>
+    conversation.channel && conversation.provider && conversation.channelAccountId && conversation.externalUserHash
+      ? [{
+          channel: conversation.channel,
+          provider: conversation.provider,
+          channelAccountId: conversation.channelAccountId,
+          externalUserHash: conversation.externalUserHash,
+        }]
+      : []
+  );
+  const identityRows = identityTuples.length
+    ? await prisma.contactChannelIdentity.findMany({
+        where: { clientId, OR: identityTuples },
+        select: {
+          channel: true,
+          provider: true,
+          channelAccountId: true,
+          externalUserHash: true,
+          externalUserRef: true,
+          legacyWaId: true,
+          displayName: true,
+          contact: { select: { name: true, waId: true, operationallyExcludedAt: true } },
+          leads: {
+            where: { tenantId: clientId },
+            select: { name: true, phone: true, waId: true, waIdCanonical: true, externalUserRef: true, legacyWaId: true },
+          },
         },
-        orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
-        select: { waId: true, waIdCanonical: true, name: true, phone: true, channel: true },
       })
     : [];
+  const identitiesByKey = new Map<string, typeof identityRows>();
+  for (const identity of identityRows) {
+    const key = identityKey(identity);
+    identitiesByKey.set(key, [...(identitiesByKey.get(key) ?? []), identity]);
+  }
   for (const conversation of conversations) {
-    const markers = [conversation.waId, conversation.waIdCanonical];
+    const markers = [conversation.waId, conversation.waIdCanonical, conversation.externalUserRef, conversation.legacyWaId];
     const anonymized = Boolean(conversation.anonymizedAt) || markers.some(isAnonymizedMarker);
     if (anonymized) {
       result.set(conversation.id, { contactName: null, contactPhone: null, contactUnavailableReason: "anonymized" });
       continue;
     }
-    const lead = leads.find((candidate) =>
-      [candidate.waId, candidate.waIdCanonical].some((identity) => identity && markers.includes(identity))
-    );
-    if (!lead || [lead.waId, lead.waIdCanonical, lead.name, lead.phone].some(isAnonymizedMarker)) {
-      result.set(conversation.id, { contactName: null, contactPhone: null, contactUnavailableReason: lead ? "anonymized" : "not_recorded" });
+    if (!conversation.channel || !conversation.provider || !conversation.channelAccountId || !conversation.externalUserHash) {
+      result.set(conversation.id, { contactName: null, contactPhone: null, contactUnavailableReason: "not_recorded" });
       continue;
     }
-    const isWhatsapp = (conversation.channel ?? lead.channel ?? "whatsapp").toLowerCase() === "whatsapp";
+    const identities = identitiesByKey.get(identityKey({
+      channel: conversation.channel,
+      provider: conversation.provider,
+      channelAccountId: conversation.channelAccountId,
+      externalUserHash: conversation.externalUserHash,
+    })) ?? [];
+    if (identities.length !== 1 || identities[0].leads.length > 1) {
+      result.set(conversation.id, { contactName: null, contactPhone: null, contactUnavailableReason: "not_recorded" });
+      continue;
+    }
+    const identity = identities[0];
+    const lead = identity.leads[0] ?? null;
+    const values = [
+      identity.externalUserRef,
+      identity.legacyWaId,
+      identity.displayName,
+      identity.contact?.name,
+      identity.contact?.waId,
+      lead?.name,
+      lead?.phone,
+      lead?.waId,
+      lead?.waIdCanonical,
+      lead?.externalUserRef,
+      lead?.legacyWaId,
+    ];
+    if (identity.contact?.operationallyExcludedAt || values.some(isAnonymizedMarker)) {
+      result.set(conversation.id, { contactName: null, contactPhone: null, contactUnavailableReason: "anonymized" });
+      continue;
+    }
+    const isWhatsapp = conversation.channel.toLowerCase() === "whatsapp";
     const contactPhone = isWhatsapp
-      ? provenBrazilPhone(lead.phone) ?? provenBrazilPhone(lead.waIdCanonical) ?? provenBrazilPhone(lead.waId)
+      ? [lead?.phone, lead?.waIdCanonical, lead?.externalUserRef, identity.externalUserRef, lead?.waId, identity.legacyWaId]
+          .map(provenHistoricalWhatsappPhone)
+          .find((value): value is string => Boolean(value)) ?? null
       : null;
-    const contactName = typeof lead.name === "string" && lead.name.trim() ? lead.name.trim() : null;
+    const contactName = [lead?.name, identity.contact?.name, identity.displayName]
+      .map((value) => (typeof value === "string" ? value.trim() : ""))
+      .find(Boolean) ?? null;
     result.set(conversation.id, {
       contactName,
       contactPhone,

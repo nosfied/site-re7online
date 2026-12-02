@@ -15,7 +15,6 @@ import {
   AppApiError,
   AppCompletedServiceReport,
   AppActiveMessageBillingReport,
-  AppMetaUsageMonthlyReport,
   AppReceptiveSessionMonthlyReport,
   AppSession,
   AppSessionAuditReport,
@@ -27,13 +26,11 @@ import {
   exportAppSessionAuditReportCsv,
   exportAppSatisfactionReportCsv,
   downloadAppActiveMessageBillingReportCsv,
-  downloadAppMetaUsageMonthlyReportCsv,
   downloadAppReceptiveSessionMonthlyReportCsv,
   fetchAppActiveMessageBillingReport,
   fetchAppCompletedServiceReport,
   fetchAppConversationReport,
   fetchAppDepartments,
-  fetchAppMetaUsageMonthlyReport,
   fetchAppReceptiveSessionMonthlyReport,
   fetchAppRetentionConfig,
   fetchAppSatisfactionReport,
@@ -76,6 +73,7 @@ const SESSION_STARTED_AT_FILTER_COPY =
   "Este relatório considera a data e hora de início da sessão. Uma sessão iniciada antes do período selecionado não será exibida, mesmo que continue aberta.";
 const SESSION_AUDIT_DISCLAIMER_COPY =
   "Sessões refletem autenticação e atividade observada. Não representam controle de jornada.";
+const REPORT_PRINT_SAFE_ROW_LIMIT = 5_000;
 
 type ReportsTab = "overview" | "conversations" | "sla" | "agents" | "satisfaction" | "sessions" | "measurement" | "exports";
 
@@ -488,7 +486,6 @@ export default function AppReportsPage() {
   const [tenant, setTenant] = useState<AppTenantSummary | null>(null);
   const [activeTab, setActiveTab] = useState<ReportsTab>("overview");
   const [billingMonth, setBillingMonth] = useState(() => new Date().toISOString().slice(0, 7));
-  const [metaUsageReport, setMetaUsageReport] = useState<AppMetaUsageMonthlyReport | null>(null);
   const [receptiveSessionReport, setReceptiveSessionReport] = useState<AppReceptiveSessionMonthlyReport | null>(null);
   const [activeMessageReport, setActiveMessageReport] = useState<AppActiveMessageBillingReport | null>(null);
   const [measurementLoading, setMeasurementLoading] = useState(false);
@@ -576,16 +573,14 @@ export default function AppReportsPage() {
     let cancelled = false;
     setMeasurementLoading(true);
     Promise.allSettled([
-      fetchAppMetaUsageMonthlyReport(session, billingMonth),
       fetchAppReceptiveSessionMonthlyReport(session, billingMonth),
       fetchAppActiveMessageBillingReport(session, billingMonth),
-    ]).then(([metaResult, receptiveResult, activeResult]) => {
+    ]).then(([receptiveResult, activeResult]) => {
       if (cancelled) return;
-      setMetaUsageReport(metaResult.status === "fulfilled" ? metaResult.value : null);
       setReceptiveSessionReport(receptiveResult.status === "fulfilled" ? receptiveResult.value : null);
       setActiveMessageReport(activeResult.status === "fulfilled" ? activeResult.value : null);
-      const rejected = [metaResult, receptiveResult, activeResult].filter((item) => item.status === "rejected");
-      if (rejected.length === 3) {
+      const rejected = [receptiveResult, activeResult].filter((item) => item.status === "rejected");
+      if (rejected.length === 2) {
         const typed = (rejected[0] as PromiseRejectedResult).reason as AppApiError;
         if (typed.status === 401) handleUnauthorized();
         else setError(getAppErrorUxMessage({ ...typed, fallback: "Não foi possível carregar a medição do período." }));
@@ -990,20 +985,18 @@ export default function AppReportsPage() {
     }
   };
 
-  const handleMeasurementExport = async (kind: "meta" | "receptive" | "active") => {
+  const handleMeasurementExport = async (kind: "receptive" | "active") => {
     if (!session) return;
     setMeasurementExporting(kind);
     setError(null);
     try {
-      const download = kind === "meta"
-        ? await downloadAppMetaUsageMonthlyReportCsv(session, billingMonth)
-        : kind === "receptive"
+      const download = kind === "receptive"
           ? await downloadAppReceptiveSessionMonthlyReportCsv(session, billingMonth)
           : await downloadAppActiveMessageBillingReportCsv(session, billingMonth);
       const url = URL.createObjectURL(download.blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = download.fileName ?? `${kind === "meta" ? "meta-usage" : kind === "receptive" ? "receptive-sessions" : "active-messages"}-${billingMonth}.csv`;
+      anchor.download = download.fileName ?? `${kind === "receptive" ? "receptive-sessions" : "active-messages"}-${billingMonth}.csv`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
@@ -1055,9 +1048,12 @@ export default function AppReportsPage() {
           page: 1,
           limit: 100,
         });
+        if (first.total > REPORT_PRINT_SAFE_ROW_LIMIT) {
+          throw new Error("session_print_limit_exceeded");
+        }
         const pages = [first];
         for (let page = 2; page <= first.totalPages; page += 1) {
-          pages.push(await fetchAppSessionAuditReport(session, {
+          const nextPage = await fetchAppSessionAuditReport(session, {
             from: sessionFromIso,
             to: sessionToIso,
             userId: sessionUserId || null,
@@ -1066,9 +1062,15 @@ export default function AppReportsPage() {
             departmentId: isAdminRole(session.user.role) || isSupervisorRole(session.user.role) ? departmentId || null : null,
             page,
             limit: 100,
-          }));
+          });
+          if (nextPage.total !== first.total) throw new Error("session_print_snapshot_changed");
+          pages.push(nextPage);
         }
-        completeSessionReport = { ...first, page: 1, limit: Math.max(first.total, 1), totalPages: 1, items: pages.flatMap((item) => item.items) };
+        const sessionRows = pages.flatMap((item) => item.items);
+        if (sessionRows.length !== first.total || new Set(sessionRows.map((item) => item.id)).size !== sessionRows.length) {
+          throw new Error("session_print_incomplete");
+        }
+        completeSessionReport = { ...first, page: 1, limit: Math.max(first.total, 1), totalPages: 1, items: sessionRows };
       }
       if (reportFrom && reportTo) {
         const firstSatisfaction = await fetchAppSatisfactionReport(session, {
@@ -1080,9 +1082,12 @@ export default function AppReportsPage() {
           page: 1,
           limit: 100,
         });
+        if (firstSatisfaction.total > REPORT_PRINT_SAFE_ROW_LIMIT) {
+          throw new Error("satisfaction_print_limit_exceeded");
+        }
         const satisfactionPages = [firstSatisfaction];
         for (let page = 2; page <= firstSatisfaction.totalPages; page += 1) {
-          satisfactionPages.push(await fetchAppSatisfactionReport(session, {
+          const nextPage = await fetchAppSatisfactionReport(session, {
             from: reportFrom,
             to: reportTo,
             channel: channel || null,
@@ -1090,9 +1095,18 @@ export default function AppReportsPage() {
             departmentId: isAdminRole(session.user.role) || isSupervisorRole(session.user.role) ? departmentId || null : null,
             page,
             limit: 100,
-          }));
+          });
+          if (nextPage.total !== firstSatisfaction.total) throw new Error("satisfaction_print_snapshot_changed");
+          satisfactionPages.push(nextPage);
         }
-        completeSatisfactionReport = { ...firstSatisfaction, page: 1, limit: Math.max(firstSatisfaction.total, 1), totalPages: 1, rows: satisfactionPages.flatMap((item) => item.rows) };
+        const satisfactionRows = satisfactionPages.flatMap((item) => item.rows);
+        if (
+          satisfactionRows.length !== firstSatisfaction.total ||
+          new Set(satisfactionRows.map((item) => item.surveyId)).size !== satisfactionRows.length
+        ) {
+          throw new Error("satisfaction_print_incomplete");
+        }
+        completeSatisfactionReport = { ...firstSatisfaction, page: 1, limit: Math.max(firstSatisfaction.total, 1), totalPages: 1, rows: satisfactionRows };
         completeCompletedServiceReport = await fetchAppCompletedServiceReport(session, {
           from: reportFrom,
           to: reportTo,
@@ -1248,9 +1262,8 @@ export default function AppReportsPage() {
     const measurementRows = printTableRows(
       [
         ["Conversas operacionais", report.totalConversations, "Autoridade operacional do período"],
-        ["Sessões receptivas Meta", receptiveSessionReport?.summary.sessionCount ?? "Indisponível", "Janelas receptivas de 24h"],
+        ["Sessões receptivas do WhatsApp", receptiveSessionReport?.summary.sessionCount ?? "Indisponível", "Janelas receptivas de 24h"],
         ["Mensagens ativas faturáveis", activeMessageReport?.summary.billableDelivered ?? "Indisponível", "Delivery/read confirmado"],
-        ["Custo Meta estimado", metaUsageReport ? `US$ ${metaUsageReport.summary.deliveredEstimatedCostUsd.toFixed(4)}` : "Indisponível", "Não é valor contratual"],
         ["Valor contratual receptivo", receptiveSessionReport?.total ?? "Não configurado", "Não inferido"],
         ["Valor contratual ativo", activeMessageReport?.summary.total ?? "Não configurado", "Não inferido"],
       ],
@@ -1433,10 +1446,10 @@ export default function AppReportsPage() {
             <section class="section">
               <div class="section-header">
                 <h2>Medição</h2>
-                <p class="section-description">Autoridades independentes de operação, sessões receptivas, mensagens ativas e custo Meta para ${escapeHtml(billingMonth)}.</p>
+                <p class="section-description">Autoridades independentes de operação, sessões receptivas e mensagens ativas para ${escapeHtml(billingMonth)}.</p>
               </div>
               <table><thead><tr><th>Indicador</th><th>Valor</th><th>Autoridade</th></tr></thead><tbody>${measurementRows}</tbody></table>
-              <div class="note">Valores contratuais ausentes não são inferidos. Custo Meta permanece separado da cobrança contratual.</div>
+              <div class="note">Valores contratuais ausentes não são inferidos.</div>
             </section>
 
             <section class="section">
@@ -1462,7 +1475,7 @@ export default function AppReportsPage() {
             </section>
 
             <footer class="footer">
-              Converta - relatório operacional interno. Gerado para ${escapeHtml(tenantName)} em ${escapeHtml(htmlGeneratedAt)}. Custos Meta são estimativos; valores contratuais somente são exibidos quando autorizados na origem.
+              Converta - relatório gerencial do tenant. Gerado para ${escapeHtml(tenantName)} em ${escapeHtml(htmlGeneratedAt)}. Valores contratuais somente são exibidos quando autorizados na origem.
             </footer>
           </main>
         </body>
@@ -1954,6 +1967,29 @@ export default function AppReportsPage() {
               />
             </ReportSection>
             <ReportSection
+              title="Conversas atribuídas — detalhamento"
+              description="Protocolos e contatos vinculados aos atendentes no recorte atual; contatos sem identidade telefônica comprovada permanecem indisponíveis."
+            >
+              {report?.conversations?.some((item) => item.assignedUserIds.length > 0) ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[960px] text-sm">
+                    <thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Protocolo</th><th className="px-3 py-2">Contato</th><th className="px-3 py-2">Atendente(s)</th><th className="px-3 py-2">Canal</th><th className="px-3 py-2">Início</th></tr></thead>
+                    <tbody>{report.conversations
+                      .filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId)))
+                      .map((item) => (
+                        <tr key={`assigned:${item.conversationId}:${item.cycleId ?? item.startedAt}`} className="border-t border-white/10">
+                          <td className="px-3 py-2 font-mono text-xs">{item.protocol}</td>
+                          <td className="px-3 py-2">{item.contactPhone ?? "Indisponível"}</td>
+                          <td className="px-3 py-2">{item.assignedUserIds.map((id) => userNameById.get(id) ?? "Usuário removido").join(", ")}</td>
+                          <td className="px-3 py-2">{item.channelName}</td>
+                          <td className="px-3 py-2">{formatDateTime(item.startedAt)}</td>
+                        </tr>
+                      ))}</tbody>
+                  </table>
+                </div>
+              ) : <EmptyState>Nenhuma conversa atribuída detalhada no período selecionado.</EmptyState>}
+            </ReportSection>
+            <ReportSection
               title="Atendimentos concluídos por setor e atendente"
               description="Usa setor e atendente registrados no snapshot de fechamento; mudanças posteriores da conversa não alteram esta leitura."
             >
@@ -2319,9 +2355,9 @@ export default function AppReportsPage() {
           <>
             <section className="report-section flex flex-col gap-3 rounded-lg border border-white/10 bg-white/5 p-4 md:flex-row md:items-end md:justify-between">
               <div>
-                <h2 className="text-sm font-semibold text-white">Medição contratual e de plataforma</h2>
+                <h2 className="text-sm font-semibold text-white">Medição contratual</h2>
                 <p className="mt-1 max-w-3xl text-xs leading-relaxed text-white/55">
-                  Mantém separadas conversas operacionais, sessões receptivas Meta, mensagens ativas faturáveis e custos estimados da Meta. Valores contratuais só aparecem quando há preço explicitamente autorizado na autoridade de origem.
+                  Mantém separadas conversas operacionais, sessões receptivas do WhatsApp e mensagens ativas faturáveis. Valores contratuais só aparecem quando há preço autorizado na autoridade de origem.
                 </p>
               </div>
               <label className="text-xs text-white/65">
@@ -2337,13 +2373,11 @@ export default function AppReportsPage() {
             {measurementLoading ? <p className="text-sm text-white/65">Carregando autoridades de medição...</p> : null}
             <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <KpiCard label="Conversas operacionais" value={report?.totalConversations ?? "-"} tone="info" detail="Recorte operacional selecionado acima." />
-              <KpiCard label="Sessões receptivas Meta" value={receptiveSessionReport?.summary.sessionCount ?? "-"} tone="neutral" detail="Janelas receptivas de 24h registradas." />
+              <KpiCard label="Sessões receptivas do WhatsApp" value={receptiveSessionReport?.summary.sessionCount ?? "-"} tone="neutral" detail="Janelas receptivas de 24h registradas." />
               <KpiCard label="Mensagens ativas faturáveis" value={activeMessageReport?.summary.billableDelivered ?? "-"} tone="neutral" detail="Delivery/read confirmado na autoridade existente." />
-              <KpiCard label="Custo Meta estimado" value={metaUsageReport ? `US$ ${metaUsageReport.summary.deliveredEstimatedCostUsd.toFixed(4)}` : "-"} tone="warn" detail="Estimativa Meta, separada do valor contratual." />
             </section>
-            <div className="grid gap-4 xl:grid-cols-3">
+            <div className="grid gap-4 xl:grid-cols-2">
               {[
-                { kind: "meta" as const, title: "Uso e custo Meta", report: metaUsageReport, detail: metaUsageReport ? `${metaUsageReport.summary.deliveredBillableCount} entregas faturáveis estimadas` : "Autoridade indisponível" },
                 { kind: "receptive" as const, title: "Sessões receptivas", report: receptiveSessionReport, detail: receptiveSessionReport ? `${receptiveSessionReport.summary.sessionCount} sessões · valor contratual ${receptiveSessionReport.total === null ? "não configurado" : receptiveSessionReport.total}` : "Autoridade indisponível" },
                 { kind: "active" as const, title: "Mensagens ativas", report: activeMessageReport, detail: activeMessageReport ? `${activeMessageReport.summary.billableDelivered} unidades · valor contratual ${activeMessageReport.summary.total ?? "não configurado"}` : "Autoridade indisponível" },
               ].map((item) => (
@@ -2361,20 +2395,20 @@ export default function AppReportsPage() {
                 </section>
               ))}
             </div>
-            <ReportSection title="Campanhas e mensagens ativas" description="Detalhamento pelas autoridades de campanha e entrega; custos Meta e valores contratuais permanecem separados.">
+            <ReportSection title="Campanhas e mensagens ativas" description="Detalhamento pelas autoridades de campanha e entrega, sem expor identificadores ou custos internos de provedor.">
               {activeMessageReport?.rows.length ? (
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[900px] text-sm">
-                    <thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Campanha</th><th className="px-3 py-2">Template</th><th className="px-3 py-2">Categoria</th><th className="px-3 py-2 text-right">Processadas</th><th className="px-3 py-2 text-right">Entregues</th><th className="px-3 py-2 text-right">Faturáveis</th><th className="px-3 py-2 text-right">Custo Meta estimado</th><th className="px-3 py-2 text-right">Valor contratual</th></tr></thead>
+                    <thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Campanha</th><th className="px-3 py-2">Template</th><th className="px-3 py-2">Categoria</th><th className="px-3 py-2 text-right">Processadas</th><th className="px-3 py-2 text-right">Entregues</th><th className="px-3 py-2 text-right">Faturáveis</th><th className="px-3 py-2 text-right">Valor contratual</th></tr></thead>
                     <tbody>{activeMessageReport.rows.map((item) => (
-                      <tr key={item.campaignId} className="border-t border-white/10"><td className="px-3 py-2">{item.campaignName}</td><td className="px-3 py-2">{item.template}</td><td className="px-3 py-2">{item.category ?? "Não classificada"}</td><td className="px-3 py-2 text-right">{item.processed}</td><td className="px-3 py-2 text-right">{item.delivered + item.read}</td><td className="px-3 py-2 text-right">{item.billableDelivered}</td><td className="px-3 py-2 text-right">{item.metaEstimatedCostUsd ? `US$ ${item.metaEstimatedCostUsd}` : "Indisponível"}</td><td className="px-3 py-2 text-right">{item.total ?? "Não configurado"}</td></tr>
+                      <tr key={`${item.campaignName}:${item.template}`} className="border-t border-white/10"><td className="px-3 py-2">{item.campaignName}</td><td className="px-3 py-2">{item.template}</td><td className="px-3 py-2">{item.category ?? "Não classificada"}</td><td className="px-3 py-2 text-right">{item.processed}</td><td className="px-3 py-2 text-right">{item.delivered + item.read}</td><td className="px-3 py-2 text-right">{item.billableDelivered}</td><td className="px-3 py-2 text-right">{item.total ?? "Não configurado"}</td></tr>
                     ))}</tbody>
                   </table>
                 </div>
               ) : <EmptyState>Nenhuma unidade de mensagem ativa disponível para o mês selecionado.</EmptyState>}
             </ReportSection>
             <section className="report-info-panel rounded-lg border border-amber-300/20 bg-amber-500/10 p-3 text-sm text-amber-50">
-              Nenhuma política de billing foi alterada. Preços ausentes não são inferidos, e custo Meta não é tratado como valor contratual da Converta.
+              Nenhuma política de billing foi alterada. Preços ausentes não são inferidos.
             </section>
           </>
         ) : null}

@@ -151,6 +151,21 @@ evoluindo o estado vivo. Ausência de autoridade, retorno incompatível, risco d
 quebra de isolamento ou restauração histórica indevida bloqueia a promoção. Testes de
 deploy não podem fabricar mutações em conversas produtivas para produzir evidência.
 
+## Neutralidade gerencial permanente do transporte WhatsApp
+
+Relatórios e exportações apresentados a usuários de tenant, inclusive perfis
+`ADMIN` e `SUPERVISOR`, tratam WhatsApp como canal funcional único. Esses perfis
+não equivalem à administração interna da Re7. JSON, CSV e impressão tenant-scoped
+não expõem provedor, modo híbrido, fallback, identificadores técnicos, custos do
+provedor ou detalhes de medição interna.
+
+Essa neutralidade é somente de apresentação e não altera seleção de transporte,
+janelas Meta, fallback, billing, campanhas, chatbot, Inbox ou configurações do
+tenant. Autoridades internas continuam disponíveis a consumidores internos
+autenticados, e canais funcionalmente distintos permanecem separados. Agregações
+não podem somar duas vezes a mesma operação só porque existem evidências de mais
+de um transporte.
+
 ## Qualificação do procedimento antes de produção
 
 Os princípios também se aplicam ao próprio control plane. Antes de recomendar uma

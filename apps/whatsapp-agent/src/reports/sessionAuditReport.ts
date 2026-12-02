@@ -49,6 +49,15 @@ export type SessionAuditReportResponse = {
 
 const MAX_LIMIT = 100;
 const DEFAULT_LIMIT = 25;
+export const SESSION_AUDIT_SAFE_EXPORT_LIMIT = 5_000;
+
+export class SessionAuditExportLimitError extends Error {
+  readonly code = "session_audit_export_limit_exceeded";
+  constructor(readonly total: number) {
+    super(`session_audit_export_limit_exceeded:${total}`);
+    this.name = "SessionAuditExportLimitError";
+  }
+}
 
 export function normalizeSessionAuditStatus(input: unknown): SessionAuditStatus | null {
   const value = String(input ?? "").trim().toUpperCase();
@@ -139,13 +148,13 @@ export async function buildSessionAuditReport(
   const limit = normalizeLimit(params.limit);
   const now = new Date();
   const where = buildWhere(params, now);
-  const [total, sessions] = await Promise.all([
+  const [countedTotal, sessions] = await Promise.all([
     prisma.appAuthSession.count({ where }),
     prisma.appAuthSession.findMany({
       where,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: params.exportAll ? 0 : (page - 1) * limit,
-      ...(params.exportAll ? {} : { take: limit }),
+      ...(params.exportAll ? { take: SESSION_AUDIT_SAFE_EXPORT_LIMIT + 1 } : { take: limit }),
       select: {
         id: true,
         userId: true,
@@ -164,6 +173,10 @@ export async function buildSessionAuditReport(
       },
     }),
   ]);
+  if (params.exportAll && sessions.length > SESSION_AUDIT_SAFE_EXPORT_LIMIT) {
+    throw new SessionAuditExportLimitError(Math.max(countedTotal, sessions.length));
+  }
+  const total = params.exportAll ? sessions.length : countedTotal;
   const items = sessions.map((session): SessionAuditReportItem => {
     const effectiveExpiresAt = getEffectiveAppAuthSessionExpiresAt({
       createdAt: session.createdAt,

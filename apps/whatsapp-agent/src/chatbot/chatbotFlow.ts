@@ -217,6 +217,35 @@ export function getInitialChatbotAwaitingNodeId(definition: ChatbotFlowDefinitio
   return nodeId;
 }
 
+/** Finds the first department-selection menus on every reachable branch. */
+export function getInitialDepartmentMenuNodeIds(definition: ChatbotFlowDefinition) {
+  const result = new Set<string>();
+  const pending = [definition.start];
+  const visited = new Set<string>();
+  while (pending.length > 0 && visited.size < Object.keys(definition.nodes).length + 1) {
+    const nodeId = pending.shift();
+    if (!nodeId || visited.has(nodeId)) continue;
+    visited.add(nodeId);
+    const node = definition.nodes[nodeId];
+    if (!node) continue;
+    if (node.type === "menu" && node.options.some((option) => Boolean(option.departmentId))) {
+      result.add(nodeId);
+      continue;
+    }
+    if (node.type === "text") {
+      if (node.next) pending.push(node.next);
+    } else if (node.type === "capture") {
+      pending.push(node.next);
+    } else if (node.type === "consent") {
+      pending.push(node.onAccepted);
+      if (node.onDeclined) pending.push(node.onDeclined);
+    } else if (node.type === "menu") {
+      for (const option of node.options) pending.push(option.next);
+    }
+  }
+  return result;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -2087,8 +2116,8 @@ export function executeChatbotFlow(params: {
 
   const selectedOption = visibleOptions[selectedOptionIndex]!;
   const events: ChatbotExecutionEvent[] = [];
-  const firstAwaitingNodeId = getInitialChatbotAwaitingNodeId(params.definition);
-  if (params.state.chatbotNodeId === firstAwaitingNodeId && selectedOption.departmentId) {
+  const initialDepartmentMenuNodeIds = getInitialDepartmentMenuNodeIds(params.definition);
+  if (initialDepartmentMenuNodeIds.has(params.state.chatbotNodeId) && selectedOption.departmentId) {
     events.push({
       event: "flow.department_option.accepted",
       flowId: params.flowId,

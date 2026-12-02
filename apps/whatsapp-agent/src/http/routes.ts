@@ -282,23 +282,20 @@ import {
 } from "../training/trainingContentAdmin.js";
 import { buildMetaCostPreview, type MetaCostPreviewInput } from "../billing/metaUsagePreview.js";
 import {
-  buildMonthlyMetaUsageCsv,
-  buildMonthlyMetaUsageCsvFileName,
-  buildMonthlyMetaUsageReport,
-} from "../billing/metaUsageReport.js";
-import {
-  buildActiveMessageBillingCsv,
   buildActiveMessageBillingReport,
   parseActiveMessageBillingMonth,
 } from "../billing/activeMessageBillingReport.js";
 import {
-  buildMonthlyReceptiveSessionCsv,
   buildMonthlyReceptiveSessionCsvFileName,
   buildMonthlyReceptiveSessionReport,
-  parseReceptiveSessionUnitPrice,
 } from "../billing/receptiveSessionReport.js";
 import {
-  evaluateMetaUsageThresholdAlerts,
+  buildTenantActiveMessageCsv,
+  buildTenantReceptiveSessionCsv,
+  projectTenantActiveMessageReport,
+  projectTenantReceptiveSessionReport,
+} from "../reports/tenantBillingReportProjection.js";
+import {
   getTenantMetaUsageSummary,
   parseMetaUsageMonth,
   resolveTenantMetaUsagePolicy,
@@ -648,10 +645,13 @@ import {
   buildSessionAuditReport,
   normalizeSessionAuditRole,
   normalizeSessionAuditStatus,
+  SessionAuditExportLimitError,
 } from "../reports/sessionAuditReport.js";
 import {
   buildCompletedServiceReport,
   buildCompletedServiceReportCsv,
+  CompletedServiceDetailLimitError,
+  provenHistoricalWhatsappPhone,
 } from "../reports/completedServiceReport.js";
 import {
   closeRealtimeConnectionsForClientSupport,
@@ -13366,6 +13366,10 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         assignedUserId: reportScope.requestedUserId,
       });
     } catch (error) {
+      if (error instanceof CompletedServiceDetailLimitError) {
+        json(res, 413, httpError(error.code, "O recorte excede o limite seguro de 5.000 atendimentos detalhados. Reduza o período ou aplique filtros."));
+        return;
+      }
       logger.error({
         event: "app.reports.completed_services.error",
         message: (error as Error).message,
@@ -13547,6 +13551,10 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         filterStatus: status,
       });
     } catch (error) {
+      if (error instanceof SessionAuditExportLimitError) {
+        json(res, 413, httpError(error.code, "O recorte excede o limite seguro de 5.000 sessões. Reduza o período ou aplique filtros antes de exportar."));
+        return;
+      }
       logger.error({
         event: "app.reports.sessions_export.error",
         message: (error as Error).message,
@@ -15967,7 +15975,6 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
   }
 
   if (req.method === "GET" && pathname === "/app/usage/meta/summary") {
-    const prisma = getPrisma();
     const clientAuth = requireClientAuth(req, res);
     if (!clientAuth) return;
     try {
@@ -15975,32 +15982,10 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         json(res, 403, httpError("forbidden", "Forbidden"));
         return;
       }
-      const month = parseMetaUsageMonth(typeof query.month === "string" ? query.month : null);
-      if (!month) {
-        json(res, 400, httpError("invalid_month", "Month must use YYYY-MM format"));
-        return;
-      }
-      const client = await getScopedClientById(prisma, clientAuth.clientId);
-      if (!client) {
-        json(res, 404, httpError("client_not_found", "Client not found"));
-        return;
-      }
-      if (client.status !== "ACTIVE") {
-        json(res, 403, httpError("client_inactive", "Client inactive"));
-        return;
-      }
-      const summary = await getTenantMetaUsageSummary({
-        prisma,
-        clientId: client.id,
-        tenantKey: client.clientKey,
-        month,
-      });
-      const alerts = await evaluateMetaUsageThresholdAlerts({
-        prisma,
-        clientId: client.id,
-        summary,
-      });
-      json(res, 200, { ok: true, summary, alerts });
+      json(res, 403, httpError(
+        "internal_provider_costs_forbidden",
+        "Provider cost summaries are restricted to internal Re7 administration"
+      ));
     } catch (error) {
       logger.error({
         event: "app.usage.meta.summary.error",
@@ -16016,7 +16001,6 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
     req.method === "GET" &&
     (pathname === "/app/usage/meta/report" || pathname === "/app/usage/meta/report.csv")
   ) {
-    const prisma = getPrisma();
     const clientAuth = requireClientAuth(req, res);
     if (!clientAuth) return;
     try {
@@ -16024,42 +16008,10 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         json(res, 403, httpError("forbidden", "Forbidden"));
         return;
       }
-      const month = parseMetaUsageMonth(typeof query.month === "string" ? query.month : null);
-      if (!month) {
-        json(res, 400, httpError("invalid_month", "Month must use YYYY-MM format"));
-        return;
-      }
-      const client = await getScopedClientById(prisma, clientAuth.clientId);
-      if (!client) {
-        json(res, 404, httpError("client_not_found", "Client not found"));
-        return;
-      }
-      if (client.status !== "ACTIVE") {
-        json(res, 403, httpError("client_inactive", "Client inactive"));
-        return;
-      }
-      const report = await buildMonthlyMetaUsageReport({
-        prisma,
-        clientId: client.id,
-        tenantKey: client.clientKey,
-        tenantName: client.clientKey,
-        month,
-      });
-      if (pathname.endsWith(".csv") || query.format === "csv") {
-        const csv = buildMonthlyMetaUsageCsv(report);
-        res.statusCode = 200;
-        res.setHeader("Content-Type", "text/csv; charset=utf-8");
-        res.setHeader(
-          "Content-Disposition",
-          `attachment; filename="${buildMonthlyMetaUsageCsvFileName({
-            tenantKey: client.clientKey,
-            month,
-          })}"`
-        );
-        res.end(csv);
-        return;
-      }
-      json(res, 200, report);
+      json(res, 403, httpError(
+        "internal_provider_costs_forbidden",
+        "Provider cost reports are restricted to internal Re7 administration"
+      ));
     } catch (error) {
       logger.error({
         event: "app.usage.meta.report.error",
@@ -16098,20 +16050,18 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         json(res, 403, httpError("client_inactive", "Client inactive"));
         return;
       }
-      const unitPrice = parseReceptiveSessionUnitPrice(
-        typeof query.unitPrice === "string" ? query.unitPrice : null
-      );
-      const report = await buildMonthlyReceptiveSessionReport({
+      const internalReport = await buildMonthlyReceptiveSessionReport({
         prisma,
         clientId: client.id,
         tenantKey: client.clientKey,
         tenantName: client.clientKey,
         month,
-        unitPrice,
-        currency: typeof query.currency === "string" ? query.currency : "BRL",
+        unitPrice: null,
+        currency: null,
       });
+      const report = projectTenantReceptiveSessionReport(internalReport);
       if (pathname.endsWith(".csv") || query.format === "csv") {
-        const csv = buildMonthlyReceptiveSessionCsv(report);
+        const csv = buildTenantReceptiveSessionCsv(report);
         res.statusCode = 200;
         res.setHeader("Content-Type", "text/csv; charset=utf-8");
         res.setHeader(
@@ -16170,16 +16120,17 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         endpoint: pathname,
         requestId,
       }))) return;
-      const report = await buildActiveMessageBillingReport({
+      const internalReport = await buildActiveMessageBillingReport({
         prisma,
         clientId: client.id,
         month,
         campaignId: typeof query.campaignId === "string" ? query.campaignId : null,
-        unitPrice: typeof query.unitPrice === "string" ? query.unitPrice : null,
-        currency: typeof query.currency === "string" ? query.currency : "BRL",
+        unitPrice: null,
+        currency: "BRL",
       });
+      const report = projectTenantActiveMessageReport(internalReport);
       if (pathname.endsWith(".csv") || query.format === "csv") {
-        const csv = buildActiveMessageBillingCsv(report);
+        const csv = buildTenantActiveMessageCsv(report);
         res.statusCode = 200;
         res.setHeader("Content-Type", "text/csv; charset=utf-8");
         res.setHeader(
@@ -29333,13 +29284,19 @@ function buildConversationReportSummary(options: {
     const departmentBucket = getReportDepartmentBucket(item, options.stateByWaId, options.departmentNameById);
     const cycles = options.serviceCyclesByConversationId.get(item.conversationId) ?? [];
     const rows = cycles.length > 0 ? cycles : [null];
-    return rows.map((cycle) => ({
+    return rows.map((cycle) => {
+      const displayedCycleId = cycle?.cycleId ?? getServiceCycleForDisplay(runtimeState)?.cycleId ?? null;
+      return ({
       conversationId: item.conversationId,
-      cycleId: cycle?.cycleId ?? getServiceCycleForDisplay(runtimeState)?.cycleId ?? null,
+      cycleId: displayedCycleId,
       protocol:
         cycle?.protocol ?? getServiceCycleForDisplay(runtimeState)?.protocol ??
         buildConversationProtocol({ id: item.conversationId, createdAt: item.startedAt }),
       waId: item.conversation.waId,
+      contactPhone:
+        normalizeReportChannelLabel(item.conversation.channel).channel === "whatsapp"
+          ? provenHistoricalWhatsappPhone(item.conversation.waIdCanonical ?? item.conversation.waId)
+          : null,
       channel: normalizeReportChannelLabel(item.conversation.channel).channel,
       channelName: normalizeReportChannelLabel(item.conversation.channel).channelName,
       departmentId: departmentBucket.departmentId,
@@ -29350,10 +29307,12 @@ function buildConversationReportSummary(options: {
       closedAt: cycle?.closedAt?.toISOString() ??
         ("closedAt" in item && item.closedAt instanceof Date ? item.closedAt.toISOString() : null),
       automationChoice:
-        options.automationChoices.get(`${item.conversationId}:${cycle?.cycleId ?? ""}`) ??
-        options.automationChoices.get(item.conversationId) ??
+        (displayedCycleId
+          ? options.automationChoices.get(`${item.conversationId}:${displayedCycleId}`)
+          : undefined) ??
         null,
-    }));
+      });
+    });
   });
   const assignedConversationsByAgent = Array.from(assignedConversationsByAgentMap.values()).map((item) => ({
     userId: item.userId,
@@ -29512,13 +29471,15 @@ function buildConversationReportCsv(options: {
       const departmentId = item.conversation.departmentId ?? null;
       const cycles = options.serviceCyclesByConversationId.get(item.conversationId) ?? [];
       return (cycles.length > 0 ? cycles : [null]).map((cycle) => {
+        const displayedCycleId = cycle?.cycleId ?? getServiceCycleForDisplay(runtimeState)?.cycleId ?? null;
         const automationChoice =
-          options.automationChoices.get(`${item.conversationId}:${cycle?.cycleId ?? ""}`) ??
-          options.automationChoices.get(item.conversationId) ??
+          (displayedCycleId
+            ? options.automationChoices.get(`${item.conversationId}:${displayedCycleId}`)
+            : undefined) ??
           null;
         return [
           csvCell(item.conversationId),
-          csvCell(cycle?.cycleId ?? getServiceCycleForDisplay(runtimeState)?.cycleId ?? null),
+          csvCell(displayedCycleId),
           csvCell(
             cycle?.protocol ?? getServiceCycleForDisplay(runtimeState)?.protocol ??
               buildConversationProtocol({ id: item.conversationId, createdAt: item.startedAt })
@@ -29582,7 +29543,6 @@ async function loadConversationReportAutomationChoices(
       departmentId,
       queueId: typeof payload.queueId === "string" && payload.queueId.trim() ? payload.queueId.trim() : null,
     };
-    if (!choices.has(row.conversationId)) choices.set(row.conversationId, choice);
     const cycleId = typeof payload.cycleId === "string" ? payload.cycleId.trim() : "";
     if (cycleId && !choices.has(`${row.conversationId}:${cycleId}`)) {
       choices.set(`${row.conversationId}:${cycleId}`, choice);

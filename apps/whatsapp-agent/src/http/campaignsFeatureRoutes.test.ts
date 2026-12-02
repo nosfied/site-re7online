@@ -8002,59 +8002,11 @@ test("meta usage summary is tenant scoped, role protected and sanitized", async 
   assert.equal(agent.status, 403);
   assert.equal(getErrorCode(agent.body), "forbidden");
 
-  const invalidMonth = await request<ErrorPayload>(
-    "GET",
-    "/app/usage/meta/summary?month=2026-13",
-    businessAdmin
-  );
-  assert.equal(invalidMonth.status, 400);
-  assert.equal(getErrorCode(invalidMonth.body), "invalid_month");
-
-  const first = await request<{
-    ok: true;
-    summary: {
-      month: string;
-      tenantKey: string | null;
-      deliveredBillableCount: number;
-      deliveredEstimatedCostUsd: number;
-      thresholdReached: number | null;
-      limitExceeded: boolean;
-      byCategory: Record<string, { deliveredBillableCount: number }>;
-    };
-    alerts: { created: number; skipped: boolean };
-  }>("GET", "/app/usage/meta/summary?month=2026-08&clientId=malicious", businessAdmin);
-  assert.equal(first.status, 200, JSON.stringify(first.body));
-  assert.equal(first.body.ok, true);
-  assert.equal(first.body.summary.deliveredBillableCount, 1);
-  assert.equal(first.body.summary.deliveredEstimatedCostUsd, 0.008);
-  assert.equal(first.body.summary.byCategory.utility.deliveredBillableCount, 1);
-  assert.equal(first.body.summary.byCategory.marketing, undefined);
-  assert.equal(first.body.summary.thresholdReached, 100);
-  assert.equal(first.body.summary.limitExceeded, true);
-  assert.equal(first.body.alerts.created, 3);
-  const serialized = JSON.stringify(first.body);
-  assert.equal(serialized.includes("5584999991111"), false);
-  assert.equal(serialized.includes("Nao deve vazar"), false);
-  assert.equal(serialized.includes("rawPayload"), false);
-  assert.equal(serialized.includes("token"), false);
-
-  const second = await request<{ alerts: { created: number; skipped: boolean } }>(
-    "GET",
-    "/app/usage/meta/summary?month=2026-08",
-    businessSupervisor
-  );
-  assert.equal(second.status, 200, JSON.stringify(second.body));
-  assert.equal(second.body.alerts.created, 0);
-
-  const otherTenant = await request<{
-    ok: true;
-    summary: { deliveredBillableCount: number; deliveredEstimatedCostUsd: number };
-    alerts: { created: number; skipped: boolean };
-  }>("GET", "/app/usage/meta/summary?month=2026-08", overrideAdmin);
-  assert.equal(otherTenant.status, 200, JSON.stringify(otherTenant.body));
-  assert.equal(otherTenant.body.summary.deliveredBillableCount, 1);
-  assert.equal(otherTenant.body.summary.deliveredEstimatedCostUsd, 9);
-  assert.equal(otherTenant.body.alerts.skipped, true);
+  for (const auth of [businessAdmin, businessSupervisor, overrideAdmin]) {
+    const denied = await request<ErrorPayload>("GET", "/app/usage/meta/summary?month=2026-08", auth);
+    assert.equal(denied.status, 403);
+    assert.equal(getErrorCode(denied.body), "internal_provider_costs_forbidden");
+  }
 });
 
 test("meta usage cost preview validates tenant template and returns sanitized estimate", async () => {
@@ -8245,66 +8197,13 @@ test("meta usage monthly report exposes sanitized JSON and CSV", async () => {
   assert.equal(agent.status, 403);
   assert.equal(getErrorCode(agent.body), "forbidden");
 
-  const invalidMonth = await request<ErrorPayload>("GET", "/app/usage/meta/report?month=2026-00", businessAdmin);
-  assert.equal(invalidMonth.status, 400);
-  assert.equal(getErrorCode(invalidMonth.body), "invalid_month");
-
-  const jsonReport = await request<{
-    ok: true;
-    reportType: string;
-    month: string;
-    summary: {
-      totalOutboundWithUsage: number;
-      deliveredBillableCount: number;
-      deliveredEstimatedCostUsd: number;
-      sentPendingCount: number;
-    };
-    byCategory: Record<string, { deliveredBillableCount: number }>;
-    bySource: Record<string, { sentPendingCount: number }>;
-  }>("GET", `/app/usage/meta/report?month=${reportMonth}&clientId=malicious`, businessAdmin);
-  assert.equal(jsonReport.status, 200, JSON.stringify(jsonReport.body));
-  assert.equal(jsonReport.body.ok, true);
-  assert.equal(jsonReport.body.reportType, "meta_usage_monthly");
-  assert.equal(jsonReport.body.month, reportMonth);
-  assert.equal(jsonReport.body.summary.totalOutboundWithUsage, 2);
-  assert.equal(jsonReport.body.summary.deliveredBillableCount, 1);
-  assert.equal(jsonReport.body.summary.deliveredEstimatedCostUsd, 0.008);
-  assert.equal(jsonReport.body.summary.sentPendingCount, 1);
-  assert.equal(jsonReport.body.byCategory.utility.deliveredBillableCount, 1);
-  assert.equal(jsonReport.body.byCategory.marketing.deliveredBillableCount, 0);
-  assert.equal(jsonReport.body.bySource.inbox_text.sentPendingCount, 1);
-  const serialized = JSON.stringify(jsonReport.body);
-  assert.equal(serialized.includes("5584999993333"), false);
-  assert.equal(serialized.includes("3333"), false);
-  assert.equal(serialized.includes("Nao deve aparecer"), false);
-  assert.equal(serialized.includes("bodyText"), false);
-  assert.equal(serialized.includes("rawPayload"), false);
-  assert.equal(serialized.includes("metaMessageId"), false);
-  assert.equal(serialized.includes("token-nao-deve-vazar"), false);
-
+  for (const auth of [businessAdmin, businessSupervisor, overrideAdmin]) {
+    const denied = await request<ErrorPayload>("GET", `/app/usage/meta/report?month=${reportMonth}`, auth);
+    assert.equal(denied.status, 403);
+    assert.equal(getErrorCode(denied.body), "internal_provider_costs_forbidden");
+  }
   const csv = await requestText("GET", `/app/usage/meta/report.csv?month=${reportMonth}`, businessSupervisor);
-  assert.equal(csv.status, 200);
-  assert.match(csv.contentType ?? "", /text\/csv/);
-  assert.match(
-    csv.text,
-    /^month,groupType,groupKey,source,metaCategory,deliveryStatus,messageKind,deliveredBillableCount,deliveredEstimatedCostUsd,billableUnknownCostCount,sentPendingCount,failedCount,nonBillableCount,rateCardVersion,billingRule,notes\n/
-  );
-  assert.match(csv.text, /2026-11,category,utility,,utility,,/);
-  assert.equal(csv.text.includes("5584999993333"), false);
-  assert.equal(csv.text.includes("3333"), false);
-  assert.equal(csv.text.includes("Nao deve aparecer"), false);
-  assert.equal(csv.text.includes("rawPayload"), false);
-  assert.equal(csv.text.includes("metaMessageId"), false);
-  assert.equal(csv.text.includes("token"), false);
-
-  const otherTenant = await request<{
-    ok: true;
-    summary: { totalOutboundWithUsage: number; deliveredBillableCount: number; deliveredEstimatedCostUsd: number };
-  }>("GET", `/app/usage/meta/report?month=${reportMonth}`, overrideAdmin);
-  assert.equal(otherTenant.status, 200, JSON.stringify(otherTenant.body));
-  assert.equal(otherTenant.body.summary.totalOutboundWithUsage, 1);
-  assert.equal(otherTenant.body.summary.deliveredBillableCount, 1);
-  assert.equal(otherTenant.body.summary.deliveredEstimatedCostUsd, 7);
+  assert.equal(csv.status, 403);
 });
 
 test("receptive sessions monthly report is tenant scoped, role protected and CSV ready", async () => {
@@ -8369,8 +8268,8 @@ test("receptive sessions monthly report is tenant scoped, role protected and CSV
     reportType: string;
     unitPrice: number | null;
     total: number | null;
-    summary: { sessionCount: number; evidenceCount: number; channel: string; provider: string };
-    rows: Array<{ maskedContact: string | null; providerMessageId: string | null }>;
+    summary: { sessionCount: number; evidenceCount: number; channel: string; channelName: string };
+    rows: Array<{ maskedContact: string | null; channelName: string }>;
   }>(
     "GET",
     `/app/usage/receptive-sessions/report?month=${reportMonth}&unitPrice=0,005&clientId=malicious`,
@@ -8381,11 +8280,11 @@ test("receptive sessions monthly report is tenant scoped, role protected and CSV
   assert.equal(report.body.summary.sessionCount, 1);
   assert.equal(report.body.summary.evidenceCount, 1);
   assert.equal(report.body.summary.channel, "whatsapp");
-  assert.equal(report.body.summary.provider, "meta_cloud");
-  assert.equal(report.body.unitPrice, 0.005);
-  assert.equal(report.body.total, 0.005);
+  assert.equal(report.body.summary.channelName, "WhatsApp");
+  assert.equal(report.body.unitPrice, null);
+  assert.equal(report.body.total, null);
   assert.equal(report.body.rows[0]?.maskedContact, "***7777");
-  assert.equal(report.body.rows[0]?.providerMessageId, `${prefix}.wamid.1`);
+  assert.equal(report.body.rows[0]?.channelName, "WhatsApp");
   const serialized = JSON.stringify(report.body);
   assert.equal(serialized.includes("5584999997777"), false);
   assert.equal(serialized.includes("Nao deve aparecer"), false);
@@ -8400,10 +8299,11 @@ test("receptive sessions monthly report is tenant scoped, role protected and CSV
   assert.match(csv.contentType ?? "", /text\/csv/);
   assert.match(
     csv.text,
-    /^sessionStartedAt,sessionEndsAt,channel,provider,maskedContact,sourceInboundMessageId,providerMessageId,meterVersion,unitPrice,currency\n/
+    /^sessionStartedAt,sessionEndsAt,channel,maskedContact,unitPrice,currency\n/
   );
   assert.match(csv.text, /2026-11-01T10:00:00.000Z/);
-  assert.match(csv.text, /SUMMARY,2026-11,sessionCount,1,total,0.005,,/);
+  assert.equal(csv.text.includes("meta_cloud"), false);
+  assert.equal(csv.text.includes(`${prefix}.wamid.1`), false);
   assert.equal(csv.text.includes("5584999997777"), false);
   assert.equal(csv.text.includes("Nao deve aparecer"), false);
 });
@@ -8591,7 +8491,6 @@ test("active message billing report is tenant scoped, role protected and CSV rea
     currency: string;
     summary: { campaigns: number; billableDelivered: number; total: string | null; optOut: number };
     rows: Array<{
-      campaignId: string;
       sent: number;
       delivered: number;
       read: number;
@@ -8600,7 +8499,6 @@ test("active message billing report is tenant scoped, role protected and CSV rea
       optOut: number;
       billableDelivered: number;
       total: string | null;
-      metaEstimatedCostUsd: string | null;
     }>;
   }>(
     "GET",
@@ -8609,13 +8507,12 @@ test("active message billing report is tenant scoped, role protected and CSV rea
   );
   assert.equal(report.status, 200, JSON.stringify(report.body));
   assert.equal(report.body.reportType, "active_message_billing");
-  assert.equal(report.body.unitPrice, "0.0444167");
+  assert.equal(report.body.unitPrice, null);
   assert.equal(report.body.currency, "BRL");
   assert.equal(report.body.summary.campaigns, 1);
   assert.equal(report.body.summary.billableDelivered, 2);
-  assert.equal(report.body.summary.total, "0.0888334");
+  assert.equal(report.body.summary.total, null);
   assert.equal(report.body.summary.optOut, 1);
-  assert.equal(report.body.rows[0]?.campaignId, campaign.id);
   assert.equal(report.body.rows[0]?.sent, 0);
   assert.equal(report.body.rows[0]?.delivered, 1);
   assert.equal(report.body.rows[0]?.read, 1);
@@ -8623,8 +8520,7 @@ test("active message billing report is tenant scoped, role protected and CSV rea
   assert.equal(report.body.rows[0]?.rejected, 1);
   assert.equal(report.body.rows[0]?.optOut, 1);
   assert.equal(report.body.rows[0]?.billableDelivered, 2);
-  assert.equal(report.body.rows[0]?.total, "0.0888334");
-  assert.equal(report.body.rows[0]?.metaEstimatedCostUsd, "0.0300");
+  assert.equal(report.body.rows[0]?.total, null);
   const serialized = JSON.stringify(report.body);
   assert.equal(serialized.includes("5584999991111"), false);
   assert.equal(serialized.includes("Nao deve aparecer"), false);
@@ -8639,9 +8535,10 @@ test("active message billing report is tenant scoped, role protected and CSV rea
   assert.match(csv.contentType ?? "", /text\/csv/);
   assert.match(
     csv.text,
-    /^campaign,template,category,processed,sent,delivered,read,failed,rejected,blocked,optOut,billableDelivered,unitPrice,total,metaEstimatedCostUsd\n/
+    /^campaign,template,category,processed,sent,delivered,read,failed,rejected,blocked,optOut,billableDelivered,unitPrice,total\n/
   );
-  assert.match(csv.text, /Active Billing Campaign,cra_utility_notice,utility,6,0,1,1,1,1,1,1,2,0.0444167,0.0888334,0.0300/);
+  assert.match(csv.text, /Active Billing Campaign,cra_utility_notice,utility,6,0,1,1,1,1,1,1,2,,/);
+  assert.equal(csv.text.includes("0.0300"), false);
   assert.equal(csv.text.includes("5584999991111"), false);
   assert.equal(csv.text.includes("Nao deve aparecer"), false);
 });

@@ -813,19 +813,15 @@ export type AppReceptiveSessionMonthlyReport = {
     sessionCount: number;
     evidenceCount: number;
     channel: "whatsapp";
-    provider: "meta_cloud";
+    channelName: "WhatsApp";
     windowHours: 24;
-    meterVersion: string;
   };
   rows: Array<{
     sessionStartedAt: string;
     sessionEndsAt: string;
     channel: string;
-    provider: string;
+    channelName: "WhatsApp";
     maskedContact: string | null;
-    sourceInboundMessageId: string | null;
-    providerMessageId: string | null;
-    meterVersion: string;
   }>;
   notes: string[];
 };
@@ -853,7 +849,6 @@ export type AppActiveMessageBillingReport = {
     total: string | null;
   };
   rows: Array<{
-    campaignId: string;
     campaignName: string;
     template: string;
     category: string | null;
@@ -867,7 +862,6 @@ export type AppActiveMessageBillingReport = {
     blocked: number;
     optOut: number;
     billableDelivered: number;
-    metaEstimatedCostUsd: string | null;
     unitPrice: string | null;
     total: string | null;
   }>;

@@ -5924,7 +5924,8 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
             }
             for (const event of chatbotResult.events ?? []) {
               if (event.event === "flow.department_option.accepted") {
-                const persistedChoice = await persistAcceptedDepartmentChoice({
+                try {
+                  const persistedChoice = await persistAcceptedDepartmentChoice({
                   eventDelegate: prisma.event,
                   clientId: tenantClientId,
                   conversationId: directConversationForInbound?.id ?? null,
@@ -5935,7 +5936,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
                   cycle: activeCycleResult.cycle,
                   choice: event,
                 });
-                logger.info({
+                  logger.info({
                   event: persistedChoice.created
                     ? "chatbot.department_choice.persisted"
                     : "chatbot.department_choice.deduped",
@@ -5944,7 +5945,18 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
                   clientKey: tenantClientKey,
                   conversationId: directConversationForInbound?.id ?? null,
                   requestId: meta?.requestId,
-                });
+                  });
+                } catch (error) {
+                  logger.error({
+                    event: "chatbot.department_choice.persistence_failed",
+                    message: (error as Error).message,
+                    clientId: tenantClientId,
+                    clientKey: tenantClientKey,
+                    conversationId: directConversationForInbound?.id ?? null,
+                    cycleId: activeCycleResult.cycle.cycleId,
+                    requestId: meta?.requestId,
+                  });
+                }
               }
               logger.info({
                 ...event,

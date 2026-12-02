@@ -26,6 +26,9 @@ export async function persistAcceptedDepartmentChoice(params: {
 }) {
   const requestId = [
     "chatbot-department-choice-v1",
+    params.clientId,
+    params.conversationId ?? "conversation-unavailable",
+    params.cycle.cycleId,
     params.inboundRequestId,
     params.choice.optionIdentity,
   ].join(":");
