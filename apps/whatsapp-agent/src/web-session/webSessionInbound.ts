@@ -11,6 +11,7 @@ import {
   validateChatbotFlowDefinition,
 } from "../chatbot/chatbotFlow.js";
 import { executeChatbotFlowWithConsent, isChatbotConsentRequired } from "../chatbot/chatbotConsentRuntime.js";
+import { persistAcceptedDepartmentChoice } from "../chatbot/chatbotDepartmentChoiceLedger.js";
 import { resolveInitialContactLifecycle } from "../contacts/contactLifecycle.js";
 import { reactivateOperationallyExcludedContactIfNeeded } from "../contacts/contactOperationalExclusion.js";
 import { resolveDepartmentAwareHandoff } from "../chatbot/departmentAwareHandoff.js";
@@ -3228,6 +3229,41 @@ export async function ingestWebSessionInboundMessage(params: {
                 ? undefined
                 : chatbotResult.replyText;
           for (const event of chatbotResult.events ?? []) {
+            if (event.event === "flow.department_option.accepted") {
+              const cycle = getActiveServiceCycle(runtimeConversationState);
+              if (cycle) {
+                const persistedChoice = await persistAcceptedDepartmentChoice({
+                  eventDelegate: prisma.event,
+                  clientId: params.message.clientId,
+                  conversationId: conversation?.id ?? null,
+                  waId: params.message.sender,
+                  waIdCanonical: params.message.senderCanonical,
+                  messageId,
+                  inboundRequestId: requestId,
+                  cycle,
+                  choice: event,
+                });
+                logger.info({
+                  event: persistedChoice.created
+                    ? "chatbot.department_choice.persisted"
+                    : "chatbot.department_choice.deduped",
+                  eventId: persistedChoice.id,
+                  clientId: params.message.clientId,
+                  provider: "web_session",
+                  conversationId: conversation?.id ?? null,
+                  requestId,
+                });
+              } else {
+                logger.warn({
+                  event: "chatbot.department_choice.not_persisted",
+                  reason: "active_service_cycle_missing",
+                  clientId: params.message.clientId,
+                  provider: "web_session",
+                  conversationId: conversation?.id ?? null,
+                  requestId,
+                });
+              }
+            }
             logger.info({
               ...event,
               clientId: params.message.clientId,

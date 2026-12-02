@@ -139,6 +139,7 @@ import {
   type ChatbotExecutionResult,
   type ChatbotPendingHandoff,
 } from "../chatbot/chatbotFlow.js";
+import { persistAcceptedDepartmentChoice } from "../chatbot/chatbotDepartmentChoiceLedger.js";
 import { executeChatbotFlowWithConsent } from "../chatbot/chatbotConsentRuntime.js";
 import { resolveDepartmentAwareHandoff } from "../chatbot/departmentAwareHandoff.js";
 import {
@@ -5563,6 +5564,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
       flowId: string | null;
       pendingHandoff?: ChatbotPendingHandoff;
       managementInteraction?: ChatbotExecutionResult["managementInteraction"];
+      events?: ChatbotExecutionResult["events"];
     } = {
       handled: false,
       state: updatedConversation,
@@ -5895,6 +5897,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
                 ? chatbotResult.pendingHandoff
                 : undefined,
               managementInteraction: chatbotResult.managementInteraction,
+              events: chatbotResult.events,
             };
             if (chatbotResult.pendingHandoff && !tenantAutomaticHandoffEnabled) {
               updatedConversation = chatbotProgressBeforeReply;
@@ -5905,6 +5908,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
                 flowId: chatbotFlow.id,
                 pendingHandoff: undefined,
                 managementInteraction: chatbotResult.managementInteraction,
+                events: chatbotResult.events,
               };
               logger.info({
                 event: "handoff.automatic.skipped",
@@ -5919,6 +5923,29 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
               });
             }
             for (const event of chatbotResult.events ?? []) {
+              if (event.event === "flow.department_option.accepted") {
+                const persistedChoice = await persistAcceptedDepartmentChoice({
+                  eventDelegate: prisma.event,
+                  clientId: tenantClientId,
+                  conversationId: directConversationForInbound?.id ?? null,
+                  waId: normalizedFrom,
+                  waIdCanonical: canonicalizeBrazilWaId(normalizedFrom),
+                  messageId: message.messageId,
+                  inboundRequestId: meta?.requestId ?? `meta-inbound:${message.messageId}`,
+                  cycle: activeCycleResult.cycle,
+                  choice: event,
+                });
+                logger.info({
+                  event: persistedChoice.created
+                    ? "chatbot.department_choice.persisted"
+                    : "chatbot.department_choice.deduped",
+                  eventId: persistedChoice.id,
+                  clientId: tenantClientId,
+                  clientKey: tenantClientKey,
+                  conversationId: directConversationForInbound?.id ?? null,
+                  requestId: meta?.requestId,
+                });
+              }
               logger.info({
                 ...event,
                 clientId: tenantClientId,

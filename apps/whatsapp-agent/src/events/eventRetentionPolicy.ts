@@ -19,6 +19,10 @@ const CRITICAL_EXACT_EVENTS = new Set([
   "conversation.reactivated_after_retention",
   "retention.executed",
   "ai.orchestrator.handoff_activated",
+  // Accepted department choices are prospective reporting authorities tied to a
+  // tenant/conversation/service cycle. Compaction would erase the historical
+  // option identity and make the management report infer state after the fact.
+  "chatbot.department_choice.accepted.v1",
 ]);
 
 const CRITICAL_PREFIXES = [

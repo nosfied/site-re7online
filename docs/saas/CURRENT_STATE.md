@@ -2,7 +2,8 @@
 
 ## Prioridade funcional CRA-PR — relatórios, automação e medição contratual — 02/12/2026
 
-**`ARCHITECTURAL_PREPARATION / NO FUNCTIONAL CHANGE / PRODUCTION PRESERVED`.**
+**`FUNCTIONAL_IMPLEMENTATION_CANDIDATE / LOCALLY VERIFIED / NOT MERGED / NOT
+DEPLOYED / PRODUCTION PRESERVED`.**
 Por decisão do Owner, CRA-PR ocupa a primeira posição do backlog funcional. A
 próxima frente deve evoluir, nesta ordem, medição contratual/faturamento,
 relatórios de automação, detalhamento por atendente e contato e apresentação
@@ -60,7 +61,26 @@ Salvar PDF**, reutilizando consultas, filtros, templates e estilos existentes.
 Não criar biblioteca, endpoint, worker, fila, serviço externo, armazenamento de
 PDF ou download binário próprio. Resumo e detalhe devem ser explícitos; nenhum
 resultado parcial pode ser apresentado como relatório completo. CSV permanece
-preservado. Esta seção autoriza somente preparação arquitetural/documental.
+preservado.
+
+A candidata funcional de 02/12/2026 implementa as cinco frentes sem schema ou
+migration: apresenta separadamente conversas operacionais, sessões receptivas,
+mensagens ativas e custos Meta; persiste prospectivamente a primeira escolha
+aceita do menu de departamentos em `Event`, vinculada a tenant, conversa e ciclo,
+com idempotência concorrente e categoria de retenção `CRITICAL`; enriquece
+atendimentos concluídos com nome e telefone somente quando a identidade ativa é
+comprovada; remove identificadores técnicos da apresentação gerencial; e torna a
+impressão completa, carregando todas as páginas de protocolos, sessões,
+satisfação e detalhes. O CSV de sessões deixou de ter teto de 100 registros.
+
+Histórico de escolha sem a nova autoridade continua indisponível. Valores
+contratuais não configurados permanecem explicitamente ausentes; custo Meta não
+é tratado como preço contratual. A implementação reutiliza HTML/impressão do
+navegador e os endpoints/formatadores existentes. Build frontend e backend,
+regressões do fluxo de chatbot, ledger, retenção e exportação superior a 100
+linhas passaram localmente; as integrações PostgreSQL tenant-scoped seguem como
+gate obrigatório da CI do PR. Não houve consulta ou mutação produtiva, e este
+registro não equivale a integração, implantação ou aceite funcional do Owner.
 
 ## Resiliência Web Session implantada — 01/12/2026
 

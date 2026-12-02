@@ -404,6 +404,12 @@ export type ConversationReportConversationItem = {
   status: string | null;
   startedAt: string;
   closedAt: string | null;
+  automationChoice: {
+    optionLabel: string;
+    selectedAt: string;
+    departmentId: string;
+    queueId: string | null;
+  } | null;
 };
 
 export type ConversationReportResponse = {

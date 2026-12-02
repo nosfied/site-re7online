@@ -3,7 +3,7 @@
   "updatedAtUtc": "2026-12-02T12:34:07Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
   "craPrReportingEvolution20261202": {
-    "state": "ARCHITECTURAL_PREPARATION_NO_FUNCTIONAL_CHANGE",
+    "state": "FUNCTIONAL_IMPLEMENTATION_CANDIDATE_LOCALLY_VERIFIED_NOT_MERGED_NOT_DEPLOYED",
     "baselineHead": "2cf7c17cbbdfc171998c74b729aad19f9a56d282",
     "baselineTree": "395262910c1dc4976228c0a39ff267dbb3f4a17c",
     "functionalPriority": 1,
@@ -38,7 +38,23 @@
       "billingPolicyChangeAuthorized": false
     },
     "futureActivationCondition": "NORMAL_FIRST_FINALIZE_WITH_CONSUMED_CONTROL_PLANE_DRIVER_NOT_COMPOSITIONALLY_PROVED",
-    "functionalImplementationPerformed": false,
+    "functionalImplementationPerformed": true,
+    "implementationEvidence": {
+      "schemaOrMigrationAdded": false,
+      "automationChoiceAuthority": "EVENT_TENANT_CONVERSATION_CYCLE_IDEMPOTENT_CRITICAL_RETENTION",
+      "historicalChoiceWithoutAuthority": "UNAVAILABLE_NOT_INFERRED",
+      "completedServiceContact": "ACTIVE_PROVEN_IDENTITY_ONLY_ANONYMIZATION_PRESERVED",
+      "sessionCsv": "UNBOUNDED_EXPORT_WITH_PAGINATED_LIST_PRESERVED",
+      "browserPrint": "COMPLETE_MULTIPAGE_EXISTING_HTML_PRINT_PATH",
+      "contractualPricesAbsent": "EXPLICITLY_NOT_CONFIGURED",
+      "localVerification": [
+        "FRONTEND_BUILD_PASS",
+        "BACKEND_BUILD_PASS",
+        "CHATBOT_FLOW_60_OF_60_PASS",
+        "LEDGER_RETENTION_SESSION_EXPORT_5_OF_5_PASS"
+      ],
+      "postgresIntegration": "REQUIRED_BY_PULL_REQUEST_CI"
+    },
     "productionMutationPerformed": false
   },
   "webSessionResilienceDeployment20261201": {

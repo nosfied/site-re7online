@@ -13,6 +13,8 @@ export type SessionAuditFilters = {
   status?: SessionAuditStatus | null;
   page?: number | null;
   limit?: number | null;
+  /** Internal-only export switch. HTTP list consumers remain capped at MAX_LIMIT. */
+  exportAll?: boolean;
 };
 
 export type SessionAuditReportItem = {
@@ -142,8 +144,8 @@ export async function buildSessionAuditReport(
     prisma.appAuthSession.findMany({
       where,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      skip: (page - 1) * limit,
-      take: limit,
+      skip: params.exportAll ? 0 : (page - 1) * limit,
+      ...(params.exportAll ? {} : { take: limit }),
       select: {
         id: true,
         userId: true,
@@ -192,10 +194,10 @@ export async function buildSessionAuditReport(
     userId: params.userId ?? null,
     role: params.role ?? null,
     status: params.status ?? null,
-    page,
-    limit,
+    page: params.exportAll ? 1 : page,
+    limit: params.exportAll ? Math.max(total, 1) : limit,
     total,
-    totalPages: Math.max(1, Math.ceil(total / limit)),
+    totalPages: params.exportAll ? 1 : Math.max(1, Math.ceil(total / limit)),
     items,
     notes: [
       "Relatorio de auditoria operacional de acesso/sessao; nao e controle de ponto.",

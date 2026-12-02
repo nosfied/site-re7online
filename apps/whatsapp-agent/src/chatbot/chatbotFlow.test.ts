@@ -2552,3 +2552,41 @@ test("executeChatbotFlow can suppress handoff feedback without blocking handoff"
   assert.equal(result.pendingHandoff?.departmentId, "department_1");
   assert.equal(result.pendingHandoff?.queueId, "queue_1");
 });
+
+test("accepted first department menu choice emits prospective report authority", () => {
+  const validated = validateChatbotFlowDefinition({
+    start: "departments",
+    nodes: {
+      departments: {
+        type: "menu",
+        text: "Escolha o setor",
+        options: [
+          { label: "1. Atendimento", next: "done", departmentId: "department-1", queueId: "queue-1" },
+        ],
+      },
+      done: { type: "text", text: "Certo" },
+    },
+  });
+  assert.equal(validated.ok, true);
+  if (!validated.ok) return;
+  const prompt = executeChatbotFlow({
+    flowId: "flow-departments",
+    definition: validated.definition,
+    state: makeState(),
+    inboundText: "oi",
+    nowIso: "2032-01-01T10:00:00.000Z",
+  });
+  const accepted = executeChatbotFlow({
+    flowId: "flow-departments",
+    definition: validated.definition,
+    state: prompt.state,
+    inboundText: "1",
+    nowIso: "2032-01-01T10:01:00.000Z",
+  });
+  const choice = accepted.events?.find((event) => event.event === "flow.department_option.accepted");
+  assert.ok(choice && choice.event === "flow.department_option.accepted");
+  assert.equal(choice.departmentId, "department-1");
+  assert.equal(choice.queueId, "queue-1");
+  assert.equal(choice.optionLabel, "1. Atendimento");
+  assert.match(choice.optionIdentity, /^[a-f0-9]{64}$/);
+});

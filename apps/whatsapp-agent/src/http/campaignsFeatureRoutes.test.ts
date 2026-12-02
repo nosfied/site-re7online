@@ -9577,6 +9577,22 @@ test("conversation reports separate human message activity from assignment metri
       },
     ],
   });
+  await prisma.event.create({
+    data: {
+      clientId: businessClientId,
+      conversationId: conversationA.id,
+      requestId: `${prefix}-department-choice-report`,
+      eventName: "chatbot.department_choice.accepted.v1",
+      payloadJson: {
+        schemaVersion: 1,
+        optionLabel: "Atendimento institucional",
+        departmentId: "department-report-a",
+        queueId: null,
+        selectedAt: "2030-02-01T08:05:00.000Z",
+      },
+      createdAt: new Date("2030-02-01T08:05:00.000Z"),
+    },
+  });
 
   const response = await request<{
     ok: true;
@@ -9584,6 +9600,7 @@ test("conversation reports separate human message activity from assignment metri
     assignedConversationsByAgent: Array<{ userId: string; conversations: number; avgResponseTimeSec: number | null }>;
     byAgent: Array<{ userId: string; conversations: number; avgResponseTimeSec: number | null }>;
     notes: string[];
+    conversations: Array<{ conversationId: string; automationChoice: { optionLabel: string; selectedAt: string } | null }>;
   }>(
     "GET",
     `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&clientId=malicious`,
@@ -9597,6 +9614,10 @@ test("conversation reports separate human message activity from assignment metri
   assert.equal(activityByUser.get(businessSupervisor.id), 1);
   assert.equal(activityByUser.has(governmentAdmin.id), false);
   assert.equal(response.body.agentMessageActivity.length, 2);
+  assert.equal(
+    response.body.conversations.find((item) => item.conversationId === conversationA.id)?.automationChoice?.optionLabel,
+    "Atendimento institucional"
+  );
 
   const assignmentsByUser = new Map(
     response.body.assignedConversationsByAgent.map((item) => [item.userId, item.conversations])
@@ -9608,6 +9629,14 @@ test("conversation reports separate human message activity from assignment metri
     response.body.notes.some((note) => note.includes("mensagens historicas anteriores")),
     true
   );
+  const choiceCsv = await requestText(
+    "GET",
+    `/app/reports/conversations/export?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}`,
+    businessAdmin
+  );
+  assert.equal(choiceCsv.status, 200, choiceCsv.text);
+  assert.match(choiceCsv.text, /automationFirstChoice/);
+  assert.match(choiceCsv.text, /Atendimento institucional/);
 });
 
 test("completed service reports aggregate immutable snapshots with RBAC scope", async () => {
@@ -9648,11 +9677,42 @@ test("completed service reports aggregate immutable snapshots with RBAC scope", 
   });
   await assignUserDepartments({ clientId: businessClientId, userId: agentA.id, departmentIds: [departmentA.id] });
   await assignUserDepartments({ clientId: businessClientId, userId: agentB.id, departmentIds: [departmentB.id] });
+  const identifiedConversation = await prisma.conversation.create({
+    data: {
+      clientId: businessClientId,
+      waId: "5581991234567",
+      waIdCanonical: "5581991234567",
+      channel: "whatsapp",
+      provider: "meta",
+    },
+    select: { id: true },
+  });
+  await prisma.lead.create({
+    data: {
+      tenantId: businessClientId,
+      waId: "5581991234567",
+      waIdCanonical: "5581991234567",
+      phone: "(81) 99123-4567",
+      name: "Contato comprovado",
+      channel: "whatsapp",
+    },
+  });
+  const anonymizedConversation = await prisma.conversation.create({
+    data: {
+      clientId: businessClientId,
+      waId: `anon:${prefix}-completed-contact`,
+      waIdCanonical: `anon:${prefix}-completed-contact`,
+      channel: "whatsapp",
+      provider: "meta",
+      anonymizedAt: new Date("2031-04-01T09:00:00.000Z"),
+    },
+    select: { id: true },
+  });
   await prisma.completedServiceSnapshot.createMany({
     data: [
       {
         clientId: businessClientId,
-        conversationId: null,
+        conversationId: identifiedConversation.id,
         cycleId: `${prefix}-completed-cycle-a-local-previous-day`,
         protocol: "CVT-COMPLETED-A0",
         closedAt: new Date("2031-04-01T02:30:00.000Z"),
@@ -9665,7 +9725,7 @@ test("completed service reports aggregate immutable snapshots with RBAC scope", 
       },
       {
         clientId: businessClientId,
-        conversationId: null,
+        conversationId: anonymizedConversation.id,
         cycleId: `${prefix}-completed-cycle-a-1`,
         protocol: "CVT-COMPLETED-A1",
         closedAt: new Date("2031-04-01T10:00:00.000Z"),
@@ -9867,12 +9927,14 @@ test("completed service reports aggregate immutable snapshots with RBAC scope", 
   assert.match(detailCsv.contentType ?? "", /text\/csv/);
   assert.match(
     detailCsv.text,
-    /^"PROTOCOLO","DATA\/HORA FECHAMENTO","ATENDENTE","SETOR","FILA","MOTIVO FECHAMENTO","ORIGEM FECHAMENTO"\n/
+    /^"PROTOCOLO","DATA\/HORA FECHAMENTO","ATENDENTE","CONTATO","TELEFONE","SETOR","FILA","MOTIVO FECHAMENTO","ORIGEM FECHAMENTO"\n/
   );
   assert.match(detailCsv.text, /"CVT-COMPLETED-A0"/);
   assert.match(detailCsv.text, /"CVT-COMPLETED-A1"/);
+  assert.match(detailCsv.text, /"Contato comprovado","5581991234567"/);
+  assert.doesNotMatch(detailCsv.text, new RegExp(`${prefix}-completed-contact`));
   assert.match(detailCsv.text, new RegExp(`"${queueA.name}"`));
-  assert.match(detailCsv.text, /"Sem atendente","Sem setor","Sem fila","system","system"/);
+  assert.match(detailCsv.text, /"Sem atendente","Indisponivel","Indisponivel","Sem setor","Sem fila","system","system"/);
   assert.doesNotMatch(detailCsv.text, /CVT-COMPLETED-OTHER/);
   assert.equal(detailCsv.text.split("\n").filter(Boolean).length, 7);
 

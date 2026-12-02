@@ -13332,7 +13332,9 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         departmentIds: reportScope.requestedDepartmentId ? null : reportScope.effectiveDepartmentIds,
         assignedUserId: reportScope.requestedUserId,
         timezone,
-        includeDetails: pathname.endsWith("/export") && view === "detail",
+        includeDetails:
+          (pathname.endsWith("/export") && view === "detail") ||
+          (!pathname.endsWith("/export") && String(query.details ?? "").trim() === "true"),
       });
       if (pathname.endsWith("/export")) {
         const safeClientKey = client.clientKey.replace(/[^a-z0-9_-]+/gi, "-").toLowerCase();
@@ -13526,7 +13528,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         role,
         status,
         page: 1,
-        limit: 100,
+        exportAll: true,
       });
       const safeClientKey = client.clientKey.replace(/[^a-z0-9_-]+/gi, "-").toLowerCase();
       res.writeHead(200, {
@@ -13644,6 +13646,12 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
             ? Array.from(new Set(queueFilteredMetrics.map((item) => item.conversation.waId)))
             : null,
       });
+      const automationChoices = await loadConversationReportAutomationChoices(prisma, {
+        clientId: client.id,
+        conversationIds: filteredMetrics.map((item) => item.conversationId),
+        since: range.since,
+        until: range.until,
+      });
       json(
         res,
         200,
@@ -13663,6 +13671,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           slaConfig: reportData.slaConfig,
           departmentNameById: reportData.departmentNameById,
           agentMessageActivity,
+          automationChoices,
         })
       );
       logger.info({
@@ -13766,6 +13775,12 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
       const filteredMetrics = dedupe
         ? dedupeConversationReportMetrics(userFilteredMetrics, reportData.leadIdentityByWaId)
         : userFilteredMetrics;
+      const automationChoices = await loadConversationReportAutomationChoices(prisma, {
+        clientId: client.id,
+        conversationIds: filteredMetrics.map((item) => item.conversationId),
+        since: range.since,
+        until: range.until,
+      });
       res.writeHead(200, {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition": `attachment; filename=\"conversation-report-app-${range.key}${dedupe ? "-dedupe" : ""}.csv\"`,
@@ -13776,6 +13791,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           stateByWaId: reportData.stateByWaId,
           serviceCyclesByConversationId: reportData.serviceCyclesByConversationId,
           departmentNameById: reportData.departmentNameById,
+          automationChoices,
         })
       );
       logger.info({
@@ -29215,6 +29231,7 @@ function buildConversationReportSummary(options: {
   slaConfig: { firstResponseLimitSec: number; resolutionTimeLimitSec: number } | null;
   departmentNameById: Map<string, string>;
   agentMessageActivity: Array<{ userId: string; userName: string | null; outboundMessages: number }>;
+  automationChoices: Map<string, ConversationReportAutomationChoice>;
 }) {
   const totalConversations = options.filteredMetrics.length;
   const firstResponseValues = options.filteredMetrics
@@ -29332,6 +29349,10 @@ function buildConversationReportSummary(options: {
       startedAt: (cycle?.startedAt ?? item.startedAt).toISOString(),
       closedAt: cycle?.closedAt?.toISOString() ??
         ("closedAt" in item && item.closedAt instanceof Date ? item.closedAt.toISOString() : null),
+      automationChoice:
+        options.automationChoices.get(`${item.conversationId}:${cycle?.cycleId ?? ""}`) ??
+        options.automationChoices.get(item.conversationId) ??
+        null,
     }));
   });
   const assignedConversationsByAgent = Array.from(assignedConversationsByAgentMap.values()).map((item) => ({
@@ -29371,6 +29392,7 @@ function buildConversationReportSummary(options: {
     conversations,
     notes: [
       "Mensagens por atendente utiliza autoria persistida no momento do envio; mensagens historicas anteriores a captura de autoria podem nao ser atribuiveis.",
+      "A escolha inicial da automacao e exibida somente quando foi persistida prospectivamente; historico ausente permanece indisponivel.",
     ],
   };
 }
@@ -29462,6 +29484,7 @@ function buildConversationReportCsv(options: {
   stateByWaId: ReturnType<typeof buildReportRuntimeStateMap>;
   serviceCyclesByConversationId: Map<string, ServiceCycleHistory[]>;
   departmentNameById: Map<string, string>;
+  automationChoices: Map<string, ConversationReportAutomationChoice>;
 }) {
   return [
     [
@@ -29481,13 +29504,19 @@ function buildConversationReportCsv(options: {
       "resolutionTimeSec",
       "createdAt",
       "closedAt",
+      "automationFirstChoice",
+      "automationChoiceAt",
     ].join(","),
     ...options.metrics.flatMap((item) => {
       const runtimeState = options.stateByWaId.get(item.conversation.waId);
       const departmentId = item.conversation.departmentId ?? null;
       const cycles = options.serviceCyclesByConversationId.get(item.conversationId) ?? [];
-      return (cycles.length > 0 ? cycles : [null]).map((cycle) =>
-        [
+      return (cycles.length > 0 ? cycles : [null]).map((cycle) => {
+        const automationChoice =
+          options.automationChoices.get(`${item.conversationId}:${cycle?.cycleId ?? ""}`) ??
+          options.automationChoices.get(item.conversationId) ??
+          null;
+        return [
           csvCell(item.conversationId),
           csvCell(cycle?.cycleId ?? getServiceCycleForDisplay(runtimeState)?.cycleId ?? null),
           csvCell(
@@ -29507,10 +29536,59 @@ function buildConversationReportCsv(options: {
           csvCell(item.resolutionTimeSec),
           csvCell((cycle?.startedAt ?? item.startedAt).toISOString()),
           csvCell(cycle?.closedAt?.toISOString() ?? (item.closedAt ? item.closedAt.toISOString() : null)),
-        ].join(",")
-      );
+          csvCell(automationChoice?.optionLabel ?? null),
+          csvCell(automationChoice?.selectedAt ?? null),
+        ].join(",");
+      });
     }),
   ].join("\n");
+}
+
+type ConversationReportAutomationChoice = {
+  optionLabel: string;
+  selectedAt: string;
+  departmentId: string;
+  queueId: string | null;
+};
+
+async function loadConversationReportAutomationChoices(
+  prisma: ReturnType<typeof getPrisma>,
+  params: { clientId: string; conversationIds: string[]; since: Date; until?: Date | null }
+) {
+  const ids = Array.from(new Set(params.conversationIds.filter(Boolean)));
+  const choices = new Map<string, ConversationReportAutomationChoice>();
+  if (!ids.length) return choices;
+  const rows = await prisma.event.findMany({
+    where: {
+      clientId: params.clientId,
+      eventName: "chatbot.department_choice.accepted.v1",
+      conversationId: { in: ids },
+      createdAt: { gte: params.since, ...(params.until ? { lte: params.until } : {}) },
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { conversationId: true, payloadJson: true, createdAt: true },
+  });
+  for (const row of rows) {
+    if (!row.conversationId || !row.payloadJson || typeof row.payloadJson !== "object" || Array.isArray(row.payloadJson)) continue;
+    const payload = row.payloadJson as Record<string, unknown>;
+    const optionLabel = typeof payload.optionLabel === "string" ? payload.optionLabel.trim() : "";
+    const departmentId = typeof payload.departmentId === "string" ? payload.departmentId.trim() : "";
+    if (!optionLabel || !departmentId) continue;
+    const selectedAtRaw = typeof payload.selectedAt === "string" ? new Date(payload.selectedAt) : row.createdAt;
+    const selectedAt = Number.isNaN(selectedAtRaw.getTime()) ? row.createdAt.toISOString() : selectedAtRaw.toISOString();
+    const choice: ConversationReportAutomationChoice = {
+      optionLabel,
+      selectedAt,
+      departmentId,
+      queueId: typeof payload.queueId === "string" && payload.queueId.trim() ? payload.queueId.trim() : null,
+    };
+    if (!choices.has(row.conversationId)) choices.set(row.conversationId, choice);
+    const cycleId = typeof payload.cycleId === "string" ? payload.cycleId.trim() : "";
+    if (cycleId && !choices.has(`${row.conversationId}:${cycleId}`)) {
+      choices.set(`${row.conversationId}:${cycleId}`, choice);
+    }
+  }
+  return choices;
 }
 
 function getRequestedClientKey(req: IncomingMessage, query: Record<string, string>) {

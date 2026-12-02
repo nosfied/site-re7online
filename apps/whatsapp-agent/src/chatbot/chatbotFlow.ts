@@ -138,6 +138,17 @@ const DEFAULT_HANDOFF_FEEDBACK_TEXT = "Vou te transferir para um atendente human
 
 export type ChatbotExecutionEvent =
   | {
+      event: "flow.department_option.accepted";
+      flowId: string;
+      nodeId: string;
+      optionIndex: number;
+      optionIdentity: string;
+      optionLabel: string;
+      departmentId: string;
+      queueId: string | null;
+      selectedAt: string;
+    }
+  | {
       event: "flow.node.auto_advanced";
       flowId: string;
       fromNodeId: string;
@@ -2076,6 +2087,29 @@ export function executeChatbotFlow(params: {
 
   const selectedOption = visibleOptions[selectedOptionIndex]!;
   const events: ChatbotExecutionEvent[] = [];
+  const firstAwaitingNodeId = getInitialChatbotAwaitingNodeId(params.definition);
+  if (params.state.chatbotNodeId === firstAwaitingNodeId && selectedOption.departmentId) {
+    events.push({
+      event: "flow.department_option.accepted",
+      flowId: params.flowId,
+      nodeId: params.state.chatbotNodeId,
+      optionIndex: selectedOptionIndex + 1,
+      optionIdentity: createHash("sha256")
+        .update(JSON.stringify({
+          flowId: params.flowId,
+          nodeId: params.state.chatbotNodeId,
+          optionIndex: selectedOptionIndex + 1,
+          label: selectedOption.label,
+          departmentId: selectedOption.departmentId,
+          queueId: selectedOption.queueId ?? null,
+        }))
+        .digest("hex"),
+      optionLabel: selectedOption.label,
+      departmentId: selectedOption.departmentId,
+      queueId: selectedOption.queueId ?? null,
+      selectedAt: params.nowIso,
+    });
+  }
   const stateWithOptionContext = mergeFlowMetadata({
     state: clearChatbotInvalidReplyRepeat(params.state),
     metadata: selectedOption,

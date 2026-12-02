@@ -16,6 +16,7 @@ test("classifyEventRetentionPolicy preserves privacy and handoff audit events", 
   assert.equal(classifyEventRetentionPolicy("auth.session_expired"), "CRITICAL");
   assert.equal(classifyEventRetentionPolicy("ai.orchestrator.handoff_activated"), "CRITICAL");
   assert.equal(classifyEventRetentionPolicy("events.retention.compacted"), "CRITICAL");
+  assert.equal(classifyEventRetentionPolicy("chatbot.department_choice.accepted.v1"), "CRITICAL");
 });
 
 test("classifyEventRetentionPolicy separates operational events", () => {
