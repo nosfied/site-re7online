@@ -9,6 +9,19 @@ relatórios de automação, detalhamento por atendente e contato e apresentaçã
 gerencial multitenant. Origem cadastral de contatos/leads fica em standby
 indefinido; não iniciar schema, migration ou backfill para essa demanda.
 
+Classificação vigente integral: as cinco frentes de relatórios são imediatas;
+SLA, backup e continuidade são altas; documentação contratual segue paralela;
+Campanhas Utility estão implementadas/implantadas, com uso CRA confirmado pelo
+Owner e reconciliação documental residual; IMAGE/VIDEO estão
+implementados/implantados e devem ser preservados. Marketing, Instagram,
+Messenger e Webchat ficam em standby, sem extinguir obrigações contratuais.
+Validações funcionais residuais são posteriores; Event Retention está adiada;
+86D.2 só retorna com nova evidência nominal; B3 permanece
+`PREEXISTING_MITIGATED`, dívida não bloqueante; origem cadastral fica em standby
+indefinido e na última prioridade geral. Antes de qualquer futura ativação,
+`NORMAL_FIRST_FINALIZE_WITH_CONSUMED_CONTROL_PLANE_DRIVER_NOT_COMPOSITIONALLY_PROVED`
+continua condicionante obrigatória.
+
 Campanhas Utility e suporte IMAGE/VIDEO não são nova frente de desenvolvimento:
 o mecanismo genérico está implementado e implantado, e as campanhas manuais com
 mídia possuem homologações técnicas registradas. O Owner confirmou uso de
@@ -24,6 +37,22 @@ comprovadas: escolha histórica do primeiro menu da automação não tem autorid
 persistida confiável; o detalhe de atendimento concluído não expõe contato; o
 export de sessões possui limite fixo de 100 registros; e a impressão atual usa
 amostras/página carregada e limita protocolos a 12.
+
+Diretrizes vinculantes da futura implementação:
+
+- **Automação:** preferir o `Event` existente somente após comprovar vínculo
+  tenant/conversa/ciclo, escolha de menu de departamentos efetivamente aceita,
+  identidade histórica da opção, idempotência, concorrência e proteção perante
+  retenção. Não confundir essa escolha com consentimento ou primeiro nó
+  arbitrário. História sem autoridade permanece indisponível.
+- **Atendimento por usuário:** usar os relacionamentos existentes, inclusive
+  `CompletedServiceSnapshot.conversationId`, apenas quando a identidade histórica
+  estiver comprovada, preservando anonimização e RBAC. Examinar também atribuição,
+  participação e atividade humana; não reduzir a demanda a concluídos.
+- **Medição:** preservar autoridades e semânticas separadas de sessões receptivas,
+  mensagens ativas faturáveis, custos Meta e valor contratual. Compartilhar
+  período/filtros/memória de cálculo não autoriza fundir métricas nem alterar
+  política de billing.
 
 O Owner declarou suficiente o mecanismo existente de HTML + impressão do
 navegador em `handleGeneratePdf`. A ação deve ser apresentada como **Imprimir /
