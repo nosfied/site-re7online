@@ -11,8 +11,10 @@
 ## Snapshot vigente e política de não retrabalho
 
 - [Prioridade CRA-PR no estado canônico](CURRENT_STATE.md#prioridade-funcional-cra-pr--relatórios-automação-e-medição-contratual--02122026)
-  — solução mínima preparada para medição contratual, automação, detalhe por
-  atendente/contato e apresentação gerencial. Registra que PDF continua sendo
+  — implementação multitenant do PR #477 integrada, ainda não implantada, para
+  medição contratual, automação, detalhe por atendente/contato e apresentação
+  gerencial. Registra a prova composta do primeiro finalize normal com driver
+  consumido e a composição obrigatória 3/3. PDF continua sendo
   HTML + impressão do navegador, sem nova infraestrutura, e separa uso CRA-PR
   confirmado pelo Owner de aceite contratual/evidência operacional granular.
 

@@ -49,6 +49,13 @@ de uma segunda conta imposta pela plataforma quando essa identidade não existir
 9. reabrir merge, pais, tree, assinatura e CI;
 10. retirar referências/worktrees temporárias somente por procedimento autorizado.
 
+Os checks do GitHub têm consistência eventual. Depois de publicar um HEAD, o
+executor consulta execuções e check-runs vinculados ao SHA exato antes de tentar
+novo evento. Ausência transitória não autoriza commit vazio, push sem mudança,
+branch auxiliar ou repetição cega; somente uma transição legítima e fundamentada
+do próprio PR ou `workflow_dispatch` único já autenticado pode ser usada quando
+o evento automático realmente não ocorreu.
+
 Exceção administrativa é fail-closed e delimitada: não pode desabilitar proteção,
 checks ou assinatura para contornar um bloqueio. Recuperação autentica primeiro o
 estado remoto e preserva evidências antes de qualquer efeito.

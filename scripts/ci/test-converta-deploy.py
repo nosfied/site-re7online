@@ -539,6 +539,8 @@ class DeployFixture(unittest.TestCase):
             "converta-deploy.py", "durable_persistence_enforcement.py",
             "durable-runtime-persistence-gate.py",
             "fixed-current-acceptance-materialize.py",
+            "fixed-current-finalization-continuation.py",
+            "fixed-current-finalize-request-materialize.py",
             "pm2-definition-control.py", "pm2-definition-env-allowlist.v1.json",
         )
         for name in control_names:

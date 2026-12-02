@@ -2,8 +2,8 @@
 
 ## Prioridade funcional CRA-PR — relatórios, automação e medição contratual — 02/12/2026
 
-**`FUNCTIONAL_IMPLEMENTATION_CANDIDATE / LOCALLY VERIFIED / NOT MERGED / NOT
-DEPLOYED / PRODUCTION PRESERVED`.**
+**`FUNCTIONAL_IMPLEMENTATION_INTEGRATED / RELEASE_NOT_BUILT / NOT DEPLOYED /
+PRODUCTION PRESERVED`.**
 Por decisão do Owner, CRA-PR ocupa a primeira posição do backlog funcional. A
 próxima frente deve evoluir, nesta ordem, medição contratual/faturamento,
 relatórios de automação, detalhamento por atendente e contato e apresentação
@@ -19,9 +19,21 @@ Messenger e Webchat ficam em standby, sem extinguir obrigações contratuais.
 Validações funcionais residuais são posteriores; Event Retention está adiada;
 86D.2 só retorna com nova evidência nominal; B3 permanece
 `PREEXISTING_MITIGATED`, dívida não bloqueante; origem cadastral fica em standby
-indefinido e na última prioridade geral. Antes de qualquer futura ativação,
+indefinido e na última prioridade geral. O PR #477 foi integrado no merge
+`37a8ef363db6fca90f5dd2bf807c770ed7c0bd58`, tree
+`de12c08f1aa8d91d8b10efb46bdc90e02de0e9bc`, com as cinco frentes
+multitenant; ainda não houve build ou implantação dessa geração.
+
+A condicionante
 `NORMAL_FIRST_FINALIZE_WITH_CONSUMED_CONTROL_PLANE_DRIVER_NOT_COMPOSITIONALLY_PROVED`
-continua condicionante obrigatória.
+foi fechada no control plane versionado: o materializador normal deriva o driver
+físico da `consumedControlPlaneExecution`, enquanto autentica separadamente o
+wrapper e seu checkout sucessor. A prova isolada obrigatória executa
+materializador → wrapper real → subprocesso do driver custodiado → um `pm2 save`
+→ dump → marker → journal terminal → retirement zero-action → closure → lock
+ausente, e nega replay sem segundo save. Transações sem control plane consumido,
+perfis históricos de cache e recuperação `FAILED/recoveryAction=finalize`
+permanecem compatíveis.
 
 Campanhas Utility e suporte IMAGE/VIDEO não são nova frente de desenvolvimento:
 o mecanismo genérico está implementado e implantado, e as campanhas manuais com
@@ -63,7 +75,7 @@ PDF ou download binário próprio. Resumo e detalhe devem ser explícitos; nenhu
 resultado parcial pode ser apresentado como relatório completo. CSV permanece
 preservado.
 
-A candidata funcional de 02/12/2026 implementa as cinco frentes sem schema ou
+A implementação integrada em 02/12/2026 contém as cinco frentes sem schema ou
 migration. A projeção tenant-scoped apresenta WhatsApp como canal funcional e
 remove provedor, identificadores e custos internos de JSON, CSV e impressão,
 preservando consumidores internos. Persiste prospectivamente a escolha aceita do
@@ -84,9 +96,16 @@ contratual; valores não configurados permanecem explicitamente ausentes. A
 implementação reutiliza HTML/impressão do
 navegador e os endpoints/formatadores existentes. Build frontend e backend,
 regressões do fluxo de chatbot, ledger, retenção e exportação superior a 100
-linhas passaram localmente; as integrações PostgreSQL tenant-scoped seguem como
-gate obrigatório da CI do PR. Não houve consulta ou mutação produtiva, e este
-registro não equivale a integração, implantação ou aceite funcional do Owner.
+linhas passaram no PR #477 e na CI canônica 46937591565, 4/4 PASS. Não houve
+consulta ou mutação produtiva, e integração Git não equivale a implantação ou
+aceite funcional do Owner.
+
+A matriz entre a produção por componente (`7f8870f4…` para API/worker e A+B para
+frontend) e o merge #477 exige pacote e promoção `api,frontend,worker`. Embora o
+PR #477 não edite diretamente `apps/whatsapp-web-worker`, o entrypoint do worker
+importa `apps/whatsapp-agent/src/web-session/webSessionInbound.ts`, alterado pelo
+PR. A classificação backend+worker dessa superfície é material e não foi
+relaxada; o frontend também mudou. A próxima geração legítima é integral 3/3.
 
 A revisão R2 fixou a abrangência como produto multitenant: CRA-PR permanece o
 motivador contratual, mas não existe hardcoding de tenant. Duas configurações de
@@ -151,8 +170,9 @@ também estão ausentes por retirada sem força e CAS.
 A closure comprovou uma lição operacional: modos privados aplicados durante a
 execução precisam ser reconciliados com o modo do blob Git antes do consume
 administrativo. A negativa previsível não é etapa normal. A lacuna nominal do
-primeiro finalize normal com consumed control plane permanece no backlog técnico e
-deve ser fechada antes de futura ativação.
+primeiro finalize normal com consumed control plane foi posteriormente fechada
+pela prova composta descrita na primeira seção; a recuperação extraordinária do
+#473 permanece precedente, não requisito da rota normal.
 
 Linagem integrada: #467 cooldown por conta; #468 control plane recorrente do
 worker; #469 resolvedor de versão Web; #470 RCA/autoridade institucional; #471

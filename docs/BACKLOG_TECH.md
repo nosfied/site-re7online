@@ -2,7 +2,7 @@
 
 ## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
 
-**`PRIORIDADE FUNCIONAL 1 / SOLUÇÃO PREPARADA / IMPLEMENTAÇÃO NÃO AUTORIZADA`.**
+**`PRIORIDADE FUNCIONAL 1 / PR #477 INTEGRADO / RELEASE NÃO CONSTRUÍDA / NOT DEPLOYED`.**
 
 1. Medição contratual CRA-PR: compor os relatórios já existentes de sessões
    receptivas, mensagens ativas e consumo Meta sob uma única autoridade de
@@ -38,8 +38,11 @@ extinguir obrigações contratuais; validações funcionais residuais são poste
 Event Retention está adiada; 86D.2 só retorna com nova evidência nominal; B3
 permanece `PREEXISTING_MITIGATED`, não bloqueante. Origem cadastral passa à última
 prioridade/standby indefinido e não deve gerar nova auditoria, migration ou
-backfill. Antes de futura ativação permanece obrigatório fechar
-`NORMAL_FIRST_FINALIZE_WITH_CONSUMED_CONTROL_PLANE_DRIVER_NOT_COMPOSITIONALLY_PROVED`.
+backfill. A condicionante do primeiro finalize normal com driver consumido foi
+fechada por prova isolada composta, com driver físico derivado da autoridade
+consumida, wrapper sucessor autenticado separadamente, save único e replay
+negado. O delta integrado exige pacote/promoção 3/3 porque o worker importa a
+superfície compartilhada Web Session alterada; nenhum build ou deploy foi feito.
 
 ## Fechamento administrativo 7f8870f4 — concluído em 02/12/2026
 
