@@ -30,10 +30,20 @@ foi fechada no control plane versionado: o materializador normal deriva o driver
 físico da `consumedControlPlaneExecution`, enquanto autentica separadamente o
 wrapper e seu checkout sucessor. A prova isolada obrigatória executa
 materializador → wrapper real → subprocesso do driver custodiado → um `pm2 save`
-→ dump → marker → journal terminal → retirement zero-action → closure → lock
-ausente, e nega replay sem segundo save. Transações sem control plane consumido,
-perfis históricos de cache e recuperação `FAILED/recoveryAction=finalize`
-permanecem compatíveis.
+→ dump → marker → `generation-retirement.py` físico → retirement zero-action →
+receipt/review canônicos → journal terminal → closure → lock ausente, e nega
+replay sem segundo save. A intenção e a autorização reais possuem zero comandos
+e `approvedPaths=[]`; contrato, intenção, autorização, journal, receipt e review
+são autenticados individualmente. Essa closure de retirement na VPS não é a
+closure do lifecycle do builder.
+
+Na rota normal sem sucessão de cache, o driver continua derivado exclusivamente
+da autoridade consumida e o wrapper sucessor possui autoridade separada. Quando
+uma autoridade de runtime-cache sucessora for aplicável, as regressões existentes
+exigem a identidade 3/3, autenticam checkout/executor sucessores e negam árvore,
+autoridade ou transação divergentes. Isso preserva os perfis históricos, sem
+criar política nova de cache nem transformar
+`FAILED/recoveryAction=finalize` em requisito da rota normal.
 
 Campanhas Utility e suporte IMAGE/VIDEO não são nova frente de desenvolvimento:
 o mecanismo genérico está implementado e implantado, e as campanhas manuais com
@@ -103,9 +113,11 @@ aceite funcional do Owner.
 A matriz entre a produção por componente (`7f8870f4…` para API/worker e A+B para
 frontend) e o merge #477 exige pacote e promoção `api,frontend,worker`. Embora o
 PR #477 não edite diretamente `apps/whatsapp-web-worker`, o entrypoint do worker
-importa `apps/whatsapp-agent/src/web-session/webSessionInbound.ts`, alterado pelo
-PR. A classificação backend+worker dessa superfície é material e não foi
-relaxada; o frontend também mudou. A próxima geração legítima é integral 3/3.
+`apps/whatsapp-web-worker/src/whatsappWebSessionWorker.ts` importa
+`../../whatsapp-agent/src/web-session/webSessionInbound.js`, cuja fonte é
+`apps/whatsapp-agent/src/web-session/webSessionInbound.ts`, alterada pelo PR. A
+classificação backend+worker dessa superfície é material e não foi relaxada; o
+frontend também mudou. A próxima geração legítima é integral 3/3.
 
 A revisão R2 fixou a abrangência como produto multitenant: CRA-PR permanece o
 motivador contratual, mas não existe hardcoding de tenant. Duas configurações de

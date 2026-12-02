@@ -46,6 +46,11 @@
       "normalRoute": "MATERIALIZER_WRAPPER_PHYSICAL_CONSUMED_DRIVER_SAVE_DUMP_MARKER_JOURNAL_ZERO_ACTION_RETIREMENT_CLOSURE_UNLOCK",
       "driverAuthority": "CONSUMED_CONTROL_PLANE_EXECUTION",
       "wrapperAuthority": "INDEPENDENT_SUCCESSOR_CHECKOUT",
+      "retirementExecutor": "PHYSICAL_VERSIONED_GENERATION_RETIREMENT_PY",
+      "retirementAuthority": "REAL_ZERO_ACTION_CONTRACT_INTENT_AUTHORIZATION_JOURNAL_RECEIPT_REVIEW",
+      "retirementApprovedPaths": [],
+      "retirementClosureScope": "VPS_GENERATION_RETIREMENT_NOT_BUILDER_LIFECYCLE",
+      "cacheComposition": "NORMAL_NO_CACHE_DERIVES_CONSUMED_DRIVER_SEPARATELY_SUCCESSOR_CACHE_WHEN_APPLICABLE_REQUIRES_AUTHENTICATED_3_OF_3_EXECUTOR_AND_REJECTS_DRIFT",
       "saveCount": 1,
       "replay": "DENIED_WITHOUT_SECOND_SAVE",
       "historicalCacheAndRecoveryProfiles": "PRESERVED"
@@ -56,7 +61,7 @@
       "backend": true,
       "frontend": true,
       "worker": true,
-      "workerReason": "WORKER_ENTRYPOINT_IMPORTS_CHANGED_SHARED_WEB_SESSION_INBOUND",
+      "workerReason": "WHATSAPP_WEB_SESSION_WORKER_ENTRYPOINT_IMPORTS_WHATSAPP_AGENT_WEB_SESSION_INBOUND_CHANGED_BY_PR477",
       "requiredPackageAndPromotion": ["api", "frontend", "worker"]
     },
     "functionalImplementationPerformed": true,

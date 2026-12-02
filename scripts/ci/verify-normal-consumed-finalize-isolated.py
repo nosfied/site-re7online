@@ -55,35 +55,43 @@ def run(command: list[str], environment: dict[str, str], *, check: bool = True,
     return result
 
 
-def install_zero_action_retirement(case) -> None:
-    tool = case.retirement.tool
-    tool.write_text("""#!/usr/bin/env python3
-import hashlib,json,os,sys
-from pathlib import Path
-def sha(p): return hashlib.sha256(Path(p).read_bytes()).hexdigest()
-if sys.argv[1] == 'check-external-retirement':
-    raise SystemExit('unexpected external retirement check')
-if sys.argv[1] != 'execute': raise SystemExit(2)
-def arg(name): return sys.argv[sys.argv.index(name)+1]
-root=Path(arg('--receipt-root')); root.mkdir(mode=0o700)
-journal=root/'execution-journal.private.jsonl'; journal.write_text(''); journal.chmod(0o600)
-receipt=root/'execution-receipt.private.json'
-value={'state':'DEPLOYED_SANITIZED','intentSha256':arg('--intent-sha256'),
-       'commandLogSha256':sha(journal),'attemptedCommands':0,'completedCommands':0,
-       'removedPaths':[]}
-receipt.write_text(json.dumps(value,sort_keys=True,separators=(',',':'))+'\\n'); receipt.chmod(0o600)
-review=Path(arg('--review-output'))
-review.write_text(json.dumps({'schemaVersion':2,'state':'SANITIZED','evidenceSha256':sha(receipt)},sort_keys=True,separators=(',',':'))+'\\n'); review.chmod(0o600)
-print(json.dumps({'result':'DEPLOYED_SANITIZED','receiptSha256':sha(receipt)},sort_keys=True,separators=(',',':')))
-""")
-    tool.chmod(0o600)
-    TEST.put(case.retirement.intent, {
-        "contractSha256": sha(case.generation_contract), "commands": [],
-        "approvedPaths": [],
-    })
+def install_zero_action_retirement(case):
+    fixture = TEST.generation_fixture.Fixture(
+        active=True, release_id=case.candidate)
+    contract = json.loads(fixture.contract.read_text())
+    contract["artifacts"] = [
+        artifact for artifact in contract["artifacts"]
+        if artifact["class"] not in TEST.generation_fixture.MODULE.DERIVED_CLASSES
+    ]
+    TEST.generation_fixture.private_json(fixture.contract, contract)
+    prepared = fixture.prepare()
+    assert prepared.returncode == 0, (prepared.stdout, prepared.stderr)
+    intent = json.loads(fixture.intent.read_text())
+    assert intent["commands"] == [], "retirement_not_zero_action"
+    authorization = fixture.authorize("normal-consumed-finalize-once")
+    assert json.loads(authorization.read_text())["approvedPaths"] == []
+
+    control = case.base / "retirement-control"
+    control.mkdir(mode=0o700)
+    tool = control / "generation-retirement.py"
+    for name in (
+            "generation-retirement.py", "preparation_artifact_lifecycle.py",
+            "operational_state_contract.py"):
+        destination = control / name
+        shutil.copyfile(ROOT / "scripts" / name, destination)
+        destination.chmod(0o600)
+    receipt_root = fixture.evidence_root / "normal-finalize-receipt"
     case.retirement = dataclasses.replace(
-        case.retirement, tool_sha256=sha(tool), intent_sha256=sha(case.retirement.intent))
+        case.retirement, tool=tool, tool_sha256=sha(tool),
+        intent=fixture.intent, intent_sha256=sha(fixture.intent),
+        authorization=authorization, authorization_sha256=sha(authorization),
+        operational_state=fixture.operational,
+        operational_state_sha256=sha(fixture.operational),
+        root_policy=fixture.policy, root_policy_sha256=sha(fixture.policy),
+        receipt_root=receipt_root, review_output=fixture.review)
+    case.generation_contract = fixture.contract
     case.inputs = dataclasses.replace(case.inputs, retirement=case.retirement)
+    return fixture
 
 
 def bind_opt(case, node: Path) -> None:
@@ -182,6 +190,7 @@ def main_inside(pm2: Path, node: Path) -> None:
                        PYTHONDONTWRITEBYTECODE="1")
     host = REAL.RealPm2Host(environment)
     public_health_proxy: http.server.ThreadingHTTPServer | None = None
+    retirement_fixture = None
     try:
         bind_opt(case, node)
         public_health_proxy, certificate = start_public_health_proxy(case)
@@ -195,7 +204,7 @@ def main_inside(pm2: Path, node: Path) -> None:
         REAL.prepare_real_driver_fixture(case, node)
         case.host = host
         case.pm2 = pm2
-        install_zero_action_retirement(case)
+        retirement_fixture = install_zero_action_retirement(case)
         operational = json.loads(case.retirement.operational_state.read_text())
         operational["observations"]["currentLinks"] = [
             {"path": str(path), "target": str(path.resolve())}
@@ -291,8 +300,16 @@ def main_inside(pm2: Path, node: Path) -> None:
             "requestSha256": sha(output), "journalSha256": sha(journal),
             "terminalState": terminal["state"], "saveCount": terminal["saveCount"],
             "dumpSha256": dump_before, "markerSha256": sha(marker),
+            "retirementTool": str(case.retirement.tool),
+            "retirementToolSha256": sha(case.retirement.tool),
+            "retirementContractSha256": sha(case.generation_contract),
+            "retirementIntentSha256": sha(case.retirement.intent),
+            "retirementAuthorizationSha256": sha(case.retirement.authorization),
+            "retirementJournalSha256": sha(
+                case.retirement.receipt_root / "command-results.private.jsonl"),
             "retirementReceiptSha256": sha(
                 case.retirement.receipt_root / "execution-receipt.private.json"),
+            "retirementReviewSha256": sha(case.retirement.review_output),
             "lockAbsent": not case.lock.exists(), "replayDenied": True,
             "wrapperStdout": completed.stdout.strip(),
         }, sort_keys=True, separators=(",", ":")))
@@ -302,6 +319,8 @@ def main_inside(pm2: Path, node: Path) -> None:
         if public_health_proxy is not None:
             public_health_proxy.shutdown()
             public_health_proxy.server_close()
+        if retirement_fixture is not None:
+            retirement_fixture.close()
         case.tearDown()
 
 

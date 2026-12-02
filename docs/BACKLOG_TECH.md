@@ -41,8 +41,15 @@ prioridade/standby indefinido e não deve gerar nova auditoria, migration ou
 backfill. A condicionante do primeiro finalize normal com driver consumido foi
 fechada por prova isolada composta, com driver físico derivado da autoridade
 consumida, wrapper sucessor autenticado separadamente, save único e replay
-negado. O delta integrado exige pacote/promoção 3/3 porque o worker importa a
-superfície compartilhada Web Session alterada; nenhum build ou deploy foi feito.
+negado. A mesma cadeia usa o `generation-retirement.py` físico com contrato,
+intenção e autorização zero-action reais, além de journal, receipt e review
+canônicos; não substitui retirement VPS por closure do builder. A rota normal
+sem cache e a sucessão autenticada de runtime-cache permanecem autoridades
+distintas, sem institucionalizar recuperação `FAILED`. O delta integrado exige
+pacote/promoção 3/3 porque
+`apps/whatsapp-web-worker/src/whatsappWebSessionWorker.ts` importa a superfície
+compartilhada `apps/whatsapp-agent/src/web-session/webSessionInbound.ts`
+alterada; nenhum build ou deploy foi feito.
 
 ## Fechamento administrativo 7f8870f4 — concluído em 02/12/2026
 
