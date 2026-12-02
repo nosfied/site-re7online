@@ -82,8 +82,16 @@ print(json.dumps({'result':'DEPLOYED_SANITIZED','receiptSha256':sha(receipt)},so
     case.inputs = dataclasses.replace(case.inputs, retirement=case.retirement)
 
 
-def bind_opt(case) -> None:
+def bind_opt(case, node: Path) -> None:
+    # GitHub-hosted runners install Node below /opt/hostedtoolcache.  Preserve
+    # that already-resolved runtime inside this mount namespace before the
+    # isolated /opt hides the runner's host tree.
+    node_staging = Path(f"/tmp/re7-normal-finalize-node-{os.getpid()}")
+    node_staging.mkdir(mode=0o700)
+    subprocess.run(["mount", "--bind", str(node.parent), str(node_staging)], check=True)
     subprocess.run(["mount", "-t", "tmpfs", "tmpfs", "/opt"], check=True)
+    node.parent.mkdir(parents=True, mode=0o755)
+    subprocess.run(["mount", "--bind", str(node_staging), str(node.parent)], check=True)
     base = Path("/opt/re7online")
     releases = base / "releases"
     current = base / "current"
@@ -128,7 +136,7 @@ def main_inside(pm2: Path, node: Path) -> None:
                        PYTHONDONTWRITEBYTECODE="1")
     host = REAL.RealPm2Host(environment)
     try:
-        bind_opt(case)
+        bind_opt(case, node)
         drop_to_invoking_user(case)
         REAL.prepare_real_driver_fixture(case, node)
         case.host = host
