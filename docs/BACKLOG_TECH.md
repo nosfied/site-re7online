@@ -1,5 +1,46 @@
 # BACKLOG — RE7ONLINE WHATSAPP AGENT
 
+## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
+
+**`PRIORIDADE FUNCIONAL 1 / SOLUÇÃO PREPARADA / IMPLEMENTAÇÃO NÃO AUTORIZADA`.**
+
+1. Medição contratual CRA-PR: compor os relatórios já existentes de sessões
+   receptivas, mensagens ativas e consumo Meta sob uma única autoridade de
+   período, filtros e memória de cálculo. Não alterar preço, franquia ou política
+   de billing; valor histórico sem autoridade deve permanecer indisponível.
+2. Automação: persistir, para eventos futuros, a opção efetivamente escolhida no
+   menu de departamentos e expô-la no CSV de conversas e na apresentação
+   gerencial. Preferir o `Event` existente somente após provar
+   tenant/conversa/ciclo, aceite efetivo, identidade histórica da opção,
+   idempotência, concorrência e proteção perante retenção. Não confundir com
+   consentimento ou primeiro nó arbitrário; não substituir pela
+   situação/departamento atual nem reconstruir história ausente.
+3. Atendimentos por usuário: enriquecer o detalhe existente por
+   `CompletedServiceSnapshot.conversationId`, com resolução tenant-scoped de
+   contato/identidade e negativa para anonimização ou identidade não comprovada;
+   preservar RBAC e agregados existentes. Examinar também atribuição,
+   participação e atividade humana, sem limitar a demanda a concluídos; evitar
+   schema quando os vínculos atuais forem suficientes.
+4. Apresentação: aplicar formatadores gerenciais e remover fallbacks visuais para
+   UUID/ID; entidade histórica ausente deve receber descrição neutra, sem
+   identidade inventada.
+5. Impressão/PDF: tornar localizável a ação existente **Imprimir / Salvar PDF** e
+   reutilizar HTML + impressão do navegador. Remover amostras silenciosas
+   (`slice(0, 12)`, página carregada e limite fixo de export), distinguindo resumo
+   de detalhe. Não criar gerador, endpoint, storage ou download binário de PDF.
+
+Campanhas Utility e IMAGE/VIDEO estão implementados/implantados e não entram
+como desenvolvimento prioritário. O Owner confirma uso pelo CRA-PR; granularidade
+operacional sanitizada e aceite formal continuam como reconciliação documental.
+SLA, backup e continuidade são prioridade alta; documentação contratual é
+paralela. Marketing, Instagram, Messenger e Webchat ficam em standby sem
+extinguir obrigações contratuais; validações funcionais residuais são posteriores.
+Event Retention está adiada; 86D.2 só retorna com nova evidência nominal; B3
+permanece `PREEXISTING_MITIGATED`, não bloqueante. Origem cadastral passa à última
+prioridade/standby indefinido e não deve gerar nova auditoria, migration ou
+backfill. Antes de futura ativação permanece obrigatório fechar
+`NORMAL_FIRST_FINALIZE_WITH_CONSUMED_CONTROL_PLANE_DRIVER_NOT_COMPOSITIONALLY_PROVED`.
+
 ## Fechamento administrativo 7f8870f4 — concluído em 02/12/2026
 
 **`SANITIZED / CLOSURE_RECORDED / PRODUÇÃO PRESERVADA / DO_NOT_REPEAT`.** A
@@ -28,13 +69,11 @@ Backup P1 V2, campanha CRM `out.10` e a inconsistência histórica da conversa
 Tendência 3209 estão encerrados e não devem ser repetidos.
 
 O cooldown e a resiliência Web Session foram implantados pela release `7f8870f4`;
-não permanecem como frente funcional aberta. Ordem funcional preservada: (1)
-completar a proveniência de contatos/leads nos escritores reais e tornar sua
-autoridade durável, reutilizando primeiro os eventos existentes; (2) fornecer
-dry-run de Event Retention compatível com a release vigente e somente depois
-deliberar sobre os 5.676 candidatos `NOISE`; (3) recuperar a proveniência nominal
-86D.2 apenas se surgir fonte nova. A dívida administrativa do builder acima é
-separada desse backlog funcional. Nenhum item desta seção autoriza implementação,
+não permanecem como frente funcional aberta. A ordem então registrada — origem,
+Event Retention e 86D.2 — é fotografia histórica de 30/11 e foi explicitamente
+superada pela prioridade CRA-PR de 02/12 no início deste documento. A dívida
+administrativa do builder acima é separada desse backlog funcional. Nenhum item
+desta seção histórica autoriza implementação,
 migration, retenção ou mutação produtiva.
 
 As entradas A+B `NOT_DEPLOYED`, backup aguardando primeiro cron e reparação

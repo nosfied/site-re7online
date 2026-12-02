@@ -1,5 +1,67 @@
 # Estado canônico do Converta
 
+## Prioridade funcional CRA-PR — relatórios, automação e medição contratual — 02/12/2026
+
+**`ARCHITECTURAL_PREPARATION / NO FUNCTIONAL CHANGE / PRODUCTION PRESERVED`.**
+Por decisão do Owner, CRA-PR ocupa a primeira posição do backlog funcional. A
+próxima frente deve evoluir, nesta ordem, medição contratual/faturamento,
+relatórios de automação, detalhamento por atendente e contato e apresentação
+gerencial multitenant. Origem cadastral de contatos/leads fica em standby
+indefinido; não iniciar schema, migration ou backfill para essa demanda.
+
+Classificação vigente integral: as cinco frentes de relatórios são imediatas;
+SLA, backup e continuidade são altas; documentação contratual segue paralela;
+Campanhas Utility estão implementadas/implantadas, com uso CRA confirmado pelo
+Owner e reconciliação documental residual; IMAGE/VIDEO estão
+implementados/implantados e devem ser preservados. Marketing, Instagram,
+Messenger e Webchat ficam em standby, sem extinguir obrigações contratuais.
+Validações funcionais residuais são posteriores; Event Retention está adiada;
+86D.2 só retorna com nova evidência nominal; B3 permanece
+`PREEXISTING_MITIGATED`, dívida não bloqueante; origem cadastral fica em standby
+indefinido e na última prioridade geral. Antes de qualquer futura ativação,
+`NORMAL_FIRST_FINALIZE_WITH_CONSUMED_CONTROL_PLANE_DRIVER_NOT_COMPOSITIONALLY_PROVED`
+continua condicionante obrigatória.
+
+Campanhas Utility e suporte IMAGE/VIDEO não são nova frente de desenvolvimento:
+o mecanismo genérico está implementado e implantado, e as campanhas manuais com
+mídia possuem homologações técnicas registradas. O Owner confirmou uso de
+campanhas pelo CRA-PR. Essa manifestação atualiza a classificação de uso, mas não
+substitui um extrato sanitizado tenant-scoped nem constitui, por si, aceite
+contratual formal de cada variante. Pendências restantes pertencem à documentação
+contratual e à medição, não à reconstrução de Campanhas ou mídia.
+
+A inspeção dirigida dos consumidores atuais confirmou que a superfície de
+relatórios já possui consultas e CSVs tenant-scoped para conversas, sessões,
+mensagens ativas, consumo Meta, satisfação e atendimentos concluídos. Lacunas
+comprovadas: escolha histórica do primeiro menu da automação não tem autoridade
+persistida confiável; o detalhe de atendimento concluído não expõe contato; o
+export de sessões possui limite fixo de 100 registros; e a impressão atual usa
+amostras/página carregada e limita protocolos a 12.
+
+Diretrizes vinculantes da futura implementação:
+
+- **Automação:** preferir o `Event` existente somente após comprovar vínculo
+  tenant/conversa/ciclo, escolha de menu de departamentos efetivamente aceita,
+  identidade histórica da opção, idempotência, concorrência e proteção perante
+  retenção. Não confundir essa escolha com consentimento ou primeiro nó
+  arbitrário. História sem autoridade permanece indisponível.
+- **Atendimento por usuário:** usar os relacionamentos existentes, inclusive
+  `CompletedServiceSnapshot.conversationId`, apenas quando a identidade histórica
+  estiver comprovada, preservando anonimização e RBAC. Examinar também atribuição,
+  participação e atividade humana; não reduzir a demanda a concluídos.
+- **Medição:** preservar autoridades e semânticas separadas de sessões receptivas,
+  mensagens ativas faturáveis, custos Meta e valor contratual. Compartilhar
+  período/filtros/memória de cálculo não autoriza fundir métricas nem alterar
+  política de billing.
+
+O Owner declarou suficiente o mecanismo existente de HTML + impressão do
+navegador em `handleGeneratePdf`. A ação deve ser apresentada como **Imprimir /
+Salvar PDF**, reutilizando consultas, filtros, templates e estilos existentes.
+Não criar biblioteca, endpoint, worker, fila, serviço externo, armazenamento de
+PDF ou download binário próprio. Resumo e detalhe devem ser explícitos; nenhum
+resultado parcial pode ser apresentado como relatório completo. CSV permanece
+preservado. Esta seção autoriza somente preparação arquitetural/documental.
+
 ## Resiliência Web Session implantada — 01/12/2026
 
 **`API_WORKER_DEPLOYED / FRONTEND_PRESERVED / SAVECOUNT_1 /

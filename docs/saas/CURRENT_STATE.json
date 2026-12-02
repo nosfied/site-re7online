@@ -1,7 +1,46 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-02T00:57:55Z",
+  "updatedAtUtc": "2026-12-02T12:34:07Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
+  "craPrReportingEvolution20261202": {
+    "state": "ARCHITECTURAL_PREPARATION_NO_FUNCTIONAL_CHANGE",
+    "baselineHead": "2cf7c17cbbdfc171998c74b729aad19f9a56d282",
+    "baselineTree": "395262910c1dc4976228c0a39ff267dbb3f4a17c",
+    "functionalPriority": 1,
+    "priorityAuthority": "CURRENT_STATE.md#prioridade-funcional-cra-pr--relatórios-automação-e-medição-contratual--02122026",
+    "immediateFronts": [
+      "CRA_PR_CONTRACTUAL_METERING_AND_BILLING",
+      "AUTOMATION_REPORTING",
+      "COMPLETED_SERVICE_CONTACT_DETAIL",
+      "MANAGEMENT_PRESENTATION",
+      "HTML_BROWSER_PRINT_PDF_USABILITY_AND_COMPLETENESS"
+    ],
+    "campaignUtility": "IMPLEMENTED_DEPLOYED_CRA_USAGE_OWNER_CONFIRMED",
+    "campaignFormalAcceptance": "DOCUMENTARY_RECONCILIATION_PENDING",
+    "templateMedia": "IMAGE_VIDEO_DEPLOYED_PRESERVE",
+    "slaBackupContinuity": "HIGH",
+    "contractDocumentation": "PARALLEL",
+    "marketing": "STANDBY",
+    "instagramMessengerWebchat": "STANDBY_CONTRACTUAL_OBLIGATIONS_PRESERVED",
+    "residualFunctionalValidations": "LATER",
+    "eventRetention": "DEFERRED",
+    "quarantine86d2": "ONLY_IF_NEW_NOMINAL_EVIDENCE",
+    "b3": "PREEXISTING_MITIGATED_NONBLOCKING_DEBT",
+    "contactOrigin": "STANDBY_INDEFINITE_LAST_PRIORITY",
+    "pdfMechanism": "EXISTING_HTML_BROWSER_PRINT_SAVE",
+    "newPdfInfrastructureAuthorized": false,
+    "implementationDirectives": {
+      "automationMenuChoice": "PREFER_EXISTING_EVENT_AFTER_TENANT_CONVERSATION_CYCLE_ACCEPTED_CHOICE_HISTORICAL_OPTION_IDEMPOTENCY_CONCURRENCY_RETENTION_PROOF",
+      "historicalAutomationChoiceWithoutAuthority": "UNAVAILABLE_DO_NOT_INFER",
+      "completedServiceIdentity": "USE_EXISTING_RELATIONSHIPS_ONLY_WHEN_HISTORICAL_IDENTITY_PROVED_PRESERVE_ANONYMIZATION_RBAC",
+      "userServiceScope": "EXAMINE_COMPLETED_ASSIGNMENT_PARTICIPATION_AND_HUMAN_ACTIVITY",
+      "metering": "PRESERVE_SEPARATE_RECEPTIVE_ACTIVE_META_COST_AND_CONTRACTUAL_VALUE_AUTHORITIES",
+      "billingPolicyChangeAuthorized": false
+    },
+    "futureActivationCondition": "NORMAL_FIRST_FINALIZE_WITH_CONSUMED_CONTROL_PLANE_DRIVER_NOT_COMPOSITIONALLY_PROVED",
+    "functionalImplementationPerformed": false,
+    "productionMutationPerformed": false
+  },
   "webSessionResilienceDeployment20261201": {
     "state": "DEPLOYED_RETENTION_CLOSED",
     "record": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json",
@@ -112,9 +151,11 @@
     "productionMutationPerformed": false
   },
   "finalBacklogReconciliation20261130": {
-    "state": "READ_ONLY_AUDIT_COMPLETE_NEXT_FRONTS_ORDERED",
+    "state": "READ_ONLY_AUDIT_COMPLETE_HISTORICAL_ORDER_SUPERSEDED",
     "record": "docs/saas/FINAL_BACKLOG_RECONCILIATION_2026-11-30.md",
     "baselineHead": "aeb531da8d72be88362a85ac045720f527a6a4d1",
+    "priorityOrderStatus": "HISTORICAL_SUPERSEDED_20261202",
+    "supersededBy": "craPrReportingEvolution20261202",
     "closed": {
       "p1ScheduledBackup": "SCHEDULED_JOB_VERIFIED_DO_NOT_REPEAT",
       "crmOut10": "CONTROLLED_SCHEDULED_CASE_VERIFIED_DO_NOT_REPEAT",
@@ -126,7 +167,7 @@
       "contactOrigin": "EVENT_PROJECTION_PARTIAL_WRITER_COVERAGE",
       "webSessionCooldown": "DEPLOYED_IN_IMMUTABLE_7F8870F4"
     },
-    "nextFronts": [
+    "historicalNextFronts": [
       "P1_CONTACT_ORIGIN_WRITER_COVERAGE_AND_DURABILITY",
       "P2_EVENT_RETENTION_VERSION_CORRECT_DRY_RUN",
       "P3_QUARANTINE_86D2_NOMINAL_PROVENANCE_IF_NEW_SOURCE_APPEARS"

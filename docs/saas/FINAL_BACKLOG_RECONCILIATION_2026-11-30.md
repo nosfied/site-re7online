@@ -5,8 +5,22 @@
 > **Nota temporal:** esta matriz preserva o estado observado em 30/11. O cooldown
 > e a prevenção Web Session foram depois integrados e implantados na release
 > `7f8870f4`; sua retenção administrativa foi encerrada complementarmente em
-> 02/12, sem alterar a ordem funcional abaixo. Consulte `CURRENT_STATE` e o
-> registro produtivo vigente.
+> 02/12. A ordem abaixo permanece somente como fotografia histórica de 30/11 e
+> não possui autoridade sobre a prioridade funcional vigente. Consulte
+> `CURRENT_STATE` e o registro produtivo vigente.
+
+> **Nota temporal de 02/12/2026:** o Owner reordenou o backlog funcional e colocou
+> relatórios/faturamento CRA-PR, relatórios de automação, detalhe por atendente e
+> apresentação gerencial na primeira posição. A origem cadastral foi movida para
+> standby indefinido. Campanhas Utility e IMAGE/VIDEO passam a ser tratadas como
+> capacidade implementada/implantada, com uso CRA-PR confirmado pelo Owner e
+> reconciliação contratual ainda separada. Para PDF, a decisão vinculante é
+> reutilizar HTML + impressão do navegador; não existe pendência de gerador ou
+> download binário próprio. Esta nota não reescreve a fotografia de 30/11.
+
+Portanto, qualquer texto abaixo que ordene origem cadastral, Event Retention ou
+86D.2 como próximas frentes está explicitamente superado pela decisão de
+02/12/2026, sem perder seu valor como evidência histórica.
 
 Esta reconciliação parte do HEAD canônico
 `aeb531da8d72be88362a85ac045720f527a6a4d1`. Ela registra estado observado e

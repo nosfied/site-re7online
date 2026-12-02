@@ -10,6 +10,12 @@
 
 ## Snapshot vigente e política de não retrabalho
 
+- [Prioridade CRA-PR no estado canônico](CURRENT_STATE.md#prioridade-funcional-cra-pr--relatórios-automação-e-medição-contratual--02122026)
+  — solução mínima preparada para medição contratual, automação, detalhe por
+  atendente/contato e apresentação gerencial. Registra que PDF continua sendo
+  HTML + impressão do navegador, sem nova infraestrutura, e separa uso CRA-PR
+  confirmado pelo Owner de aceite contratual/evidência operacional granular.
+
 - [Registro produtivo da resiliência Web Session 7f8870f4](releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json)
   — API+worker promovidos, frontend A+B preservado, retorno API A+B/worker ED74,
   rollback durável #444, save único e finalize pelo driver consumido; produção

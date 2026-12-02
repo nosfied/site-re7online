@@ -5,6 +5,29 @@ Status: canonical contractual readiness audit for Converta / CRA-PR.
 Scope: Contract no. 20/2026/CRA-PR / PE 90004/2026 evidence available in the
 repository plus read-only production snapshot collected on 2026-09-15.
 
+## Reclassificação temporal — 02/12/2026
+
+O Owner confirmou que o CRA-PR já utilizou campanhas e que Utility e templates
+com mídia estão funcionais. Assim, as linhas históricas “No CRA campaigns” abaixo
+devem ser lidas como fotografia do snapshot em que foram escritas, não como
+estado atual nem como backlog de desenvolvimento. O repositório comprova a
+implementação/implantação genérica e as homologações manuais IMAGE/VIDEO; não
+contém, nesta baseline, extrato sanitizado suficiente para atribuir nominalmente
+ao CRA-PR campanhas, templates, categorias e resultados. Uma tentativa dirigida
+de readback alcançou a VPS, mas a consulta tenant-scoped subsequente foi impedida
+por falha DNS local; nenhuma ausência foi inferida desse limite.
+
+Classificação vigente: `UTILITY_AND_MEDIA_IMPLEMENTED_DEPLOYED /
+CRA_USAGE_OWNER_CONFIRMED / FORMAL_CONTRACT_EVIDENCE_RECONCILIATION_PENDING`.
+Não repetir campanha, envio ou homologação. Levar lacunas de quantidade, memória
+de cálculo e aceite para relatórios/documentação contratual. Marketing permanece
+fora do escopo.
+
+Para relatórios, a impressão HTML existente e o salvamento em PDF pelo navegador
+são suficientes por decisão do Owner. Não existe requisito pendente de gerador
+próprio ou download binário; a pendência real é tornar **Imprimir / Salvar PDF**
+localizável e garantir cobertura integral, filtros, RBAC e ausência de truncamento.
+
 Current execution front, updated on 2026-09-15: Utility/campaign readiness audit
 is closed and the contract acceptance phase is open. The next blocker is
 customer-approved CRA Utility copy plus explicit owner approval before any Meta

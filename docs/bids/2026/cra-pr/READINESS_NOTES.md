@@ -1,5 +1,18 @@
 # CRA-PR Readiness Notes
 
+## Prioridade e decisões vigentes — 02/12/2026
+
+Relatórios/faturamento, automação e detalhamento gerencial são a primeira frente
+funcional. O Owner confirmou uso de campanhas pelo CRA-PR e funcionamento de
+Utility/mídia; registros antigos de “nenhuma campanha CRA” são snapshots
+históricos, não instrução para novo desenvolvimento ou reexecução. O aceite
+contratual granular continua dependente de evidência sanitizada, sem novo envio.
+
+O fluxo PDF aprovado é o já existente: relatório HTML e impressão/salvamento pelo
+navegador. Melhorar descoberta, nomenclatura (**Imprimir / Salvar PDF**) e
+completude; não criar gerador, endpoint, serviço, fila, storage ou download
+binário. CSV deve permanecer. Origem cadastral fica em standby indefinido.
+
 ## Implementação local de templates/campanhas com mídia — 21/10/2026
 
 `LOCAL VALIDATED / NOT DEPLOYED / CRA ACCEPTANCE PENDING`. O contrato técnico

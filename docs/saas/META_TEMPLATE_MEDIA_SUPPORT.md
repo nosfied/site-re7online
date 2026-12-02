@@ -322,11 +322,15 @@ bytes referenciados durante rollback de código.
 
 ## CRA-PR
 
-O requisito técnico de `IMAGE`/`VIDEO` está implantado, mas ainda não constitui
-evidência CRA nem autorização comercial. O aceite CRA permanece
-pendente de template/cópia/categoria oficiais, validação da Meta e autorização
-do owner. O registro `DEPLOYED` refere-se somente à implantação técnica; não registrar
-`META APPROVED`, liberação comercial ou envio real a partir deste trabalho.
+O requisito técnico de `IMAGE`/`VIDEO` está implantado e as homologações manuais
+IMAGE/VIDEO posteriores permanecem válidas. Em 02/12/2026, o Owner confirmou que
+o CRA-PR já utilizou campanhas e que campanhas Utility/mídia estão funcionando.
+Isso encerra a classificação indevida de “desenvolvimento pendente”, mas não
+autoriza novo envio nem permite atribuir ao CRA-PR os nomes, destinatários ou
+resultados das homologações Demo. Até existir extrato sanitizado tenant-scoped,
+a granularidade de campanhas CRA-PR e o aceite contratual formal permanecem
+documentais. Marketing continua standby; não alterar categoria ou configuração
+do tenant por esta reconciliação.
 
 ## App ID por tenant
 
