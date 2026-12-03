@@ -2023,6 +2023,9 @@ de admission/capacidade: ela permanece preservada, inativa e não reutilizável
 como identidade sucessora. A geração `95fd82b9` vinculou essas autoridades antes
 da alocação, chegou a `EXPORTED/AUTHORITY_EXPORTED`, foi instalada inertemente e
 publicou intenção zero-action. O `check-external-retirement` passou; retirement
-não foi executado. Sua tentativa de preflight foi negada antes de journal por
-argv incompatível, portanto o lifecycle do builder e a custódia continuam
-abertos/protegidos até autorização própria de closure.
+não foi executado. A primeira tentativa de preflight foi negada antes de journal
+por argv incompatível e permanece preservada. A chamada sucessora autenticada
+alcançou `PREFLIGHT_PASS`; a ativação única 3/3 chegou a `AWAITING_ACCEPTANCE`,
+com `saveCount=0`, dump anterior preservado e lock canônico presente. O lifecycle
+do builder e a custódia continuam abertos/protegidos até acceptance/finalize e
+autoridade própria de closure; o estado atual não autoriza retirement.

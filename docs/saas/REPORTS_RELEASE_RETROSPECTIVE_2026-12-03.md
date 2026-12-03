@@ -2,8 +2,8 @@
 
 Data de corte: 03/12/2026 (Fortaleza).
 
-Estado: `RELEASE_INSTALLED_INACTIVE / PREFLIGHT_PASS /
-AWAITING_ACTIVATION_AUTHORIZATION / PRODUCTION_PRESERVED`.
+Estado: `RELEASE_ACTIVE_3_OF_3 / AWAITING_ACCEPTANCE / SAVECOUNT_0 /
+PRODUCTION_PRESERVED`.
 
 Este registro consolida a rodada documental e funcional dos PRs #476–#479, a
 geração bloqueada `195d4157` e sua sucessora `95fd82b9`. Ele não autoriza build,
@@ -89,6 +89,13 @@ candidate root definitivo do Gate V5 no host consumidor.
   `immutable-95fd82b9-external-20261203T094652Z-api-frontend-worker-95fd82b9-once`,
   journal `178d8445b72f49244e0fbaddadb5ad4d84c52b284b94da9687552cbfff621c86`,
   lock ausente após a chamada e produção preservada.
+- ativação única: journal `b8acb1c8521da9bf2bc8433805d3597ec70f5ec7edaa0e2b31a02a4fbc64ebf1`,
+  API/frontend/worker selecionados em 95FD, readiness 3/3, health local/público e
+  banco `ok`, estado `AWAITING_ACCEPTANCE`;
+- fase atual: `saveCount=0`, dump anterior `eb1dc911…e9f` preservado, lock
+  `124ed2ad…ed72` presente, retirement não executado e acceptance humano ainda
+  pendente. CRA-PR, SECULT-PE, Demo e Syer reconectaram naturalmente; o laboratório
+  histórico permaneceu `QR_REQUIRED`.
 
 Os hashes abreviados acima são índices de navegação; os contratos privados
 continuam sendo as autoridades byte-exatas. A autorização de retirement tem
@@ -126,8 +133,8 @@ continuam sendo as autoridades byte-exatas. A autorização de retirement tem
 
 ## Próxima fronteira
 
-O preflight está concluído. A menor fronteira seguinte é uma autorização
-SHA-bound específica de activate, precedida de nova autenticação temporal das
-condições exigidas pelo journal. Este registro não concede essa autorização;
-`activate`, restart/reload, save, retirement e sanitização permanecem fora de
-escopo.
+A ativação está concluída e a transação aguarda acceptance. A menor fronteira
+seguinte é o aceite humano dirigido dos relatórios e da continuidade do Inbox,
+sem fabricar dados ou tráfego. Acceptance canônico e finalize/save exigem
+autoridade própria vinculada ao journal vigente; retirement e sanitização
+permanecem fora de escopo.

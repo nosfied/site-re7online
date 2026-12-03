@@ -1,8 +1,8 @@
 # Estado canônico do Converta
 
-## Release de relatórios 95FD82B9 — instalada e inativa — 03/12/2026
+## Release de relatórios 95FD82B9 — ativa, aguardando acceptance — 03/12/2026
 
-**`PREFLIGHT PASS / AWAITING ACTIVATION AUTHORIZATION / PRODUCTION PRESERVED`.**
+**`ACTIVATED 3/3 / AWAITING_ACCEPTANCE / SAVECOUNT 0 / PRODUCTION PRESERVED`.**
 A geração integral `immutable-95fd82b9-external-20261203T094652Z`, merge
 `95fd82b9ad2856b969384708329687775a83b93c`, está instalada de forma inerte. A
 intenção zero-action `5eb6058f…97f3` foi autorizada por
@@ -15,17 +15,25 @@ candidata, geração `195d4157` e ausências transacionais foram recapturados. O
 `check-external-retirement` reabriu o root policy do control plane consumido e
 retornou `EXTERNAL_RETIREMENT_READY`. A chamada sucessora usou o ID literal,
 alcançou `PREFLIGHT_PASS` e criou o journal
-`178d8445…621c86`; o lock ficou ausente após a chamada. Não houve activate,
-restart, reload ou save. A geração bloqueada `195d4157` permanece preservada e
-não pode ser reutilizada como sucessora.
+`178d8445…621c86`; o lock ficou ausente após a chamada. Após nova autenticação
+temporal, a única ativação autorizada promoveu API, frontend e worker e terminou
+em `AWAITING_ACCEPTANCE`. O journal vigente é `b8acb1c8…64ebf1`, current 3/3
+aponta para 95FD, readiness e health local/público passaram, o banco respondeu
+`ok` e CRA-PR, SECULT-PE, Demo e Syer retornaram naturalmente a `CONNECTED`. O
+laboratório histórico permanece `QR_REQUIRED`. `saveCount=0`, o dump anterior
+`eb1dc911…e9f` permanece byte-exato e o lock `124ed2ad…ed72` está presente como
+exigido pela fase. Não houve finalize, save, retirement ou aceite humano
+presumido. A raiz externa do Inbox preservou identidade física. A geração
+bloqueada `195d4157` permanece preservada e não pode ser reutilizada como
+sucessora.
 
 A retrospectiva, causas, gates permanentes e cadeia #476–#479 estão no
 [registro consolidado](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
 
 ## Prioridade funcional CRA-PR — relatórios, automação e medição contratual — 02/12/2026
 
-**`FUNCTIONAL_IMPLEMENTATION_INTEGRATED / RELEASE_BUILT_INSTALLED_INACTIVE /
-PREFLIGHT PASS / NOT DEPLOYED / PRODUCTION PRESERVED`.**
+**`FUNCTIONAL_IMPLEMENTATION_INTEGRATED / RELEASE ACTIVE 3/3 /
+AWAITING_ACCEPTANCE / NOT FINALIZED / PRODUCTION PRESERVED`.**
 Por decisão do Owner, CRA-PR ocupa a primeira posição do backlog funcional. A
 próxima frente deve evoluir, nesta ordem, medição contratual/faturamento,
 relatórios de automação, detalhamento por atendente e contato e apresentação
@@ -45,8 +53,9 @@ indefinido e na última prioridade geral. O PR #477 foi integrado no merge
 `37a8ef363db6fca90f5dd2bf807c770ed7c0bd58`, tree
 `de12c08f1aa8d91d8b10efb46bdc90e02de0e9bc`, com as cinco frentes
 multitenant. A sucessora `95fd82b9` foi construída uma única vez e instalada
-inertemente e alcançou `PREFLIGHT_PASS`; não houve ativação ou implantação
-produtiva.
+inertemente, alcançou `PREFLIGHT_PASS` e foi ativada 3/3. A implantação ainda não
+é terminal: aguarda acceptance humano/técnico, finalize e save autorizados
+separadamente.
 
 A condicionante
 `NORMAL_FIRST_FINALIZE_WITH_CONSUMED_CONTROL_PLANE_DRIVER_NOT_COMPOSITIONALLY_PROVED`

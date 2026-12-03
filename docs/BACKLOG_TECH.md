@@ -2,16 +2,17 @@
 
 ## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
 
-**`PRIORIDADE FUNCIONAL 1 / RELEASE 95FD INSTALADA INATIVA / PREFLIGHT NÃO
-ALCANÇADO / NOT DEPLOYED`.**
+**`PRIORIDADE FUNCIONAL 1 / RELEASE 95FD ATIVA / AWAITING_ACCEPTANCE /
+NOT FINALIZED`.**
 
-A geração sucessora `immutable-95fd82b9-external-20261203T094652Z` está
-instalada e inativa. `check-external-retirement` passou, mas a única chamada de
-preflight foi negada antes de journal/lock porque `--release` recebeu o caminho
-em vez do ID literal. A retomada corrigida está autorizada, porém não consumida:
-SSH permaneceu inalcançável e o health público expirou, impedindo o readback.
-Próxima ação: restabelecer conectividade e recapturar as autoridades/observações;
-então usar a chamada única já autorizada, sem novo efeito preparatório. Registro:
+A geração sucessora `immutable-95fd82b9-external-20261203T094652Z` alcançou
+`PREFLIGHT_PASS` e foi ativada uma vez nos três componentes. A transação está em
+`AWAITING_ACCEPTANCE`, `saveCount=0`, com lock canônico presente; API/frontend/
+worker apontam para 95FD, health local/público e banco passaram e as quatro Web
+Sessions produtivas retornaram naturalmente a `CONNECTED`. A negativa inicial
+pré-journal permanece como evidência separada. Próxima ação: aceite humano
+dirigido dos relatórios e continuidade do Inbox; finalize/save exigem autorização
+própria e não estão implícitos. Registro:
 [retrospectiva 95FD](saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
 
 1. Medição contratual CRA-PR: compor os relatórios já existentes de sessões
@@ -59,7 +60,8 @@ distintas, sem institucionalizar recuperação `FAILED`. O delta integrado exige
 pacote/promoção 3/3 porque
 `apps/whatsapp-web-worker/src/whatsappWebSessionWorker.ts` importa a superfície
 compartilhada `apps/whatsapp-agent/src/web-session/webSessionInbound.ts`
-alterada; nenhum build ou deploy foi feito.
+alterada; a release 95FD correspondente está ativa e aguarda acceptance, sem
+finalize ou save.
 
 ## Fechamento administrativo 7f8870f4 — concluído em 02/12/2026
 

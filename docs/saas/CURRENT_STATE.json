@@ -1,9 +1,9 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-03T11:58:03Z",
+  "updatedAtUtc": "2026-12-03T13:42:39Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
   "reportsRelease95fd82b9Preparation20261203": {
-    "state": "INSTALLED_INACTIVE_PREFLIGHT_PASS_AWAITING_ACTIVATION_AUTHORIZATION",
+    "state": "ACTIVE_3_OF_3_AWAITING_ACCEPTANCE_NOT_FINALIZED",
     "record": "docs/saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md",
     "merge": "95fd82b9ad2856b969384708329687775a83b93c",
     "tree": "bfb88f37a2301ed883aea0f69fd3dcd3933563f9",
@@ -35,13 +35,30 @@
       "transactionRoot": "/opt/re7online/backups/converta-persistent/deploy-transactions/immutable-95fd82b9-external-20261203T094652Z-api-frontend-worker-95fd82b9-once",
       "journalSha256": "178d8445b72f49244e0fbaddadb5ad4d84c52b284b94da9687552cbfff621c86",
       "lockPresentAfterPreflight": false,
-      "activationAuthorized": false
+      "activationAuthorization": "LATER_GRANTED_AND_CONSUMED_ONCE"
+    },
+    "activation": {
+      "authorization": "CONSUMED_ONCE",
+      "result": "AWAITING_ACCEPTANCE",
+      "journalSha256": "b8acb1c8521da9bf2bc8433805d3597ec70f5ec7edaa0e2b31a02a4fbc64ebf1",
+      "components": ["api", "frontend", "worker"],
+      "currentSelection": "95FD_3_OF_3",
+      "readiness": "PASS_3_OF_3",
+      "localAndPublicHealth": "PASS",
+      "database": "ok",
+      "webSessions": "CRA_PR_SECULT_PE_DEMO_SYER_CONNECTED_LAB_QR_REQUIRED_HISTORICAL",
+      "saveCount": 0,
+      "dumpSha256": "eb1dc91168def8d7b71e5e8606c2667e4853fded40c6177a9fd657c376d63e9f",
+      "deploymentLockSha256": "124ed2ad511dfcb6de1cc4720a83ebf8f9021751bd83a44af7f2859bfba1ed72",
+      "inboxRootPhysicalIdentityPreserved": true,
+      "humanAcceptance": "PENDING",
+      "finalizeAuthorized": false
     },
     "blockedPredecessor195d4157": "PRESERVED_INSTALLED_INACTIVE_NOT_REUSABLE_AS_SUCCESSOR",
-    "productionMutationPerformed": false
+    "productionMutationPerformed": true
   },
   "craPrReportingEvolution20261202": {
-    "state": "FUNCTIONAL_IMPLEMENTATION_INTEGRATED_RELEASE_BUILT_INSTALLED_INACTIVE_PREFLIGHT_PASS_NOT_DEPLOYED",
+    "state": "FUNCTIONAL_IMPLEMENTATION_INTEGRATED_RELEASE_ACTIVE_AWAITING_ACCEPTANCE_NOT_FINALIZED",
     "baselineHead": "37a8ef363db6fca90f5dd2bf807c770ed7c0bd58",
     "baselineTree": "de12c08f1aa8d91d8b10efb46bdc90e02de0e9bc",
     "functionalPriority": 1,

@@ -21,9 +21,9 @@
 
 - [Retrospectiva da release de relatórios 95FD82B9](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md)
   — consolida #476–#479, a geração bloqueada 195D, a sucessora 95FD instalada e
-  inativa, a negativa pré-journal preservada e o `PREFLIGHT_PASS` da retomada
-  autorizada após restabelecimento da conectividade, além dos gates
-  institucionais para admission, capacidade, composição, CI e argv.
+  a negativa pré-journal preservada, o `PREFLIGHT_PASS` da retomada e a ativação
+  3/3 em `AWAITING_ACCEPTANCE`, além dos gates institucionais para admission,
+  capacidade, composição, CI e argv.
 
 - [Registro produtivo da resiliência Web Session 7f8870f4](releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json)
   — API+worker promovidos, frontend A+B preservado, retorno API A+B/worker ED74,
