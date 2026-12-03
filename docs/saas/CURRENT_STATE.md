@@ -2,7 +2,8 @@
 
 ## Release de relatórios 95FD82B9 — instalada e inativa — 03/12/2026
 
-**`EXTERNAL_RETIREMENT_READY / PREFLIGHT_NOT_REACHED / PRODUCTION PRESERVED`.**
+**`EXTERNAL_RETIREMENT_READY / PREFLIGHT RESUME AUTHORIZED NOT CONSUMED /
+PRODUCTION PRESERVED`.**
 A geração integral `immutable-95fd82b9-external-20261203T094652Z`, merge
 `95fd82b9ad2856b969384708329687775a83b93c`, está instalada de forma inerte. A
 intenção zero-action `5eb6058f…97f3` foi autorizada por
@@ -10,17 +11,19 @@ intenção zero-action `5eb6058f…97f3` foi autorizada por
 `EXTERNAL_RETIREMENT_READY`. A única chamada autorizada de preflight foi negada
 antes de transaction root, journal e lock porque o argv forneceu um caminho no
 campo `--release`, cujo contrato exige o ID literal. Não houve retry nem mutação
-produtiva. Uma nova chamada exige nova autorização explícita vinculada ao argv
-corrigido. A geração bloqueada `195d4157` permanece preservada e não pode ser
-reutilizada como sucessora.
+produtiva. O Owner autorizou uma chamada sucessora com argv corrigido, mas ela
+não foi consumida: DNS resolveu, enquanto SSH retornou `Network is unreachable`
+e o health público expirou, impedindo o readback obrigatório. Não há nova
+observação física a declarar. A geração bloqueada `195d4157` permanece
+preservada e não pode ser reutilizada como sucessora.
 
 A retrospectiva, causas, gates permanentes e cadeia #476–#479 estão no
 [registro consolidado](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
 
 ## Prioridade funcional CRA-PR — relatórios, automação e medição contratual — 02/12/2026
 
-**`FUNCTIONAL_IMPLEMENTATION_INTEGRATED / RELEASE_NOT_BUILT / NOT DEPLOYED /
-PRODUCTION PRESERVED`.**
+**`FUNCTIONAL_IMPLEMENTATION_INTEGRATED / RELEASE_BUILT_INSTALLED_INACTIVE /
+PREFLIGHT PENDING / NOT DEPLOYED / PRODUCTION PRESERVED`.**
 Por decisão do Owner, CRA-PR ocupa a primeira posição do backlog funcional. A
 próxima frente deve evoluir, nesta ordem, medição contratual/faturamento,
 relatórios de automação, detalhamento por atendente e contato e apresentação
@@ -39,7 +42,8 @@ Validações funcionais residuais são posteriores; Event Retention está adiada
 indefinido e na última prioridade geral. O PR #477 foi integrado no merge
 `37a8ef363db6fca90f5dd2bf807c770ed7c0bd58`, tree
 `de12c08f1aa8d91d8b10efb46bdc90e02de0e9bc`, com as cinco frentes
-multitenant; ainda não houve build ou implantação dessa geração.
+multitenant. A sucessora `95fd82b9` foi construída uma única vez e instalada
+inertemente; não houve preflight pass, ativação ou implantação produtiva.
 
 A condicionante
 `NORMAL_FIRST_FINALIZE_WITH_CONSUMED_CONTROL_PLANE_DRIVER_NOT_COMPOSITIONALLY_PROVED`

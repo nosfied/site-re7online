@@ -572,8 +572,13 @@ Admission e capacidade são autoridades semânticas, não blobs opacos. Seus
 schemas, conteúdo e hashes são validados antes de `OPEN` e passam a integrar o
 lifecycle e o contrato do builder. Depois da alocação, não podem ser substituídos
 por re-admission; uma correção exige preservar a geração e criar sucessora. O
-Gate V5 autentica a candidata compilada na raiz do builder e seu handoff deve
-usar o schema exigido pelo manifest compilado.
+Gate V5 autentica como candidate root o destino definitivo do host consumidor,
+`/opt/re7online/releases/<release-id>`, nunca a raiz física do builder. Runner e
+`candidateStorage` derivam desse destino. Admission, build, verify, instalação e
+handoff reabrem o mesmo Gate e SHA; o handoff usa o schema exigido pelo manifest
+compilado. A+B é o precedente Gate V5/manifest schema 2; sua admission histórica
+é tratada separadamente. O manifest schema 1 de `7f8870f4` não comprovava essa
+interface.
 
 A matriz de componentes percorre dependências transitivas. Arquivo não alterado
 diretamente pode exigir promoção quando importa uma superfície compartilhada.

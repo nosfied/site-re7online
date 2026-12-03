@@ -3,7 +3,7 @@
 Data de corte: 03/12/2026 (Fortaleza).
 
 Estado: `RELEASE_INSTALLED_INACTIVE / EXTERNAL_RETIREMENT_READY /
-PREFLIGHT_NOT_REACHED / PRODUCTION_PRESERVED`.
+PREFLIGHT_RESUME_AUTHORIZED_NOT_CONSUMED / PRODUCTION_PRESERVED`.
 
 Este registro consolida a rodada documental e funcional dos PRs #476–#479, a
 geração bloqueada `195d4157` e sua sucessora `95fd82b9`. Ele não autoriza build,
@@ -24,7 +24,8 @@ O pacote necessário é integral `api,frontend,worker`: o worker importa a
 superfície compartilhada de inbound alterada pelo PR #477. O PR #478 comprovou
 em isolamento a primeira rota normal de finalize com driver consumido e
 retirement zero-action canônico. O PR #479 vinculou admission e capacidade antes
-da alocação do builder e fechou a composição Gate V5 → builder → pacote.
+da alocação do builder e fechou a composição entre a raiz física do builder e o
+candidate root definitivo do Gate V5 no host consumidor.
 
 ## Ocorrências e causas
 
@@ -33,13 +34,13 @@ da alocação do builder e fechou a composição Gate V5 → builder → pacote.
 | Ajustes sucessivos do #477 em JSON, CSV, HTTP e UI | produtores e consumidores ainda refletiam contratos anteriores; o relatório técnico podia ser apresentado como autoridade contratual | testar o par produtor/consumidor real, manter `technical_ledger`, `contractualEquivalence=not_proven` e `priceAuthority=not_configured` até existir autoridade |
 | Avaliação de alertas Meta cara por evento | o consumidor podia percorrer o mês de mensagens depois de cada evento, inclusive com política desabilitada | short-circuit pela configuração e agregação proporcional, sem expor custos nem bloquear envio válido |
 | Regressões CSV | assertions HTTP mantinham cabeçalhos anteriores | atualizar os contratos HTTP reais, preservando isolamento, RBAC, privacidade e ausência de custos internos |
-| CI ausente em HEADs do #477 | eventos remotos e publicação divergiram após reconstrução da worktree; ausência de `gh`/token não foi tratada como causa automática | consultar o HEAD/checks primeiro, reutilizar o evento normal; não criar commit vazio, branch/PR redundante nem transferir workflow técnico ao Owner sem impedimento real |
+| Percepção temporária de CI ausente no #477 | o evento normal `pull_request/synchronize` ocorreu; houve atraso aproximado de seis minutos e consistência eventual entre endpoints. Reboot, reconstrução da worktree e autenticação do push não impediram o evento | consultar o mesmo HEAD nos endpoints de run/checks e aguardar convergência delimitada; não criar commit vazio, branch/PR redundante nem transferir workflow técnico ao Owner sem impedimento real. Assinatura SSH e autenticação de publicação permanecem distintas |
 | Reinício inesperado da máquina local | atualização do sistema interrompeu a sessão e eliminou contexto efêmero | reconciliar worktree, HEAD, tree, assinatura, processos e efeitos antes de continuar; nunca inferir conclusão pela interrupção |
 | Classificação inicial 2/3 | impacto foi calculado apenas pelos arquivos diretamente alterados | percorrer imports e superfícies compartilhadas; a dependência do worker tornou a composição 3/3 |
 | Prova inicial do #478 usava retorno sintético de retirement | wrapper/driver/PM2 reais não comprovavam o consumidor terminal de retirement | executar `generation-retirement.py` físico com contrato, intenção, autorização, journal, receipt e review zero-action reais |
 | Recuperação `FAILED` confundida com rota normal | precedente produtivo de continuação era mais visível que a primeira execução | qualificar separadamente o primeiro finalize normal; wrapper sucessor e driver consumido possuem autoridades distintas; recuperação não é etapa esperada |
-| Precedente A+B incompatível com a nova geração | A+B usava admission schema 2 e Gate V5 de outro perfil; a geração atual precisava da autoridade vigente | escolher precedente pelo schema e consumidores efetivos, não pela semelhança nominal da implantação |
-| Gate V5 apontava raiz compilada inadequada | a identidade compilada precisava referir a candidata no builder antes do pacote | selar a raiz do builder e confrontar a mesma autoridade no admission, lifecycle e produtor |
+| Precedentes A+B e 7f8870f4 aplicados à interface errada | A+B é o precedente correto do Gate V5/manifest schema 2 e já usava paths absolutos definitivos do host consumidor; sua admission tinha schema histórico distinto. `7f8870f4` usava manifest schema 1 sem `durablePersistence` compilado e não comprovava essa interface | reutilizar A+B para a autoridade compilada e separar a evolução do schema de admission; escolher precedentes por interface/consumidor, não por geração mais recente |
+| Gate V5 apontava candidate root do builder | confundiu-se a raiz física de construção com o destino compilado | Gate V5 sela `/opt/re7online/releases/<release-id>`; runner e `candidateStorage` derivam desse destino. Admission, build, verify, install e handoff reabrem o mesmo Gate/SHA, conforme PR #479 e `converta-release.py` |
 | Handoff schema 3 incompatível com manifest compilado | o contrato antigo não carregava a autoridade exigida pelo manifesto atual | usar schema 4 e autenticar manifest/authority/target/tree de ponta a ponta |
 | Evidência de capacidade inválida | documentos JSON foram concatenados e tratados como uma única autoridade | cada documento é JSON canônico individual, com hash e consumidor próprios; concatenação é sempre inválida |
 | Admission aceitava conteúdo inválido como opaco | a presença/hash não bastavam para provar a semântica consumida | validar schema e conteúdo antes de publicar admission |
@@ -47,11 +48,11 @@ da alocação do builder e fechou a composição Gate V5 → builder → pacote.
 | Substituição de capacidade depois de `OPEN` | tentativa de corrigir a autoridade após alocação quebrou a identidade selada | negar re-admission; uma geração já aberta não troca autoridade. Preservar e criar sucessora |
 | Geração `195d4157` construída e instalada, mas bloqueada | admission/capacidade não estavam vinculados na fronteira pré-alocação | preservar pacote, instalação e evidências como tentativa bloqueada; não ativar nem reciclar sua identidade |
 | Bindings iniciais do #479 incompletos | regressões isoladas não atravessavam todos os consumidores | prova composta exige admission → lifecycle → produtor → retirement e negativas de drift/replay |
-| Verify do pacote 95FD negou `private_data_contract_binding` | o contrato de artefato foi passado a um perfil de verify que não o consumia | repetir apenas o verify sem efeito, com o argv suportado, sobre o mesmo pacote; nenhum segundo build |
-| Export negou modo e depois parent | request estava `0664` e o destino exportado tinha parent `0775` | normalizar somente os objetos autorizados para `0600`/`0700`, com readback; não relaxar o consumidor |
-| Consume do control plane negou output inexistente | a raiz exclusiva exigida pelo consumidor não havia sido materializada | criar apenas a raiz privada prevista e retomar sem substituir lifecycle |
-| PM2 binding negou diretório pré-criado | o produtor exige criar atomicamente seu output | remover apenas o diretório vazio sem evidência e deixar o produtor criar seu destino exclusivo |
-| Primeiro retirement prepare gerou `PermissionError` | o operational state apontava o dump como executável PM2 | corrigir a observação para binário PM2 autenticado e fingerprint vivo; não reutilizar saída parcial |
+| Verify do pacote 95FD negou `private_data_contract_binding` | o contrato de artefato foi passado ao perfil de `converta-release.py verify`, que não o consumia naquele argv | reabrir o contrato do consumidor e repetir somente o verify pré-efeito sobre o mesmo pacote; nenhum segundo build |
+| Export negou modo e depois parent | `disposable-builder-lifecycle.py export` exige request `0600` e parent exportado `0700`; foram fornecidos `0664`/`0775` | normalizar somente os inputs autorizados, com readback de bytes/modos; o precedente é o lifecycle descartável, nunca relaxar o consumidor |
+| Consume do control plane negou output inexistente | `deploy-control-worktree-materialize.py consume` exige outputRoot exclusivo existente e privado | criar apenas a raiz `0700` prevista e retomar sem substituir lifecycle ou request |
+| PM2 binding negou diretório pré-criado | `pm2-binding-materialize.py` é dono da criação atômica do output; o operador antecipou o diretório | retirar somente o diretório vazio sem evidência e deixar o produtor materializar seu destino exclusivo |
+| Primeiro retirement prepare gerou `PermissionError` | `generation-retirement.py prepare` recebeu o dump em `observations.pm2.path`, que exige o executável PM2 | apontar binário PM2 autenticado e fingerprint derivado do `jlist`; dump permanece autoridade separada; não reutilizar saída parcial |
 | DNS local intermitente | resolução do host administrativo falhou no ThinkPad | usar readback autenticado e temporário de endereço somente para transporte, sem alterar DNS/VPS |
 | Preflight 95FD negado antes do journal | `--release` recebeu o caminho absoluto, enquanto o relatório external-retirement autenticava o ID literal | o argv deve ser renderizado e comparado campo a campo com a autoridade antes do consumo. A chamada não criou transaction root, journal ou lock e não pode ser repetida sem nova autorização explícita |
 
@@ -76,8 +77,11 @@ da alocação do builder e fechou a composição Gate V5 → builder → pacote.
 - retirement intent: `5eb6058f8ecd096ad68acfd161b28954d2e5158cb87170b054901496d59697f3`;
 - retirement authorization: `01e925488b897428a8f09899b871583569a49289bf9d0bd47e5e40ed102341f7`;
 - `check-external-retirement`: `EXTERNAL_RETIREMENT_READY`;
-- preflight: `DENIED_BEFORE_JOURNAL/external_retirement_identity`; transaction
-  root ausente, lock ausente, produção preservada.
+- primeira chamada de preflight: `DENIED_BEFORE_JOURNAL/external_retirement_identity`;
+  transaction root ausente, lock ausente, produção preservada;
+- retomada autorizada: não consumida em 03/12 porque DNS voltou a resolver, mas
+  SSH retornou `Network is unreachable` e o health público expirou; não houve
+  readback produtivo suficiente.
 
 Os hashes abreviados acima são índices de navegação; os contratos privados
 continuam sendo as autoridades byte-exatas. A autorização de retirement tem
@@ -108,13 +112,14 @@ continuam sendo as autoridades byte-exatas. A autorização de retirement tem
 5. Tratar negativa pré-efeito como evidência: autenticar ausência de root,
    journal, lock e outputs antes de propor uma autorização sucessora.
 6. CI e Git são autoridades remotas: reconciliar HEAD/tree/checks após reboot ou
-   falha de rede; não fabricar eventos por commits vazios.
+   falha de rede e tolerar a consistência eventual observada; não atribuir atraso
+   ao reboot/push sem evidência nem fabricar eventos por commits vazios.
 
 ## Próxima fronteira
 
-A menor ação é uma nova autorização `AUTHORIZE_ONCE`, vinculada ao mesmo conjunto
-material e ao argv corrigido com `--release
-immutable-95fd82b9-external-20261203T094652Z`, para exatamente uma chamada de
-preflight. Antes dela, revalidar intent/authorization, external-retirement,
-consumed execution, runtime, links produtivos, dump, ausência de lock e ausência
-do transaction root. `activate` permanece fora de escopo.
+A autorização de retomada já foi concedida e ainda não foi consumida. A menor
+ação é restabelecer conectividade administrativa legítima e recapturar current,
+PM2, health local/público, dump, locks, candidata, 195D e ausências transacionais.
+Somente então renderizar o argv com `--release
+immutable-95fd82b9-external-20261203T094652Z`, revalidar external-retirement e
+executar a chamada única. `activate` permanece fora de escopo.
