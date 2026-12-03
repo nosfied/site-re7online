@@ -64,6 +64,7 @@ COMPILED_RELATIVE_PATHS = {
     "runner": "api-runtime/dist/inbox/readStateReconciliationBatch.js",
     "candidateStorage": "api-runtime/dist/inbox/readStateStore.js",
 }
+CONSUMER_RELEASES_ROOT = Path("/opt/re7online/releases")
 CAPACITY_FIELDS = {
     "schemaVersion", "contractId", "capturedAtUtc", "targetCommit", "releaseId",
     "filesystemPath", "buildWorkspaceGrowthBytes", "runtimePayloadBytes",
@@ -117,7 +118,10 @@ def requested_components(value: str) -> tuple[str, ...]:
 
 
 def pending_persistence_request(path: Path | None, expected_sha256: str | None,
-                                target: str, release_id: str) -> tuple[dict[str, Any], str] | None:
+                                target: str, release_id: str,
+                                consumer_releases_root: Path | None = None,
+                                expected_generation_id: str | None = None,
+                                ) -> tuple[dict[str, Any], str] | None:
     if path is None and expected_sha256 is None:
         return None
     if path is None or expected_sha256 is None or not SHA256.fullmatch(expected_sha256):
@@ -136,14 +140,19 @@ def pending_persistence_request(path: Path | None, expected_sha256: str | None,
     if (set(value) != required or value.get("schemaVersion") != 5 or
             value.get("kind") != PENDING_GATE_KIND or
             not isinstance(identity, dict) or
-            identity != {"generationId": release_id, "targetCommit": target}):
+            identity != {"generationId": expected_generation_id or release_id,
+                         "targetCommit": target}):
         deny("durable_persistence_request_schema")
     roots = value.get("releaseRoots")
     candidates = [item for item in roots if isinstance(item, dict) and
                   item.get("role") == "candidate"] if isinstance(roots, list) else []
-    if len(candidates) != 1 or Path(str(candidates[0].get("path", ""))).name != release_id:
+    if len(candidates) != 1:
         deny("durable_persistence_candidate_root")
     candidate = Path(candidates[0]["path"])
+    if (not candidate.is_absolute() or
+            (consumer_releases_root is not None and
+             candidate != consumer_releases_root / release_id)):
+        deny("durable_persistence_candidate_root")
     cutover = value.get("cutover")
     if not isinstance(cutover, dict):
         deny("durable_persistence_cutover")
@@ -197,6 +206,34 @@ def stable_bytes(path: Path) -> tuple[bytes, os.stat_result]:
     return value, after
 
 
+def validate_capacity_contract_document(raw: bytes, target: str,
+                                        release_id: str) -> dict[str, Any]:
+    """Validate the immutable semantic portion shared by admission and build."""
+    contract = json_object(raw, "capacity-contract")
+    if set(contract) != CAPACITY_FIELDS or contract.get("schemaVersion") != 1:
+        deny("capacity_contract_schema")
+    if (contract.get("targetCommit") != target or
+            contract.get("releaseId") != release_id):
+        deny("capacity_contract_identity")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", str(contract.get("contractId", ""))):
+        deny("capacity_contract_id")
+    try:
+        captured = dt.datetime.fromisoformat(
+            str(contract.get("capturedAtUtc", "")).replace("Z", "+00:00"))
+    except ValueError:
+        deny("capacity_contract_time")
+    if captured.tzinfo is None or captured.utcoffset() != dt.timedelta(0):
+        deny("capacity_contract_time")
+    for field in CAPACITY_BYTE_FIELDS | CAPACITY_INODE_FIELDS:
+        value = contract.get(field)
+        if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+            deny(f"capacity_contract_value:{field}")
+    filesystem = Path(str(contract.get("filesystemPath", "")))
+    if not filesystem.is_absolute():
+        deny("capacity_contract_filesystem")
+    return contract
+
+
 def read_capacity_contract(path: Path, repo: Path, output_parent: Path,
                            target: str, release_id: str,
                            p00_override_path: Path | None = None,
@@ -207,24 +244,7 @@ def read_capacity_contract(path: Path, repo: Path, output_parent: Path,
     raw, info = stable_bytes(path)
     if stat.S_IMODE(info.st_mode) != 0o600 or info.st_uid != os.geteuid():
         deny("capacity_contract_private")
-    contract = json_object(raw, "capacity-contract")
-    if set(contract) != CAPACITY_FIELDS or contract.get("schemaVersion") != 1:
-        deny("capacity_contract_schema")
-    if (contract.get("targetCommit") != target or
-            contract.get("releaseId") != release_id):
-        deny("capacity_contract_identity")
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", str(contract.get("contractId", ""))):
-        deny("capacity_contract_id")
-    try:
-        captured = dt.datetime.fromisoformat(str(contract.get("capturedAtUtc", "")).replace("Z", "+00:00"))
-    except ValueError:
-        deny("capacity_contract_time")
-    if captured.tzinfo is None or captured.utcoffset() != dt.timedelta(0):
-        deny("capacity_contract_time")
-    for field in CAPACITY_BYTE_FIELDS | CAPACITY_INODE_FIELDS:
-        value = contract.get(field)
-        if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
-            deny(f"capacity_contract_value:{field}")
+    contract = validate_capacity_contract_document(raw, target, release_id)
     filesystem = Path(str(contract.get("filesystemPath", "")))
     if not filesystem.is_absolute() or filesystem.is_symlink():
         deny("capacity_contract_filesystem")
@@ -1518,10 +1538,123 @@ def verify_root(root: Path, target: str, release_id: str,
     return result
 
 
+def build_directory_identity(path: Path) -> dict[str, Any]:
+    try:
+        info = path.lstat()
+    except OSError:
+        deny("build_builder_identity")
+    if path.is_symlink() or not stat.S_ISDIR(info.st_mode):
+        deny("build_builder_identity")
+    return {"path": str(path), "device": info.st_dev, "inode": info.st_ino,
+            "ownerUid": info.st_uid, "groupGid": info.st_gid,
+            "mode": f"0{stat.S_IMODE(info.st_mode):03o}"}
+
+
+def validate_build_admission(args: argparse.Namespace) -> Path:
+    """Authenticate the exact admission consumed by the builder OPEN."""
+    if (not getattr(args, "generation_id", None) or
+            args.generation_id != args.release_id or
+            getattr(args, "admission_report", None) is None or
+            getattr(args, "admission_report_sha256", None) is None or
+            not SHA256.fullmatch(args.admission_report_sha256) or
+            getattr(args, "builder_lifecycle", None) is None or
+            getattr(args, "builder_lifecycle_sha256", None) is None or
+            not SHA256.fullmatch(args.builder_lifecycle_sha256)):
+        deny("build_admission_required")
+    raw, info = stable_bytes(args.admission_report)
+    if (info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600 or
+            sha256_bytes(raw) != args.admission_report_sha256):
+        deny("build_admission_identity")
+    report = json_object(raw, "build-admission")
+    if (raw != canonical_json(report) or
+            report.get("result") != "P00_AGGREGATE_ADMISSION_PASS" or
+            report.get("generationId") != args.generation_id or
+            report.get("releaseId") != args.release_id or
+            report.get("targetCommit") != args.target or
+            report.get("consumerReleasesRoot") != str(CONSUMER_RELEASES_ROOT)):
+        deny("build_admission_binding")
+    builder_binding = report.get("builderContract")
+    if (not isinstance(builder_binding, dict) or
+            set(builder_binding) != {"path", "sha256"} or
+            not SHA256.fullmatch(str(builder_binding.get("sha256", "")))):
+        deny("build_builder_contract_binding")
+    builder_path = Path(str(builder_binding["path"]))
+    builder_raw, builder_info = stable_bytes(builder_path)
+    if (builder_info.st_uid != os.geteuid() or
+            stat.S_IMODE(builder_info.st_mode) != 0o600 or
+            sha256_bytes(builder_raw) != builder_binding["sha256"]):
+        deny("build_builder_contract_identity")
+    builder = json_object(builder_raw, "build-builder-contract")
+    if (builder_raw != canonical_json(builder) or
+            builder.get("schemaVersion") != 2 or
+            builder.get("admissionRequired") is not True or
+            builder.get("generationId") != args.generation_id or
+            builder.get("releaseId") != args.release_id or
+            builder.get("targetCommit") != args.target or
+            not isinstance(builder.get("roots"), dict) or
+            not isinstance(builder.get("disposableRoot"), str) or
+            not isinstance(builder.get("custodyRoot"), str)):
+        deny("build_builder_contract_binding")
+    expected_lifecycle = (Path(builder["custodyRoot"]) /
+                          "disposable-builder.lifecycle.private.json")
+    if args.builder_lifecycle != expected_lifecycle:
+        deny("build_builder_lifecycle_binding")
+    lifecycle_raw, lifecycle_info = stable_bytes(args.builder_lifecycle)
+    if (lifecycle_info.st_uid != os.geteuid() or
+            stat.S_IMODE(lifecycle_info.st_mode) != 0o600 or
+            sha256_bytes(lifecycle_raw) != args.builder_lifecycle_sha256):
+        deny("build_builder_lifecycle_identity")
+    lifecycle = json_object(lifecycle_raw, "build-builder-lifecycle")
+    admission = lifecycle.get("admission")
+    if (lifecycle_raw != canonical_json(lifecycle) or
+            lifecycle.get("schemaVersion") != 1 or
+            lifecycle.get("generationId") != args.generation_id or
+            lifecycle.get("targetCommit") != args.target or
+            lifecycle.get("contractSha256") != builder_binding["sha256"] or
+            lifecycle.get("state") != "OPEN" or lifecycle.get("event") != "ROOT_ALLOCATED" or
+            admission != {"reportSha256": args.admission_report_sha256,
+                          "capacityContractSha256": report.get("capacityContract", {}).get("sha256")}):
+        deny("build_builder_lifecycle_binding")
+    root = Path(builder["disposableRoot"])
+    root_identity = build_directory_identity(root)
+    if (root_identity != lifecycle.get("rootIdentity") or
+            root_identity["mode"] != builder.get("rootMode")):
+        deny("build_builder_identity")
+    roots = builder["roots"]
+    root_identities = lifecycle.get("rootIdentities")
+    if not isinstance(root_identities, dict) or set(root_identities) != set(roots):
+        deny("build_builder_identity")
+    for key, path in roots.items():
+        if build_directory_identity(Path(path)) != root_identities.get(key):
+            deny(f"build_builder_identity:{key}")
+    if (Path(builder.get("worktreePath", "")) != args.repo or
+            (Path(roots.get("outputs", "")) != args.output.parent and
+             Path(roots.get("outputs", "")) not in args.output.parents) or
+            Path(roots.get("cache", "")) != args.npm_cache_root or
+            Path(roots.get("temporary", "")) != args.temporary_root):
+        deny("build_builder_identity")
+    capacity_raw, _ = stable_bytes(args.capacity_contract)
+    capacity = report.get("capacityContract")
+    if (not isinstance(capacity, dict) or
+            capacity != {"path": str(args.capacity_contract),
+                         "sha256": sha256_bytes(capacity_raw)}):
+        deny("build_admission_capacity_binding")
+    gate = report.get("durablePersistence")
+    presented_gate = ({"request": str(args.durable_persistence_request),
+                       "requestSha256": args.durable_persistence_request_sha256}
+                      if args.durable_persistence_request is not None or
+                      args.durable_persistence_request_sha256 is not None else None)
+    if gate != presented_gate:
+        deny("build_admission_gate_binding")
+    return Path(report["consumerReleasesRoot"])
+
+
 def build(args: argparse.Namespace) -> None:
+    consumer_root = validate_build_admission(args)
     args.pending_persistence = pending_persistence_request(
         args.durable_persistence_request, args.durable_persistence_request_sha256,
-        args.target, args.release_id)
+        args.target, args.release_id, consumer_releases_root=consumer_root,
+        expected_generation_id=args.generation_id)
     roots = validate_build_paths(args)
     with generation_build_window(args.output.parent):
         build_in_generation_window(args, roots)
@@ -1974,7 +2107,8 @@ def install(args: argparse.Namespace) -> None:
     components = requested_components(args.components)
     persistence = pending_persistence_request(
         args.durable_persistence_request, args.durable_persistence_request_sha256,
-        args.target, args.release_id)
+        args.target, args.release_id,
+        consumer_releases_root=args.installed_releases_root)
     persistence_sha = persistence[1] if persistence is not None else None
     roots = authenticated_build_roots(args.root_policy, args.root_policy_sha256)
     releases_root = args.installed_releases_root
@@ -2068,12 +2202,17 @@ def parser() -> argparse.ArgumentParser:
     build_parser.add_argument("--repo", type=Path, required=True)
     build_parser.add_argument("--target", required=True)
     build_parser.add_argument("--release-id", required=True)
+    build_parser.add_argument("--generation-id", required=True)
     build_parser.add_argument("--components", required=True)
     build_parser.add_argument("--output", type=Path, required=True)
     build_parser.add_argument("--installed-releases-root", type=Path,
                               default=Path("/opt/re7online/releases"))
     build_parser.add_argument("--source-date-epoch", type=int, required=True)
     build_parser.add_argument("--capacity-contract", type=Path, required=True)
+    build_parser.add_argument("--admission-report", type=Path, required=True)
+    build_parser.add_argument("--admission-report-sha256", required=True)
+    build_parser.add_argument("--builder-lifecycle", type=Path, required=True)
+    build_parser.add_argument("--builder-lifecycle-sha256", required=True)
     build_parser.add_argument("--p00-static-floor-override", type=Path)
     build_parser.add_argument("--p00-static-floor-override-sha256")
     build_parser.add_argument("--root-policy", type=Path, required=True)

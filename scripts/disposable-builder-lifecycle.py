@@ -37,6 +37,7 @@ CONTRACT_KEYS = {
     "disposableRoot", "custodyRoot", "ownerUid", "groupGid", "rootMode",
     "budget", "roots", "worktreePath", "locks", "protectedPaths",
 }
+CONTRACT_V2_KEYS = CONTRACT_KEYS | {"admissionRequired", "releaseId"}
 EXPORT_NAMES_SUCCESS = {"package", "manifest", "index", "generation-contract", "generation-lifecycle"}
 EXPORT_NAMES_FAILURE = {"failure-evidence"}
 RESIDUE_SOURCE = "scripts/preparation_artifact_lifecycle.py"
@@ -353,7 +354,11 @@ def durable_root_authority(args: argparse.Namespace, root: Path) -> dict[str, An
 
 
 def validate_contract(value: dict[str, Any]) -> dict[str, Any]:
-    require(set(value) == CONTRACT_KEYS and value.get("schemaVersion") == 1,
+    version = value.get("schemaVersion")
+    require((version == 1 and set(value) == CONTRACT_KEYS) or
+            (version == 2 and set(value) == CONTRACT_V2_KEYS and
+             value.get("admissionRequired") is True and
+             isinstance(value.get("releaseId"), str) and value.get("releaseId")),
             "disposable_contract_schema")
     generation = value.get("generationId")
     target = value.get("targetCommit")
@@ -396,6 +401,40 @@ def validate_contract(value: dict[str, Any]) -> dict[str, Any]:
         require(protected_path.is_absolute() and disjoint(root, protected_path) and
                 disjoint(custody, protected_path), "disposable_contract_protected")
     return value
+
+
+def validate_open_admission(args: argparse.Namespace, contract: dict[str, Any],
+                            contract_raw: bytes) -> dict[str, Any] | None:
+    """Bind a new V2 builder allocation to its admitted capacity authority."""
+    if contract.get("schemaVersion") == 1:
+        require(getattr(args, "admission_report", None) is None and
+                getattr(args, "admission_report_sha256", None) is None,
+                "disposable_admission_unexpected")
+        return None
+    require(getattr(args, "admission_report", None) is not None and
+            getattr(args, "admission_report_sha256", None) is not None,
+            "disposable_admission_required")
+    report, _ = stable_json(args.admission_report, args.admission_report_sha256,
+                            "disposable_admission")
+    require(report.get("result") == "P00_AGGREGATE_ADMISSION_PASS" and
+            report.get("generationId") == contract["generationId"] and
+            report.get("releaseId") == contract["releaseId"] and
+            report.get("targetCommit") == contract["targetCommit"] and
+            report.get("builderContract") == {
+                "path": str(args.contract), "sha256": digest(contract_raw)},
+            "disposable_admission_binding")
+    capacity = report.get("capacityContract")
+    require(isinstance(capacity, dict) and set(capacity) == {"path", "sha256"},
+            "disposable_admission_capacity")
+    capacity_path = Path(str(capacity.get("path", "")))
+    capacity_value, capacity_raw = stable_json(
+        capacity_path, str(capacity.get("sha256", "")), "disposable_admission_capacity")
+    require(capacity_value.get("targetCommit") == contract["targetCommit"] and
+            capacity_value.get("releaseId") == contract["releaseId"] and
+            capacity_value.get("filesystemPath") == contract["disposableRoot"],
+            "disposable_admission_capacity_binding")
+    return {"reportSha256": args.admission_report_sha256,
+            "capacityContractSha256": digest(capacity_raw)}
 
 
 def contract_from_args(args: argparse.Namespace) -> tuple[dict[str, Any], bytes]:
@@ -516,6 +555,7 @@ def measure(path: Path) -> dict[str, int]:
 
 def open_generation(args: argparse.Namespace) -> dict[str, Any]:
     contract, raw = contract_from_args(args)
+    admission = validate_open_admission(args, contract, raw)
     root = Path(contract["disposableRoot"])
     repository = Path(contract["repository"]).resolve(strict=True)
     require(not repository.is_symlink(), "disposable_repository")
@@ -549,6 +589,7 @@ def open_generation(args: argparse.Namespace) -> dict[str, Any]:
             require(args.lifecycle_sha256 is not None, "disposable_open_resume_lifecycle")
             lifecycle, lifecycle_raw = read_lifecycle(contract, args.lifecycle_sha256)
             require(lifecycle.get("contractSha256") == digest(raw) and
+                    lifecycle.get("admission") == admission and
                     ((lifecycle.get("state") == "OPEN" and
                       lifecycle.get("event") in {"ALLOCATION_STARTED", "ROOT_ALLOCATED"}) or
                      (lifecycle.get("state") == "RETENTION_DEBT" and
@@ -575,7 +616,7 @@ def open_generation(args: argparse.Namespace) -> dict[str, Any]:
             # is allocated under the disposable root.
             write_lifecycle(contract, digest(raw), "OPEN", "ALLOCATION_STARTED",
                             plannedRoot=str(root), plannedRoots=contract["roots"],
-                            rootStorage=root_storage)
+                            rootStorage=root_storage, admission=admission)
         if root.exists() or root.is_symlink():
             private_directory(root, "disposable_root_identity")
             allowed = {Path(path).name for path in contract["roots"].values()}
@@ -598,7 +639,7 @@ def open_generation(args: argparse.Namespace) -> dict[str, Any]:
                 contract, digest(raw), "OPEN", "ROOT_ALLOCATED",
                 rootIdentity=root_identity, rootIdentities=identities,
                 initialCapacity={"freeBytes": usage.f_bavail * usage.f_frsize,
-                                 "freeInodes": usage.f_favail}, **extra)
+                                 "freeInodes": usage.f_favail}, admission=admission, **extra)
             return {"state": "OPEN", "generationId": contract["generationId"],
                     "rootIdentity": root_identity, "rootStorage": root_storage,
                     "lifecycleSha256": digest(lifecycle_raw)}
@@ -606,7 +647,7 @@ def open_generation(args: argparse.Namespace) -> dict[str, Any]:
             write_lifecycle(contract, digest(raw), "RETENTION_DEBT",
                             "ROOT_ALLOCATION_INTERRUPTED", plannedRoot=str(root),
                             plannedRoots=contract["roots"], rootStorage=root_storage,
-                            failurePredicate=str(error))
+                            admission=admission, failurePredicate=str(error))
             raise
     finally:
         close_locks(descriptors)
@@ -1957,6 +1998,8 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument("--lifecycle-sha256")
             command.add_argument("--root-policy", type=Path)
             command.add_argument("--root-policy-sha256")
+            command.add_argument("--admission-report", type=Path)
+            command.add_argument("--admission-report-sha256")
         else:
             command.add_argument("--lifecycle-sha256", required=True)
         if name == "export":

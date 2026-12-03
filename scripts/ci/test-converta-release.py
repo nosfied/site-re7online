@@ -16,22 +16,49 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import contextlib
+import io
 from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
 PRODUCER = ROOT / "scripts/converta-release.py"
+sys.path.insert(0, str(ROOT / "scripts"))
 COMPONENTS = "api,frontend"
 EPOCH = "1792713600"
 SPEC = importlib.util.spec_from_file_location("converta_release", PRODUCER)
 assert SPEC and SPEC.loader
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
+BUILDER_SPEC = importlib.util.spec_from_file_location(
+    "disposable_builder_lifecycle_composed_test", ROOT / "scripts/disposable-builder-lifecycle.py")
+assert BUILDER_SPEC and BUILDER_SPEC.loader
+BUILDER = importlib.util.module_from_spec(BUILDER_SPEC); BUILDER_SPEC.loader.exec_module(BUILDER)
+ADMISSION_TEST_SPEC = importlib.util.spec_from_file_location(
+    "deploy_preparation_admission_fixture", ROOT / "scripts/ci/test-deploy-preparation-admission.py")
+assert ADMISSION_TEST_SPEC and ADMISSION_TEST_SPEC.loader
+ADMISSION_TEST = importlib.util.module_from_spec(ADMISSION_TEST_SPEC)
+ADMISSION_TEST_SPEC.loader.exec_module(ADMISSION_TEST)
+ADMISSION = ADMISSION_TEST.MODULE
 
 
 def invoke(*args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+    if args and args[0] == "build":
+        args = tuple(prepare_build_args(list(args)))
     return subprocess.run([sys.executable, str(PRODUCER), *args], text=True,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+
+
+def invoke_in_process(*args: str, consumer_root: Path) -> subprocess.CompletedProcess[str]:
+    parsed = MODULE.parser().parse_args(args)
+    output = io.StringIO()
+    try:
+        with patch.object(MODULE, "CONSUMER_RELEASES_ROOT", consumer_root), \
+                contextlib.redirect_stdout(output):
+            parsed.handler(parsed)
+        return subprocess.CompletedProcess(args, 0, output.getvalue(), "")
+    except MODULE.Denied as error:
+        return subprocess.CompletedProcess(args, 2, output.getvalue(), f"RELEASE_DENY:{error}\n")
 
 
 def write(path: Path, value: str, mode: int = 0o644) -> None:
@@ -60,6 +87,131 @@ def capacity_contract(path: Path, filesystem: Path, target: str, release_id: str
     }
     write(path, json.dumps(value, sort_keys=True) + "\n", 0o600)
     return path
+
+
+def build_admission(path: Path, capacity: Path, target: str, release_id: str,
+                    consumer_root: Path) -> tuple[Path, str]:
+    value = {"schemaVersion": 1, "result": "P00_AGGREGATE_ADMISSION_PASS",
+             "generationId": release_id, "releaseId": release_id,
+             "targetCommit": target, "consumerReleasesRoot": str(consumer_root),
+             "capacityContract": {"path": str(capacity),
+                                  "sha256": hashlib.sha256(capacity.read_bytes()).hexdigest()}}
+    write(path, json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n", 0o600)
+    return path, hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def prepare_build_args(arguments: list[str], *, consumer_root: Path | None = None) -> list[str]:
+    """Give unrelated producer tests a closed synthetic OPEN authority.
+
+    The composed continuity test below deliberately does not use this helper.
+    """
+    result = list(arguments)
+    def option(name: str) -> str | None:
+        return result[result.index(name) + 1] if name in result else None
+    release_id = str(option("--release-id")); target = str(option("--target"))
+    repo = Path(str(option("--repo"))); output = Path(str(option("--output")))
+    capacity = Path(str(option("--capacity-contract")))
+    policy = json.loads(Path(str(option("--root-policy"))).read_text())["canonicalRoots"]
+    root = Path(json.loads(capacity.read_text())["filesystemPath"])
+    worktrees = Path(policy["worktrees"]["path"]); outputs = Path(policy["outputs"]["path"])
+    releases = Path(policy["releases"]["path"]); staging = Path(policy["staging"]["path"])
+    cache_value = option("--npm-cache-root")
+    temporary_value = option("--temporary-root")
+    cache = Path(cache_value) if cache_value else worktrees.parent / "npm-cache"
+    temporary = Path(temporary_value) if temporary_value else worktrees.parent / "temporary"
+    for flag, item in (("--npm-cache-root", cache), ("--temporary-root", temporary)):
+        if not item.exists():
+            item.mkdir(mode=0o700)
+        item.chmod(0o700)
+        if flag not in result:
+            result.extend([flag, str(item)])
+    suffix = hashlib.sha256((release_id + str(output)).encode()).hexdigest()[:12]
+    custody = capacity.parent / f".builder-authority-{suffix}"
+    custody.mkdir(mode=0o700, exist_ok=True)
+    auxiliary = custody / "auxiliary"
+    auxiliary.mkdir(mode=0o700, exist_ok=True)
+    roots = {"worktrees": str(worktrees), "outputs": str(outputs),
+             "releases": str(releases), "staging": str(staging),
+             "cache": str(cache), "temporary": str(temporary),
+             "auxiliary": str(auxiliary)}
+    contract_path = custody / "disposable-builder.contract.private.json"
+    contract = {"schemaVersion": 2, "admissionRequired": True,
+                "generationId": release_id, "releaseId": release_id,
+                "targetCommit": target, "repository": str(repo),
+                "disposableRoot": str(root), "custodyRoot": str(custody),
+                "ownerUid": os.geteuid(), "groupGid": os.getegid(),
+                "rootMode": f"0{stat.S_IMODE(root.lstat().st_mode):03o}",
+                "budget": {"requiredFreeBytes": 1, "requiredFreeInodes": 1,
+                           "operationalReserveBytes": 1, "operationalReserveInodes": 1},
+                "roots": roots, "worktreePath": str(repo),
+                "locks": {"lifecycle": str(custody / "lifecycle.lock"),
+                          "writer": str(custody / "writer.lock")},
+                "protectedPaths": []}
+    write(contract_path, json.dumps(contract, sort_keys=True, separators=(",", ":")) + "\n", 0o600)
+    contract_sha = hashlib.sha256(contract_path.read_bytes()).hexdigest()
+    gate = None
+    if option("--durable-persistence-request") is not None or option(
+            "--durable-persistence-request-sha256") is not None:
+        gate = {"request": str(option("--durable-persistence-request")),
+                "requestSha256": option("--durable-persistence-request-sha256")}
+        if consumer_root is None:
+            gate_value = json.loads(Path(gate["request"]).read_text())
+            candidate = next(item for item in gate_value["releaseRoots"]
+                             if item.get("role") == "candidate")
+            consumer_root = Path(candidate["path"]).parent
+    report_path = custody / "admission-report.private.json"
+    report = {"schemaVersion": 1, "result": "P00_AGGREGATE_ADMISSION_PASS",
+              "generationId": release_id, "releaseId": release_id, "targetCommit": target,
+              "consumerReleasesRoot": str(consumer_root or MODULE.CONSUMER_RELEASES_ROOT),
+              "builderContract": {"path": str(contract_path), "sha256": contract_sha},
+              "capacityContract": {"path": str(capacity),
+                                   "sha256": hashlib.sha256(capacity.read_bytes()).hexdigest()}}
+    if gate is not None:
+        report["durablePersistence"] = gate
+    write(report_path, json.dumps(report, sort_keys=True, separators=(",", ":")) + "\n", 0o600)
+    report_sha = hashlib.sha256(report_path.read_bytes()).hexdigest()
+    def identity(path: Path) -> dict[str, object]:
+        info = path.lstat()
+        return {"path": str(path), "device": info.st_dev, "inode": info.st_ino,
+                "ownerUid": info.st_uid, "groupGid": info.st_gid,
+                "mode": f"0{stat.S_IMODE(info.st_mode):03o}"}
+    lifecycle_path = custody / "disposable-builder.lifecycle.private.json"
+    lifecycle = {"schemaVersion": 1, "generationId": release_id,
+                 "targetCommit": target, "contractSha256": contract_sha,
+                 "state": "OPEN", "event": "ROOT_ALLOCATED",
+                 "admission": {"reportSha256": report_sha,
+                               "capacityContractSha256": report["capacityContract"]["sha256"]},
+                 "rootIdentity": identity(root),
+                 "rootIdentities": {key: identity(Path(value)) for key, value in roots.items()}}
+    write(lifecycle_path, json.dumps(lifecycle, sort_keys=True, separators=(",", ":")) + "\n", 0o600)
+    lifecycle_sha = hashlib.sha256(lifecycle_path.read_bytes()).hexdigest()
+    for name in ("--generation-id", "--admission-report", "--admission-report-sha256",
+                 "--builder-lifecycle", "--builder-lifecycle-sha256"):
+        while name in result:
+            index = result.index(name); del result[index:index + 2]
+    result.extend(["--generation-id", release_id,
+                   "--admission-report", str(report_path),
+                   "--admission-report-sha256", report_sha,
+                   "--builder-lifecycle", str(lifecycle_path),
+                   "--builder-lifecycle-sha256", lifecycle_sha])
+    return result
+
+
+ORIGINAL_RELEASE_PARSER = MODULE.parser
+
+
+class FixtureReleaseParser:
+    def __init__(self) -> None:
+        self.parser = ORIGINAL_RELEASE_PARSER()
+
+    def parse_args(self, arguments):
+        values = list(arguments)
+        if values and values[0] == "build":
+            values = prepare_build_args(values)
+        return self.parser.parse_args(values)
+
+
+MODULE.parser = FixtureReleaseParser
 
 
 def p00_static_floor_override(path: Path, capacity: Path, target: str, release_id: str,
@@ -403,18 +555,26 @@ class ReleaseProducerTest(unittest.TestCase):
         write(request, json.dumps(request_value, sort_keys=True,
                                   separators=(",", ":")) + "\n", 0o600)
         request_sha = hashlib.sha256(request.read_bytes()).hexdigest()
+        admission, admission_sha = build_admission(
+            self.base / "admission-temporal.private.json", capacity,
+            self.target, release_id, self.releases)
         arguments = [
             "build", "--repo", str(self.repo), "--target", self.target,
-            "--release-id", release_id, "--components", COMPONENTS,
+            "--release-id", release_id, "--generation-id", release_id,
+            "--components", COMPONENTS,
             "--output", str(output), "--installed-releases-root", str(self.releases),
             "--source-date-epoch", EPOCH, "--capacity-contract", str(capacity),
+            "--admission-report", str(admission),
+            "--admission-report-sha256", admission_sha,
             "--root-policy", str(self.root_policy), "--root-policy-sha256", self.root_policy_sha,
             "--npm-cache-root", str(self.npm_cache), "--temporary-root", str(self.temporary_root),
             "--durable-persistence-request", str(request),
             "--durable-persistence-request-sha256", request_sha,
         ]
         parsed = MODULE.parser().parse_args(arguments)
-        with patch.dict(os.environ, self.env, clear=True):
+        parsed._test_consumer_releases_root = self.releases
+        with patch.dict(os.environ, self.env, clear=True), \
+                patch.object(MODULE, "CONSUMER_RELEASES_ROOT", self.releases):
             parsed.handler(parsed)
         manifest = json.loads((output / release_id / "manifest.json").read_text())
         self.assertEqual(manifest["schemaVersion"], 2)
@@ -423,11 +583,12 @@ class ReleaseProducerTest(unittest.TestCase):
         for label, relative in MODULE.COMPILED_RELATIVE_PATHS.items():
             self.assertEqual(manifest["durablePersistence"]["artifacts"][label]["sha256"],
                              hashlib.sha256((output / release_id / relative).read_bytes()).hexdigest())
-        verified = invoke(
+        verified = invoke_in_process(
             "verify", "--package", str(output / f"{release_id}.tar.xz"),
             "--target", self.target, "--release-id", release_id, "--components", COMPONENTS,
             "--durable-persistence-request", str(request),
-            "--durable-persistence-request-sha256", request_sha)
+            "--durable-persistence-request-sha256", request_sha,
+            consumer_root=self.releases)
         self.assertEqual(verified.returncode, 0, verified.stderr)
         lifecycle = output / "generation-lifecycle.private.json"
         write(output / "generation-review.private.json", json.dumps({
@@ -436,6 +597,201 @@ class ReleaseProducerTest(unittest.TestCase):
             "decision": "SANITIZED", "reviewer": "synthetic-test",
             "reason": "temporal authority fixture closed", "evidenceSha256": "a" * 64,
         }) + "\n", 0o600)
+
+    def test_build_requires_the_exact_open_admission_lifecycle_capacity_and_gate(self) -> None:
+        release_id = f"{self.release_id}-authority-chain"
+        output = self.outputs / "authority-chain-output"
+        capacity = capacity_contract(
+            self.base / "authority-chain-capacity.private.json",
+            self.base, self.target, release_id)
+        candidate = MODULE.CONSUMER_RELEASES_ROOT / release_id
+        def gate(path: Path, operation: str) -> tuple[Path, str]:
+            value = {
+                "schemaVersion": 5, "kind": MODULE.PENDING_GATE_KIND,
+                "requiredPhases": ["qualification", "admission", "preflight", "activation",
+                                   "acceptance", "finalize", "retirement"],
+                "surface": "INBOX_READ_STATE_V1",
+                "persistentRoot": {"path": "/private/read-state", "ownerUid": os.geteuid(),
+                                   "groupGid": os.getegid(), "mode": "0700"},
+                "releaseRoots": [{"role": "candidate", "path": str(candidate)},
+                                 {"role": "rollback", "path": "/private/rollback"}],
+                "reconciliation": {"required": True, "state": "PENDING",
+                    "receipt": "/private/receipt", "operationId": operation,
+                    "manifest": "/private/manifest", "authorization": "/private/auth",
+                    "authorizationSha256": "1" * 64, "sealReceipt": "/private/seal",
+                    "destinationCount": 1},
+                "unreconciledReleaseDependencies": [],
+                "externalAdmissionAuthority": {"path": "/private/external", "sha256": "2" * 64,
+                    "operationId": "provision", "provisionReceiptSha256": "3" * 64,
+                    "ownerAuthorizationSha256": "4" * 64,
+                    "materializationRequestSha256": "5" * 64,
+                    "materializerSha256": "6" * 64},
+                "candidateIdentity": {"generationId": release_id, "targetCommit": self.target},
+                "cutover": {"mode": "FIRST_RELEASE_LOCAL_TO_DURABLE_V1",
+                    "runner": {"path": str(candidate / MODULE.COMPILED_RELATIVE_PATHS["runner"]),
+                               "relativePath": MODULE.COMPILED_RELATIVE_PATHS["runner"],
+                               "state": MODULE.PENDING_COMPILED_STATE},
+                    "candidateStorage": {
+                        "path": str(candidate / MODULE.COMPILED_RELATIVE_PATHS["candidateStorage"]),
+                        "relativePath": MODULE.COMPILED_RELATIVE_PATHS["candidateStorage"],
+                        "state": MODULE.PENDING_COMPILED_STATE},
+                    "pm2": {"candidate": {}, "rollback": {}},
+                    "rollbackCompatibility": {"path": "/private/rollback", "sha256": "7" * 64}}}
+            write(path, json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n", 0o600)
+            return path, hashlib.sha256(path.read_bytes()).hexdigest()
+        first_gate, first_sha = gate(self.base / "authority-chain-gate.private.json", "first")
+        second_gate, second_sha = gate(self.base / "authority-chain-gate-other.private.json", "other")
+        base = ["build", "--repo", str(self.repo), "--target", self.target,
+                "--release-id", release_id, "--components", COMPONENTS,
+                "--output", str(output), "--installed-releases-root", str(self.releases),
+                "--source-date-epoch", EPOCH, "--capacity-contract", str(capacity),
+                "--root-policy", str(self.root_policy), "--root-policy-sha256", self.root_policy_sha,
+                "--npm-cache-root", str(self.npm_cache), "--temporary-root", str(self.temporary_root),
+                "--durable-persistence-request", str(first_gate),
+                "--durable-persistence-request-sha256", first_sha]
+        arguments = prepare_build_args(base)
+        parsed = ORIGINAL_RELEASE_PARSER().parse_args(arguments)
+        self.assertEqual(MODULE.validate_build_admission(parsed), MODULE.CONSUMER_RELEASES_ROOT)
+        self.assertFalse(output.exists())
+        report_raw = parsed.admission_report.read_bytes()
+        lifecycle_raw = parsed.builder_lifecycle.read_bytes()
+        capacity_raw = capacity.read_bytes()
+        alternate = json.loads(report_raw)
+        alternate["schemaVersion"] = 2
+        write(parsed.admission_report,
+              json.dumps(alternate, sort_keys=True, separators=(",", ":")) + "\n", 0o600)
+        parsed.admission_report_sha256 = hashlib.sha256(parsed.admission_report.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(MODULE.Denied, "build_builder_lifecycle_binding"):
+            MODULE.validate_build_admission(parsed)
+        parsed.admission_report.write_bytes(report_raw)
+        parsed.admission_report_sha256 = hashlib.sha256(report_raw).hexdigest()
+        parsed.durable_persistence_request = second_gate
+        parsed.durable_persistence_request_sha256 = second_sha
+        with self.assertRaisesRegex(MODULE.Denied, "build_admission_gate_binding"):
+            MODULE.validate_build_admission(parsed)
+        parsed.durable_persistence_request = first_gate
+        parsed.durable_persistence_request_sha256 = first_sha
+        capacity.write_bytes(capacity_raw + b"{}\n")
+        with self.assertRaisesRegex(MODULE.Denied, "build_admission_capacity_binding"):
+            MODULE.validate_build_admission(parsed)
+        capacity.write_bytes(capacity_raw)
+        changed = json.loads(lifecycle_raw); changed["generationId"] = "immutable-other"
+        write(parsed.builder_lifecycle,
+              json.dumps(changed, sort_keys=True, separators=(",", ":")) + "\n", 0o600)
+        parsed.builder_lifecycle_sha256 = hashlib.sha256(parsed.builder_lifecycle.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(MODULE.Denied, "build_builder_lifecycle_binding"):
+            MODULE.validate_build_admission(parsed)
+        self.assertFalse(output.exists())
+        with self.assertRaises(SystemExit):
+            ORIGINAL_RELEASE_PARSER().parse_args(base)
+
+    def real_admission_open(self, release_id: str, gate: Path, gate_sha: str,
+                            consumer_root: Path):
+        fixture = ADMISSION_TEST.AdmissionTests("test_valid_admission_materializes_atomic_private_control_plane")
+        fixture.setUp(); self.addCleanup(fixture.tearDown)
+        fixture.target = self.target; fixture.release = release_id; fixture.generation = release_id
+        fixture._write_operational_authorities()
+        persistent = fixture.base / "remote-runtime" / "inbox-read-state"
+        external_path, external_result, external_plan, external_request_sha = \
+            fixture.external_admission_fixture(persistent)
+        external_value = json.loads(external_path.read_text())
+        persistent.rmdir(); persistent.parent.rmdir()
+        gate_value = json.loads(gate.read_text())
+        authorization = fixture.private / "cutover-authorization.private.json"
+        reconciliation = gate_value["reconciliation"]
+        write(authorization, json.dumps({"schemaVersion": 1,
+            "kind": "CONVERTA_INBOX_READ_STATE_CUTOVER_AUTHORIZATION_V1",
+            "operationId": reconciliation["operationId"], "entries": [{}],
+            "manifestPath": reconciliation["manifest"],
+            "aggregateReceiptPath": reconciliation["receipt"],
+            "sealReceiptPath": reconciliation["sealReceipt"]},
+            sort_keys=True, separators=(",", ":")) + "\n", 0o600)
+        gate_value["persistentRoot"] = external_plan["root"]
+        gate_value["reconciliation"]["authorization"] = str(authorization)
+        gate_value["reconciliation"]["authorizationSha256"] = \
+            hashlib.sha256(authorization.read_bytes()).hexdigest()
+        gate_value["externalAdmissionAuthority"] = {
+            "path": str(external_path),
+            "sha256": external_result["externalAdmissionAuthoritySha256"],
+            "operationId": external_plan["operationId"],
+            "provisionReceiptSha256": external_result["provisionReceiptSha256"],
+            "ownerAuthorizationSha256": external_value["provisioningAuthority"][
+                "ownerAuthorizationSha256"],
+            "materializationRequestSha256": external_request_sha,
+            "materializerSha256": external_result["materializerSha256"]}
+        write(gate, json.dumps(gate_value, sort_keys=True, separators=(",", ":")) + "\n", 0o600)
+        gate_sha = hashlib.sha256(gate.read_bytes()).hexdigest()
+        builder_root = fixture.base / "builder-root"
+        custody = fixture.private
+        roots = {key: str(builder_root / name) for key, name in {
+            "worktrees": "build-worktrees", "outputs": "build-output", "releases": "releases",
+            "staging": "staging", "cache": "npm-cache", "temporary": "temporary",
+            "auxiliary": "auxiliary"}.items()}
+        contract = {"schemaVersion": 2, "admissionRequired": True,
+            "generationId": release_id, "releaseId": release_id, "targetCommit": self.target,
+            "repository": str(self.repo), "disposableRoot": str(builder_root),
+            "custodyRoot": str(custody), "ownerUid": os.geteuid(), "groupGid": os.getegid(),
+            "rootMode": "0700", "budget": {"requiredFreeBytes": 1,
+                "requiredFreeInodes": 1, "operationalReserveBytes": 1,
+                "operationalReserveInodes": 1}, "roots": roots,
+            "worktreePath": str(Path(roots["worktrees"]) / "source"),
+            "locks": {"lifecycle": str(custody / "builder-lifecycle.lock"),
+                      "writer": str(custody / "builder-writer.lock")}, "protectedPaths": []}
+        write(fixture.paths["contract"],
+              json.dumps(contract, sort_keys=True, separators=(",", ":")) + "\n", 0o600)
+        contract_sha = hashlib.sha256(fixture.paths["contract"].read_bytes()).hexdigest()
+        capacity = fixture.private / "capacity-composed.private.json"
+        capacity_contract(capacity, builder_root, self.target, release_id)
+        release_control = next(item for item in fixture.controls
+                               if item["role"] == "converta-release")
+        Path(release_control["sourcePath"]).write_bytes(PRODUCER.read_bytes())
+        release_control["sourceSha256"] = hashlib.sha256(PRODUCER.read_bytes()).hexdigest()
+        value = fixture.request()
+        value.update(schemaVersion=4, components=["api", "frontend"],
+                     finalRoot=str(fixture.private / "admitted-v4-composed"),
+                     preparationReservationRoot=str(fixture.private),
+                     preparationProducerArtifacts=fixture.producer_artifacts(),
+                     consumerReleasesRoot=str(consumer_root),
+                     capacityContract={"path": str(capacity),
+                                       "sha256": hashlib.sha256(capacity.read_bytes()).hexdigest()},
+                     durablePersistence={"request": str(gate), "requestSha256": gate_sha})
+        value["preparationArtifacts"] = [{"path": str(fixture.private / "future/archive.tar"),
+            "scope": "api,frontend:composed", "owner": "release-owner", "budgetBytes": 4096,
+            "budgetInodes": 1, "protection": "DERIVED_WITH_AUTHORITY",
+            "authority": {"path": str(fixture.paths["contract"]), "sha256": contract_sha},
+            "terminalDisposition": "SANITIZE_AFTER_USE", "equivalenceSha256": "b" * 64,
+            "operation": {"name": "pack", "kind": "tar", "artifactIndex": 0,
+                          "predictedBytes": 4096, "predictedInodes": 1}}]
+        with patch.object(ADMISSION, "CANONICAL_CONSUMER_RELEASES_ROOT", str(consumer_root)):
+            errors, controls, template_info, producer = ADMISSION.validate_request(value)
+            self.assertEqual(errors, [])
+            ADMISSION.materialize(value, controls, template_info, producer)
+        report = Path(value["finalRoot"]) / "admission-report.private.json"
+        report_sha = hashlib.sha256(report.read_bytes()).hexdigest()
+        open_args = type("OpenArgs", (), {"contract": fixture.paths["contract"],
+            "contract_sha256": contract_sha, "lifecycle_sha256": None,
+            "root_policy": self.root_policy, "root_policy_sha256": self.root_policy_sha,
+            "admission_report": report, "admission_report_sha256": report_sha})()
+        with patch.object(BUILDER, "durable_root_authority", return_value={"fixture": True}):
+            opened = BUILDER.open_generation(open_args)
+        lifecycle = custody / "disposable-builder.lifecycle.private.json"
+        self.assertEqual(opened["state"], "OPEN")
+        worktree = Path(contract["worktreePath"])
+        subprocess.run(["git", "clone", "-q", str(self.repo), str(worktree)], check=True)
+        def policy_entry(path: Path) -> dict[str, object]:
+            info = path.lstat()
+            return {"path": str(path), "ownerUid": info.st_uid, "groupGid": info.st_gid,
+                    "allowedModes": [f"0{stat.S_IMODE(info.st_mode):03o}"]}
+        policy = custody / "build-root-policy.private.json"
+        write(policy, json.dumps({"schemaVersion": 1, "canonicalRoots": {
+            "repository": policy_entry(self.repo.parent),
+            "worktrees": policy_entry(Path(roots["worktrees"])),
+            "outputs": policy_entry(Path(roots["outputs"])),
+            "releases": policy_entry(Path(roots["releases"])),
+            "staging": policy_entry(Path(roots["staging"])),
+            "evidence": [policy_entry(custody)]}}, sort_keys=True) + "\n", 0o600)
+        return (fixture, contract, capacity, report, report_sha, lifecycle, policy, worktree,
+                gate_sha, gate_value)
 
     def test_external_handoff_v5_successor_reaches_zero_action_retirement_prepare(self) -> None:
         retirement = ROOT / "scripts/generation-retirement.py"
@@ -495,18 +851,69 @@ class ReleaseProducerTest(unittest.TestCase):
             gate = roots["evidence"] / "gate-v5.private.json"
             write(gate, json.dumps(gate_value, sort_keys=True, separators=(",", ":")) + "\n", 0o600)
             gate_sha = bind(gate)["sha256"]
-            output = self.outputs / "output-handoff-v5"
-            capacity = capacity_contract(self.base / "capacity-handoff-v5.private.json",
-                                         self.base, self.target, release_id)
-            arguments = ["build", "--repo", str(self.repo), "--target", self.target,
-                "--release-id", release_id, "--components", COMPONENTS, "--output", str(output),
-                "--installed-releases-root", str(self.releases), "--source-date-epoch", EPOCH,
-                "--capacity-contract", str(capacity), "--root-policy", str(self.root_policy),
-                "--root-policy-sha256", self.root_policy_sha, "--npm-cache-root", str(self.npm_cache),
-                "--temporary-root", str(self.temporary_root), "--durable-persistence-request", str(gate),
+            (admission_fixture, disposable_contract_value, capacity, admission, admission_sha,
+             disposable_lifecycle, builder_policy, worktree, gate_sha,
+             gate_value) = self.real_admission_open(
+                 release_id, gate, gate_sha, roots["releases"])
+            builder_root = Path(disposable_contract_value["disposableRoot"])
+            custody = Path(disposable_contract_value["custodyRoot"])
+            receiver_policy_value = json.loads(receiver_policy.read_text())
+            receiver_policy_value["canonicalRoots"]["evidence"].append(entry(custody))
+            write(receiver_policy, json.dumps(receiver_policy_value, sort_keys=True) + "\n", 0o600)
+            output = Path(disposable_contract_value["roots"]["outputs"]) / "output-handoff-v5"
+            arguments = ["build", "--repo", str(worktree), "--target", self.target,
+                "--release-id", release_id, "--generation-id", release_id,
+                "--components", COMPONENTS, "--output", str(output),
+                "--installed-releases-root", disposable_contract_value["roots"]["releases"],
+                "--source-date-epoch", EPOCH,
+                "--capacity-contract", str(capacity), "--root-policy", str(builder_policy),
+                "--admission-report", str(admission),
+                "--admission-report-sha256", admission_sha,
+                "--builder-lifecycle", str(disposable_lifecycle),
+                "--builder-lifecycle-sha256", bind(disposable_lifecycle)["sha256"],
+                "--root-policy-sha256", bind(builder_policy)["sha256"],
+                "--npm-cache-root", disposable_contract_value["roots"]["cache"],
+                "--temporary-root", disposable_contract_value["roots"]["temporary"],
+                "--durable-persistence-request", str(gate),
                 "--durable-persistence-request-sha256", gate_sha]
-            parsed = MODULE.parser().parse_args(arguments)
-            with patch.dict(os.environ, self.env, clear=True):
+            def replaced(flag: str, path: Path, sha_flag: str | None = None):
+                changed = list(arguments)
+                changed[changed.index(flag) + 1] = str(path)
+                if sha_flag is not None:
+                    changed[changed.index(sha_flag) + 1] = bind(path)["sha256"]
+                return ORIGINAL_RELEASE_PARSER().parse_args(changed)
+            def validate(parsed_arguments):
+                with patch.object(MODULE, "CONSUMER_RELEASES_ROOT", roots["releases"]):
+                    return MODULE.validate_build_admission(parsed_arguments)
+            alternate_gate = custody / "alternate-gate-v5.private.json"
+            shutil.copyfile(gate, alternate_gate); alternate_gate.chmod(0o600)
+            with self.assertRaisesRegex(MODULE.Denied, "build_admission_gate_binding"):
+                validate(replaced(
+                    "--durable-persistence-request", alternate_gate,
+                    "--durable-persistence-request-sha256"))
+            alternate_report = custody / "alternate-admission-report.private.json"
+            alternate_report_value = json.loads(admission.read_text())
+            alternate_report_value["substituted"] = True
+            write(alternate_report, json.dumps(alternate_report_value, sort_keys=True,
+                separators=(",", ":")) + "\n", 0o600)
+            with self.assertRaisesRegex(MODULE.Denied, "build_builder_lifecycle_binding"):
+                validate(replaced(
+                    "--admission-report", alternate_report, "--admission-report-sha256"))
+            alternate_capacity = custody / "alternate-capacity.private.json"
+            shutil.copyfile(capacity, alternate_capacity); alternate_capacity.chmod(0o600)
+            with self.assertRaisesRegex(MODULE.Denied, "build_admission_capacity_binding"):
+                validate(replaced("--capacity-contract", alternate_capacity))
+            incomplete = list(arguments)
+            lifecycle_index = incomplete.index("--builder-lifecycle")
+            del incomplete[lifecycle_index:lifecycle_index + 2]
+            lifecycle_sha_index = incomplete.index("--builder-lifecycle-sha256")
+            del incomplete[lifecycle_sha_index:lifecycle_sha_index + 2]
+            with self.assertRaises(SystemExit):
+                ORIGINAL_RELEASE_PARSER().parse_args(incomplete)
+            self.assertFalse(output.exists())
+            parsed = ORIGINAL_RELEASE_PARSER().parse_args(arguments)
+            with patch.dict(os.environ, self.env, clear=True), \
+                    patch.object(MODULE, "CONSUMER_RELEASES_ROOT", roots["releases"]):
                 parsed.handler(parsed)
             producer_lifecycle = output / "generation-lifecycle.private.json"
             write(output / "generation-review.private.json", json.dumps({
@@ -517,63 +924,65 @@ class ReleaseProducerTest(unittest.TestCase):
                 "evidenceSha256": "a" * 64,
             }) + "\n", 0o600)
             produced_package = output / f"{release_id}.tar.xz"
-            package = roots["evidence"] / produced_package.name
-            shutil.copyfile(produced_package, package); package.chmod(0o600)
-            installed_result = invoke("install", "--package", str(package), "--target", self.target,
+            export_root = custody / "exported"; export_root.mkdir(mode=0o700)
+            export_sources = {
+                "package": produced_package,
+                "manifest": output / release_id / "manifest.json",
+                "index": output / release_id / "index.sha256",
+                "generation-contract": output / "generation-artifacts.private.json",
+                "generation-lifecycle": producer_lifecycle,
+            }
+            export_request = custody / "export-request.private.json"
+            export_value = {"schemaVersion": 1, "generationId": release_id,
+                "contractSha256": bind(admission_fixture.paths["contract"])["sha256"],
+                "outcome": "SUCCESS", "artifacts": [
+                    {"name": name, "source": str(source),
+                     "destination": str(export_root / source.name),
+                     "sha256": bind(source)["sha256"]}
+                    for name, source in export_sources.items()]}
+            write(export_request, json.dumps(export_value, sort_keys=True,
+                separators=(",", ":")) + "\n", 0o600)
+            export_args = type("ExportArgs", (), {
+                "contract": admission_fixture.paths["contract"],
+                "contract_sha256": bind(admission_fixture.paths["contract"])["sha256"],
+                "lifecycle_sha256": bind(disposable_lifecycle)["sha256"],
+                "export_request": export_request,
+                "export_request_sha256": bind(export_request)["sha256"]})()
+            exported_result = BUILDER.export_generation(export_args)
+            self.assertEqual(exported_result["state"], "EXPORTED")
+            package = export_root / produced_package.name
+            installed_result = invoke_in_process("install", "--package", str(package), "--target", self.target,
                 "--release-id", release_id, "--components", COMPONENTS,
                 "--installed-releases-root", str(roots["releases"]),
                 "--root-policy", str(receiver_policy),
                 "--root-policy-sha256", bind(receiver_policy)["sha256"],
                 "--durable-persistence-request", str(gate),
-                "--durable-persistence-request-sha256", gate_sha)
+                "--durable-persistence-request-sha256", gate_sha,
+                consumer_root=roots["releases"])
             self.assertEqual(installed_result.returncode, 0, installed_result.stderr)
             installation = roots["evidence"] / "installation.private.json"
             write(installation, installed_result.stdout, 0o600)
-            builder_policy = roots["evidence"] / "builder-policy.private.json"
-            shutil.copyfile(self.root_policy, builder_policy); builder_policy.chmod(0o600)
-            producer_contract = output / "generation-artifacts.private.json"
-            disposable_root = receiver / "builder-root"; disposable_root.mkdir(mode=0o700)
-            custody = receiver / "builder-custody"; custody.mkdir(mode=0o700)
-            info = disposable_root.lstat()
-            root_identity = {"path": str(disposable_root), "device": info.st_dev, "inode": info.st_ino,
-                "ownerUid": info.st_uid, "groupGid": info.st_gid, "mode": "0700"}
-            disposable_contract = roots["evidence"] / "disposable-contract.private.json"
-            write(disposable_contract, json.dumps({"schemaVersion": 1, "generationId": release_id,
-                "targetCommit": self.target, "repository": str(self.repo),
-                "disposableRoot": str(disposable_root), "custodyRoot": str(custody),
-                "ownerUid": os.getuid(), "groupGid": os.getgid(), "rootMode": "0700",
-                "budget": {}, "roots": {}, "worktreePath": str(disposable_root / "worktrees/source"),
-                "locks": {"lifecycle": str(custody / "lifecycle.lock"),
-                          "writer": str(custody / "writer.lock")}, "protectedPaths": []}), 0o600)
-            copied_contract = roots["evidence"] / "generation-artifacts.private.json"
-            copied_lifecycle = roots["evidence"] / "generation-lifecycle.private.json"
-            shutil.copyfile(producer_contract, copied_contract); copied_contract.chmod(0o600)
-            shutil.copyfile(producer_lifecycle, copied_lifecycle); copied_lifecycle.chmod(0o600)
-            export_receipt = roots["evidence"] / "export-receipt.private.json"
-            exported = {"package": bind(package)["sha256"],
-                "manifest": bind(output / release_id / "manifest.json")["sha256"],
-                "index": bind(output / release_id / "index.sha256")["sha256"],
-                "generation-contract": bind(copied_contract)["sha256"],
-                "generation-lifecycle": bind(copied_lifecycle)["sha256"]}
-            write(export_receipt, json.dumps({"schemaVersion": 1, "kind": "DISPOSABLE_BUILDER_EXPORT",
-                "generationId": release_id, "contractSha256": bind(disposable_contract)["sha256"],
-                "requestSha256": "8" * 64, "outcome": "SUCCESS",
-                "artifacts": [{"name": name, "path": str(custody / name), "sha256": sha}
-                              for name, sha in exported.items()]}), 0o600)
-            disposable_lifecycle = roots["evidence"] / "disposable-lifecycle.private.json"
-            write(disposable_lifecycle, json.dumps({"schemaVersion": 1, "generationId": release_id,
-                "targetCommit": self.target, "contractSha256": bind(disposable_contract)["sha256"],
-                "state": "EXPORTED", "event": "AUTHORITY_EXPORTED", "rootIdentity": root_identity,
-                "rootIdentities": {}, "exportReceiptSha256": bind(export_receipt)["sha256"]}), 0o600)
+            copied_builder_policy = roots["evidence"] / "build-root-policy.private.json"
+            shutil.copyfile(builder_policy, copied_builder_policy)
+            copied_builder_policy.chmod(0o600)
+            copied_contract = export_root / "generation-artifacts.private.json"
+            copied_lifecycle = export_root / "generation-lifecycle.private.json"
+            export_receipt = custody / "disposable-builder.export-receipt.private.json"
+            disposable_contract = admission_fixture.paths["contract"]
+            disposable_lifecycle_value = json.loads(disposable_lifecycle.read_text())
+            root_identity = disposable_lifecycle_value["rootIdentity"]
+            retained_entries, retained_totals = BUILDER.inventory(builder_root)
             base_handoff = roots["evidence"] / "handoff-schema3.private.json"
-            base_value = {"schemaVersion": 3, "builderPolicy": bind(builder_policy),
+            base_value = {"schemaVersion": 3, "builderPolicy": bind(copied_builder_policy),
                 "contract": bind(copied_contract), "lifecycle": bind(copied_lifecycle),
                 "disposableContract": bind(disposable_contract),
                 "disposableLifecycle": bind(disposable_lifecycle), "exportReceipt": bind(export_receipt),
                 "retentionDebt": {"state": "PENDING_RETENTION_DEBT", "generationId": release_id,
-                    "targetCommit": self.target, "disposableRoot": str(disposable_root),
-                    "rootIdentity": root_identity, "custodyRoot": str(custody), "retainedBytes": 0,
-                    "retainedInodes": 1, "preservedPaths": [str(disposable_root)]},
+                    "targetCommit": self.target, "disposableRoot": str(builder_root),
+                    "rootIdentity": root_identity, "custodyRoot": str(custody),
+                    "retainedBytes": retained_totals["allocatedBytes"],
+                    "retainedInodes": retained_totals["allocatedInodes"],
+                    "preservedPaths": [str(builder_root)]},
                 "installation": bind(installation), "packagePath": str(package),
                 "canonicalVerifierSha256": bind(PRODUCER)["sha256"]}
             write(base_handoff, json.dumps(base_value, sort_keys=True, separators=(",", ":")) + "\n", 0o600)
@@ -815,8 +1224,14 @@ class ReleaseProducerTest(unittest.TestCase):
             write(request, json.dumps(request_value, sort_keys=True, separators=(",", ":")) + "\n",
                   0o600)
             request_sha = hashlib.sha256(request.read_bytes()).hexdigest()
+            with self.assertRaisesRegex(MODULE.Denied,
+                                        "durable_persistence_candidate_root"):
+                MODULE.pending_persistence_request(
+                    request, request_sha, self.target, self.release_id,
+                    consumer_releases_root=MODULE.CONSUMER_RELEASES_ROOT)
             pending = MODULE.pending_persistence_request(
-                request, request_sha, self.target, self.release_id)
+                request, request_sha, self.target, self.release_id,
+                consumer_releases_root=releases)
             self.assertIsNotNone(pending)
             manifest = json.loads((source / "manifest.json").read_text())
             manifest["schemaVersion"] = 2
@@ -2012,7 +2427,7 @@ class ReleaseProducerTest(unittest.TestCase):
         external_releases.mkdir()
         for release_id, output, releases, predicate in (
             ("immutable-external-output", external_parent / "generation", self.releases,
-             "output_outside_canonical_outputs"),
+             "build_builder_identity"),
             ("immutable-external-releases", self.outputs / "external-releases-generation",
              external_releases, "installed_releases_root_mismatch"),
         ):

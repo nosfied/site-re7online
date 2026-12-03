@@ -78,6 +78,8 @@ REQUEST_KEYS = {
 REQUEST_V2_KEYS = REQUEST_KEYS | {"preparationArtifacts", "preparationReservationRoot",
                                   "preparationProducerArtifacts"}
 REQUEST_V3_KEYS = REQUEST_V2_KEYS | {"components", "durablePersistence"}
+REQUEST_V4_KEYS = REQUEST_V3_KEYS | {"capacityContract", "consumerReleasesRoot"}
+CANONICAL_CONSUMER_RELEASES_ROOT = "/opt/re7online/releases"
 SEALED_LEGACY_API_AUTHORITIES = {
     ("immutable-41d70b53-external-20261118T214122Z",
      "immutable-41d70b53-external-20261118T214122Z",
@@ -343,10 +345,11 @@ def validate_request(value: Any) -> tuple[
         list[str], dict[str, tuple[Path, bytes, str]],
         tuple[Path, bytes, str] | None, dict[str, tuple[Path, bytes, str]]]:
     errors: list[str] = []
-    if not isinstance(value, dict) or value.get("schemaVersion") not in {1, 2, 3}:
+    if not isinstance(value, dict) or value.get("schemaVersion") not in {1, 2, 3, 4}:
         return ["request:schema"], {}, None, {}
     expected_keys = (REQUEST_KEYS if value["schemaVersion"] == 1 else
-                     REQUEST_V2_KEYS if value["schemaVersion"] == 2 else REQUEST_V3_KEYS)
+                     REQUEST_V2_KEYS if value["schemaVersion"] == 2 else
+                     REQUEST_V3_KEYS if value["schemaVersion"] == 3 else REQUEST_V4_KEYS)
     if set(value) != expected_keys:
         return ["request:schema"], {}, None, {}
     for key in ("generationId", "releaseId", "targetCommit"):
@@ -400,7 +403,7 @@ def validate_request(value: Any) -> tuple[
             errors.append(f"check:{name}:unknown")
     validate_assertions(value.get("assertions"), errors)
     producer: dict[str, tuple[Path, bytes, str]] = {}
-    if value["schemaVersion"] in {2, 3}:
+    if value["schemaVersion"] in {2, 3, 4}:
         try:
             preparation_lifecycle.validate_artifacts(value["preparationArtifacts"])
         except (ValueError, KeyError, TypeError) as error:
@@ -409,7 +412,7 @@ def validate_request(value: Any) -> tuple[
         if reservation_root is None or not path_is_physical(reservation_root):
             errors.append("preparationReservationRoot:identity")
         producer = validate_preparation_producer(value.get("preparationProducerArtifacts"), errors)
-    if value["schemaVersion"] == 3:
+    if value["schemaVersion"] in {3, 4}:
         components = value.get("components")
         if components not in (["frontend"], ["api"], ["api", "frontend"],
                               ["api", "worker"], ["api", "frontend", "worker"]):
@@ -417,28 +420,90 @@ def validate_request(value: Any) -> tuple[
         if components == ["frontend"]:
             if value.get("durablePersistence") is not None:
                 errors.append("durablePersistence:unnecessary")
-            return sorted(set(errors)), controls, template_info, producer
-        helper_path = Path(__file__).resolve().with_name("durable_persistence_enforcement.py")
-        try:
-            spec = importlib.util.spec_from_file_location("durable_persistence_enforcement", helper_path)
-            if spec is None or spec.loader is None:
-                raise RuntimeError("load")
-            helper = importlib.util.module_from_spec(spec); spec.loader.exec_module(helper)
-            qualification = helper.enforce(
-                value.get("durablePersistence"), "qualification", deny_contract,
-                base=helper_path.parent)
-            admission = helper.enforce(
-                value.get("durablePersistence"), "admission", deny_contract,
-                base=helper_path.parent)
-            for report in (qualification, admission):
-                candidate_identity = report.get("candidateIdentity")
-                if (candidate_identity is not None and candidate_identity != {
-                        "generationId": value.get("generationId"),
-                        "targetCommit": value.get("targetCommit"),
-                }):
-                    deny_contract("candidate_identity")
-        except (RuntimeError, OSError) as error:
-            errors.append(f"durablePersistence:{error}")
+        else:
+            helper_path = Path(__file__).resolve().with_name("durable_persistence_enforcement.py")
+            try:
+                spec = importlib.util.spec_from_file_location("durable_persistence_enforcement", helper_path)
+                if spec is None or spec.loader is None:
+                    raise RuntimeError("load")
+                helper = importlib.util.module_from_spec(spec); spec.loader.exec_module(helper)
+                qualification = helper.enforce(
+                    value.get("durablePersistence"), "qualification", deny_contract,
+                    base=helper_path.parent)
+                admission = helper.enforce(
+                    value.get("durablePersistence"), "admission", deny_contract,
+                    base=helper_path.parent)
+                for report in (qualification, admission):
+                    candidate_identity = report.get("candidateIdentity")
+                    if (candidate_identity is not None and candidate_identity != {
+                            "generationId": value.get("generationId"),
+                            "targetCommit": value.get("targetCommit"),
+                    }):
+                        deny_contract("candidate_identity")
+            except (RuntimeError, OSError) as error:
+                errors.append(f"durablePersistence:{error}")
+    if value["schemaVersion"] == 4:
+        contract_check = next((item for item in value.get("checks", [])
+                               if isinstance(item, dict) and item.get("name") == "contract"), None)
+        builder_contract = None
+        if isinstance(contract_check, dict):
+            try:
+                contract_raw = Path(contract_check["path"]).read_bytes()
+                builder_contract = json.loads(contract_raw)
+                if (builder_contract.get("schemaVersion") != 2 or
+                        builder_contract.get("admissionRequired") is not True or
+                        builder_contract.get("generationId") != value["generationId"] or
+                        builder_contract.get("releaseId") != value["releaseId"] or
+                        builder_contract.get("targetCommit") != value["targetCommit"]):
+                    errors.append("builderContract:identity")
+                lifecycle = (Path(builder_contract["custodyRoot"]) /
+                             "disposable-builder.lifecycle.private.json")
+                if lifecycle.exists() or lifecycle.is_symlink():
+                    errors.append("builderLifecycle:already_open")
+            except (KeyError, OSError, UnicodeDecodeError, json.JSONDecodeError):
+                errors.append("builderContract:schema")
+        capacity = value.get("capacityContract")
+        if (not isinstance(capacity, dict) or set(capacity) != {"path", "sha256"} or
+                normalized_absolute(capacity.get("path")) is None or
+                not valid_sha(capacity.get("sha256"))):
+            errors.append("capacityContract:schema")
+        else:
+            observed = stable_regular(normalized_absolute(capacity["path"]), {0o600},
+                                      capacity["sha256"], errors, "capacityContract")
+            release_control = controls.get("converta-release")
+            if observed is not None and release_control is not None:
+                try:
+                    release = importlib.util.module_from_spec(
+                        importlib.util.spec_from_loader("admitted_converta_release", loader=None))
+                    release.__file__ = str(release_control[0])
+                    exec(compile(release_control[1], str(release_control[0]), "exec"),
+                         release.__dict__)
+                    release.validate_capacity_contract_document(
+                        observed[0], value["targetCommit"], value["releaseId"])
+                    if (builder_contract is not None and
+                            json.loads(observed[0]).get("filesystemPath") !=
+                            builder_contract.get("disposableRoot")):
+                        errors.append("capacityContract:builder_root")
+                except (RuntimeError, OSError) as error:
+                    errors.append(f"capacityContract:{error}")
+        if value.get("consumerReleasesRoot") != CANONICAL_CONSUMER_RELEASES_ROOT:
+            errors.append("consumerReleasesRoot:identity")
+        release_control = controls.get("converta-release")
+        durable = value.get("durablePersistence")
+        if release_control is not None and isinstance(durable, dict):
+            try:
+                spec = importlib.util.spec_from_loader("admitted_gate_consumer", loader=None)
+                release = importlib.util.module_from_spec(spec)
+                release.__file__ = str(release_control[0])
+                exec(compile(release_control[1], str(release_control[0]), "exec"),
+                     release.__dict__)
+                release.pending_persistence_request(
+                    Path(durable["request"]), durable["requestSha256"],
+                    value["targetCommit"], value["generationId"],
+                    consumer_releases_root=Path(value["consumerReleasesRoot"]),
+                    expected_generation_id=value["generationId"])
+            except (KeyError, RuntimeError, OSError, SyntaxError) as error:
+                errors.append(f"consumerGate:{error}")
     return sorted(set(errors)), controls, template_info, producer
 
 
@@ -450,9 +515,9 @@ def validate_generation_boundary(value: Any, historical_report_sha256: Any) -> l
     caller binds the already materialized admission report by SHA and the
     report is physically present at the request's exact destination.
     """
-    if not isinstance(value, dict) or value.get("schemaVersion") not in {1, 2, 3}:
+    if not isinstance(value, dict) or value.get("schemaVersion") not in {1, 2, 3, 4}:
         return []
-    if value["schemaVersion"] == 3:
+    if value["schemaVersion"] in {3, 4}:
         return ([] if historical_report_sha256 is None else
                 ["request:historical_authority_unexpected"])
     if not valid_sha(historical_report_sha256):
@@ -550,7 +615,7 @@ def expected_materialization(
     operational_raw = canonical(operational)
     payloads[value["operationalStateOutputName"]] = operational_raw
     preparation_contract = None
-    if value["schemaVersion"] in {2, 3}:
+    if value["schemaVersion"] in {2, 3, 4}:
         preparation_contract = {
             "schemaVersion": 1,
             "generationId": value["generationId"],
@@ -561,7 +626,7 @@ def expected_materialization(
         payloads["preparation-artifacts.contract.private.json"] = preparation_raw
         for role, relative in PREPARATION_PRODUCER_ROLES.items():
             payloads[f"preparation-producer-root/{relative}"] = producer[role][1]
-    if value["schemaVersion"] == 3 and "api" in value["components"]:
+    if value["schemaVersion"] in {3, 4} and "api" in value["components"]:
         for name in ("durable-runtime-persistence-gate.py", "durable_persistence_enforcement.py"):
             payloads[name] = (Path(__file__).resolve().parent / name).read_bytes()
     report = {
@@ -600,9 +665,15 @@ def expected_materialization(
             "path": str(final_root / "preparation-producer-root" / relative),
             "sha256": producer[role][2], "copied": True}
             for role, relative in PREPARATION_PRODUCER_ROLES.items()]
-    if value["schemaVersion"] == 3 and "api" in value["components"]:
+    if value["schemaVersion"] in {3, 4} and "api" in value["components"]:
         report["durablePersistence"] = value["durablePersistence"]
         report["durablePersistenceEnforcement"] = "CANONICALLY_ENFORCED"
+    if value["schemaVersion"] == 4:
+        contract_check = next(item for item in value["checks"] if item["name"] == "contract")
+        report["capacityContract"] = value["capacityContract"]
+        report["builderContract"] = {
+            "path": contract_check["path"], "sha256": contract_check["sha256"]}
+        report["consumerReleasesRoot"] = value["consumerReleasesRoot"]
     payloads["admission-report.private.json"] = canonical(report)
     return payloads, report
 
