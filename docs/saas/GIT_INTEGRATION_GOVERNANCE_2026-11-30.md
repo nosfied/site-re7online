@@ -113,3 +113,13 @@ alterar configurações globais e não usar assinatura GitHub de merge como
 substituto silencioso da assinatura dos commits de implementação. Toda mudança de
 ruleset, permissões, checks, identidade ou chave exige qualificação e autorização
 administrativa próprias.
+
+## Continuidade após interrupção e CI remota
+
+Depois de reboot, perda de worktree ou falha de rede, reconciliar branch, HEAD,
+tree, assinatura, status remoto, checks e processos antes de retomar. Assinatura
+SSH do commit e autenticação usada para publicá-lo são autoridades distintas.
+Ausência transitória de checks não autoriza commit vazio, branch/PR redundante,
+alteração de workflow ou transferência automática do disparo ao Owner. Consultar
+primeiro os eventos e checks do HEAD vigente e reutilizar o mecanismo normal já
+comprovado; `workflow_dispatch` é fallback autenticado, não procedimento padrão.

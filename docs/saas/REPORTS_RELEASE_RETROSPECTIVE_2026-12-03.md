@@ -1,0 +1,120 @@
+# Relatórios gerenciais — retrospectiva da geração 95FD82B9
+
+Data de corte: 03/12/2026 (Fortaleza).
+
+Estado: `RELEASE_INSTALLED_INACTIVE / EXTERNAL_RETIREMENT_READY /
+PREFLIGHT_NOT_REACHED / PRODUCTION_PRESERVED`.
+
+Este registro consolida a rodada documental e funcional dos PRs #476–#479, a
+geração bloqueada `195d4157` e sua sucessora `95fd82b9`. Ele não autoriza build,
+preflight, ativação, retirement ou repetição de efeitos.
+
+As causas abaixo são comprovadas pelos consumers/receipts, exceto onde a própria
+linha declara limitação. O precedente é a autoridade citada na correção; o efeito
+consumido e o estado terminal aparecem no fato/resultado. Nenhuma métrica de
+tempo foi inventada: os registros não possuem medição contínua confiável.
+
+## Resultado funcional e composição
+
+O PR #476 fixou CRA-PR como motivador da primeira prioridade funcional sem
+hardcoding de tenant. O PR #477 integrou as cinco frentes multitenant de
+relatórios, mantendo HTML + impressão do navegador como solução de PDF,
+autoridade contratual explícita, RBAC, anonimização e neutralidade de transporte.
+O pacote necessário é integral `api,frontend,worker`: o worker importa a
+superfície compartilhada de inbound alterada pelo PR #477. O PR #478 comprovou
+em isolamento a primeira rota normal de finalize com driver consumido e
+retirement zero-action canônico. O PR #479 vinculou admission e capacidade antes
+da alocação do builder e fechou a composição Gate V5 → builder → pacote.
+
+## Ocorrências e causas
+
+| Ocorrência | Causa comprovada | Resolução e regra permanente |
+| --- | --- | --- |
+| Ajustes sucessivos do #477 em JSON, CSV, HTTP e UI | produtores e consumidores ainda refletiam contratos anteriores; o relatório técnico podia ser apresentado como autoridade contratual | testar o par produtor/consumidor real, manter `technical_ledger`, `contractualEquivalence=not_proven` e `priceAuthority=not_configured` até existir autoridade |
+| Avaliação de alertas Meta cara por evento | o consumidor podia percorrer o mês de mensagens depois de cada evento, inclusive com política desabilitada | short-circuit pela configuração e agregação proporcional, sem expor custos nem bloquear envio válido |
+| Regressões CSV | assertions HTTP mantinham cabeçalhos anteriores | atualizar os contratos HTTP reais, preservando isolamento, RBAC, privacidade e ausência de custos internos |
+| CI ausente em HEADs do #477 | eventos remotos e publicação divergiram após reconstrução da worktree; ausência de `gh`/token não foi tratada como causa automática | consultar o HEAD/checks primeiro, reutilizar o evento normal; não criar commit vazio, branch/PR redundante nem transferir workflow técnico ao Owner sem impedimento real |
+| Reinício inesperado da máquina local | atualização do sistema interrompeu a sessão e eliminou contexto efêmero | reconciliar worktree, HEAD, tree, assinatura, processos e efeitos antes de continuar; nunca inferir conclusão pela interrupção |
+| Classificação inicial 2/3 | impacto foi calculado apenas pelos arquivos diretamente alterados | percorrer imports e superfícies compartilhadas; a dependência do worker tornou a composição 3/3 |
+| Prova inicial do #478 usava retorno sintético de retirement | wrapper/driver/PM2 reais não comprovavam o consumidor terminal de retirement | executar `generation-retirement.py` físico com contrato, intenção, autorização, journal, receipt e review zero-action reais |
+| Recuperação `FAILED` confundida com rota normal | precedente produtivo de continuação era mais visível que a primeira execução | qualificar separadamente o primeiro finalize normal; wrapper sucessor e driver consumido possuem autoridades distintas; recuperação não é etapa esperada |
+| Precedente A+B incompatível com a nova geração | A+B usava admission schema 2 e Gate V5 de outro perfil; a geração atual precisava da autoridade vigente | escolher precedente pelo schema e consumidores efetivos, não pela semelhança nominal da implantação |
+| Gate V5 apontava raiz compilada inadequada | a identidade compilada precisava referir a candidata no builder antes do pacote | selar a raiz do builder e confrontar a mesma autoridade no admission, lifecycle e produtor |
+| Handoff schema 3 incompatível com manifest compilado | o contrato antigo não carregava a autoridade exigida pelo manifesto atual | usar schema 4 e autenticar manifest/authority/target/tree de ponta a ponta |
+| Evidência de capacidade inválida | documentos JSON foram concatenados e tratados como uma única autoridade | cada documento é JSON canônico individual, com hash e consumidor próprios; concatenação é sempre inválida |
+| Admission aceitava conteúdo inválido como opaco | a presença/hash não bastavam para provar a semântica consumida | validar schema e conteúdo antes de publicar admission |
+| Lifecycle `OPEN` não vinculava admission/capacidade | a alocação podia preceder a prova das autoridades de entrada | #479 tornou esses bindings obrigatórios antes do primeiro efeito de builder |
+| Substituição de capacidade depois de `OPEN` | tentativa de corrigir a autoridade após alocação quebrou a identidade selada | negar re-admission; uma geração já aberta não troca autoridade. Preservar e criar sucessora |
+| Geração `195d4157` construída e instalada, mas bloqueada | admission/capacidade não estavam vinculados na fronteira pré-alocação | preservar pacote, instalação e evidências como tentativa bloqueada; não ativar nem reciclar sua identidade |
+| Bindings iniciais do #479 incompletos | regressões isoladas não atravessavam todos os consumidores | prova composta exige admission → lifecycle → produtor → retirement e negativas de drift/replay |
+| Verify do pacote 95FD negou `private_data_contract_binding` | o contrato de artefato foi passado a um perfil de verify que não o consumia | repetir apenas o verify sem efeito, com o argv suportado, sobre o mesmo pacote; nenhum segundo build |
+| Export negou modo e depois parent | request estava `0664` e o destino exportado tinha parent `0775` | normalizar somente os objetos autorizados para `0600`/`0700`, com readback; não relaxar o consumidor |
+| Consume do control plane negou output inexistente | a raiz exclusiva exigida pelo consumidor não havia sido materializada | criar apenas a raiz privada prevista e retomar sem substituir lifecycle |
+| PM2 binding negou diretório pré-criado | o produtor exige criar atomicamente seu output | remover apenas o diretório vazio sem evidência e deixar o produtor criar seu destino exclusivo |
+| Primeiro retirement prepare gerou `PermissionError` | o operational state apontava o dump como executável PM2 | corrigir a observação para binário PM2 autenticado e fingerprint vivo; não reutilizar saída parcial |
+| DNS local intermitente | resolução do host administrativo falhou no ThinkPad | usar readback autenticado e temporário de endereço somente para transporte, sem alterar DNS/VPS |
+| Preflight 95FD negado antes do journal | `--release` recebeu o caminho absoluto, enquanto o relatório external-retirement autenticava o ID literal | o argv deve ser renderizado e comparado campo a campo com a autoridade antes do consumo. A chamada não criou transaction root, journal ou lock e não pode ser repetida sem nova autorização explícita |
+
+## Release sucessora e autoridade atual
+
+- merge/tree: `95fd82b9ad2856b969384708329687775a83b93c` /
+  `bfb88f37a2301ed883aea0f69fd3dcd3933563f9`;
+- release: `immutable-95fd82b9-external-20261203T094652Z`;
+- admission/capacity/Gate V5: `6ecfd884217e51318c73fb50905d623aae50624cfbe7fcfd8e3c19941202740a` /
+  `ecea17540321625ed4cd68ed0d2bf7c5759833aa264f2d0e38c165ed5775a6a3` /
+  `8e49f6e6b1f823a32115a1994a63baf9c8aebb0932942d54b6c2833bc23f570d`;
+- package: `7bb72b2e7d42cfad1d73350c6726046a1e0a2f398de42b73383b577756c260b4`;
+- manifest: `6e16a55b44c950bf784e832db547516829467d1a77e5d05f1605cbdde77ddee7`;
+- index: `6303c45b3bffcb7af1c5b02ab659a570f7e947ff9a5cf1c98b0db9ef4ee561b4`;
+- installation receipt: `813c62429dc850d2679fe245d8c78339afc69f1a66f49bbf5bc688fcf744d86e`;
+- consumed execution: `a9eb12e32be9b68b7ae8c4d1a6863d6f14110d2beb8af445f012e792580a2d1d`;
+- consumed authority/binding evidence: `63a016373ccc162faafaa068ca4bb495963523a008ea22b0b6f4862e5f02bafc` /
+  `470b6a4422180156b1325b7fa2611576fc7d61a9f13b9f2abce70e60520ed174`;
+- Gate V2: `ecf641dfd85a1eb494fc3c3bd1ba7f73f47434f14b89cbc23f5a56ddfdfb56ee`;
+- runtime manifest: `0dfcc392bd1a2f16328ac85f956288051da63a8ad19ba837ec0cd61bdfe51233`;
+- V5 handoff: `fa871d3d344347ecdd34d8cab6902c9db838763c3bdb75315b3aa295bb4df94e`;
+- retirement intent: `5eb6058f8ecd096ad68acfd161b28954d2e5158cb87170b054901496d59697f3`;
+- retirement authorization: `01e925488b897428a8f09899b871583569a49289bf9d0bd47e5e40ed102341f7`;
+- `check-external-retirement`: `EXTERNAL_RETIREMENT_READY`;
+- preflight: `DENIED_BEFORE_JOURNAL/external_retirement_identity`; transaction
+  root ausente, lock ausente, produção preservada.
+
+Os hashes abreviados acima são índices de navegação; os contratos privados
+continuam sendo as autoridades byte-exatas. A autorização de retirement tem
+`approvedPaths=[]` e zero comandos e não autoriza retirement.
+
+## Efeito e retrabalho quantificáveis
+
+- `195d4157`: uma geração integral foi construída e instalada, mas ficou inerte;
+  não houve segundo uso da identidade nem ativação. O armazenamento exato não
+  foi recapturado nesta retrospectiva e, portanto, não é estimado.
+- `95fd82b9`: houve um único build. As negativas de verify, export, consume, PM2
+  binding e retirement prepare ocorreram antes do efeito daquela fase e foram
+  corrigidas sem reconstruir o pacote.
+- preflight: exatamente uma chamada foi consumida; zero transaction roots, zero
+  journals e zero locks foram criados. Não houve retry.
+- reboot local: uma worktree efêmera precisou ser reconstruída e autenticada;
+  não há medição confiável do tempo perdido.
+
+## Gates obrigatórios para futuras gerações
+
+1. Validar semanticamente admission e capacidade antes de `OPEN`; os hashes
+   passam a integrar lifecycle e builder sem substituição posterior.
+2. Escolher o schema vigente confrontando produtores e consumidores reais.
+3. Provar composição completa, inclusive dependências transitivas e consumers de
+   finalize/retirement, antes de build produtivo.
+4. Renderizar o argv final e comparar cada identidade com reports e bindings;
+   basename, ID e caminho não são intercambiáveis.
+5. Tratar negativa pré-efeito como evidência: autenticar ausência de root,
+   journal, lock e outputs antes de propor uma autorização sucessora.
+6. CI e Git são autoridades remotas: reconciliar HEAD/tree/checks após reboot ou
+   falha de rede; não fabricar eventos por commits vazios.
+
+## Próxima fronteira
+
+A menor ação é uma nova autorização `AUTHORIZE_ONCE`, vinculada ao mesmo conjunto
+material e ao argv corrigido com `--release
+immutable-95fd82b9-external-20261203T094652Z`, para exatamente uma chamada de
+preflight. Antes dela, revalidar intent/authorization, external-retirement,
+consumed execution, runtime, links produtivos, dump, ausência de lock e ausência
+do transaction root. `activate` permanece fora de escopo.

@@ -19,6 +19,11 @@
   HTML + impressão do navegador, sem nova infraestrutura, e separa uso CRA-PR
   confirmado pelo Owner de aceite contratual/evidência operacional granular.
 
+- [Retrospectiva da release de relatórios 95FD82B9](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md)
+  — consolida #476–#479, a geração bloqueada 195D, a sucessora 95FD instalada e
+  inativa, `EXTERNAL_RETIREMENT_READY`, a negativa pré-journal do preflight e os
+  gates institucionais para admission, capacidade, composição, CI e argv.
+
 - [Registro produtivo da resiliência Web Session 7f8870f4](releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json)
   — API+worker promovidos, frontend A+B preservado, retorno API A+B/worker ED74,
   rollback durável #444, save único e finalize pelo driver consumido; produção

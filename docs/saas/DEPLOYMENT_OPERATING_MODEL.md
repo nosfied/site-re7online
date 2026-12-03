@@ -565,3 +565,20 @@ atribuídos ao navegador.
 agregada posterior ausente ou divergente é qualificada no rollback authority e somente
 permite recuperação durável, nunca retorno release-local. Após commit, essa recuperação
 preserva a evolução viva legitimamente escrita.
+
+## Admission, capacidade e composição pré-build
+
+Admission e capacidade são autoridades semânticas, não blobs opacos. Seus
+schemas, conteúdo e hashes são validados antes de `OPEN` e passam a integrar o
+lifecycle e o contrato do builder. Depois da alocação, não podem ser substituídos
+por re-admission; uma correção exige preservar a geração e criar sucessora. O
+Gate V5 autentica a candidata compilada na raiz do builder e seu handoff deve
+usar o schema exigido pelo manifest compilado.
+
+A matriz de componentes percorre dependências transitivas. Arquivo não alterado
+diretamente pode exigir promoção quando importa uma superfície compartilhada.
+Qualification só fecha quando produtores e consumidores reais formam a mesma
+cadeia — inclusive materializador, wrapper, driver consumido, PM2, marker e
+retirement canônico — e não quando testes isolados apenas passam individualmente.
+O precedente consolidado e suas negativas estão na
+[retrospectiva 95FD](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).

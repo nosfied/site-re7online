@@ -1,7 +1,36 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-02T19:30:00Z",
+  "updatedAtUtc": "2026-12-03T13:00:00Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
+  "reportsRelease95fd82b9Preparation20261203": {
+    "state": "INSTALLED_INACTIVE_EXTERNAL_RETIREMENT_READY_PREFLIGHT_NOT_REACHED",
+    "record": "docs/saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md",
+    "merge": "95fd82b9ad2856b969384708329687775a83b93c",
+    "tree": "bfb88f37a2301ed883aea0f69fd3dcd3933563f9",
+    "releaseId": "immutable-95fd82b9-external-20261203T094652Z",
+    "packageSha256": "7bb72b2e7d42cfad1d73350c6726046a1e0a2f398de42b73383b577756c260b4",
+    "manifestSha256": "6e16a55b44c950bf784e832db547516829467d1a77e5d05f1605cbdde77ddee7",
+    "indexSha256": "6303c45b3bffcb7af1c5b02ab659a570f7e947ff9a5cf1c98b0db9ef4ee561b4",
+    "installationReceiptSha256": "813c62429dc850d2679fe245d8c78339afc69f1a66f49bbf5bc688fcf744d86e",
+    "consumedControlPlaneExecutionSha256": "a9eb12e32be9b68b7ae8c4d1a6863d6f14110d2beb8af445f012e792580a2d1d",
+    "durablePersistenceGateV2Sha256": "ecf641dfd85a1eb494fc3c3bd1ba7f73f47434f14b89cbc23f5a56ddfdfb56ee",
+    "runtimeManifestSha256": "0dfcc392bd1a2f16328ac85f956288051da63a8ad19ba837ec0cd61bdfe51233",
+    "retirementIntentSha256": "5eb6058f8ecd096ad68acfd161b28954d2e5158cb87170b054901496d59697f3",
+    "retirementAuthorizationSha256": "01e925488b897428a8f09899b871583569a49289bf9d0bd47e5e40ed102341f7",
+    "externalRetirement": "READY_ZERO_ACTION_NOT_EXECUTED",
+    "preflight": {
+      "result": "DENIED_BEFORE_JOURNAL",
+      "predicate": "external_retirement_identity",
+      "cause": "RELEASE_ARG_PATH_INSTEAD_OF_LITERAL_RELEASE_ID",
+      "transactionRootCreated": false,
+      "journalCreated": false,
+      "lockCreated": false,
+      "retryPerformed": false,
+      "newAuthorizationRequired": true
+    },
+    "blockedPredecessor195d4157": "PRESERVED_INSTALLED_INACTIVE_NOT_REUSABLE_AS_SUCCESSOR",
+    "productionMutationPerformed": false
+  },
   "craPrReportingEvolution20261202": {
     "state": "FUNCTIONAL_IMPLEMENTATION_INTEGRATED_RELEASE_NOT_BUILT_NOT_DEPLOYED",
     "baselineHead": "37a8ef363db6fca90f5dd2bf807c770ed7c0bd58",

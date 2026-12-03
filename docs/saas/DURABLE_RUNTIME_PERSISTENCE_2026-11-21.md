@@ -421,3 +421,12 @@ banco atual ou do próprio manifesto.
   mutação de destino;
 - replay agregado: readback de receipts e destinos; adulteração, omissão,
   expansão e drift continuam negativas.
+
+## Composição Gate V5 da geração 95FD
+
+Na rota 3/3 atual, Gate V5, autoridade compilada, manifest e handoff são uma
+cadeia única. A raiz compilada pertence à candidata no builder; o handoff usa o
+schema vigente e carrega a identidade do manifest compilado; Gate V2 mantém a
+raiz literal `/opt/re7online/runtime-data/inbox-read-state` em todas as fases.
+Schema histórico semelhante não autoriza downgrade. O runtime e o driver
+consumido são reabertos por hashes próprios antes do preflight.

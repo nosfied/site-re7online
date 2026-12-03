@@ -2015,3 +2015,14 @@ qualifica exclusivamente a recuperação durável e registra a evidência agrega
 `UNAVAILABLE_OR_DIVERGENT`, sem restaurar snapshot. Depois de commit, rollback durável
 autentica a transação e preserva a evolução atômica legítima do read-state vivo, sem
 reescrever evidência histórica.
+
+## Gerações 195D e 95FD — fronteira de admission
+
+A geração `195d4157` provou que pacote instalado não supera um `OPEN` sem binding
+de admission/capacidade: ela permanece preservada, inativa e não reutilizável
+como identidade sucessora. A geração `95fd82b9` vinculou essas autoridades antes
+da alocação, chegou a `EXPORTED/AUTHORITY_EXPORTED`, foi instalada inertemente e
+publicou intenção zero-action. O `check-external-retirement` passou; retirement
+não foi executado. Sua tentativa de preflight foi negada antes de journal por
+argv incompatível, portanto o lifecycle do builder e a custódia continuam
+abertos/protegidos até autorização própria de closure.

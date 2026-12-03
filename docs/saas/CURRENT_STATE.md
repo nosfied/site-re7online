@@ -1,5 +1,22 @@
 # Estado canônico do Converta
 
+## Release de relatórios 95FD82B9 — instalada e inativa — 03/12/2026
+
+**`EXTERNAL_RETIREMENT_READY / PREFLIGHT_NOT_REACHED / PRODUCTION PRESERVED`.**
+A geração integral `immutable-95fd82b9-external-20261203T094652Z`, merge
+`95fd82b9ad2856b969384708329687775a83b93c`, está instalada de forma inerte. A
+intenção zero-action `5eb6058f…97f3` foi autorizada por
+`01e92548…41f7`, e `check-external-retirement` retornou
+`EXTERNAL_RETIREMENT_READY`. A única chamada autorizada de preflight foi negada
+antes de transaction root, journal e lock porque o argv forneceu um caminho no
+campo `--release`, cujo contrato exige o ID literal. Não houve retry nem mutação
+produtiva. Uma nova chamada exige nova autorização explícita vinculada ao argv
+corrigido. A geração bloqueada `195d4157` permanece preservada e não pode ser
+reutilizada como sucessora.
+
+A retrospectiva, causas, gates permanentes e cadeia #476–#479 estão no
+[registro consolidado](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
+
 ## Prioridade funcional CRA-PR — relatórios, automação e medição contratual — 02/12/2026
 
 **`FUNCTIONAL_IMPLEMENTATION_INTEGRATED / RELEASE_NOT_BUILT / NOT DEPLOYED /

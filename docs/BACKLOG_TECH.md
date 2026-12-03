@@ -2,7 +2,16 @@
 
 ## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
 
-**`PRIORIDADE FUNCIONAL 1 / PR #477 INTEGRADO / RELEASE NÃO CONSTRUÍDA / NOT DEPLOYED`.**
+**`PRIORIDADE FUNCIONAL 1 / RELEASE 95FD INSTALADA INATIVA / PREFLIGHT NÃO
+ALCANÇADO / NOT DEPLOYED`.**
+
+A geração sucessora `immutable-95fd82b9-external-20261203T094652Z` está
+instalada e inativa. `check-external-retirement` passou, mas a única chamada de
+preflight foi negada antes de journal/lock porque `--release` recebeu o caminho
+em vez do ID literal. Não repetir sob a autorização consumida. Próxima ação:
+nova autorização SHA-bound para uma chamada com argv corrigido, após readback
+das mesmas autoridades e ausências físicas. Registro:
+[retrospectiva 95FD](saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
 
 1. Medição contratual CRA-PR: compor os relatórios já existentes de sessões
    receptivas, mensagens ativas e consumo Meta sob uma única autoridade de
