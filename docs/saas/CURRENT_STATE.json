@@ -1,9 +1,9 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-03T13:00:00Z",
+  "updatedAtUtc": "2026-12-03T11:58:03Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
   "reportsRelease95fd82b9Preparation20261203": {
-    "state": "INSTALLED_INACTIVE_EXTERNAL_RETIREMENT_READY_PREFLIGHT_RESUME_AUTHORIZED_NOT_CONSUMED",
+    "state": "INSTALLED_INACTIVE_PREFLIGHT_PASS_AWAITING_ACTIVATION_AUTHORIZATION",
     "record": "docs/saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md",
     "merge": "95fd82b9ad2856b969384708329687775a83b93c",
     "tree": "bfb88f37a2301ed883aea0f69fd3dcd3933563f9",
@@ -28,15 +28,20 @@
       "lockCreated": false,
       "retryPerformed": false
       },
-      "resumeAuthorization": "GRANTED_NOT_CONSUMED",
-      "resumeReadback": "INSUFFICIENT_CONNECTIVITY_SSH_NETWORK_UNREACHABLE_PUBLIC_HEALTH_TIMEOUT",
-      "newPhysicalObservationClaimed": false
+      "resumeAuthorization": "CONSUMED_ONCE",
+      "resumeReadback": "CURRENT_PM2_HEALTH_DUMP_LOCK_CANDIDATE_195D_AND_TRANSACTIONAL_ABSENCES_AUTHENTICATED",
+      "externalRetirementRevalidation": "READY_ZERO_ACTION_NOT_EXECUTED",
+      "result": "PREFLIGHT_PASS",
+      "transactionRoot": "/opt/re7online/backups/converta-persistent/deploy-transactions/immutable-95fd82b9-external-20261203T094652Z-api-frontend-worker-95fd82b9-once",
+      "journalSha256": "178d8445b72f49244e0fbaddadb5ad4d84c52b284b94da9687552cbfff621c86",
+      "lockPresentAfterPreflight": false,
+      "activationAuthorized": false
     },
     "blockedPredecessor195d4157": "PRESERVED_INSTALLED_INACTIVE_NOT_REUSABLE_AS_SUCCESSOR",
     "productionMutationPerformed": false
   },
   "craPrReportingEvolution20261202": {
-    "state": "FUNCTIONAL_IMPLEMENTATION_INTEGRATED_RELEASE_BUILT_INSTALLED_INACTIVE_PREFLIGHT_PENDING_NOT_DEPLOYED",
+    "state": "FUNCTIONAL_IMPLEMENTATION_INTEGRATED_RELEASE_BUILT_INSTALLED_INACTIVE_PREFLIGHT_PASS_NOT_DEPLOYED",
     "baselineHead": "37a8ef363db6fca90f5dd2bf807c770ed7c0bd58",
     "baselineTree": "de12c08f1aa8d91d8b10efb46bdc90e02de0e9bc",
     "functionalPriority": 1,

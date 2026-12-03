@@ -2,8 +2,8 @@
 
 Data de corte: 03/12/2026 (Fortaleza).
 
-Estado: `RELEASE_INSTALLED_INACTIVE / EXTERNAL_RETIREMENT_READY /
-PREFLIGHT_RESUME_AUTHORIZED_NOT_CONSUMED / PRODUCTION_PRESERVED`.
+Estado: `RELEASE_INSTALLED_INACTIVE / PREFLIGHT_PASS /
+AWAITING_ACTIVATION_AUTHORIZATION / PRODUCTION_PRESERVED`.
 
 Este registro consolida a rodada documental e funcional dos PRs #476–#479, a
 geração bloqueada `195d4157` e sua sucessora `95fd82b9`. Ele não autoriza build,
@@ -79,9 +79,16 @@ candidate root definitivo do Gate V5 no host consumidor.
 - `check-external-retirement`: `EXTERNAL_RETIREMENT_READY`;
 - primeira chamada de preflight: `DENIED_BEFORE_JOURNAL/external_retirement_identity`;
   transaction root ausente, lock ausente, produção preservada;
-- retomada autorizada: não consumida em 03/12 porque DNS voltou a resolver, mas
-  SSH retornou `Network is unreachable` e o health público expirou; não houve
-  readback produtivo suficiente.
+- retomada autorizada: após a indisponibilidade inicial de SSH/health, a
+  conectividade retornou e permitiu recapturar current, PM2, PIDs/restarts,
+  fingerprint, dump, health, locks, candidata, `195d4157` e ausências
+  transacionais;
+- revalidação: `EXTERNAL_RETIREMENT_READY`, usando o root policy copiado e
+  autenticado pelo control plane consumido (`d398f857…4910f`), sem retirement;
+- chamada corrigida: `PREFLIGHT_PASS`, transaction root
+  `immutable-95fd82b9-external-20261203T094652Z-api-frontend-worker-95fd82b9-once`,
+  journal `178d8445b72f49244e0fbaddadb5ad4d84c52b284b94da9687552cbfff621c86`,
+  lock ausente após a chamada e produção preservada.
 
 Os hashes abreviados acima são índices de navegação; os contratos privados
 continuam sendo as autoridades byte-exatas. A autorização de retirement tem
@@ -95,8 +102,10 @@ continuam sendo as autoridades byte-exatas. A autorização de retirement tem
 - `95fd82b9`: houve um único build. As negativas de verify, export, consume, PM2
   binding e retirement prepare ocorreram antes do efeito daquela fase e foram
   corrigidas sem reconstruir o pacote.
-- preflight: exatamente uma chamada foi consumida; zero transaction roots, zero
-  journals e zero locks foram criados. Não houve retry.
+- preflight: a primeira chamada permanece como negativa pré-journal. A
+  autorização sucessora foi consumida uma vez com argv corrigido e alcançou
+  `PREFLIGHT_PASS`; seu transaction root e journal são evidências distintas da
+  negativa anterior. Não houve retry automático nem activate.
 - reboot local: uma worktree efêmera precisou ser reconstruída e autenticada;
   não há medição confiável do tempo perdido.
 
@@ -117,9 +126,8 @@ continuam sendo as autoridades byte-exatas. A autorização de retirement tem
 
 ## Próxima fronteira
 
-A autorização de retomada já foi concedida e ainda não foi consumida. A menor
-ação é restabelecer conectividade administrativa legítima e recapturar current,
-PM2, health local/público, dump, locks, candidata, 195D e ausências transacionais.
-Somente então renderizar o argv com `--release
-immutable-95fd82b9-external-20261203T094652Z`, revalidar external-retirement e
-executar a chamada única. `activate` permanece fora de escopo.
+O preflight está concluído. A menor fronteira seguinte é uma autorização
+SHA-bound específica de activate, precedida de nova autenticação temporal das
+condições exigidas pelo journal. Este registro não concede essa autorização;
+`activate`, restart/reload, save, retirement e sanitização permanecem fora de
+escopo.
