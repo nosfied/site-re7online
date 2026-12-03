@@ -714,6 +714,119 @@ class AdmissionTests(unittest.TestCase):
         with self.assertRaisesRegex(GATE.Denied, "cutover_runner_pending_binding"):
             GATE.validate(placeholder, "admission")
 
+        # V4 is the first admission schema allowed to authorize a new V5
+        # generation.  It authenticates the real consumer, the consumer-host
+        # release root, and the semantic capacity bytes in one report.
+        release_control = next(item for item in self.controls
+                               if item["role"] == "converta-release")
+        release_source = SCRIPT.parent / "converta-release.py"
+        Path(release_control["sourcePath"]).write_bytes(release_source.read_bytes())
+        release_control["sourceSha256"] = hashlib.sha256(
+            Path(release_control["sourcePath"]).read_bytes()).hexdigest()
+        pending["releaseRoots"][0]["path"] = f"/opt/re7online/releases/{value['generationId']}"
+        for label, relative in GATE.COMPILED_RELATIVE_PATHS.items():
+            pending["cutover"][label]["path"] = (
+                f"/opt/re7online/releases/{value['generationId']}/{relative}")
+        pending_request.write_bytes(GATE.canonical(pending))
+        builder_root = self.private / "builder-v4"
+        builder_custody = self.private / "builder-v4-custody"
+        builder_contract = {"schemaVersion": 2, "admissionRequired": True,
+                            "generationId": value["generationId"],
+                            "releaseId": value["releaseId"],
+                            "targetCommit": value["targetCommit"],
+                            "disposableRoot": str(builder_root),
+                            "custodyRoot": str(builder_custody)}
+        self.paths["contract"].write_text(json.dumps(
+            builder_contract, sort_keys=True, separators=(",", ":")) + "\n")
+        contract_sha = hashlib.sha256(self.paths["contract"].read_bytes()).hexdigest()
+        for check in value["checks"]:
+            if check["name"] == "contract":
+                check["sha256"] = contract_sha
+        value["preparationArtifacts"][0]["authority"]["sha256"] = contract_sha
+        capacity_path = self.private / "capacity-v4.private.json"
+        capacity = {
+            "schemaVersion": 1, "contractId": "capacity-v4",
+            "capturedAtUtc": "2026-12-02T12:00:00Z",
+            "targetCommit": value["targetCommit"], "releaseId": value["releaseId"],
+            "filesystemPath": str(builder_root),
+            "buildWorkspaceGrowthBytes": 1, "runtimePayloadBytes": 1,
+            "packageTemporaryBytes": 1, "independentVerificationBytes": 1,
+            "failureEvidenceBytes": 1, "operationalReserveBytes": 1,
+            "peakInodes": 1, "operationalReserveInodes": 1,
+        }
+        capacity_path.write_text(json.dumps(capacity, sort_keys=True, separators=(",", ":")) + "\n")
+        capacity_path.chmod(0o600)
+        v4 = dict(value)
+        v4.update(schemaVersion=4,
+                  finalRoot=str(self.private / "admitted-v4-closed-authorities"),
+                  consumerReleasesRoot="/opt/re7online/releases",
+                  capacityContract={"path": str(capacity_path),
+                                    "sha256": hashlib.sha256(capacity_path.read_bytes()).hexdigest()},
+                  durablePersistence={"request": str(pending_request),
+                                      "requestSha256": hashlib.sha256(
+                                          pending_request.read_bytes()).hexdigest()})
+        admitted, admitted_report = self.run_request(v4)
+        self.assertEqual(admitted.returncode, 0, admitted.stdout + admitted.stderr)
+        self.assertEqual(admitted_report["capacityContract"], v4["capacityContract"])
+        self.assertEqual(admitted_report["consumerReleasesRoot"], "/opt/re7online/releases")
+        frontend_v4 = dict(v4)
+        frontend_v4["components"] = ["frontend"]
+        frontend_v4["durablePersistence"] = None
+        frontend_v4["finalRoot"] = str(self.private / "admitted-v4-frontend")
+        admitted_frontend, frontend_report = self.run_request(frontend_v4)
+        self.assertEqual(admitted_frontend.returncode, 0,
+                         admitted_frontend.stdout + admitted_frontend.stderr)
+        self.assertEqual(frontend_report["capacityContract"], v4["capacityContract"])
+        denied_frontend = dict(frontend_v4)
+        denied_frontend["finalRoot"] = str(self.private / "denied-v4-frontend-capacity")
+        denied_frontend["capacityContract"] = dict(frontend_v4["capacityContract"])
+        denied_frontend["capacityContract"]["sha256"] = "0" * 64
+        denied_frontend_process, denied_frontend_report = self.run_request(denied_frontend)
+        self.assertEqual(denied_frontend_process.returncode, 2)
+        self.assertIn("capacityContract:sha256", denied_frontend_report["errors"])
+        self.assertFalse(Path(denied_frontend["finalRoot"]).exists())
+        wrong_gate = json.loads(json.dumps(pending))
+        wrong_candidate = Path("/srv/not-the-consumer") / value["generationId"]
+        wrong_gate["releaseRoots"][0]["path"] = str(wrong_candidate)
+        for label, relative in GATE.COMPILED_RELATIVE_PATHS.items():
+            wrong_gate["cutover"][label]["path"] = str(wrong_candidate / relative)
+        wrong_gate_path = self.private / "wrong-consumer-gate-v5.private.json"
+        wrong_gate_path.write_bytes(GATE.canonical(wrong_gate)); wrong_gate_path.chmod(0o600)
+        wrong_gate_value = dict(v4)
+        wrong_gate_value["finalRoot"] = str(self.private / "denied-wrong-consumer-gate")
+        wrong_gate_value["durablePersistence"] = {
+            "request": str(wrong_gate_path),
+            "requestSha256": hashlib.sha256(wrong_gate_path.read_bytes()).hexdigest()}
+        denied_gate, denied_gate_report = self.run_request(wrong_gate_value)
+        self.assertEqual(denied_gate.returncode, 2)
+        self.assertIn("consumerGate:durable_persistence_candidate_root",
+                      denied_gate_report["errors"])
+        self.assertFalse(Path(wrong_gate_value["finalRoot"]).exists())
+        concatenated = self.private / "capacity-v4-concatenated.private.json"
+        concatenated.write_bytes(capacity_path.read_bytes() + b"{}\n"); concatenated.chmod(0o600)
+        concatenated_value = dict(v4)
+        concatenated_value["finalRoot"] = str(self.private / "denied-concatenated-capacity")
+        concatenated_value["capacityContract"] = {
+            "path": str(concatenated),
+            "sha256": hashlib.sha256(concatenated.read_bytes()).hexdigest()}
+        denied_capacity, denied_capacity_report = self.run_request(concatenated_value)
+        self.assertEqual(denied_capacity.returncode, 2)
+        self.assertTrue(any(item.startswith("capacityContract:json_invalid")
+                            for item in denied_capacity_report["errors"]))
+        self.assertFalse(Path(concatenated_value["finalRoot"]).exists())
+        bad_root = dict(v4); bad_root["finalRoot"] = str(self.private / "denied-builder-root")
+        bad_root["consumerReleasesRoot"] = str(self.base / "releases")
+        denied_root, denied_root_report = self.run_request(bad_root)
+        self.assertEqual(denied_root.returncode, 2)
+        self.assertIn("consumerReleasesRoot:identity", denied_root_report["errors"])
+        builder_custody.mkdir(mode=0o700)
+        (builder_custody / "disposable-builder.lifecycle.private.json").write_text("{}\n")
+        reopened = dict(v4); reopened["finalRoot"] = str(self.private / "denied-after-open")
+        denied_open, denied_open_report = self.run_request(reopened)
+        self.assertEqual(denied_open.returncode, 2)
+        self.assertIn("builderLifecycle:already_open", denied_open_report["errors"])
+        self.assertFalse(Path(reopened["finalRoot"]).exists())
+
         mismatched = json.loads(json.dumps(pending))
         mismatched["candidateIdentity"]["targetCommit"] = "f" * 40
         mismatched_path = self.private / "durable-persistence-cutover-mismatch-v5.private.json"

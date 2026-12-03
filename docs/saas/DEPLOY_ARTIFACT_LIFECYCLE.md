@@ -685,6 +685,27 @@ Exemplo estrutural, com valores a serem medidos e revisados para cada geração:
 Os valores mínimos do exemplo mostram apenas tipos e não constituem orçamento
 produtivo. Todos os orçamentos precisam ser positivos, medidos e revisados.
 
+Para gerações novas que transportam Gate V5, a admissão schema 4 é a fronteira
+fechada: ela executa o consumidor `converta-release.py` autenticado, valida a
+semântica do capacity contract e publica no mesmo report os hashes do capacity e
+do builder contract V2. O `open` V2 exige esse report antes de lock, lifecycle ou
+alocação; o build exige os mesmos bytes antes de criar output e autentica o
+lifecycle canônico `OPEN/ROOT_ALLOCATED`, as identidades físicas da raiz e dos
+subdiretórios, o capacity contract e o Gate V5 exato registrados pela admission.
+O root consumidor passado ao consumidor do Gate é o root canônico declarado pela
+admission, inclusive para o perfil frontend-only, que só dispensa o Gate e não as
+demais validações V4. Substituir capacity, report, lifecycle ou Gate, trocar
+generation/target/release, reabrir admission depois de OPEN ou omitir uma dessas
+autoridades são negativas anteriores a output, npm e build. Schemas históricos
+permanecem legíveis, mas não autorizam uma geração nova por essa interface.
+
+A prova composta usa os produtores e consumidores reais na mesma cadeia:
+admission V4 → OPEN V2 → build → verify → export → install → handoff V5. O handoff
+aceita o contrato descartável histórico schema 1 e o contrato V2 autenticado pela
+admission; para V2 exige `admissionRequired=true` e `releaseId` idêntico à geração.
+Fixture que fabrica PASS, lifecycle ou export receipt isoladamente não comprova
+essa composição.
+
 Depois que a admissão passa, o produtor revalida antes de cada fase volumosa e
 resume no lifecycle o menor saldo/inodes amostrados, duração e lacunas. A amostra
 não prova o pico contínuo. O monitor subtrai do threshold somente o orçamento da
@@ -1844,6 +1865,28 @@ e autoridades privadas; fecha control plane e builder somente pelos lifecycles e
 retira worktree/fixtures locais ou VPS apenas após terminal comprovado, por lista de
 caminhos exatos da própria prova e nunca por glob. CB, 41D e o rollback durável não
 são resíduos e exigem retirement próprio e autorizado.
+
+Antes de admission, o Gate V5 deve apontar o candidato e seus artefatos compilados
+para o root consumidor autenticado (`/opt/re7online/releases/<release>`), nunca
+para o root do builder. Admission e build reabrem o mesmo SHA do Gate; verify,
+handoff e install preservam esse SHA, e install volta a confrontar o candidato
+com o `releases` root autenticado do host.
+
+**Geração 195D4157 bloqueada antes de transação.**
+
+`immutable-195d4157-external-20261202T235350Z` permanece instalada inertemente e
+sem preflight. Seu Gate V5 `d7243493…75281` sela o root do builder e diverge do
+precedente A+B `0983f09f…c512`, que sela o destino consumidor definitivo. Package
+`53dc462a…559`, manifest `68fad233…1acf`, index `8fab7070…a0c`, export/transfer/
+installation receipts, builder `EXPORTED/AUTHORITY_EXPORTED`, control plane,
+Gate V2, runtime/bindings, handoff schema 3 e a negativa terminal permanecem
+evidência protegida; não existe verify receipt nem transação de preflight.
+
+O capacity original `90aea830…5b24` continha JSON concatenado e foi admitido como
+bytes opacos; o build consumiu o sucessor `292c53fe…66bd`, já depois de OPEN. Essa
+divergência não é corrigível retrospectivamente. Supersessão, retirada ou
+sanitização da geração exigem autoridade própria e não podem repetir efeitos já
+consumidos. O manifesto schema 1 de `7f8870f4` não comprova a interface V5.
 
 Também é negativa obrigatória `Gate V5 sela path do ThinkPad → driver VPS abre
 o mesmo path`. A única continuidade aceita é uma relocation versionada e

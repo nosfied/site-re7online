@@ -138,6 +138,49 @@ class DisposableLifecycleTests(unittest.TestCase):
         defaults.update(values)
         return type("Args", (), defaults)()
 
+    def test_v2_open_binds_admission_capacity_and_denies_path_replacement(self):
+        root = self.base / "admitted-v2-root"
+        custody = self.base / "admitted-v2-custody"; custody.mkdir(mode=0o700)
+        contract = dict(self.contract)
+        contract.update(schemaVersion=2, admissionRequired=True,
+                        releaseId=self.contract["generationId"],
+                        disposableRoot=str(root), custodyRoot=str(custody))
+        contract["roots"] = {key: str(root / Path(path).name)
+                             for key, path in self.contract["roots"].items()}
+        contract["worktreePath"] = str(Path(contract["roots"]["worktrees"]) / "source")
+        contract["locks"] = {"lifecycle": str(custody / "lifecycle.lock"),
+                             "writer": str(custody / "writer.lock")}
+        contract_path = custody / "contract.private.json"
+        contract_sha = write(contract_path, contract)
+        capacity_path = custody / "capacity.private.json"
+        capacity = {"targetCommit": self.target, "releaseId": contract["releaseId"],
+                    "filesystemPath": str(root)}
+        capacity_sha = write(capacity_path, capacity)
+        report_path = custody / "admission-report.private.json"
+        report = {"schemaVersion": 1, "result": "P00_AGGREGATE_ADMISSION_PASS",
+                  "generationId": contract["generationId"],
+                  "releaseId": contract["releaseId"], "targetCommit": self.target,
+                  "builderContract": {"path": str(contract_path), "sha256": contract_sha},
+                  "capacityContract": {"path": str(capacity_path), "sha256": capacity_sha}}
+        report_sha = write(report_path, report)
+        args = type("Args", (), {
+            "contract": contract_path, "contract_sha256": contract_sha,
+            "lifecycle_sha256": None, "root_policy": self.root_policy,
+            "root_policy_sha256": self.root_policy_sha,
+            "admission_report": report_path, "admission_report_sha256": report_sha})()
+        original = capacity_path.read_bytes()
+        capacity_path.write_bytes(MODULE.canonical({**capacity, "filesystemPath": str(root) + "-other"}))
+        with self.assertRaisesRegex(MODULE.Denied, "disposable_admission_capacity"):
+            MODULE.open_generation(args)
+        self.assertFalse(root.exists())
+        capacity_path.write_bytes(original)
+        with patch.object(MODULE, "durable_root_authority", return_value={"fixture": True}):
+            opened = MODULE.open_generation(args)
+        lifecycle = json.loads((custody / "disposable-builder.lifecycle.private.json").read_text())
+        self.assertEqual(lifecycle["admission"], {
+            "reportSha256": report_sha, "capacityContractSha256": capacity_sha})
+        self.assertEqual(opened["state"], "OPEN")
+
     def populate_success_artifacts(self) -> None:
         output = (Path(self.contract["roots"]["outputs"]) /
                   f"{self.contract['generationId']}-producer")
