@@ -115,6 +115,7 @@ def main() -> None:
     target = run("git", "rev-parse", "HEAD", cwd=repository).stdout.decode().strip()
     generation = f"immutable-{target[:8]}-external-20261204T000000Z"
     root = base / "builder"; custody = base / "custody"; custody.mkdir(mode=0o700)
+    (custody / "exported").mkdir(mode=0o700)
     roots = {name: str(root / child) for name, child in {
         "worktrees": "build-worktrees", "outputs": "build-output", "releases": "releases",
         "staging": "staging", "cache": "npm-cache", "temporary": "temporary",
