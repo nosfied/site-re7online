@@ -181,7 +181,102 @@ def drop_to_invoking_user(case) -> None:
     os.setuid(uid)
 
 
-def main_inside(pm2: Path, node: Path) -> None:
+def install_live_next_image_cache(case) -> list[Path]:
+    """Create the legitimate post-activation cache shape consumed by V2/V3."""
+    release = case.releases / case.candidate
+    for name in ("index.sha256", "manifest.json"):
+        (release / name).chmod(0o644)
+    cache = release / "frontend-runtime/.next/cache"
+    images = cache / "images"
+    key = images / "RuntimeCacheAfterActivation95FD1234567890"
+    key.mkdir(parents=True)
+    for directory in (cache, images, key):
+        directory.chmod(0o755)
+    leaf = key / "14400.runtime-cache-after-activation-95fd.webp"
+    leaf.write_bytes(b"runtime-cache-created-after-activation")
+    leaf.chmod(0o644)
+    return [cache, images, key, leaf]
+
+
+def commit_successor_control_plane(source: Path, label: str) -> tuple[str, Path, Path, Path]:
+    scripts = source / "scripts"
+    driver = scripts / "converta-deploy.py"
+    wrapper = scripts / "fixed-current-finalization-continuation.py"
+    materializer = scripts / "fixed-current-finalize-request-materialize.py"
+    for path in (driver, wrapper, materializer):
+        path.write_text(path.read_text() + f"\n# isolated successor: {label}\n")
+        path.chmod(0o600)
+    subprocess.run(["git", "-C", str(source), "add", "scripts"], check=True)
+    subprocess.run(["git", "-C", str(source), "commit", "-qm", label], check=True)
+    head = subprocess.check_output(
+        ["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
+    assert not subprocess.check_output(
+        ["git", "-C", str(source), "status", "--porcelain=v1",
+         "--untracked-files=all"]), "successor_checkout_dirty"
+    return head, driver, wrapper, materializer
+
+
+def normal_materialization_request(case, custody: Path, wrapper: Path,
+                                   wrapper_head: str) -> tuple[Path, Path]:
+    request = custody / "materialize-normal.private.json"
+    output = custody / "finalize-normal.private.json"
+    journal = case.transaction / "transaction.v1.private.json"
+    acceptance = case.transaction / "acceptance.private.txt"
+    private(request, {
+        "schemaVersion": 1,
+        "action": "materialize_fixed_current_finalize_request",
+        "transactionRoot": str(case.transaction),
+        "transactionJournal": str(journal),
+        "transactionJournalSha256": sha(journal),
+        "acceptance": str(acceptance), "acceptanceSha256": sha(acceptance),
+        "lockPath": str(case.lock), "lockSha256": sha(case.lock),
+        "wrapper": str(wrapper), "wrapperSha256": sha(wrapper),
+        "wrapperControlPlane": wrapper_head,
+        "finalizeRequestOutput": str(output), "optionalAuthorities": {},
+    })
+    return request, output
+
+
+def assert_terminal(case, retirement_fixture, wrapper: Path, output: Path,
+                    environment: dict[str, str], completed: subprocess.CompletedProcess[str],
+                    scenario: str) -> dict[str, object]:
+    journal = case.transaction / "transaction.v1.private.json"
+    terminal = json.loads(journal.read_text())
+    marker = case.releases / case.candidate / "DEPLOYED"
+    assert completed.returncode == 0, completed.stderr
+    assert terminal["state"] == "DEPLOYED_SANITIZED", terminal
+    assert terminal["saveCount"] == 1
+    assert marker.is_file() and not case.lock.exists()
+    retirement_journal = case.retirement.receipt_root / "command-results.private.jsonl"
+    retirement_receipt = case.retirement.receipt_root / "execution-receipt.private.json"
+    assert retirement_journal.is_file() and retirement_receipt.is_file()
+    assert case.retirement.review_output.is_file()
+    assert json.loads(retirement_fixture.intent.read_text())["commands"] == []
+    dump_before_replay = sha(case.dump)
+    replay = run([
+        sys.executable, "-B", str(wrapper), "--request", str(output),
+        "--request-sha256", sha(output)], environment, check=False)
+    assert replay.returncode != 0, "finalize_replay_not_denied"
+    assert sha(case.dump) == dump_before_replay
+    assert json.loads(journal.read_text())["saveCount"] == 1
+    return {
+        "result": scenario, "requestSha256": sha(output),
+        "journalSha256": sha(journal), "terminalState": terminal["state"],
+        "saveCount": terminal["saveCount"], "dumpSha256": dump_before_replay,
+        "markerSha256": sha(marker), "retirementTool": str(case.retirement.tool),
+        "retirementToolSha256": sha(case.retirement.tool),
+        "retirementContractSha256": sha(case.generation_contract),
+        "retirementIntentSha256": sha(case.retirement.intent),
+        "retirementAuthorizationSha256": sha(case.retirement.authorization),
+        "retirementJournalSha256": sha(retirement_journal),
+        "retirementReceiptSha256": sha(retirement_receipt),
+        "retirementReviewSha256": sha(case.retirement.review_output),
+        "lockAbsent": True, "replayDenied": True,
+        "wrapperStdout": completed.stdout.strip(),
+    }
+
+
+def main_inside(pm2: Path, node: Path, scenario: str) -> None:
     case = TEST.DeployFixture(methodName="runTest")
     case.setUp()
     home = case.base / "home"
@@ -231,93 +326,161 @@ def main_inside(pm2: Path, node: Path) -> None:
             dump=case.dump, pm2=pm2)
         driver.preflight()
         driver.activate()
+        cache_paths = install_live_next_image_cache(case)
         case.acceptance()
+        acceptance = case.transaction / "acceptance.private.txt"
+        acceptance_sha256 = sha(acceptance)
         retirement_fixture.pm2_state.write_text(json.dumps(host.pm2_rows(pm2)))
 
         source = case.base / "control-source"
-        wrapper = source / "scripts/fixed-current-finalization-continuation.py"
-        materializer = source / "scripts/fixed-current-finalize-request-materialize.py"
-        wrapper.chmod(0o600)
-        materializer.chmod(0o600)
-        head = subprocess.check_output(
+        original_wrapper = source / "scripts/fixed-current-finalization-continuation.py"
+        original_materializer = source / "scripts/fixed-current-finalize-request-materialize.py"
+        original_wrapper.chmod(0o600)
+        original_materializer.chmod(0o600)
+        original_head = subprocess.check_output(
             ["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
         assert not subprocess.check_output(
             ["git", "-C", str(source), "status", "--porcelain=v1",
              "--untracked-files=all"]), "wrapper_checkout_dirty"
 
-        custody = case.base / "normal-finalize-custody"
+        custody = case.base / ("normal-v2-custody" if scenario == "normal-v2-3of3"
+                               else "recovery-v3-custody")
         custody.mkdir(mode=0o700)
-        request = custody / "materialize.private.json"
-        output = custody / "finalize.private.json"
         journal = case.transaction / "transaction.v1.private.json"
-        acceptance = case.transaction / "acceptance.private.txt"
-        private(request, {
-            "schemaVersion": 1,
-            "action": "materialize_fixed_current_finalize_request",
-            "transactionRoot": str(case.transaction),
-            "transactionJournal": str(journal),
-            "transactionJournalSha256": sha(journal),
-            "acceptance": str(acceptance), "acceptanceSha256": sha(acceptance),
-            "lockPath": str(case.lock), "lockSha256": sha(case.lock),
-            "wrapper": str(wrapper), "wrapperSha256": sha(wrapper),
-            "wrapperControlPlane": head,
-            "finalizeRequestOutput": str(output), "optionalAuthorities": {},
-        })
-        materialized = run([
-            sys.executable, "-B", str(materializer), "--request", str(request),
-            "--request-sha256", sha(request)], environment)
-        report = json.loads(materialized.stdout)
-        assert report["sha256"] == sha(output)
-        finalize = json.loads(output.read_text())
-        consumed_driver = Path(finalize["driver"])
-        assert consumed_driver != source / "scripts/converta-deploy.py"
-        assert consumed_driver.is_file() and sha(consumed_driver) == finalize["driverSha256"]
+        if scenario == "normal-v2-3of3":
+            successor, successor_driver, wrapper, materializer = (
+                commit_successor_control_plane(source, "normal v2 3of3 successor"))
+            request, output = normal_materialization_request(
+                case, custody, wrapper, successor)
+            cache_manifest = custody / "runtime-cache-v2.private.json"
+            journal_authority = custody / "acceptance-journal.private.json"
+            request_value = json.loads(request.read_text())
+            request_value.update({
+                "driver": str(successor_driver),
+                "driverSha256": sha(successor_driver),
+                "cacheManifestOutput": str(cache_manifest),
+                "acceptanceJournalOutput": str(journal_authority),
+            })
+            request_value.pop("wrapperControlPlane")
+            private(request, request_value)
+            materialized = run([
+                sys.executable, "-B", str(materializer), "--request", str(request),
+                "--request-sha256", sha(request)], environment)
+            report = json.loads(materialized.stdout)
+            assert report["request"]["sha256"] == sha(output)
+            finalize = json.loads(output.read_text())
+            argv = finalize["finalizeArgv"]
+            consumed = json.loads(Path(argv[argv.index(
+                "--consumed-control-plane-execution") + 1]).read_text())
+            assert consumed["controlCommit"] == original_head
+            assert finalize["driver"] == str(successor_driver)
+            assert "--runtime-cache-reconciliation" in argv
+            completed = run([
+                sys.executable, "-B", str(wrapper), "--request", str(output),
+                "--request-sha256", sha(output)], environment, check=False)
+            result = assert_terminal(
+                case, retirement_fixture, wrapper, output, environment, completed,
+                "NORMAL_V2_THREE_COMPONENT_PHYSICAL_COMPOSITION_PASS")
+            result.update({
+                "originalControlPlane": original_head,
+                "successorControlPlane": successor,
+                "executedDriver": str(successor_driver),
+                "executedDriverSha256": sha(successor_driver),
+                "cacheManifestSha256": sha(cache_manifest),
+                "acceptanceJournalSha256": sha(journal_authority),
+                "cacheCreatedAfterActivation": [str(path) for path in cache_paths],
+            })
+        else:
+            request, prior_output = normal_materialization_request(
+                case, custody, original_wrapper, original_head)
+            materialized = run([
+                sys.executable, "-B", str(original_materializer),
+                "--request", str(request), "--request-sha256", sha(request)],
+                environment)
+            assert json.loads(materialized.stdout)["sha256"] == sha(prior_output)
+            prior = json.loads(prior_output.read_text())
+            consumed_driver = Path(prior["driver"])
+            assert consumed_driver != source / "scripts/converta-deploy.py"
+            assert sha(consumed_driver) == prior["driverSha256"]
+            dump_before_failure = sha(case.dump)
+            denied = run([
+                sys.executable, "-B", str(original_wrapper), "--request",
+                str(prior_output), "--request-sha256", sha(prior_output)],
+                environment, check=False)
+            assert denied.returncode == 2, denied
+            failed = json.loads(journal.read_text())
+            assert failed["state"] == "FAILED"
+            assert failed["recoveryAction"] == "finalize"
+            assert failed["saveCount"] == 0
+            assert not failed["deployedMarkerCreated"]
+            assert sha(case.dump) == dump_before_failure and case.lock.is_file()
+            stderr = case.transaction / "fixed-current-finalize-continuation.stderr.private.txt"
+            exit_output = case.transaction / "fixed-current-finalize-continuation.exit.private.txt"
+            assert stderr.read_text() == "DEPLOY_DENY:runtime_cache_reconciliation_binding\n"
+            assert exit_output.read_text() == "2\n"
+            assert sha(acceptance) == acceptance_sha256
 
-        completed = run([
-            sys.executable, "-B", str(wrapper), "--request", str(output),
-            "--request-sha256", sha(output)], environment, check=False)
-        if completed.returncode:
-            driver_stderr = (
-                case.transaction / "fixed-current-finalize-continuation.stderr.private.txt")
-            journal_detail = journal.read_text() if journal.is_file() else "journal_absent"
-            stderr_detail = (driver_stderr.read_text() if driver_stderr.is_file()
-                             else "driver_stderr_absent")
-            raise AssertionError(
-                f"normal_finalize_failed:{completed.returncode}:"
-                f"{stderr_detail.strip()[:400]}:{journal_detail.strip()[:800]}")
-        terminal = json.loads(journal.read_text())
-        marker = case.releases / case.candidate / "DEPLOYED"
-        assert terminal["state"] == "DEPLOYED_SANITIZED", terminal
-        assert terminal["saveCount"] == 1
-        assert marker.is_file() and not case.lock.exists()
-        dump_before = sha(case.dump)
-        replay = run([
-            sys.executable, "-B", str(wrapper), "--request", str(output),
-            "--request-sha256", sha(output)], environment, check=False)
-        assert replay.returncode != 0, "finalize_replay_not_denied"
-        assert sha(case.dump) == dump_before
-        assert json.loads(journal.read_text())["saveCount"] == 1
-        print(json.dumps({
-            "result": "NORMAL_CONSUMED_FINALIZE_COMPOSITION_PASS",
-            "wrapper": str(wrapper), "wrapperSha256": sha(wrapper),
-            "executedDriver": str(consumed_driver),
-            "executedDriverSha256": sha(consumed_driver),
-            "requestSha256": sha(output), "journalSha256": sha(journal),
-            "terminalState": terminal["state"], "saveCount": terminal["saveCount"],
-            "dumpSha256": dump_before, "markerSha256": sha(marker),
-            "retirementTool": str(case.retirement.tool),
-            "retirementToolSha256": sha(case.retirement.tool),
-            "retirementContractSha256": sha(case.generation_contract),
-            "retirementIntentSha256": sha(case.retirement.intent),
-            "retirementAuthorizationSha256": sha(case.retirement.authorization),
-            "retirementJournalSha256": sha(
-                case.retirement.receipt_root / "command-results.private.jsonl"),
-            "retirementReceiptSha256": sha(
-                case.retirement.receipt_root / "execution-receipt.private.json"),
-            "retirementReviewSha256": sha(case.retirement.review_output),
-            "lockAbsent": not case.lock.exists(), "replayDenied": True,
-            "wrapperStdout": completed.stdout.strip(),
-        }, sort_keys=True, separators=(",", ":")))
+            successor, successor_driver, wrapper, materializer = (
+                commit_successor_control_plane(source, "failed cache v3 successor"))
+            continuation_request = custody / "materialize-v3.private.json"
+            output = custody / "finalize-v3.private.json"
+            negative = custody / "failed-journal.private.json"
+            cache_manifest = custody / "runtime-cache-v3.private.json"
+            private(continuation_request, {
+                "schemaVersion": 1,
+                "action": "materialize_consumed_control_plane_cache_finalize_continuation",
+                "transactionRoot": str(case.transaction),
+                "transactionJournal": str(journal),
+                "transactionJournalSha256": sha(journal),
+                "priorRequest": str(prior_output),
+                "priorRequestSha256": sha(prior_output),
+                "acceptance": str(acceptance),
+                "acceptanceSha256": acceptance_sha256,
+                "lockPath": str(case.lock), "lockSha256": sha(case.lock),
+                "driver": str(successor_driver),
+                "driverSha256": sha(successor_driver),
+                "wrapper": str(wrapper), "wrapperSha256": sha(wrapper),
+                "cacheManifestOutput": str(cache_manifest),
+                "negativeJournalOutput": str(negative),
+                "finalizeRequestOutput": str(output),
+            })
+            materialized = run([
+                sys.executable, "-B", str(materializer), "--request",
+                str(continuation_request), "--request-sha256",
+                sha(continuation_request)], environment)
+            report = json.loads(materialized.stdout)
+            assert report["request"]["sha256"] == sha(output)
+            assert negative.read_bytes() == journal.read_bytes()
+            manifest = json.loads(cache_manifest.read_text())
+            consumed_execution = Path(prior["finalizeArgv"][prior["finalizeArgv"].index(
+                "--consumed-control-plane-execution") + 1])
+            consumed = json.loads(consumed_execution.read_text())
+            assert manifest["originalDriverSha256"] == consumed["driver"]["sha256"]
+            assert manifest["continuationDriverSha256"] == sha(successor_driver)
+            completed = run([
+                sys.executable, "-B", str(wrapper), "--request", str(output),
+                "--request-sha256", sha(output)], environment, check=False)
+            result = assert_terminal(
+                case, retirement_fixture, wrapper, output, environment, completed,
+                "FAILED_CACHE_V3_PHYSICAL_RECOVERY_PASS")
+            result.update({
+                "initialDenial": "runtime_cache_reconciliation_binding",
+                "initialExitCode": denied.returncode,
+                "initialJournalSha256": sha(negative),
+                "initialRequestSha256": sha(prior_output),
+                "initialStderrSha256": sha(stderr),
+                "initialExitSha256": sha(exit_output),
+                "acceptancePreservedSha256": acceptance_sha256,
+                "originalConsumedDriver": str(consumed_driver),
+                "originalConsumedDriverSha256": sha(consumed_driver),
+                "successorControlPlane": successor,
+                "successorDriver": str(successor_driver),
+                "successorDriverSha256": sha(successor_driver),
+                "cacheManifestSha256": sha(cache_manifest),
+                "cacheCreatedAfterActivation": [str(path) for path in cache_paths],
+                "dumpPreservedThroughDenial": dump_before_failure,
+            })
+        print(json.dumps(result, sort_keys=True, separators=(",", ":")))
     finally:
         REAL.pm2_cli(pm2, environment, "delete", "all", check=False)
         REAL.pm2_cli(pm2, environment, "kill", check=False)
@@ -333,13 +496,15 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--pm2", type=Path, required=True)
     parser.add_argument("--node", type=Path, required=True)
+    parser.add_argument("--scenario", choices=("normal-v2-3of3", "recovery-v3"),
+                        required=True)
     parser.add_argument("--inside-namespace", action="store_true")
     args = parser.parse_args()
     pm2 = args.pm2.resolve(strict=True)
     node = args.node.resolve(strict=True)
     if not args.inside_namespace:
         raise SystemExit("run inside an isolated root mount namespace")
-    main_inside(pm2, node)
+    main_inside(pm2, node, args.scenario)
 
 
 if __name__ == "__main__":
