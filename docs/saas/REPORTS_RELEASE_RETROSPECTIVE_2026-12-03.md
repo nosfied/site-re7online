@@ -107,6 +107,7 @@ exclusiva. A authority schema 2 é `c369f426…f18df`, a continuity evidence é
 | Preflight 95FD negado antes do journal | `--release` recebeu o caminho absoluto, enquanto o relatório external-retirement autenticava o ID literal | o argv deve ser renderizado e comparado campo a campo com a autoridade antes do consumo. A chamada não criou transaction root, journal ou lock e não pode ser repetida sem nova autorização explícita |
 | Primeiro finalize normal 95FD negado antes do save | a árvore física continha extras legítimos de runtime cache, mas o materializador recebeu `optionalAuthorities={}`; o driver consumido negou `runtime_cache_reconciliation_binding` | confrontar inventário vivo e consumidor de cache antes de classificá-lo como inaplicável; preservar journal FAILED, lock e evidências, qualificar a menor continuação e nunca repetir o wrapper normal |
 | Provas/revisões anteriores aceitaram composição insuficiente | a prova #478 exercitou driver consumido, save, retirement e closure, mas não reproduziu cache surgindo entre activation, acceptance e finalize; pareceres favoráveis refletiram esse limite e não comprovavam a árvore produtiva posterior | registrar o limite explicitamente; para estado mutável, testar a evolução temporal e recapturar a árvore na fronteira real de consumo. Revisão arquitetural não substitui evidência física ausente |
+| Predicado de cache tratado sem confronto histórico suficiente | a seção 6 de `CONVERTA_E1_4_CONTINUIDADE_E_LICOES_2026-11-13.md` já registrava `runtime_cache_reconciliation_binding` em `fa10f4f5`; a novidade 95FD era 3/3 + `consumedControlPlaneExecution`, não a classe da negativa | aplicar sempre precedente equivalente → negativas históricas → perfil atual → consumidores reais → lacuna comprovada → prova composta; recuperar a solução histórica antes de propor nova autoridade |
 
 O readback dirigido posterior usou o próprio inventariador exigido pelo consumidor.
 Manifest `6e16a55b…ddee7` e index `6303c45b…561b4` continuam imutáveis. O
@@ -126,9 +127,28 @@ atual ao request/evidências anteriores, journal FAILED, acceptance, lock,
 manifest/index, runtime/retirement, consumed execution/driver original, sucessor
 autenticado e inventário exato. Perfis V1 e exceções históricas permanecem
 fechados. As provas locais passaram 20/20, 24/24 e 151/151; integração e nova
-autoridade produtiva continuam proibidas. A CI canônica `47363223706` passou 4/4,
-inclusive com PM2 real; ainda faltam revisão independente, integração do HEAD
-exato e decisão SHA-bound.
+autoridade produtiva continuam proibidas. O fechamento R1 está no HEAD
+`5c987389…9d23`, tree `6b49329d…2030`; a CI canônica `47372097996` passou 4/4.
+
+A prova inicial #478 observava a árvore antes da evolução temporal e, por isso,
+não autorizava concluir que o cache seguiria ausente no finalize. O fechamento R1
+do #481 separa duas composições: V2 começa em activation, cria cache legítimo,
+materializa acceptance schema 2 e conclui sem produzir `FAILED`; V3 deixa o
+wrapper/driver reais produzirem a negativa, preserva `saveCount=0`, dump, lock e
+acceptance e somente então deriva a continuidade. Ambas devem atravessar PM2,
+save único, dump, marker, `generation-retirement.py` zero-action, receipt/review,
+journal terminal, lock ausente e negativa de replay no runner isolado.
+
+Resultados físicos do job `Repository contracts`: V2 terminou em
+`DEPLOYED_SANITIZED/saveCount=1`, request `d1899830…97f5`, journal
+`65c07d53…add7`, dump `74b6a177…e3c6`, marker `e585cbfa…a539`, retirement
+receipt/review `55949e5d…1bc0` / `b67d9e5d…c599`, lock ausente e replay negado,
+sem `FAILED` intermediário. V3 produziu primeiro exit 2 e journal
+`016dad42…b10a` por `runtime_cache_reconciliation_binding`, preservando
+acceptance, dump e lock em save zero; a continuação terminou em
+`DEPLOYED_SANITIZED/saveCount=1`, request `7f13ec12…b025`, journal
+`ed2585fc…45af`, dump `8e6d935c…d1e4`, marker `ca4a730c…e5e8`, retirement
+receipt/review `d1858d8e…5296` / `fc2d98aa…94b1`, lock ausente e replay negado.
 
 ## Release sucessora e autoridade atual
 
@@ -216,11 +236,14 @@ continuam sendo as autoridades byte-exatas. A autorização de retirement tem
 6. CI e Git são autoridades remotas: reconciliar HEAD/tree/checks após reboot ou
    falha de rede e tolerar a consistência eventual observada; não atribuir atraso
    ao reboot/push sem evidência nem fabricar eventos por commits vazios.
+7. Confrontar nominalmente precedente equivalente, negativas históricas, perfil
+   atual e consumidores reais antes de declarar lacuna; `FAILED` é recuperação,
+   nunca pré-requisito da rota normal.
 
 ## Próxima fronteira
 
 A ativação e o acceptance estão concluídos. O inventário e a lacuna executável
-foram qualificados no PR #481, cuja CI passou 4/4. A menor fronteira seguinte é
+foram qualificados no PR #481 R1, cuja CI `47372097996` passou 4/4. A menor fronteira seguinte é
 a revisão independente; depois, integrar o HEAD exato e materializar, em custódia
 exclusiva, a autoridade V3 e o request ordinal sucessor. Somente seus hashes reais
 podem receber `AUTHORIZE_ONCE` para uma chamada. Retirement físico e sanitização

@@ -2041,3 +2041,13 @@ e #481 só se tornam candidatos depois do journal terminal e de classificação
 nominal; closure de um não autoriza os demais. A geração 195D continua
 `EXPORTED/INSTALLED_INACTIVE_PROTECTED` e exige qualificação/autoridade próprias.
 Nenhum temporário foi classificado como descartável por aproximação.
+
+O cache vivo de 95FD não é dívida de retenção. A negativa
+`runtime_cache_reconciliation_binding` já possui precedente nominal em
+`fa10f4f5` (seção 6 da continuidade E1.4), mas a interface atual acrescenta
+pacote 3/3 e `consumedControlPlaneExecution`. Antes de classificar qualquer
+artefato, qualificar separadamente: (a) rota V2 normal, com cache criado depois
+de activation e inventário recapturado antes do finalize; (b) rota V3
+excepcional, somente após negativa real pré-save e com snapshot byte-exato do
+journal/evidências. Nenhuma das rotas autoriza apagar cache vivo, retirar o
+driver consumido ou antecipar closure do builder/control plane.

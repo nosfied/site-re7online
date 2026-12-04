@@ -180,6 +180,15 @@ que já funcionou, identificar a diferença atual e testar a transição complet
 CI verde de módulos isolados não prova compatibilidade entre produtor e consumidor.
 Dados de diagnóstico voláteis não são identidade imutável do artefato.
 
+O confronto prévio segue a ordem fechada **precedente equivalente → negativas
+históricas → perfil atual → consumidores reais → lacuna comprovada → prova
+composta**. O precedente `fa10f4f5` já registrava nominalmente
+`runtime_cache_reconciliation_binding`; 95FD não descobriu uma classe nova, mas
+expôs a falta de composição entre cache criado após activation, perfil 3/3 e
+`consumedControlPlaneExecution`. Rota normal preventiva e recuperação após
+`FAILED` são contratos distintos; a segunda não pode ser institucionalizada como
+primeira etapa.
+
 A qualificação deve começar pelos precedentes aplicáveis e atravessar, em composição,
 os consumidores reais de build, instalação, control plane consumido, preflight,
 ativação, acceptance, materializador de finalize, wrapper, driver executado, save,

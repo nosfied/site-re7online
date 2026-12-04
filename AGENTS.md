@@ -149,6 +149,10 @@ Precedentes orientam a solução; não são comandos para repetição:
   complementar do builder, dos dois control planes e dos resíduos Git terminou em
   `SANITIZED/CLOSURE_RECORDED`, sem reescrever esse journal;
 - PR #464: enforcement permanente do Inbox para futuras implantações.
+- `fa10f4f5`: precedente nominal de negativa pré-save
+  `runtime_cache_reconciliation_binding` e continuação autenticada do cache; ele
+  prova que a classe de falha antecede 95FD, mas não substitui a prova atual da
+  composição integral 3/3 com `consumedControlPlaneExecution`.
 
 Os registros estão indexados em `docs/saas/DOCUMENTATION_INDEX.md`. Ao reutilizar
 um precedente, compare target, produtor, consumidor, schema, modos, paths, ambiente,
@@ -171,6 +175,10 @@ vivos na fronteira em que serão consumidos: ausência antes de `activate` ou
 temporal não comprova a composição produtiva. Em incidente, confronte primeiro as
 intervenções internas registradas antes de atribuir causalidade externa. Consolide
 autorizações quando os hashes já existirem e nunca repita efeito irreversível.
+O percurso é obrigatório e ordenado: precedente equivalente → negativas históricas
+nominais → perfil atual → consumidores reais → lacuna comprovada → prova composta.
+Uma negativa histórica conhecida não pode ser reapresentada como descoberta, e
+`FAILED` nunca é etapa normal necessária quando uma rota preventiva V2 existe.
 
 Distinga sempre `integrado`, `instalado`, `selecionado/ativo`, `aceito` e
 `validado funcionalmente`. Fechamento operacional e quitação de retenção são

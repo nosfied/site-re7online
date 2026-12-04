@@ -172,6 +172,16 @@ negativa 95FD demonstrou que provar o driver consumido e retirement isoladamente
 não comprovava a composição quando o cache surgia depois; o PR #481 permanece
 proposta não integrada até CI, revisão e autorização próprias.
 
+Essa negativa não é inédita: a seção 6 de
+`docs/reviews/CONVERTA_E1_4_CONTINUIDADE_E_LICOES_2026-11-13.md` registra o mesmo
+predicado em `fa10f4f5`. O diferencial de 95FD é o pacote 3/3 associado a
+`consumedControlPlaneExecution`. A qualification deve partir desse precedente,
+recuperar suas negativas, comparar o perfil atual e seus consumers e só então
+provar a lacuna em composição. A rota V2 normal sela o inventário vivo após
+activation sem passar por `FAILED`; a V3 excepcional autentica journal, request e
+evidências da negativa pré-save. Nenhuma fotografia sem cache autoriza inferir o
+estado na fronteira de finalize.
+
 A qualification inclui a disposição administrativa dos control planes. Antes de
 publicar ou consumir seu request, autenticar a árvore física integral contra Git:
 bytes, modos, owner/group, paths, ausência de symlink e `physicalTreeSha256`.

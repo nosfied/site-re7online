@@ -66,7 +66,7 @@ imutáveis; os únicos extras admitidos são `frontend-runtime/.next/cache` e
 inventário deve ser recapturado e selado pelo produtor imediatamente antes da
 continuação; a fotografia deste readback não é uma autoridade reutilizável.
 
-Não existia rota integrada que compusesse simultaneamente o journal atual
+Não existe ainda rota **integrada na branch canônica** que componha simultaneamente o journal atual
 `FAILED/saveCount=0`, a negativa `runtime_cache_reconciliation_binding`, o
 perfil integral 3/3 e o driver original consumido. O PR corretivo #481, ainda
 não integrado, preserva V1 e os perfis históricos, amplia a rota normal V2 para
@@ -75,10 +75,18 @@ Ela autentica request/evidências anteriores, acceptance, lock, manifest/index,
 runtime manifest, consumed execution, driver original, checkout/driver sucessor,
 retirement zero-action e inventário exato, usando ordinal e outputs exclusivos.
 As regressões locais concluíram 20/20 no produtor composto, 24/24 no wrapper e
-151/151 no driver; a CI canônica `47363223706` concluiu 4/4 PASS, incluindo a
-prova PM2 real. Revisão independente e integração do HEAD exato continuam como
-fronteiras obrigatórias antes de qualquer materialização produtiva. Nenhum request
-sucessor produtivo foi publicado.
+151/151 no driver. O fechamento R1 está no HEAD `5c987389…9d23`, tree
+`6b49329d…2030`; a CI canônica `47372097996` concluiu 4/4 PASS. No mesmo job
+físico, a rota V2 3/3 criou cache depois de activation, materializou acceptance
+schema 2 e encerrou diretamente em `DEPLOYED_SANITIZED/saveCount=1`, com receipt
+real de retirement `55949e5d…1bc0`, lock ausente e replay negado. A rota V3
+deixou o consumidor real produzir a negativa, preservou dump/acceptance/lock em
+`saveCount=0` e só então encerrou com receipt real `d1858d8e…5296`, também com
+save único, lock ausente e replay negado. O precedente `fa10f4f5` já registrava
+o predicado; a novidade provada é 3/3 + `consumedControlPlaneExecution`.
+Revisão independente e integração do HEAD exato continuam como fronteiras
+obrigatórias antes de qualquer materialização produtiva. Nenhum request sucessor
+produtivo foi publicado.
 
 O builder 95FD permanece `EXPORTED/AUTHORITY_EXPORTED`: contrato
 `38d2f7e1…6e90`, lifecycle `271eb573…fe3`, export receipt

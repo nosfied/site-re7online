@@ -28,9 +28,10 @@
   normal por autoridade de runtime cache ausente, `saveCount=0` e o journal
   FAILED preservado, além dos gates institucionais para
   admission, capacidade, composição, CI e argv. O complemento de 04/12 inventaria
-  o cache vivo `NEXT_IMAGE_CACHE_V1`, prova a ausência de rota 3/3 integrada,
-  referencia o PR corretivo #481 e classifica builder, control plane, retirement
-  e resíduos sem autorizar retirada.
+  o cache vivo `NEXT_IMAGE_CACHE_V1`, recupera o precedente nominal `fa10f4f5`,
+  distingue a novidade 3/3 + `consumedControlPlaneExecution` e registra as provas
+  físicas R1 das rotas V2 normal e V3 excepcional no PR #481; também classifica
+  builder, control plane, retirement e resíduos sem autorizar retirada.
 
 - [Registro produtivo da resiliência Web Session 7f8870f4](releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json)
   — API+worker promovidos, frontend A+B preservado, retorno API A+B/worker ED74,
