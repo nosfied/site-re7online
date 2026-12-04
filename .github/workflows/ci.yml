@@ -133,6 +133,8 @@ jobs:
             --inside-namespace
       - name: Validate disposable builder terminal lifecycle
         run: PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest -v scripts/ci/test-disposable-builder-lifecycle.py
+      - name: Prove privileged V2 builder closure through the real helper
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/ci/verify-disposable-builder-v2-privileged.py
       - name: Prove disposable builder lifecycle with real PM2
         run: >-
           python3 -B scripts/ci/verify-disposable-builder-lifecycle.py

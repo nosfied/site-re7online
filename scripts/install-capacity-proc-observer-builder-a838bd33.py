@@ -12,11 +12,11 @@ from typing import Any
 
 INSTALLER = Path(__file__).resolve()
 SOURCE = INSTALLER.with_name("capacity-proc-observer-builder-a838bd33.py")
-SOURCE_SHA256 = "a234a141a08397599c263d341bcb9dd448a5e4c5f4d5ef57ae515557dbaf87a1"
-PREDECESSOR_SHA256 = "d20eb96455af1ecec274f43035acc9d983ee3533fb780bd018a39531fafbda72"
+SOURCE_SHA256 = "20fb8ca6c52437e6ee869e4d5a1c4dec8441e45fe436deb0fac5df70d56e88dc"
+PREDECESSOR_SHA256 = "a234a141a08397599c263d341bcb9dd448a5e4c5f4d5ef57ae515557dbaf87a1"
 TARGET_BASE = Path("/usr/local")
 TARGET = TARGET_BASE / "libexec/re7online/capacity-proc-observer.py"
-TEMPORARY = TARGET.with_name(".capacity-proc-observer.py.durable-v3.installing")
+TEMPORARY = TARGET.with_name(".capacity-proc-observer.py.durable-v4.installing")
 ROOT_UID = 0
 ROOT_GID = 0
 
@@ -235,7 +235,7 @@ def install() -> dict[str, Any]:
         state = "RECOVERED"
     if (current.st_uid, current.st_gid) != (ROOT_UID, ROOT_GID):
         raise RuntimeError("TARGET_IDENTITY")
-    return {"schemaVersion": 1, "kind": "DISPOSABLE_BUILDER_DURABLE_PROC_V3_INSTALLATION",
+    return {"schemaVersion": 1, "kind": "DISPOSABLE_BUILDER_DURABLE_PROC_V4_INSTALLATION",
             "state": state, "installerSha256": digest(installer_raw),
             "helper": target_projection(current_raw, current),
             "createdDirectories": created, "sudoersChanged": False}

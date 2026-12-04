@@ -160,6 +160,13 @@ Precedentes orientam a solução; não são comandos para repetição:
   zero-action e lock ausente. O terminal `DEPLOYED_RETENTION_INCOMPLETE` preserva
   somente a dívida externa do builder; V3 continua recuperação excepcional,
   nunca etapa esperada da primeira execução.
+- PR #480 / closure builder V2: a negativa 95FD
+  `DURABLE_DISPOSABLE_CONTRACT` ocorreu antes de intent/disposition porque o
+  helper V3 instalado aceitava somente V1, embora o lifecycle já admitisse V2.
+  O sucessor qualificado preserva V1, autentica V2/admission física, sucede
+  nominalmente V3 sem alterar sudoers e vincula o executor sucessor antes de
+  selar a intent. Enquanto não houver integração, instalação e autorização
+  SHA-bound, V3, builder, worktree e custódia 95FD permanecem intactos.
 
 Os registros estão indexados em `docs/saas/DOCUMENTATION_INDEX.md`. Ao reutilizar
 um precedente, compare target, produtor, consumidor, schema, modos, paths, ambiente,

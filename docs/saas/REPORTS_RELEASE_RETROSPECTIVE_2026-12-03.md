@@ -279,6 +279,14 @@ continuam sendo as autoridades byte-exatas. A autorização de retirement tem
 
 ## Próxima fronteira
 
+O primeiro `prepare` canônico do builder 95FD revelou antes de qualquer efeito a
+incompatibilidade `DURABLE_DISPOSABLE_CONTRACT`: o lifecycle/contrato são V2,
+mas o helper V3 instalado aceita apenas V1 e o próprio lifecycle fixa helper,
+instalador e executor. A autenticação sudo não resolveria essa composição. O
+PR #480 corrige conjuntamente helper, instalador, lifecycle e sucessão do
+executor, preservando bytes e autoridades 95FD. A prova terminal V2 é isolada;
+não instalou sucessor nem publicou intent na máquina real.
+
 Ativação, acceptance e finalize estão concluídos. A autoridade V3/request ordinal
 02 foi consumida exatamente uma vez e não admite replay. A menor fronteira
 seguinte é a closure administrativa: selar a intenção do builder pelo lifecycle

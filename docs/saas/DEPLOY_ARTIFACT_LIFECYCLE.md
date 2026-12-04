@@ -2067,3 +2067,23 @@ journal/evidências. Nenhuma das rotas autoriza apagar cache vivo, retirar o
 driver consumido ou antecipar closure do builder/control plane. O inventário
 produtivo V3 selado contém 13 diretórios, 11 arquivos e 578.974 bytes; ele é
 autoridade da tentativa ordinal 02, não autorização de limpeza do cache.
+
+### Closure V2 e fronteira privilegiada
+
+O primeiro `prepare` administrativo do builder 95FD foi negado pelo helper V3
+com `DURABLE_DISPOSABLE_CONTRACT`. A negativa ocorreu antes de intent, journal de
+disposition ou comando; contrato V2, lifecycle `EXPORTED/AUTHORITY_EXPORTED`,
+export receipt, raiz, worktree e custódia permanecem preservados. O PR #479
+confrontou admission, `OPEN`, build e export, mas não rastreou o schema V2 até os
+dois callsites privilegiados da closure nem até a identidade fixa do helper no
+lifecycle.
+
+A correção versionada preserva o contrato e acrescenta o consumidor V4 fechado:
+V1 permanece literal; V2 exige campos exatos, admission/capacidade físicas e
+binding de release/target/generation. O instalador admite somente V3 como
+predecessor, não altera sudoers e publica V4 root:root `0500`. Como os comandos
+da intent devem apontar ao executor efetivo, uma autoridade de sucessão separada
+vincula o executor histórico exportado ao sucessor antes de `prepare`; não há
+substituição automática. A instalação e a prova terminal são qualificadas em
+ambiente isolado. Nenhum desses artefatos autoriza instalar V4, preparar intent
+ou retirar o builder 95FD sem decisão SHA-bound posterior.

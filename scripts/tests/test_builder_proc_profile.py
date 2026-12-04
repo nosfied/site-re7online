@@ -388,6 +388,37 @@ class DurableDisposableBuilderProcProfile(DisposableBuilderProcProfile):
                 "gid": info.st_gid, "mode": f"0{info.st_mode & 0o777:03o}",
                 "size": info.st_size}
 
+    def bind_v2_admission(self):
+        self.contract.update(
+            schemaVersion=2, admissionRequired=True,
+            releaseId=self.contract["generationId"])
+        contract_path = self.custody / "disposable-builder.contract.private.json"
+        contract_path.write_bytes(observer.canonical(self.contract)); contract_path.chmod(0o600)
+        capacity_path = self.custody / "capacity-contract.private.json"
+        capacity = {"schemaVersion": 1, "targetCommit": self.contract["targetCommit"],
+                    "releaseId": self.contract["releaseId"],
+                    "filesystemPath": self.contract["disposableRoot"]}
+        capacity_path.write_bytes(observer.canonical(capacity)); capacity_path.chmod(0o600)
+        report_path = self.custody / "admission/admission-report.private.json"
+        report_path.parent.mkdir(mode=0o700)
+        report = {"schemaVersion": 1, "result": "P00_AGGREGATE_ADMISSION_PASS",
+                  "generationId": self.contract["generationId"],
+                  "releaseId": self.contract["releaseId"],
+                  "targetCommit": self.contract["targetCommit"],
+                  "builderContract": {"path": str(contract_path),
+                                      "sha256": observer.digest(contract_path.read_bytes())},
+                  "capacityContract": {"path": str(capacity_path),
+                                       "sha256": observer.digest(capacity_path.read_bytes())}}
+        report_path.write_bytes(observer.canonical(report)); report_path.chmod(0o600)
+        self.lifecycle["admission"] = {
+            "reportSha256": observer.digest(report_path.read_bytes()),
+            "capacityContractSha256": observer.digest(capacity_path.read_bytes())}
+        self._refresh_authorities()
+        self.request["admission"] = {
+            "report": self.authority_record(report_path),
+            "capacityContract": self.authority_record(capacity_path)}
+        return contract_path, report_path, capacity_path
+
     def bind_noncanonical_continuation(self):
         contract_raw = (observer.json.dumps(
             self.contract, sort_keys=True, indent=2) + "\n").encode()
@@ -433,6 +464,39 @@ class DurableDisposableBuilderProcProfile(DisposableBuilderProcProfile):
         self.assertEqual(
             [(item["device"], item["inode"]) for item in result["locks"]],
             [(item["device"], item["inode"]) for item in self.request["locks"]])
+
+    def test_canonical_v2_contract_authenticates_physical_admission(self):
+        self.bind_v2_admission()
+        result = self.collect()
+        self.assertEqual(result["generationId"], self.contract["releaseId"])
+        self.assertEqual(result["contractSha256"], self.request["contractSha256"])
+
+    def test_v2_contract_denies_incomplete_unknown_or_divergent_admission(self):
+        _, report_path, capacity_path = self.bind_v2_admission()
+        variants = (
+            ("releaseId", "immutable-foreign", "DURABLE_DISPOSABLE_CONTRACT"),
+            ("admissionRequired", False, "DURABLE_DISPOSABLE_CONTRACT"),
+            ("unknown", True, "DURABLE_DISPOSABLE_CONTRACT"),
+        )
+        for key, value, predicate in variants:
+            with self.subTest(key=key):
+                original = self.contract.get(key)
+                self.contract[key] = value; self._refresh_authorities()
+                with self.assertRaisesRegex(observer.Refused, predicate):
+                    self.collect()
+                if original is None:
+                    del self.contract[key]
+                else:
+                    self.contract[key] = original
+                self._refresh_authorities()
+        capacity = observer.json.loads(capacity_path.read_bytes())
+        capacity["targetCommit"] = "f" * 40
+        capacity_path.write_bytes(observer.canonical(capacity)); capacity_path.chmod(0o600)
+        self.request["admission"]["capacityContract"] = self.authority_record(capacity_path)
+        with self.assertRaisesRegex(observer.Refused,
+                                    "DURABLE_DISPOSABLE_ADMISSION_BINDING"):
+            self.collect()
+        self.assertTrue(report_path.is_file())
 
     def test_noncanonical_contract_requires_and_authenticates_explicit_continuation(self):
         self.bind_noncanonical_continuation()

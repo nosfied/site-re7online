@@ -243,7 +243,18 @@
         "allocatedBytes": 3394093056,
         "inodes": 92186,
         "eligibleBeforeFinalize": true,
-        "closureState": "AWAITING_CANONICAL_PREPARE_AND_SHA_BOUND_AUTHORIZATION"
+        "closureState": "AWAITING_V4_INTEGRATION_INSTALLATION_AND_REAL_PREPARE_AUTHORIZATION",
+        "closureCompatibility": {
+          "observedPredicate": "DURABLE_DISPOSABLE_CONTRACT",
+          "effectBoundary": "BEFORE_INTENT_AND_BEFORE_DISPOSITION",
+          "contractSchema": 2,
+          "installedHelper": "V3_SCHEMA1_ONLY_PRESERVED",
+          "successor": "V4_VERSIONED_NOT_INSTALLED",
+          "executorSuccessionRequired": true,
+          "physicalProofEnvironment": "ISOLATED_CI_ONLY",
+          "realIntentPublished": false,
+          "realDispositionEffects": false
+        }
       },
       "originalControlPlane95fd": {
         "path": "/opt/re7online/deploy-control/95fd82b9ad28",

@@ -226,6 +226,14 @@ comparar o consumidor histórico com o atual e registrar objetivamente o delta.
 O fechamento posterior por V3 não transforma essa insuficiência em procedimento
 aceitável nem substitui a rota normal preventiva.
 
+Alteração de schema ou autoridade deve ser rastreada até todos os consumidores
+da última fase do lifecycle, inclusive binários privilegiados instalados fora do
+checkout. Provar produtor, `OPEN`, build e export não comprova `prepare` ou
+`execute`; hashes nominais de helper, instalador e executor também fazem parte do
+contrato. Autenticação sudo é precondição de execução, não evidência de
+compatibilidade. Uma negativa pré-efeito preserva as autoridades históricas e é
+corrigida por sucessão explícita, nunca reescrevendo-as.
+
 ## Ordem obrigatória de decisão
 
 Toda nova frente segue esta ordem:

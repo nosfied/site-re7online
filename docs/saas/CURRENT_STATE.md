@@ -138,6 +138,32 @@ release graph final e não herda a closure 95FD.
 A retrospectiva, causas, gates permanentes e cadeia #476–#479 estão no
 [registro consolidado](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
 
+### Closure privilegiada do builder V2 — correção versionada em qualificação
+
+O `prepare` real do builder 95FD foi negado por
+`DURABLE_DISPOSABLE_CONTRACT` antes da publicação de intent e antes de qualquer
+comando de disposition. O contrato V2 introduzido pelo PR #479 é canônico, mas
+o helper privilegiado V3 instalado admitia somente o conjunto fechado do
+contrato V1; além disso, o lifecycle exportado fixa nominalmente helper,
+instalador e executor. Portanto, autenticação sudo disponível não era a única
+precondição e atualizar somente um desses consumidores seria incompatível.
+
+O PR #480 passa a qualificar a composição completa sem tocar a geração real:
+helper V4 preserva V1 e admite somente V2 fechado com
+`admissionRequired=true`; admission/capacidade físicas são recapturadas em
+`PREPARE` e `EXECUTE`; o instalador autentica exclusivamente o predecessor V3 e
+preserva o sudoers; e uma sucessão explícita vincula executor histórico e
+executor sucessor antes de selar a intenção. A prova privilegiada ocorre somente
+em runner isolado e percorre admission → OPEN → export → instalação V3→V4 →
+duas observações → intent/autorização → dois comandos descartáveis → receipt
+terminal → `SANITIZED/CLOSURE_RECORDED`, com replay sem novos efeitos.
+
+Na produção, contrato `38d2f7e1…6e90`, lifecycle `271eb573…fe3`, export receipt
+`9b536ac0…47d5`, raiz, worktree e custódia 95FD permanecem byte-exatos. Helper
+V3 continua instalado; não existe intent real e nenhuma instalação, prepare ou
+retirada foi executada nesta correção. Os requests administrativos dos control
+planes permanecem elegíveis e não foram consumidos.
+
 ## Prioridade funcional CRA-PR — relatórios, automação e medição contratual — 02/12/2026
 
 **`FUNCTIONAL_IMPLEMENTATION_INTEGRATED / RELEASE ACTIVE 3/3 /

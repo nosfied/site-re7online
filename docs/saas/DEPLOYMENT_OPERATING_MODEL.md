@@ -40,6 +40,15 @@ a CB3721D4 repetiu a cadeia com closure terminal. Continua aberta apenas a prova
 aberta e retomada, além de replay real não exercitado; não são lacunas de
 arquitetura.
 
+**Compatibilidade de closure V2:** schema novo de builder não termina no
+produtor/export. A qualification acompanha contrato e autoridades até o helper
+privilegiado instalado fora do checkout, seu instalador, os callsites distintos
+de `prepare`/`execute` e o executor literal selado na intent. O helper V4
+qualificado preserva V1 e autentica V2/admission de forma fechada; a sucessão do
+executor é explícita e integra intent/receipt. Sudo autenticado não supera
+incompatibilidade de schema ou identidade. A 95FD permanece sob V3 e sem intent
+até integração, instalação e autorização específicas.
+
 **Incidente histórico 3/3 de 15/11/2026:** a primeira tentativa de promover `ed74c483` terminou em
 rollback canônico verificado. API/frontend `fa10f4f5` e worker `e2e7f17a` foram
 restaurados, `saveCount=0` e a transação é terminal. A candidata permanece

@@ -150,13 +150,14 @@ class DisposableLifecycleTests(unittest.TestCase):
         contract["worktreePath"] = str(Path(contract["roots"]["worktrees"]) / "source")
         contract["locks"] = {"lifecycle": str(custody / "lifecycle.lock"),
                              "writer": str(custody / "writer.lock")}
-        contract_path = custody / "contract.private.json"
+        contract_path = custody / "disposable-builder.contract.private.json"
         contract_sha = write(contract_path, contract)
-        capacity_path = custody / "capacity.private.json"
-        capacity = {"targetCommit": self.target, "releaseId": contract["releaseId"],
+        capacity_path = custody / "capacity-contract.private.json"
+        capacity = {"schemaVersion": 1, "targetCommit": self.target,
+                    "releaseId": contract["releaseId"],
                     "filesystemPath": str(root)}
         capacity_sha = write(capacity_path, capacity)
-        report_path = custody / "admission-report.private.json"
+        report_path = custody / "admission/admission-report.private.json"
         report = {"schemaVersion": 1, "result": "P00_AGGREGATE_ADMISSION_PASS",
                   "generationId": contract["generationId"],
                   "releaseId": contract["releaseId"], "targetCommit": self.target,
@@ -180,6 +181,10 @@ class DisposableLifecycleTests(unittest.TestCase):
         self.assertEqual(lifecycle["admission"], {
             "reportSha256": report_sha, "capacityContractSha256": capacity_sha})
         self.assertEqual(opened["state"], "OPEN")
+        closure = MODULE.closure_admission_authority(
+            args, contract, contract_path.read_bytes(), lifecycle)
+        self.assertEqual(closure["report"]["sha256"], report_sha)
+        self.assertEqual(closure["capacityContract"]["sha256"], capacity_sha)
 
     def populate_success_artifacts(self) -> None:
         output = (Path(self.contract["roots"]["outputs"]) /
