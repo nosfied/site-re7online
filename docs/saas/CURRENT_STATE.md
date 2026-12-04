@@ -75,15 +75,19 @@ Ela autentica request/evidências anteriores, acceptance, lock, manifest/index,
 runtime manifest, consumed execution, driver original, checkout/driver sucessor,
 retirement zero-action e inventário exato, usando ordinal e outputs exclusivos.
 As regressões locais concluíram 20/20 no produtor composto, 24/24 no wrapper e
-151/151 no driver. O fechamento R1 está no HEAD `5c987389…9d23`, tree
-`6b49329d…2030`; a CI canônica `47372097996` concluiu 4/4 PASS. No mesmo job
-físico, a rota V2 3/3 criou cache depois de activation, materializou acceptance
-schema 2 e encerrou diretamente em `DEPLOYED_SANITIZED/saveCount=1`, com receipt
-real de retirement `55949e5d…1bc0`, lock ausente e replay negado. A rota V3
-deixou o consumidor real produzir a negativa, preservou dump/acceptance/lock em
-`saveCount=0` e só então encerrou com receipt real `d1858d8e…5296`, também com
-save único, lock ausente e replay negado. O precedente `fa10f4f5` já registrava
-o predicado; a novidade provada é 3/3 + `consumedControlPlaneExecution`.
+151/151 no driver. A R1 (`5c987389…9d23`, tree `6b49329d…2030`, CI
+`47372097996` 4/4) provou V2/V3 com o acceptance textual histórico
+`ACEITE TÉCNICO PASS\n`, SHA `1427ff7d…e7a`; ela não comprovou o materializador
+schema 2 da 95FD. A R2 corrige somente essa fidelidade e restaura a matriz
+permanente: rota normal sem cache, V2 3/3 com cache vivo e V3 após a negativa
+real. No HEAD `5b8720d6…7302`, tree `b980d6ac…cd61`, CI `47379950541` 4/4,
+as três rotas executaram o materializador e consumidor reais do acceptance
+schema 2, binding durável 3/3, driver consumido, PM2 real, save único, dump,
+marker, retirement zero-action, terminal, lock ausente e replay negado. A V3
+produziu primeiro `runtime_cache_reconciliation_binding` e preservou os bytes do
+acceptance `a45b85cf…9f6` até a closure. O precedente `fa10f4f5` já registrava o
+predicado; a novidade provada é 3/3 + `consumedControlPlaneExecution` +
+acceptance schema 2 derivado da autoridade durável.
 Revisão independente e integração do HEAD exato continuam como fronteiras
 obrigatórias antes de qualquer materialização produtiva. Nenhum request sucessor
 produtivo foi publicado.

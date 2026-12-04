@@ -129,26 +129,34 @@ autenticado e inventário exato. Perfis V1 e exceções históricas permanecem
 fechados. As provas locais passaram 20/20, 24/24 e 151/151; integração e nova
 autoridade produtiva continuam proibidas. O fechamento R1 está no HEAD
 `5c987389…9d23`, tree `6b49329d…2030`; a CI canônica `47372097996` passou 4/4.
+Essa primeira prova física usou o acceptance textual histórico
+`ACEITE TÉCNICO PASS\n`, SHA `1427ff7d…e7a`; não usou o materializador schema 2
+da transação 95FD e, portanto, não fechava essa fidelidade específica.
 
 A prova inicial #478 observava a árvore antes da evolução temporal e, por isso,
 não autorizava concluir que o cache seguiria ausente no finalize. O fechamento R1
-do #481 separa duas composições: V2 começa em activation, cria cache legítimo,
-materializa acceptance schema 2 e conclui sem produzir `FAILED`; V3 deixa o
-wrapper/driver reais produzirem a negativa, preserva `saveCount=0`, dump, lock e
-acceptance e somente então deriva a continuidade. Ambas devem atravessar PM2,
-save único, dump, marker, `generation-retirement.py` zero-action, receipt/review,
-journal terminal, lock ausente e negativa de replay no runner isolado.
+do #481 separou V2 e V3, porém ainda com acceptance textual. A R2 acrescenta a
+rota normal sem cache e faz as três composições consumirem o request de
+materialização, o perfil permanente e a evidência fixture 14/14 para produzir um
+`CONVERTA_FIXED_CURRENT_ACCEPTANCE_V2` real. A evidência é classificada
+`ISOLATED_STRUCTURAL_PROOF_NOT_PRODUCTIVE_ACCEPTANCE`: comprova a composição dos
+consumidores, não substitui o acceptance produtivo `de574572…17324`. As três
+rotas atravessam PM2, save único, dump, marker, `generation-retirement.py`
+zero-action, receipt/review, journal terminal, lock ausente e negativa de replay.
 
-Resultados físicos do job `Repository contracts`: V2 terminou em
-`DEPLOYED_SANITIZED/saveCount=1`, request `d1899830…97f5`, journal
-`65c07d53…add7`, dump `74b6a177…e3c6`, marker `e585cbfa…a539`, retirement
-receipt/review `55949e5d…1bc0` / `b67d9e5d…c599`, lock ausente e replay negado,
-sem `FAILED` intermediário. V3 produziu primeiro exit 2 e journal
-`016dad42…b10a` por `runtime_cache_reconciliation_binding`, preservando
-acceptance, dump e lock em save zero; a continuação terminou em
-`DEPLOYED_SANITIZED/saveCount=1`, request `7f13ec12…b025`, journal
-`ed2585fc…45af`, dump `8e6d935c…d1e4`, marker `ca4a730c…e5e8`, retirement
-receipt/review `d1858d8e…5296` / `fc2d98aa…94b1`, lock ausente e replay negado.
+Resultados R2 do job `Repository contracts`, CI `47379950541`: sem cache
+terminou em `DEPLOYED_SANITIZED/saveCount=1`, acceptance `b0257cb7…4fea`,
+request/journal `b276918f…7b01` / `680dfe18…d577`, dump/marker
+`b16ef3e4…a4e8` / `76f31782…658`, retirement receipt/review
+`759ad22a…783d` / `0d8a2c32…33d6`. V2 com cache terminou no mesmo terminal com
+acceptance `10b32c21…4058`, request/journal `3ca2ada8…22f1` /
+`1836e1a1…af67`, dump/marker `76bb9a90…09cc` / `6642c69e…7f98`, retirement
+receipt/review `d76bcd0a…8d65` / `c71bb528…0cd8`. V3 produziu primeiro exit 2 e
+journal `d0046b12…043d` por `runtime_cache_reconciliation_binding`, preservou o
+acceptance `a45b85cf…9f6`, e encerrou com request/journal `f07e1dd6…cf09` /
+`40e7ac5d…30eb`, dump/marker `a385a6da…4591` / `2dfb63be…12e9`, retirement
+receipt/review `0c231883…da63` / `9fb41194…412c`. Todas tiveram lock ausente e
+replay negado.
 
 ## Release sucessora e autoridade atual
 
