@@ -57,6 +57,9 @@ RUNTIME_CACHE_RECONCILIATION_KIND = "FIXED_CURRENT_RUNTIME_CACHE_FINALIZE_RECONC
 RUNTIME_CACHE_RECONCILIATION_KIND_V2 = (
     "FIXED_CURRENT_RUNTIME_CACHE_FINALIZE_RECONCILIATION_V2"
 )
+RUNTIME_CACHE_RECONCILIATION_KIND_V3 = (
+    "FIXED_CURRENT_FAILED_RUNTIME_CACHE_FINALIZE_RECONCILIATION_V3"
+)
 RUNTIME_CACHE_POLICY_V2 = "NEXT_IMAGE_CACHE_V1"
 RELEASES_ROOT = Path("/opt/re7online/releases")
 
@@ -156,6 +159,9 @@ def _runtime_cache_successor(value: dict[str, Any], argv: list[str]) -> tuple[st
     if (isinstance(manifest, dict) and
             manifest.get("kind") == RUNTIME_CACHE_RECONCILIATION_KIND_V2):
         return _runtime_cache_v2_successor(value, argv, manifest)
+    if (isinstance(manifest, dict) and
+            manifest.get("kind") == RUNTIME_CACHE_RECONCILIATION_KIND_V3):
+        return _runtime_cache_v3_successor(value, argv, manifest)
     common = {
         "schemaVersion", "kind", "releaseId", "targetCommit", "transactionRoot",
         "indexSha256", "manifestSha256", "retirementIntentSha256",
@@ -233,7 +239,8 @@ def _runtime_cache_v2_successor(
             manifest.get("originalControlPlane") != original or
             _argv_value(argv, "--runtime-manifest-sha256") !=
             manifest.get("runtimeManifestSha256") or
-            _argv_value(argv, "--components") != "api,frontend" or
+            _argv_value(argv, "--components") not in {
+                "api,frontend", "api,frontend,worker"} or
             _argv_value(argv, "--generation-retirement-intent-sha256") !=
             manifest.get("retirementIntentSha256") or
             manifest.get("continuationDriverSha256") != value.get("driverSha256") or
@@ -263,7 +270,8 @@ def _runtime_cache_v2_successor(
             journal.get("lockDigest") != manifest["lockSha256"] or
             binding.get("release") != release or binding.get("target") != target or
             binding.get("controlPlane") != original or
-            binding.get("components") != ["api", "frontend"] or
+            binding.get("components") not in (
+                ["api", "frontend"], ["api", "frontend", "worker"]) or
             binding.get("transactionRoot") != str(transaction) or
             binding.get("runtimeManifestSha256") != manifest["runtimeManifestSha256"] or
             binding.get("runtimeManifest") != _argv_value(argv, "--runtime-manifest")):
@@ -290,6 +298,146 @@ def _runtime_cache_v2_successor(
     observed = _runtime_cache_v2_inventory(release_root)
     if observed != manifest.get("cacheEntries"):
         raise Denied("request_runtime_cache_inventory")
+    return manifest["continuationControlPlane"], manifest["continuationDriverSha256"]
+
+
+def _runtime_cache_v3_successor(
+        value: dict[str, Any], argv: list[str], manifest: dict[str, Any]
+) -> tuple[str, str]:
+    required = {
+        "schemaVersion", "kind", "cachePolicy", "releaseId", "targetCommit",
+        "transactionRoot", "indexSha256", "manifestSha256",
+        "runtimeManifestSha256", "retirementIntentSha256",
+        "originalControlPlane", "controlPlaneTree",
+        "consumedControlPlaneExecutionSha256", "originalDriverSha256",
+        "continuationControlPlane", "continuationDriverSha256",
+        "negativeJournal", "priorRequest", "priorEvidence",
+        "acceptanceSha256", "lockSha256", "cacheEntries",
+    }
+    release = _argv_value(argv, "--release")
+    target = _argv_value(argv, "--target")
+    transaction = Path(_argv_value(argv, "--transaction-root"))
+    original = _argv_value(argv, "--control-plane")
+    components = _argv_value(argv, "--components")
+    consumed_sha = _argv_value(argv, "--consumed-control-plane-execution-sha256")
+    if (set(manifest) != required or manifest.get("schemaVersion") != 1 or
+            manifest.get("kind") != RUNTIME_CACHE_RECONCILIATION_KIND_V3 or
+            manifest.get("cachePolicy") != RUNTIME_CACHE_POLICY_V2 or
+            manifest.get("releaseId") != release or
+            manifest.get("targetCommit") != target or
+            manifest.get("transactionRoot") != str(transaction) or
+            manifest.get("originalControlPlane") != original or
+            components not in {"api,frontend", "api,frontend,worker"} or
+            manifest.get("controlPlaneTree") !=
+            _argv_value(argv, "--control-plane-tree") or
+            manifest.get("consumedControlPlaneExecutionSha256") != consumed_sha or
+            manifest.get("runtimeManifestSha256") !=
+            _argv_value(argv, "--runtime-manifest-sha256") or
+            manifest.get("retirementIntentSha256") !=
+            _argv_value(argv, "--generation-retirement-intent-sha256") or
+            manifest.get("continuationDriverSha256") != value.get("driverSha256") or
+            not all(_sha256_value(manifest.get(name)) for name in (
+                "indexSha256", "manifestSha256", "acceptanceSha256",
+                "lockSha256", "originalDriverSha256")) or
+            not isinstance(manifest.get("continuationControlPlane"), str) or
+            len(manifest["continuationControlPlane"]) != 40 or
+            any(character not in "0123456789abcdef"
+                for character in manifest["continuationControlPlane"])):
+        raise Denied("request_runtime_cache_failed_scope")
+
+    recovery = value.get("recovery")
+    if not isinstance(recovery, dict) or set(recovery) != {
+            "priorRequest", "priorRequestSha256", "negativeJournal",
+            "negativeJournalSha256", "priorEvidence"}:
+        raise Denied("request_runtime_cache_failed_recovery")
+    expected_bindings = {
+        "priorRequest": {
+            "path": recovery["priorRequest"],
+            "sha256": recovery["priorRequestSha256"],
+        },
+        "priorEvidence": recovery["priorEvidence"],
+    }
+    if any(manifest.get(name) != binding
+           for name, binding in expected_bindings.items()):
+        raise Denied("request_runtime_cache_failed_recovery")
+
+    negative = manifest["negativeJournal"]
+    if (not isinstance(negative, dict) or
+            negative.get("sha256") != recovery["negativeJournalSha256"] or
+            negative.get("path") == recovery["negativeJournal"]):
+        raise Denied("request_runtime_cache_failed_recovery")
+    negative_raw = _bound_regular(Path(negative["path"]), negative["sha256"])
+    try:
+        journal = json.loads(negative_raw)
+    except json.JSONDecodeError as error:
+        raise Denied("request_runtime_cache_failed_journal") from error
+    binding = journal.get("binding") if isinstance(journal, dict) else None
+    expected_components = components.split(",")
+    if (not isinstance(binding, dict) or journal.get("state") != "FAILED" or
+            journal.get("recoveryAction") != "finalize" or
+            journal.get("saveCount") != 0 or
+            journal.get("deployedMarkerCreated") is not False or
+            journal.get("lockDigest") != manifest["lockSha256"] or
+            binding.get("release") != release or binding.get("target") != target or
+            binding.get("controlPlane") != original or
+            binding.get("controlPlaneTree") != manifest["controlPlaneTree"] or
+            binding.get("components") != expected_components or
+            binding.get("transactionRoot") != str(transaction) or
+            binding.get("runtimeManifestSha256") !=
+            manifest["runtimeManifestSha256"] or
+            binding.get("consumedControlPlaneExecution", {}).get("authoritySha256") !=
+            consumed_sha):
+        raise Denied("request_runtime_cache_failed_journal")
+
+    prior_binding = manifest["priorRequest"]
+    prior_raw = _bound_regular(Path(prior_binding["path"]), prior_binding["sha256"])
+    try:
+        prior = json.loads(prior_raw)
+    except json.JSONDecodeError as error:
+        raise Denied("request_runtime_cache_failed_prior") from error
+    prior_argv = _without_runtime_cache_arguments(argv)
+    if isinstance(prior, dict) and isinstance(prior.get("driver"), str):
+        prior_argv[2] = prior["driver"]
+    if (not isinstance(prior, dict) or prior.get("action") != "finalize" or
+            prior.get("driverSha256") != manifest["originalDriverSha256"] or
+            prior.get("transactionRoot") != str(transaction) or
+            prior.get("lockPath") != value.get("lockPath") or
+            prior.get("finalizeArgv") != prior_argv):
+        raise Denied("request_runtime_cache_failed_prior")
+    evidence = manifest["priorEvidence"]
+    if not isinstance(evidence, dict) or set(evidence) != {"stdout", "stderr", "exit"}:
+        raise Denied("request_runtime_cache_failed_evidence")
+    evidence_raw: dict[str, bytes] = {}
+    for name, authority in evidence.items():
+        if not isinstance(authority, dict) or set(authority) != {"path", "sha256"}:
+            raise Denied("request_runtime_cache_failed_evidence")
+        evidence_raw[name] = _bound_regular(
+            Path(str(authority.get("path", ""))), str(authority.get("sha256", "")))
+    if (evidence_raw["stderr"] !=
+            b"DEPLOY_DENY:runtime_cache_reconciliation_binding\n" or
+            evidence_raw["exit"] != b"2\n"):
+        raise Denied("request_runtime_cache_failed_evidence")
+
+    runtime_manifest = Path(_argv_value(argv, "--runtime-manifest"))
+    retirement_intent = Path(_argv_value(argv, "--generation-retirement-intent"))
+    if (sha256(stable_regular(runtime_manifest, modes={0o600})) !=
+            manifest["runtimeManifestSha256"] or
+            sha256(stable_regular(retirement_intent, modes={0o600})) !=
+            manifest["retirementIntentSha256"]):
+        raise Denied("request_runtime_cache_failed_authority")
+    release_root = RELEASES_ROOT / release
+    for name, expected in (("index.sha256", manifest["indexSha256"]),
+                           ("manifest.json", manifest["manifestSha256"])):
+        if sha256(stable_regular(release_root / name, modes={0o644})) != expected:
+            raise Denied("request_runtime_cache_failed_release")
+    acceptance = transaction / "acceptance.private.txt"
+    lock = Path(value["lockPath"])
+    if (sha256(stable_regular(acceptance, modes={0o600})) !=
+            manifest["acceptanceSha256"] or
+            sha256(stable_regular(lock, modes={0o600})) != manifest["lockSha256"]):
+        raise Denied("request_runtime_cache_failed_authority")
+    if _runtime_cache_v2_inventory(release_root) != manifest.get("cacheEntries"):
+        raise Denied("request_runtime_cache_failed_inventory")
     return manifest["continuationControlPlane"], manifest["continuationDriverSha256"]
 
 
@@ -405,8 +553,7 @@ def _validate_wrapper_checkout(value: dict[str, Any]) -> None:
 
 
 def _validate_consumed_driver(value: dict[str, Any], argv: list[str]) -> None:
-    if _runtime_cache_arguments(argv) is not None:
-        raise Denied("request_consumed_driver_cache")
+    cache_binding = _runtime_cache_arguments(argv)
     authority_path = Path(_argv_value(argv, "--consumed-control-plane-execution"))
     authority_sha = _argv_value(argv, "--consumed-control-plane-execution-sha256")
     raw = _bound_regular(authority_path, authority_sha)
@@ -435,9 +582,21 @@ def _validate_consumed_driver(value: dict[str, Any], argv: list[str]) -> None:
                 not _sha256_value(binding.get("sha256"))):
             raise Denied("request_consumed_driver_authority")
         _bound_regular(Path(binding["path"]), binding["sha256"])
-    if (execution["driver"] != {
-            "path": value["driver"], "sha256": value["driverSha256"]}):
-        raise Denied("request_consumed_driver_binding")
+    if cache_binding is None:
+        if (execution["driver"] != {
+                "path": value["driver"], "sha256": value["driverSha256"]}):
+            raise Denied("request_consumed_driver_binding")
+        return
+    cache_raw = _bound_regular(Path(cache_binding[0]), cache_binding[1])
+    try:
+        cache = json.loads(cache_raw)
+    except json.JSONDecodeError as error:
+        raise Denied("request_consumed_driver_cache") from error
+    if (not isinstance(cache, dict) or
+            cache.get("kind") != RUNTIME_CACHE_RECONCILIATION_KIND_V3 or
+            execution["driver"].get("sha256") != cache.get("originalDriverSha256") or
+            cache.get("continuationDriverSha256") != value["driverSha256"]):
+        raise Denied("request_consumed_driver_cache")
 
 
 def _validate_cache_successor_refresh(
