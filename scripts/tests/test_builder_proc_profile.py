@@ -200,15 +200,18 @@ class BuilderProcProfile(unittest.TestCase):
             "SUDO_USER": account.pw_name, "SUDO_COMMAND": observer.BUILDER_SUDO_COMMAND,
         }
         variants = (
-            {**base, "SUDO_COMMAND": base["SUDO_COMMAND"] + " extra"},
-            {**base, "SUDO_UID": str(os.getuid() + 1)},
-            {**base, "SUDO_PS1": "unexpected"},
+            ({**base, "SUDO_COMMAND": base["SUDO_COMMAND"] + " extra"},
+             "BUILDER_SUDO_COMMAND"),
+            ({**base, "SUDO_UID": str(os.getuid() + 1)},
+             "BUILDER_SUDO_CALLER_IDENTITY"),
+            ({**base, "SUDO_PS1": "unexpected"},
+             "BUILDER_SUDO_ENVIRONMENT"),
         )
-        for environment in variants:
+        for environment, predicate in variants:
             with self.subTest(environment=environment), \
                     patch.object(observer.os, "geteuid", return_value=0), \
                     patch.dict(observer.os.environ, environment, clear=True), \
-                    self.assertRaisesRegex(observer.Refused, "BUILDER_SUDO_CALLER_IDENTITY"):
+                    self.assertRaisesRegex(observer.Refused, predicate):
                 observer.builder_administrative_execution((os.getuid(), os.getgid()))
 
     def test_non_root_administrative_execution_is_denied(self):
@@ -626,7 +629,7 @@ class DurableDisposableBuilderProcProfile(DisposableBuilderProcProfile):
         environment["SUDO_COMMAND"] += " extra"
         with patch.object(observer.os, "geteuid", return_value=0), \
                 patch.dict(observer.os.environ, environment, clear=True), \
-                self.assertRaisesRegex(observer.Refused, "BUILDER_SUDO_CALLER_IDENTITY"):
+                self.assertRaisesRegex(observer.Refused, "BUILDER_SUDO_COMMAND"):
             observer.builder_administrative_execution(
                 (os.getuid(), os.getgid()), observer.DURABLE_DISPOSABLE_SUDO_COMMAND)
 

@@ -798,10 +798,14 @@ def builder_administrative_execution(owner: tuple[int, int],
         account = pwd.getpwuid(owner[0])
     except KeyError:
         refuse("BUILDER_SUDO_CALLER_IDENTITY")
-    if (set(sudo) != expected_keys or sudo["SUDO_UID"] != str(owner[0]) or
-            sudo["SUDO_GID"] != str(owner[1]) or sudo["SUDO_USER"] != account.pw_name or
-            sudo["SUDO_COMMAND"] != expected_command):
+    if set(sudo) != expected_keys:
+        refuse("BUILDER_SUDO_ENVIRONMENT")
+    if (sudo["SUDO_UID"] != str(owner[0]) or
+            sudo["SUDO_GID"] != str(owner[1]) or
+            sudo["SUDO_USER"] != account.pw_name):
         refuse("BUILDER_SUDO_CALLER_IDENTITY")
+    if sudo["SUDO_COMMAND"] != expected_command:
+        refuse("BUILDER_SUDO_COMMAND")
     return {"mode": "AUTHENTICATED_SUDO", "uid": owner[0], "gid": owner[1],
             "user": account.pw_name, "commandSha256": digest(expected_command.encode())}
 

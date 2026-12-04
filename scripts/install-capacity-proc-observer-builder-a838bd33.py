@@ -12,7 +12,7 @@ from typing import Any
 
 INSTALLER = Path(__file__).resolve()
 SOURCE = INSTALLER.with_name("capacity-proc-observer-builder-a838bd33.py")
-SOURCE_SHA256 = "20fb8ca6c52437e6ee869e4d5a1c4dec8441e45fe436deb0fac5df70d56e88dc"
+SOURCE_SHA256 = "2737950fc42035e3f40de7f6052cd5606169306caf68607ce5b6dd88c2e5fe66"
 PREDECESSOR_SHA256 = "a234a141a08397599c263d341bcb9dd448a5e4c5f4d5ef57ae515557dbaf87a1"
 TARGET_BASE = Path("/usr/local")
 TARGET = TARGET_BASE / "libexec/re7online/capacity-proc-observer.py"
