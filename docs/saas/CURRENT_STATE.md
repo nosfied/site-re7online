@@ -128,7 +128,9 @@ consumido como evidência. Seu lifecycle de finalização `2097610f…3d9` perma
 autorizam retirar a worktree. O sucessor `f78f5bc4201e` também permanece `OPEN`
 e já não é necessário à execução produtiva. Ambos são elegíveis somente após
 normalização nominal dos três modos privados, readback físico e consume
-administrativo próprio. A
+administrativo próprio. Os requests preparados, ainda não consumidos, são
+`a87943a1…ccdf` (original) e `59343fbe…2286` (sucessor), cada um com outputRoot
+exclusivo `deploy:deploy 0700`. A
 geração 195D continua `EXPORTED`, instalada inativa e protegida; sua disposição
 exige qualificação e autoridade próprias, pois ainda aparece como candidata no
 release graph final e não herda a closure 95FD.

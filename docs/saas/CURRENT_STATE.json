@@ -252,6 +252,7 @@
         "finalizeLifecycleSha256": "2097610f17330ea92c42933fc9f7434d72191b863f0ee69d293adc78154193d9",
         "state": "OPEN_ADMINISTRATIVE_CONSUME_PENDING_ONE_AUTHORIZED_MODE_NORMALIZATION",
         "eligibleBeforeFinalize": true,
+        "consumeRequestSha256": "a87943a113816c71a19e330bdacba49d912980a204119df70d8ce2f5ead8ccdf",
         "modeDrift": ["scripts/fixed-current-finalization-continuation.py:0600_TO_0644"]
       },
       "successorControlPlane": {
@@ -259,6 +260,7 @@
         "lifecycleSha256": "75ad0596fd7395889e9cc866e69e6f8d11ec57230461826c7d3646b0436bee69",
         "state": "OPEN_ADMINISTRATIVE_CONSUME_PENDING_TWO_AUTHORIZED_MODE_NORMALIZATIONS",
         "eligibleBeforeFinalize": true,
+        "consumeRequestSha256": "59343fbe97044f645e26e64d4d060724bf486b68bb980fd23a62505d2ab82286",
         "modeDrift": [
           "scripts/converta-deploy.py:0600_TO_0644",
           "scripts/fixed-current-finalization-continuation.py:0600_TO_0644"

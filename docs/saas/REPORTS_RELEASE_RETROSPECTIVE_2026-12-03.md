@@ -284,7 +284,8 @@ Ativação, acceptance e finalize estão concluídos. A autoridade V3/request or
 seguinte é a closure administrativa: selar a intenção do builder pelo lifecycle
 canônico; depois obter `AUTHORIZE_ONCE` para seus dois comandos; normalizar apenas
 os três modos privados identificados nos control planes e consumir cada lifecycle
-com request/output exclusivos. A 195D permanece instalada e candidata no release
+com request/output exclusivos. Os requests publicados, mas não consumidos, são
+`a87943a1…ccdf` (original) e `59343fbe…2286` (sucessor). A 195D permanece instalada e candidata no release
 graph, portanto sua retirada exige primeiro uma autoridade nominal que altere essa
 classificação. Nenhuma dessas etapas autoriza retirar release ativa, retorno,
 cache vivo, driver custodiado ou evidência.
