@@ -64,6 +64,9 @@ def install_zero_action_retirement(case):
         artifact for artifact in contract["artifacts"]
         if artifact["class"] not in TEST.generation_fixture.MODULE.DERIVED_CLASSES
     ]
+    runtime_manifest = json.loads(case.runtime_manifest.read_text())
+    if "durablePersistence" in runtime_manifest:
+        contract["durablePersistence"] = runtime_manifest["durablePersistence"]
     TEST.generation_fixture.private_json(fixture.contract, contract)
     prepared = fixture.prepare()
     assert prepared.returncode == 0, (prepared.stdout, prepared.stderr)
@@ -303,6 +306,7 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
         REAL.prepare_real_driver_fixture(case, node)
         case.host = host
         case.pm2 = pm2
+        durable_request = case.enable_durable_persistence()
         retirement_fixture = install_zero_action_retirement(case)
         operational = json.loads(case.retirement.operational_state.read_text())
         operational["observations"]["currentLinks"] = [
@@ -326,10 +330,29 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             dump=case.dump, pm2=pm2)
         driver.preflight()
         driver.activate()
-        cache_paths = install_live_next_image_cache(case)
-        case.acceptance()
+        cache_paths = ([] if scenario == "normal-no-cache"
+                       else install_live_next_image_cache(case))
+        acceptance_materializer, acceptance_request = \
+            case.acceptance_materializer_request()
+        accepted = case.run_acceptance_materializer(
+            acceptance_materializer, acceptance_request)
+        assert accepted.returncode == 0, accepted.stderr
         acceptance = case.transaction / "acceptance.private.txt"
         acceptance_sha256 = sha(acceptance)
+        acceptance_receipt = json.loads(accepted.stdout)
+        assert acceptance_receipt["sha256"] == acceptance_sha256
+        acceptance_value = json.loads(acceptance.read_text())
+        acceptance_request_value = json.loads(acceptance_request.read_text())
+        assert acceptance_request_value["schemaVersion"] == 2
+        assert acceptance_value["schemaVersion"] == 2
+        assert acceptance_value["kind"] == "CONVERTA_FIXED_CURRENT_ACCEPTANCE_V2"
+        assert acceptance_value["decision"] == "ACEITE TÉCNICO PASS"
+        assert len(acceptance_value["requirements"]) == 14
+        awaiting = driver._journal_read()
+        durable_binding = awaiting["binding"]["durablePersistence"]
+        assert awaiting["binding"]["components"] == ["api", "frontend", "worker"]
+        assert durable_binding["request"] == str(durable_request)
+        assert durable_binding["requestSha256"] == sha(durable_request)
         retirement_fixture.pm2_state.write_text(json.dumps(host.pm2_rows(pm2)))
 
         source = case.base / "control-source"
@@ -343,11 +366,45 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             ["git", "-C", str(source), "status", "--porcelain=v1",
              "--untracked-files=all"]), "wrapper_checkout_dirty"
 
-        custody = case.base / ("normal-v2-custody" if scenario == "normal-v2-3of3"
-                               else "recovery-v3-custody")
+        custody_name = {
+            "normal-no-cache": "normal-no-cache-custody",
+            "normal-v2-3of3": "normal-v2-custody",
+            "recovery-v3": "recovery-v3-custody",
+        }[scenario]
+        custody = case.base / custody_name
         custody.mkdir(mode=0o700)
         journal = case.transaction / "transaction.v1.private.json"
-        if scenario == "normal-v2-3of3":
+        if scenario == "normal-no-cache":
+            request, output = normal_materialization_request(
+                case, custody, original_wrapper, original_head)
+            materialized = run([
+                sys.executable, "-B", str(original_materializer),
+                "--request", str(request), "--request-sha256", sha(request)],
+                environment)
+            assert json.loads(materialized.stdout)["sha256"] == sha(output)
+            finalize = json.loads(output.read_text())
+            assert "--runtime-cache-reconciliation" not in finalize["finalizeArgv"]
+            consumed_driver = Path(finalize["driver"])
+            assert consumed_driver != source / "scripts/converta-deploy.py"
+            assert sha(consumed_driver) == finalize["driverSha256"]
+            consumed_execution = Path(
+                finalize["finalizeArgv"][finalize["finalizeArgv"].index(
+                    "--consumed-control-plane-execution") + 1])
+            consumed = json.loads(consumed_execution.read_text())
+            assert consumed["controlCommit"] == original_head
+            completed = run([
+                sys.executable, "-B", str(original_wrapper), "--request", str(output),
+                "--request-sha256", sha(output)], environment, check=False)
+            result = assert_terminal(
+                case, retirement_fixture, original_wrapper, output, environment,
+                completed, "NORMAL_NO_CACHE_PHYSICAL_COMPOSITION_PASS")
+            result.update({
+                "originalControlPlane": original_head,
+                "executedDriver": str(consumed_driver),
+                "executedDriverSha256": sha(consumed_driver),
+                "cacheCreatedAfterActivation": [],
+            })
+        elif scenario == "normal-v2-3of3":
             successor, successor_driver, wrapper, materializer = (
                 commit_successor_control_plane(source, "normal v2 3of3 successor"))
             request, output = normal_materialization_request(
@@ -370,8 +427,9 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             assert report["request"]["sha256"] == sha(output)
             finalize = json.loads(output.read_text())
             argv = finalize["finalizeArgv"]
-            consumed = json.loads(Path(argv[argv.index(
-                "--consumed-control-plane-execution") + 1]).read_text())
+            consumed_execution = Path(argv[argv.index(
+                "--consumed-control-plane-execution") + 1])
+            consumed = json.loads(consumed_execution.read_text())
             assert consumed["controlCommit"] == original_head
             assert finalize["driver"] == str(successor_driver)
             assert "--runtime-cache-reconciliation" in argv
@@ -480,6 +538,21 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                 "cacheCreatedAfterActivation": [str(path) for path in cache_paths],
                 "dumpPreservedThroughDenial": dump_before_failure,
             })
+        result.update({
+            "acceptanceFormat": "CONVERTA_FIXED_CURRENT_ACCEPTANCE_V2",
+            "acceptanceSchemaVersion": acceptance_value["schemaVersion"],
+            "acceptanceSha256": acceptance_sha256,
+            "acceptanceMaterializer": str(acceptance_materializer),
+            "acceptanceMaterializerSha256": sha(acceptance_materializer),
+            "acceptanceRequestSha256": sha(acceptance_request),
+            "acceptanceEvidenceScope": "isolated-deploy-lifecycle",
+            "acceptanceAuthorityClass":
+                "ISOLATED_STRUCTURAL_PROOF_NOT_PRODUCTIVE_ACCEPTANCE",
+            "durablePersistenceRequest": str(durable_request),
+            "durablePersistenceRequestSha256": sha(durable_request),
+            "consumedControlPlaneExecution": str(consumed_execution),
+            "consumedControlPlaneExecutionSha256": sha(consumed_execution),
+        })
         print(json.dumps(result, sort_keys=True, separators=(",", ":")))
     finally:
         REAL.pm2_cli(pm2, environment, "delete", "all", check=False)
@@ -496,7 +569,8 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--pm2", type=Path, required=True)
     parser.add_argument("--node", type=Path, required=True)
-    parser.add_argument("--scenario", choices=("normal-v2-3of3", "recovery-v3"),
+    parser.add_argument("--scenario", choices=(
+        "normal-no-cache", "normal-v2-3of3", "recovery-v3"),
                         required=True)
     parser.add_argument("--inside-namespace", action="store_true")
     args = parser.parse_args()
