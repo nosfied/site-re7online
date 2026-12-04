@@ -149,6 +149,9 @@ RUNTIME_CACHE_41D_LOCK_SHA256 = "235780dd913299a349c61ba55cb0006818de9743cd47418
 RUNTIME_CACHE_RECONCILIATION_KIND_V2 = (
     "FIXED_CURRENT_RUNTIME_CACHE_FINALIZE_RECONCILIATION_V2"
 )
+RUNTIME_CACHE_RECONCILIATION_KIND_V3 = (
+    "FIXED_CURRENT_FAILED_RUNTIME_CACHE_FINALIZE_RECONCILIATION_V3"
+)
 RUNTIME_CACHE_POLICY_V2 = "NEXT_IMAGE_CACHE_V1"
 STATES = {
     "PREFLIGHT_PASS", "ACTIVATING", "AWAITING_ACCEPTANCE", "FINALIZING",
@@ -992,6 +995,8 @@ class Driver:
         kind = value.get("kind")
         if kind == RUNTIME_CACHE_RECONCILIATION_KIND_V2:
             journal_authority = "acceptanceJournal"
+        elif kind == RUNTIME_CACHE_RECONCILIATION_KIND_V3:
+            journal_authority = "negativeJournal"
         else:
             journal_authority = ("acceptanceJournal" if self.inputs.release ==
                                  RUNTIME_CACHE_ED74_RELEASE else "negativeJournal")
@@ -1002,9 +1007,16 @@ class Driver:
                     "lockSha256", "cacheEntries"}
         if kind == RUNTIME_CACHE_RECONCILIATION_KIND_V2:
             required |= {"cachePolicy", "runtimeManifestSha256"}
+        if kind == RUNTIME_CACHE_RECONCILIATION_KIND_V3:
+            required |= {
+                "cachePolicy", "runtimeManifestSha256", "controlPlaneTree",
+                "consumedControlPlaneExecutionSha256", "originalDriverSha256",
+                "priorRequest", "priorEvidence",
+            }
         if (set(value) != required or value.get("schemaVersion") != 1 or
                 kind not in {RUNTIME_CACHE_RECONCILIATION_KIND,
-                             RUNTIME_CACHE_RECONCILIATION_KIND_V2}):
+                             RUNTIME_CACHE_RECONCILIATION_KIND_V2,
+                             RUNTIME_CACHE_RECONCILIATION_KIND_V3}):
             deny("runtime_cache_reconciliation_schema")
         return value
 
@@ -1419,6 +1431,9 @@ class Driver:
         if value.get("kind") == RUNTIME_CACHE_RECONCILIATION_KIND_V2:
             return self._runtime_cache_reconciliation_v2(
                 value, index_sha256, manifest_sha256, observed_extras, journal)
+        if value.get("kind") == RUNTIME_CACHE_RECONCILIATION_KIND_V3:
+            return self._runtime_cache_reconciliation_v3(
+                value, index_sha256, manifest_sha256, observed_extras, journal)
         profiles = {
             RUNTIME_CACHE_36B_RELEASE: {
                 "target": RUNTIME_CACHE_36B_TARGET,
@@ -1638,7 +1653,7 @@ class Driver:
         the authenticated deployment journal.  Its policy remains closed to the
         API+frontend profile and the Next image-cache subtree.
         """
-        if (self.inputs.components != COMPONENTS or
+        if (self.inputs.components not in {COMPONENTS, THREE_COMPONENTS} or
                 value.get("cachePolicy") != RUNTIME_CACHE_POLICY_V2 or
                 self.inputs.retirement is None):
             deny("runtime_cache_reconciliation_scope")
@@ -1705,6 +1720,125 @@ class Driver:
             if (stat.S_ISLNK(info.st_mode) or
                     (item.get("type") == "file" and info.st_nlink != 1)):
                 deny("runtime_cache_reconciliation_entry")
+        self._validate_next_image_cache_entries(value.get("cacheEntries"), observed_extras)
+        return value
+
+    def _runtime_cache_reconciliation_v3(
+            self, value: dict[str, Any], index_sha256: str, manifest_sha256: str,
+            observed_extras: dict[str, dict[str, Any]], journal: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Validate a pre-save cache denial without rewriting consumed authority."""
+        if (self.inputs.components not in {COMPONENTS, THREE_COMPONENTS} or
+                value.get("cachePolicy") != RUNTIME_CACHE_POLICY_V2 or
+                self.inputs.retirement is None or
+                self.inputs.consumed_control_plane_execution is None or
+                self.inputs.control_plane_tree is None):
+            deny("runtime_cache_failed_scope")
+        expected = {
+            "releaseId": self.inputs.release,
+            "targetCommit": self.inputs.target,
+            "transactionRoot": str(self.inputs.transaction_root),
+            "indexSha256": index_sha256,
+            "manifestSha256": manifest_sha256,
+            "runtimeManifestSha256": self.inputs.runtime_manifest_sha256,
+            "retirementIntentSha256": self.inputs.retirement.intent_sha256,
+            "acceptanceSha256": digest(self.acceptance),
+            "lockSha256": digest(self.lock),
+            "originalControlPlane": self.inputs.control_plane,
+            "controlPlaneTree": self.inputs.control_plane_tree,
+            "consumedControlPlaneExecutionSha256":
+                self.inputs.consumed_control_plane_execution.authority_sha256,
+        }
+        if (any(value.get(key) != expected_value
+                for key, expected_value in expected.items()) or
+                not SHA40.fullmatch(str(value.get("continuationControlPlane", ""))) or
+                not SHA256.fullmatch(str(value.get("continuationDriverSha256", ""))) or
+                not SHA256.fullmatch(str(value.get("originalDriverSha256", "")))):
+            deny("runtime_cache_failed_binding")
+
+        negative = value.get("negativeJournal")
+        if (not isinstance(negative, dict) or set(negative) != {"path", "sha256"} or
+                not isinstance(negative.get("path"), str) or
+                not Path(negative["path"]).is_absolute() or
+                not SHA256.fullmatch(str(negative.get("sha256", "")))):
+            deny("runtime_cache_failed_journal")
+        negative_raw, negative_info = stable_regular_bytes(
+            Path(negative["path"]), required_mode=0o600)
+        if ((negative_info.st_uid, negative_info.st_gid) !=
+                (os.geteuid(), os.getegid()) or
+                hashlib.sha256(negative_raw).hexdigest() != negative["sha256"]):
+            deny("runtime_cache_failed_journal")
+        negative_journal = json_object(negative_raw, Path(negative["path"]).name)
+        if (negative_journal.get("state") != "FAILED" or
+                negative_journal.get("recoveryAction") != "finalize" or
+                negative_journal.get("saveCount") != 0 or
+                negative_journal.get("deployedMarkerCreated") is not False or
+                negative_journal.get("binding") != journal.get("binding") or
+                negative_journal.get("lockDigest") != value["lockSha256"] or
+                journal.get("state") not in {"FAILED", "FINALIZING"} or
+                (journal.get("state") == "FAILED" and
+                 journal.get("recoveryAction") != "finalize") or
+                journal.get("saveCount") not in {0, 1} or
+                journal.get("binding") != negative_journal.get("binding") or
+                journal.get("lockDigest") != value["lockSha256"]):
+            deny("runtime_cache_failed_state")
+
+        consumed = self.inputs.consumed_control_plane_execution
+        execution_raw, execution_info = stable_regular_bytes(
+            consumed.authority, required_mode=0o600)
+        if ((execution_info.st_uid, execution_info.st_gid) !=
+                (os.geteuid(), os.getegid()) or
+                hashlib.sha256(execution_raw).hexdigest() != consumed.authority_sha256):
+            deny("runtime_cache_failed_consumed_execution")
+        execution = json_object(execution_raw, consumed.authority.name)
+        driver_binding = execution.get("driver")
+        if (not isinstance(driver_binding, dict) or
+                driver_binding.get("sha256") != value["originalDriverSha256"]):
+            deny("runtime_cache_failed_consumed_execution")
+
+        prior_binding = value.get("priorRequest")
+        if (not isinstance(prior_binding, dict) or
+                set(prior_binding) != {"path", "sha256"} or
+                not isinstance(prior_binding.get("path"), str) or
+                not Path(prior_binding["path"]).is_absolute() or
+                not SHA256.fullmatch(str(prior_binding.get("sha256", "")))):
+            deny("runtime_cache_failed_prior")
+        prior_raw, prior_info = stable_regular_bytes(
+            Path(prior_binding["path"]), required_mode=0o600)
+        if ((prior_info.st_uid, prior_info.st_gid) != (os.geteuid(), os.getegid()) or
+                hashlib.sha256(prior_raw).hexdigest() != prior_binding["sha256"]):
+            deny("runtime_cache_failed_prior")
+        prior = json_object(prior_raw, Path(prior_binding["path"]).name)
+        if (prior.get("action") != "finalize" or
+                prior.get("driverSha256") != value["originalDriverSha256"] or
+                prior.get("transactionRoot") != str(self.inputs.transaction_root) or
+                prior.get("lockPath") != str(self.lock) or
+                not isinstance(prior.get("finalizeArgv"), list) or
+                "--runtime-cache-reconciliation" in prior["finalizeArgv"] or
+                "--runtime-cache-reconciliation-sha256" in prior["finalizeArgv"]):
+            deny("runtime_cache_failed_prior")
+
+        evidence = value.get("priorEvidence")
+        if not isinstance(evidence, dict) or set(evidence) != {"stdout", "stderr", "exit"}:
+            deny("runtime_cache_failed_evidence")
+        observed_evidence: dict[str, bytes] = {}
+        for name, authority in evidence.items():
+            if (not isinstance(authority, dict) or
+                    set(authority) != {"path", "sha256"} or
+                    not isinstance(authority.get("path"), str) or
+                    not Path(authority["path"]).is_absolute() or
+                    not SHA256.fullmatch(str(authority.get("sha256", "")))):
+                deny("runtime_cache_failed_evidence")
+            raw, info = stable_regular_bytes(Path(authority["path"]), required_mode=0o600)
+            if ((info.st_uid, info.st_gid) != (os.geteuid(), os.getegid()) or
+                    hashlib.sha256(raw).hexdigest() != authority["sha256"]):
+                deny("runtime_cache_failed_evidence")
+            observed_evidence[name] = raw
+        if (observed_evidence["stderr"] !=
+                b"DEPLOY_DENY:runtime_cache_reconciliation_binding\n" or
+                observed_evidence["exit"] != b"2\n"):
+            deny("runtime_cache_failed_evidence")
+
         self._validate_next_image_cache_entries(value.get("cacheEntries"), observed_extras)
         return value
 

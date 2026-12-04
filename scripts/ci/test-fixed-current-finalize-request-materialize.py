@@ -388,8 +388,7 @@ class FixedCurrentFinalizeRequestMaterializerTests(unittest.TestCase):
 
     def test_reusable_initial_cache_materializer_wrapper_driver_chain(self) -> None:
         fixture = ProducerFixture(
-            self, "api_frontend",
-            live_read_state=True, consumed_control_plane=True)
+            self, "api_frontend_worker", consumed_control_plane=True)
         try:
             cache_output, journal_output = fixture.prepare_initial_runtime_cache()
             loaded = producer.load_request(fixture.input, digest(fixture.input))
@@ -456,6 +455,7 @@ class FixedCurrentFinalizeRequestMaterializerTests(unittest.TestCase):
 
             try:
                 with patch.object(deploy_tests.deploy, "__file__", str(fixture.driver)), \
+                        patch.object(continuation, "__file__", str(fixture.wrapper)), \
                         patch.object(continuation, "RELEASES_ROOT", fixture.deploy.releases):
                     self.assertEqual(continuation.run(request, lock_fd, runner=real_driver), 0)
                     continuation.release_terminal_lock(request, lock_fd)
@@ -471,6 +471,180 @@ class FixedCurrentFinalizeRequestMaterializerTests(unittest.TestCase):
             self.assertTrue((fixture.deploy.releases / fixture.deploy.candidate /
                              "DEPLOYED").exists())
             self.assertFalse(fixture.deploy.lock.exists())
+        finally:
+            fixture.close()
+
+    def test_three_component_initial_cache_uses_reusable_v2_contract(self) -> None:
+        fixture = ProducerFixture(
+            self, "api_frontend_worker", consumed_control_plane=True)
+        try:
+            cache_output, journal_output = fixture.prepare_initial_runtime_cache()
+            loaded = producer.load_request(fixture.input, digest(fixture.input))
+            with patch.object(producer, "RELEASES_ROOT", fixture.deploy.releases):
+                result = producer.publish_initial_cache_finalize(loaded)
+            self.assertEqual(result["result"],
+                             "FIXED_CURRENT_FINALIZE_REQUEST_MATERIALIZED")
+            manifest = json.loads(cache_output.read_text())
+            self.assertEqual(manifest["kind"],
+                             "FIXED_CURRENT_RUNTIME_CACHE_FINALIZE_RECONCILIATION_V2")
+            self.assertEqual(manifest["acceptanceJournal"]["sha256"],
+                             digest(journal_output))
+            with patch.object(continuation, "RELEASES_ROOT", fixture.deploy.releases):
+                request = continuation.load_request(fixture.output, digest(fixture.output))
+            self.assertEqual(request["finalizeArgv"][
+                request["finalizeArgv"].index("--components") + 1],
+                "api,frontend,worker")
+        finally:
+            fixture.close()
+
+    def test_consumed_three_component_cache_denial_continues_once(self) -> None:
+        fixture = ProducerFixture(
+            self, "api_frontend_worker", consumed_control_plane=True)
+        try:
+            normal = producer.derive(producer.load_request(
+                fixture.input, digest(fixture.input)))
+            private_json(fixture.output, normal)
+            prior = fixture.custody / "prior-normal-finalize.private.json"
+            prior.write_bytes(fixture.output.read_bytes()); prior.chmod(0o600)
+
+            release_root = fixture.deploy.releases / fixture.deploy.candidate
+            (release_root / "index.sha256").chmod(0o644)
+            (release_root / "manifest.json").chmod(0o644)
+            cache = release_root / "frontend-runtime/.next/cache"
+            leaf_dir = cache / "images" / "RuntimeCacheKey95FD12345678901234567890"
+            leaf_dir.mkdir(parents=True)
+            for directory in (cache, cache / "images", leaf_dir):
+                directory.chmod(0o755)
+            leaf = leaf_dir / "14400.runtime-cache-after-activation.webp"
+            leaf.write_bytes(b"runtime-cache-after-activation"); leaf.chmod(0o644)
+
+            journal_path = fixture.deploy.transaction / "transaction.v1.private.json"
+            journal = json.loads(journal_path.read_text())
+            journal.update(state="FAILED", recoveryAction="finalize", saveCount=0,
+                           deployedMarkerCreated=False,
+                           failure="runtime_cache_reconciliation_binding")
+            private_json(journal_path, journal)
+            for name, content in (
+                ("stdout", ""),
+                ("stderr", "DEPLOY_DENY:runtime_cache_reconciliation_binding\n"),
+                ("exit", "2\n"),
+            ):
+                path = fixture.deploy.transaction / (
+                    f"fixed-current-finalize-continuation.{name}.private.txt")
+                path.write_text(content); path.chmod(0o600)
+
+            fixture.driver.write_text(
+                fixture.driver.read_text() + "\n# failed cache continuation successor\n")
+            subprocess.run(["git", "-C", str(fixture.repo), "add",
+                            "scripts/converta-deploy.py"], check=True)
+            subprocess.run([
+                "git", "-C", str(fixture.repo), "-c", "user.name=Fixture",
+                "-c", "user.email=fixture@example.invalid", "commit", "-qm",
+                "failed cache continuation successor",
+            ], check=True)
+
+            cache_output = fixture.custody / "failed-cache-v3.private.json"
+            negative_output = fixture.custody / "failed-journal.private.json"
+            successor_request = fixture.custody / "failed-cache-continuation.private.json"
+            fixture.output = successor_request
+            fixture.value = {
+                "schemaVersion": 1,
+                "action": "materialize_consumed_control_plane_cache_finalize_continuation",
+                "transactionRoot": str(fixture.deploy.transaction),
+                "transactionJournal": str(journal_path),
+                "transactionJournalSha256": digest(journal_path),
+                "priorRequest": str(prior), "priorRequestSha256": digest(prior),
+                "acceptance": str(fixture.deploy.transaction / "acceptance.private.txt"),
+                "acceptanceSha256": digest(
+                    fixture.deploy.transaction / "acceptance.private.txt"),
+                "lockPath": str(fixture.deploy.lock),
+                "lockSha256": digest(fixture.deploy.lock),
+                "driver": str(fixture.driver), "driverSha256": digest(fixture.driver),
+                "wrapper": str(fixture.wrapper), "wrapperSha256": digest(fixture.wrapper),
+                "cacheManifestOutput": str(cache_output),
+                "negativeJournalOutput": str(negative_output),
+                "finalizeRequestOutput": str(successor_request),
+            }
+            private_json(fixture.input, fixture.value)
+            with patch.object(producer, "RELEASES_ROOT", fixture.deploy.releases):
+                result = producer.publish_consumed_cache_finalize_continuation(
+                    producer.load_request(fixture.input, digest(fixture.input)))
+            self.assertEqual(result["result"],
+                             "CONSUMED_CONTROL_PLANE_CACHE_FINALIZE_CONTINUATION_MATERIALIZED")
+            self.assertEqual(negative_output.read_bytes(), journal_path.read_bytes())
+            manifest = json.loads(cache_output.read_text())
+            self.assertEqual(manifest["kind"],
+                             "FIXED_CURRENT_FAILED_RUNTIME_CACHE_FINALIZE_RECONCILIATION_V3")
+            self.assertEqual(manifest["originalDriverSha256"], normal["driverSha256"])
+            with patch.object(continuation, "__file__", str(fixture.wrapper)), \
+                    patch.object(continuation, "RELEASES_ROOT", fixture.deploy.releases):
+                request = continuation.load_request(successor_request,
+                                                    digest(successor_request))
+
+            stderr_path = fixture.deploy.transaction / (
+                "fixed-current-finalize-continuation.stderr.private.txt")
+            stderr_path.write_text("DEPLOY_DENY:unrelated_failure\n"); stderr_path.chmod(0o600)
+            with patch.object(continuation, "__file__", str(fixture.wrapper)), \
+                    patch.object(continuation, "RELEASES_ROOT", fixture.deploy.releases), \
+                    self.assertRaises(continuation.Denied):
+                continuation.load_request(successor_request, digest(successor_request))
+            stderr_path.write_text(
+                "DEPLOY_DENY:runtime_cache_reconciliation_binding\n")
+            stderr_path.chmod(0o600)
+            outside = release_root / "frontend-runtime/.next/cache/outside.txt"
+            outside.write_text("outside\n"); outside.chmod(0o644)
+            with patch.object(continuation, "__file__", str(fixture.wrapper)), \
+                    patch.object(continuation, "RELEASES_ROOT", fixture.deploy.releases), \
+                    self.assertRaises(continuation.Denied):
+                continuation.load_request(successor_request, digest(successor_request))
+            outside.unlink()
+            with patch.object(continuation, "__file__", str(fixture.wrapper)), \
+                    patch.object(continuation, "RELEASES_ROOT", fixture.deploy.releases):
+                request = continuation.load_request(successor_request,
+                                                    digest(successor_request))
+
+            fixture.deploy.host.control_plane = fixture.head()
+            class SuccessorFixtureDriver(deploy_tests.deploy.Driver):
+                def _ticks(self, pid: int) -> int:
+                    return pid * 100
+            save_before = fixture.deploy.host.save_calls
+            lock_fd = continuation.acquire_lock(fixture.deploy.lock)
+
+            def real_driver(argv, **kwargs):
+                previous = os.environ.get(continuation.LOCK_ENV)
+                os.environ[continuation.LOCK_ENV] = kwargs["env"][continuation.LOCK_ENV]
+                try:
+                    with patch.object(sys, "argv", [argv[2], *argv[3:]]):
+                        command, parsed_inputs = deploy_tests.deploy.parse()
+                    self.assertEqual(command, "finalize")
+                    fixture.deploy.driver = SuccessorFixtureDriver(
+                        parsed_inputs, host=fixture.deploy.host, repo=fixture.repo,
+                        releases=fixture.deploy.releases, stable=fixture.deploy.stable,
+                        lock=fixture.deploy.lock, dump=fixture.deploy.dump,
+                        pm2=fixture.deploy.pm2, clock=lambda: 1234567890.0)
+                    fixture.deploy.driver.finalize()
+                finally:
+                    if previous is None:
+                        os.environ.pop(continuation.LOCK_ENV, None)
+                    else:
+                        os.environ[continuation.LOCK_ENV] = previous
+                return subprocess.CompletedProcess(argv, 0)
+
+            try:
+                with patch.object(deploy_tests.deploy, "__file__", str(fixture.driver)), \
+                        patch.object(continuation, "__file__", str(fixture.wrapper)), \
+                        patch.object(continuation, "RELEASES_ROOT", fixture.deploy.releases):
+                    self.assertEqual(continuation.run(request, lock_fd,
+                                                      runner=real_driver), 0)
+                    continuation.release_terminal_lock(request, lock_fd)
+            finally:
+                fcntl.flock(lock_fd, fcntl.LOCK_UN); os.close(lock_fd)
+            final = fixture.deploy.driver._journal_read()
+            self.assertEqual(final["saveCount"], 1)
+            self.assertEqual(fixture.deploy.host.save_calls, save_before + 1)
+            self.assertTrue((release_root / "DEPLOYED").exists())
+            self.assertFalse(fixture.deploy.lock.exists())
+            self.assertEqual(fixture.run().returncode, 2)
         finally:
             fixture.close()
 

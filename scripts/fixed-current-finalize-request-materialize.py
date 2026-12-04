@@ -28,6 +28,7 @@ PROFILES = (["api"], ["api", "frontend"], ["worker"], ["api", "worker"],
             ["api", "frontend", "worker"])
 RUNTIME_CACHE_KIND = "FIXED_CURRENT_RUNTIME_CACHE_FINALIZE_RECONCILIATION_V1"
 RUNTIME_CACHE_KIND_V2 = "FIXED_CURRENT_RUNTIME_CACHE_FINALIZE_RECONCILIATION_V2"
+RUNTIME_CACHE_KIND_V3 = "FIXED_CURRENT_FAILED_RUNTIME_CACHE_FINALIZE_RECONCILIATION_V3"
 RUNTIME_CACHE_POLICY_V2 = "NEXT_IMAGE_CACHE_V1"
 RELEASES_ROOT = Path("/opt/re7online/releases")
 META_DBFIRST_RELEASE = "immutable-41d70b53-external-20261118T214122Z"
@@ -135,6 +136,27 @@ def absolute(value: Any, predicate: str) -> Path:
 def load_request(path: Path, expected: str) -> dict[str, Any]:
     raw = bound_regular(path, expected, modes={0o600})
     value = json_object(raw, path.name)
+    if value.get("action") == "materialize_consumed_control_plane_cache_finalize_continuation":
+        required = {
+            "schemaVersion", "action", "transactionRoot", "transactionJournal",
+            "transactionJournalSha256", "priorRequest", "priorRequestSha256",
+            "acceptance", "acceptanceSha256", "lockPath", "lockSha256",
+            "driver", "driverSha256", "wrapper", "wrapperSha256",
+            "cacheManifestOutput", "negativeJournalOutput", "finalizeRequestOutput",
+        }
+        if set(value) != required or value.get("schemaVersion") != 1:
+            raise Denied("consumed_cache_continuation_request_schema")
+        for name in ("transactionRoot", "transactionJournal", "priorRequest",
+                     "acceptance", "lockPath", "driver", "wrapper",
+                     "cacheManifestOutput", "negativeJournalOutput",
+                     "finalizeRequestOutput"):
+            absolute(value.get(name), f"consumed_cache_continuation_request_path:{name}")
+        for name in ("transactionJournalSha256", "priorRequestSha256",
+                     "acceptanceSha256", "lockSha256", "driverSha256",
+                     "wrapperSha256"):
+            if not SHA256.fullmatch(str(value.get(name, ""))):
+                raise Denied(f"consumed_cache_continuation_request_sha256:{name}")
+        return value
     if value.get("action") == "materialize_consumed_control_plane_finalize_continuation":
         required = {
             "schemaVersion", "action", "transactionRoot", "transactionJournal",
@@ -788,7 +810,8 @@ def derive_initial_cache_manifest(
     bound_regular(lock, request["lockSha256"], modes={0o600})
     binding = journal.get("binding")
     if (not isinstance(binding, dict) or
-            binding.get("components") != ["api", "frontend"] or
+            binding.get("components") not in (
+                ["api", "frontend"], ["api", "frontend", "worker"]) or
             journal.get("state") != "AWAITING_ACCEPTANCE" or
             journal.get("saveCount") != 0 or
             journal.get("deployedMarkerCreated") is not False or
@@ -1284,6 +1307,216 @@ def derive_consumed_driver_finalize_continuation(
     }
 
 
+def derive_consumed_cache_finalize_continuation(
+        request: dict[str, Any]
+) -> tuple[bytes, dict[str, Any], dict[str, Any]]:
+    """Bind a pre-save cache denial to the consumed original and successor.
+
+    This is deliberately separate from the historical V1 recovery profiles and
+    from the normal V2 route.  The original consumed execution remains immutable;
+    only an authenticated successor driver may add the sealed cache authority.
+    """
+    root = Path(request["transactionRoot"])
+    authenticate_root(root)
+    journal_path = Path(request["transactionJournal"])
+    acceptance_path = Path(request["acceptance"])
+    lock_path = Path(request["lockPath"])
+    if (journal_path != root / "transaction.v1.private.json" or
+            acceptance_path != root / "acceptance.private.txt"):
+        raise Denied("consumed_cache_transaction_paths")
+    journal_raw = bound_regular(
+        journal_path, request["transactionJournalSha256"], modes={0o600})
+    journal = json_object(journal_raw, journal_path.name)
+    binding = journal.get("binding")
+    if (not isinstance(binding, dict) or
+            binding.get("components") not in (
+                ["api", "frontend"], ["api", "frontend", "worker"]) or
+            journal.get("state") != "FAILED" or
+            journal.get("recoveryAction") != "finalize" or
+            journal.get("saveCount") != 0 or
+            journal.get("deployedMarkerCreated") is not False or
+            journal.get("lockDigest") != request["lockSha256"] or
+            binding.get("transactionRoot") != str(root) or
+            "consumedControlPlaneExecution" not in binding or
+            not SHA40.fullmatch(str(binding.get("controlPlaneTree", "")))):
+        raise Denied("consumed_cache_journal_state")
+    bound_regular(lock_path, request["lockSha256"], modes={0o600})
+    acceptance_raw = bound_regular(
+        acceptance_path, request["acceptanceSha256"], modes={0o600})
+    runtime_path = absolute(binding.get("runtimeManifest"),
+                            "consumed_cache_runtime_manifest")
+    runtime_sha = str(binding.get("runtimeManifestSha256", ""))
+    runtime = json_object(
+        bound_regular(runtime_path, runtime_sha, modes={0o600}), runtime_path.name)
+    validate_acceptance_authority(
+        acceptance_path, acceptance_raw, binding, root, runtime)
+
+    prior_path = Path(request["priorRequest"])
+    prior = json_object(bound_regular(
+        prior_path, request["priorRequestSha256"], modes={0o600}), prior_path.name)
+    expected_prior = {
+        "schemaVersion", "action", "lockPath", "transactionRoot", "driver",
+        "driverSha256", "wrapper", "wrapperSha256", "wrapperControlPlane",
+        "finalizeArgv",
+    }
+    original = prior.get("finalizeArgv")
+    if (set(prior) != expected_prior or prior.get("schemaVersion") != 1 or
+            prior.get("action") != "finalize" or
+            prior.get("transactionRoot") != str(root) or
+            prior.get("lockPath") != str(lock_path) or
+            not isinstance(original, list) or len(original) < 5 or
+            original[:4] != ["/usr/bin/python3", "-B", prior["driver"], "finalize"] or
+            "--runtime-cache-reconciliation" in original or
+            "--runtime-cache-reconciliation-sha256" in original):
+        raise Denied("consumed_cache_prior_request")
+    expected_scope = {
+        "--release": binding.get("release"),
+        "--target": binding.get("target"),
+        "--control-plane": binding.get("controlPlane"),
+        "--control-plane-tree": binding.get("controlPlaneTree"),
+        "--components": ",".join(binding.get("components", [])),
+        "--runtime-manifest": str(runtime_path),
+        "--runtime-manifest-sha256": runtime_sha,
+        "--transaction-root": str(root),
+    }
+    if any(continuation_argument(original, flag) != value
+           for flag, value in expected_scope.items()):
+        raise Denied("consumed_cache_prior_scope")
+    consumed_path, consumed = consumed_control_plane_execution(
+        binding["consumedControlPlaneExecution"], binding["controlPlaneTree"],
+        control_plane=binding["controlPlane"], runtime_manifest=runtime_path,
+        runtime_manifest_sha256=runtime_sha, transaction_root=root)
+    original_driver = consumed["driver"]
+    if (prior.get("driver") != original_driver.get("path") or
+            prior.get("driverSha256") != original_driver.get("sha256") or
+            continuation_argument(original, "--consumed-control-plane-execution") !=
+            str(consumed_path) or
+            continuation_argument(original,
+                                  "--consumed-control-plane-execution-sha256") !=
+            binding["consumedControlPlaneExecution"]["authoritySha256"]):
+        raise Denied("consumed_cache_original_driver")
+
+    evidence: dict[str, dict[str, str]] = {}
+    for name in ("stdout", "stderr", "exit"):
+        path = root / f"fixed-current-finalize-continuation.{name}.private.txt"
+        raw, _ = stable_regular(path, modes={0o600})
+        evidence[name] = {"path": str(path), "sha256": sha256(raw)}
+    stderr = bound_regular(Path(evidence["stderr"]["path"]),
+                           evidence["stderr"]["sha256"], modes={0o600})
+    exit_raw = bound_regular(Path(evidence["exit"]["path"]),
+                            evidence["exit"]["sha256"], modes={0o600})
+    if (stderr != b"DEPLOY_DENY:runtime_cache_reconciliation_binding\n" or
+            exit_raw != b"2\n"):
+        raise Denied("consumed_cache_failure_evidence")
+
+    driver = Path(request["driver"])
+    wrapper = Path(request["wrapper"])
+    bound_regular(driver, request["driverSha256"], modes={0o500, 0o600})
+    bound_regular(wrapper, request["wrapperSha256"], modes={0o500, 0o600})
+    head_result = subprocess.run(
+        ["git", "-C", str(driver.parent.parent), "rev-parse", "HEAD"],
+        capture_output=True, text=True, check=False)
+    successor = head_result.stdout.strip()
+    if (head_result.returncode or not SHA40.fullmatch(successor) or
+            successor == binding["controlPlane"] or
+            request["driverSha256"] == original_driver["sha256"]):
+        raise Denied("consumed_cache_successor")
+    authenticate_checkout(driver, request["driverSha256"], wrapper,
+                          request["wrapperSha256"], successor)
+
+    release = str(binding.get("release", ""))
+    release_root = RELEASES_ROOT / release
+    index_raw, _ = stable_regular(release_root / "index.sha256", modes={0o644})
+    manifest_raw, _ = stable_regular(release_root / "manifest.json", modes={0o644})
+    retirement = binding.get("generationRetirement")
+    if (not isinstance(retirement, dict) or
+            not SHA256.fullmatch(str(retirement.get("intentSha256", "")))):
+        raise Denied("consumed_cache_retirement")
+    negative_output = Path(request["negativeJournalOutput"])
+    cache_output = Path(request["cacheManifestOutput"])
+    request_output = Path(request["finalizeRequestOutput"])
+    if (len({negative_output, cache_output, request_output}) != 3 or
+            len({negative_output.parent, cache_output.parent,
+                 request_output.parent}) != 1):
+        raise Denied("consumed_cache_output_scope")
+    cache = {
+        "schemaVersion": 1,
+        "kind": RUNTIME_CACHE_KIND_V3,
+        "cachePolicy": RUNTIME_CACHE_POLICY_V2,
+        "releaseId": release,
+        "targetCommit": binding["target"],
+        "transactionRoot": str(root),
+        "indexSha256": sha256(index_raw),
+        "manifestSha256": sha256(manifest_raw),
+        "runtimeManifestSha256": runtime_sha,
+        "retirementIntentSha256": retirement["intentSha256"],
+        "originalControlPlane": binding["controlPlane"],
+        "controlPlaneTree": binding["controlPlaneTree"],
+        "consumedControlPlaneExecutionSha256":
+            binding["consumedControlPlaneExecution"]["authoritySha256"],
+        "originalDriverSha256": original_driver["sha256"],
+        "continuationControlPlane": successor,
+        "continuationDriverSha256": request["driverSha256"],
+        "negativeJournal": {
+            "path": str(negative_output),
+            "sha256": request["transactionJournalSha256"],
+        },
+        "priorRequest": {
+            "path": str(prior_path), "sha256": request["priorRequestSha256"],
+        },
+        "priorEvidence": evidence,
+        "acceptanceSha256": request["acceptanceSha256"],
+        "lockSha256": request["lockSha256"],
+        "cacheEntries": next_image_cache_inventory(
+            release, sha256(index_raw), sha256(manifest_raw)),
+    }
+    cache_raw = (json.dumps(cache, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    argv = list(original)
+    argv[2] = str(driver)
+    argv.extend([
+        "--runtime-cache-reconciliation", str(cache_output),
+        "--runtime-cache-reconciliation-sha256", sha256(cache_raw),
+    ])
+    outputs = {
+        name: str(root /
+                  f"fixed-current-finalize-continuation-attempt-02.{name}.private.txt")
+        for name in ("stdout", "stderr", "exit")
+    }
+    next_request = {
+        "schemaVersion": 1, "action": "finalize_continuation",
+        "attemptOrdinal": 2, "lockPath": str(lock_path),
+        "transactionRoot": str(root), "driver": str(driver),
+        "driverSha256": request["driverSha256"], "wrapper": str(wrapper),
+        "wrapperSha256": request["wrapperSha256"],
+        "wrapperControlPlane": successor, "finalizeArgv": argv,
+        "evidenceOutputs": outputs,
+        "recovery": {
+            "priorRequest": str(prior_path),
+            "priorRequestSha256": request["priorRequestSha256"],
+            "negativeJournal": str(journal_path),
+            "negativeJournalSha256": request["transactionJournalSha256"],
+            "priorEvidence": evidence,
+        },
+    }
+    return journal_raw, cache, next_request
+
+
+def publish_consumed_cache_finalize_continuation(
+        request: dict[str, Any]
+) -> dict[str, Any]:
+    journal_raw, cache, next_request = derive_consumed_cache_finalize_continuation(request)
+    journal_receipt = publish_raw(Path(request["negativeJournalOutput"]), journal_raw)
+    cache_receipt = publish(
+        {"finalizeRequestOutput": request["cacheManifestOutput"]}, cache)
+    request_receipt = publish(request, next_request)
+    return {
+        "result": "CONSUMED_CONTROL_PLANE_CACHE_FINALIZE_CONTINUATION_MATERIALIZED",
+        "request": request_receipt,
+        "cacheReconciliation": cache_receipt,
+        "negativeJournalAuthority": journal_receipt,
+    }
+
+
 def publish_failed_finalize_continuation(request: dict[str, Any]) -> dict[str, Any]:
     cache, next_request = derive_failed_finalize_continuation(request)
     journal_receipt = None
@@ -1312,7 +1545,10 @@ def main() -> int:
     args = parser.parse_args()
     try:
         request = load_request(args.request, args.request_sha256)
-        receipt = (publish(
+        receipt = (publish_consumed_cache_finalize_continuation(request)
+                   if request["action"] ==
+                   "materialize_consumed_control_plane_cache_finalize_continuation"
+                   else publish(
                        request, derive_consumed_driver_finalize_continuation(request))
                    if request["action"] ==
                    "materialize_consumed_control_plane_finalize_continuation"
