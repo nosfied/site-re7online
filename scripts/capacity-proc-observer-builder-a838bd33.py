@@ -794,15 +794,19 @@ def builder_administrative_execution(owner: tuple[int, int],
     if not sudo:
         return {"mode": "DIRECT_ROOT"}
     expected_keys = {"SUDO_UID", "SUDO_GID", "SUDO_USER", "SUDO_COMMAND"}
+    accepted_key_sets = {frozenset(expected_keys),
+                         frozenset(expected_keys | {"SUDO_HOME"})}
     try:
         account = pwd.getpwuid(owner[0])
     except KeyError:
         refuse("BUILDER_SUDO_CALLER_IDENTITY")
-    if set(sudo) != expected_keys:
+    if frozenset(sudo) not in accepted_key_sets:
         refuse("BUILDER_SUDO_ENVIRONMENT")
     if (sudo["SUDO_UID"] != str(owner[0]) or
             sudo["SUDO_GID"] != str(owner[1]) or
             sudo["SUDO_USER"] != account.pw_name):
+        refuse("BUILDER_SUDO_CALLER_IDENTITY")
+    if "SUDO_HOME" in sudo and sudo["SUDO_HOME"] != account.pw_dir:
         refuse("BUILDER_SUDO_CALLER_IDENTITY")
     if sudo["SUDO_COMMAND"] != expected_command:
         refuse("BUILDER_SUDO_COMMAND")

@@ -2087,3 +2087,7 @@ vincula o executor histórico exportado ao sucessor antes de `prepare`; não há
 substituição automática. A instalação e a prova terminal são qualificadas em
 ambiente isolado. Nenhum desses artefatos autoriza instalar V4, preparar intent
 ou retirar o builder 95FD sem decisão SHA-bound posterior.
+O perfil administrativo reconhece exclusivamente as quatro autoridades sudo
+históricas ou essas mesmas autoridades acrescidas de `SUDO_HOME`; no segundo
+caso, o valor deve coincidir com o cadastro do chamador. O suporte à variável
+padrão não amplia comandos, identidades nem o conjunto de ambiente aceito.

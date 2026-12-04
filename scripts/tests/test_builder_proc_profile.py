@@ -193,6 +193,12 @@ class BuilderProcProfile(unittest.TestCase):
         self.assertEqual(result["commandSha256"],
                          observer.digest(observer.BUILDER_SUDO_COMMAND.encode()))
 
+        environment["SUDO_HOME"] = account.pw_dir
+        with patch.object(observer.os, "geteuid", return_value=0), \
+                patch.dict(observer.os.environ, environment, clear=True):
+            result = observer.builder_administrative_execution((os.getuid(), os.getgid()))
+        self.assertEqual(result["mode"], "AUTHENTICATED_SUDO")
+
     def test_sudo_administrative_execution_is_closed(self):
         account = observer.pwd.getpwuid(os.getuid())
         base = {
@@ -203,6 +209,8 @@ class BuilderProcProfile(unittest.TestCase):
             ({**base, "SUDO_COMMAND": base["SUDO_COMMAND"] + " extra"},
              "BUILDER_SUDO_COMMAND"),
             ({**base, "SUDO_UID": str(os.getuid() + 1)},
+             "BUILDER_SUDO_CALLER_IDENTITY"),
+            ({**base, "SUDO_HOME": "/not-the-callers-home"},
              "BUILDER_SUDO_CALLER_IDENTITY"),
             ({**base, "SUDO_PS1": "unexpected"},
              "BUILDER_SUDO_ENVIRONMENT"),

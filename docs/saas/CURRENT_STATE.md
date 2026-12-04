@@ -157,6 +157,9 @@ executor sucessor antes de selar a intenção. A prova privilegiada ocorre somen
 em runner isolado e percorre admission → OPEN → export → instalação V3→V4 →
 duas observações → intent/autorização → dois comandos descartáveis → receipt
 terminal → `SANITIZED/CLOSURE_RECORDED`, com replay sem novos efeitos.
+O ambiente sudo permanece fechado: aceita o formato histórico de quatro
+autoridades e o formato atual que acrescenta somente `SUDO_HOME`, autenticado
+contra o home cadastrado do chamador; qualquer outra variável `SUDO_*` é negada.
 
 Na produção, contrato `38d2f7e1…6e90`, lifecycle `271eb573…fe3`, export receipt
 `9b536ac0…47d5`, raiz, worktree e custódia 95FD permanecem byte-exatos. Helper
