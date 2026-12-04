@@ -218,6 +218,14 @@ a primeira execução deve escolher a rota normal sem cache ou V2 conforme o
 inventário atual. Helper de acceptance, runtime manifest e autoridade consumida
 devem pertencer à mesma instância física da transação.
 
+Na 95FD, tanto a revisão arquitetural quanto a execução deixaram de recuperar e
+aplicar cedo o precedente nominal `fa10f4f5`, apesar de já documentado. A regra
+permanente é operacional, não apenas editorial: antes de classificar uma negativa
+como nova, Arquiteto e Executor devem localizar o predicado no índice canônico,
+comparar o consumidor histórico com o atual e registrar objetivamente o delta.
+O fechamento posterior por V3 não transforma essa insuficiência em procedimento
+aceitável nem substitui a rota normal preventiva.
+
 ## Ordem obrigatória de decisão
 
 Toda nova frente segue esta ordem:

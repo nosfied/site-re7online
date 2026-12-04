@@ -1,12 +1,27 @@
 # Estado canônico do Converta
 
-## Release de relatórios 95FD82B9 — ativa, aceite operacional com ressalvas — 04/12/2026
+## Release de relatórios 95FD82B9 — implantação encerrada, aceite funcional com ressalvas — 04/12/2026
 
-**`ACTIVATED 3/3 / ACCEPTANCE MATERIALIZED / FINALIZE FAILED PRE-SAVE /
-CACHE V3 AUTHORITY MATERIALIZED / CONTINUATION REQUEST SEALED / SAVECOUNT 0 /
-PRODUCTION PRESERVED`.**
+**`DEPLOYED_RETENTION_INCOMPLETE / SAVECOUNT 1 / MARKER DEPLOYED /
+LOCK ABSENT / PRODUCTION PRESERVED / REPORTING_ACCEPTANCE_PARTIAL`.**
 A geração integral `immutable-95fd82b9-external-20261203T094652Z`, merge
 `95fd82b9ad2856b969384708329687775a83b93c`, está instalada e ativa 3/3. A
+continuação V3 ordinal 02 foi executada uma única vez pelo wrapper sucessor após
+revalidação integral do inventário vivo. O journal terminal é
+`303822bf5a775a2e0adfac8019dfecaa936923501a64fd5394f55011c277228b`, o
+dump PM2 é `8ba6bd7de858a29891dafccac0ddf9aaeb7fa1c41fe549642233d9f9db7fa152`,
+o marker `DEPLOYED` é
+`fa73c4f906a82e2410b3aa286839a48b108b947de32530109113d7d7ddca9635`,
+`saveCount=1` e o lock está ausente. Retirement foi estritamente zero-action:
+receipt `d6486e10c20af4ed5e382d321db46170d184d88b83ae9f637c7b3ee76d4f8914`
+e review `aa41ef95e4221128cd8ac8c76b86e096b52b294c8157d4b68d8cf1a0ebc173d2`;
+o terminal permanece `DEPLOYED_RETENTION_INCOMPLETE` exclusivamente pela
+custódia externa do builder. API, frontend e worker permanecem em 95FD, health e
+banco passaram, quatro Web Sessions produtivas estão `CONNECTED` e o laboratório
+histórico continua `QR_REQUIRED`. Os parágrafos seguintes preservam a cronologia
+pré-terminal e não substituem essas autoridades terminais.
+
+A
 intenção zero-action `5eb6058f…97f3` foi autorizada por
 `01e92548…41f7`, e `check-external-retirement` retornou
 `EXTERNAL_RETIREMENT_READY`. A única chamada autorizada de preflight foi negada
@@ -54,8 +69,8 @@ Sessions produtivas estão `CONNECTED`; o laboratório histórico permanece
 `QR_REQUIRED`; a raiz persistente do Inbox, retornos e releases protegidas estão
 presentes. Isso demonstra a compatibilidade técnica 14/14 sem fabricar novo
 teste humano. O acceptance físico existe e permanece autenticado; a autoridade
-V3 e a continuação `FAILED/recoveryAction=finalize` estão agora seladas, mas não
-executadas. Não repetir wrapper normal nem save.
+V3 foi consumida exatamente uma vez e encerrou a continuação. Não repetir
+wrapper, driver ou save.
 
 O inventariador canônico foi executado em modo somente leitura sobre a árvore
 viva. Manifest `6e16a55b…ddee7` e index `6303c45b…561b4` permanecem
@@ -98,21 +113,25 @@ o snapshot byte-exato do journal `c26fe883…11f9`, o manifesto V3
 `14f6a249…3a4d` e o request ordinal 02 `1e887178…0fd`. O request de
 materialização é `c1406317…709a`; wrapper sucessor `cc3b68c5…1101`, driver
 sucessor `6eff4c6f…5b10` e driver original consumido `7c0f38ff…90b0` permanecem
-autoridades distintas. Os destinos de stdout/stderr/exit da tentativa 02 estão
-ausentes: o wrapper não foi executado. Journal, acceptance, lock e dump mantêm
-os hashes anteriores, `saveCount=0`, marker ausente e retirement não executado.
+autoridades distintas. Os destinos de stdout/stderr/exit da tentativa 02 foram
+publicados pelo único wrapper autorizado; exit 0 e stdout autenticado encerraram
+a transação. O acceptance permaneceu byte-exato, `saveCount=1`, marker presente,
+retirement zero-action concluído e lock ausente.
 
-O builder 95FD permanece `EXPORTED/AUTHORITY_EXPORTED`: contrato
+O builder 95FD permanece `EXPORTED/AUTHORITY_EXPORTED` e agora constitui a dívida
+administrativa terminal: contrato
 `38d2f7e1…6e90`, lifecycle `271eb573…fe3`, export receipt
-`9b536ac0…47d5`, raiz presente com 3.394.101.248 bytes e 92.188 entradas,
+`9b536ac0…47d5`, raiz presente com 3.394.093.056 bytes e 92.186 inodes,
 custódia preservada. O control plane original `95fd82b9ad28` conserva o driver
-consumido e depende da transação aberta. Seu lifecycle de finalização
-`2097610f…3d9` permanece `OPEN`; os lifecycles anteriores já encerrados não
+consumido como evidência. Seu lifecycle de finalização `2097610f…3d9` permanece
+`OPEN`; os lifecycles anteriores já encerrados não
 autorizam retirar a worktree. O sucessor `f78f5bc4201e` também permanece `OPEN`
-e necessário à tentativa ordinal 02. Ambos só serão elegíveis após
-finalize/closure e consume administrativo próprios. A
+e já não é necessário à execução produtiva. Ambos são elegíveis somente após
+normalização nominal dos três modos privados, readback físico e consume
+administrativo próprio. A
 geração 195D continua `EXPORTED`, instalada inativa e protegida; sua disposição
-exige qualificação e autoridade próprias, não herda a futura closure 95FD.
+exige qualificação e autoridade próprias, pois ainda aparece como candidata no
+release graph final e não herda a closure 95FD.
 
 A retrospectiva, causas, gates permanentes e cadeia #476–#479 estão no
 [registro consolidado](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
@@ -121,7 +140,7 @@ A retrospectiva, causas, gates permanentes e cadeia #476–#479 estão no
 
 **`FUNCTIONAL_IMPLEMENTATION_INTEGRATED / RELEASE ACTIVE 3/3 /
 OPERATIONAL_ACCEPTANCE_MATERIALIZED / REPORTING_ACCEPTANCE_PARTIAL /
-FINALIZE_FAILED_PRE_SAVE / NOT FINALIZED /
+FINALIZE_COMPLETE / SAVECOUNT_1 /
 PRODUCTION PRESERVED`.**
 Por decisão do Owner, CRA-PR ocupa a primeira posição do backlog funcional. A
 próxima frente deve evoluir, nesta ordem, medição contratual/faturamento,

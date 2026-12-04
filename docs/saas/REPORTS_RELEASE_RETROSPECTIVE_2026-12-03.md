@@ -3,9 +3,14 @@
 Data de corte: 03/12/2026 (Fortaleza).
 
 Estado: `RELEASE_ACTIVE_3_OF_3 / OPERATIONAL_ACCEPTANCE_MATERIALIZED /
-REPORTING_ACCEPTANCE_PARTIAL / FINALIZE_FAILED_PRE_SAVE /
-CACHE_V3_AUTHORITY_MATERIALIZED / CONTINUATION_REQUEST_SEALED / SAVECOUNT_0 /
-PRODUCTION_PRESERVED`.
+REPORTING_ACCEPTANCE_PARTIAL / DEPLOYED_RETENTION_INCOMPLETE / SAVECOUNT_1 /
+MARKER_DEPLOYED / LOCK_ABSENT / PRODUCTION_PRESERVED`.
+
+Em 04/12/2026, a continuação V3 ordinal 02 foi consumida exatamente uma vez e
+encerrou o finalize: journal `303822bf…228b`, dump `8ba6bd7d…152`, marker
+`fa73c4f9…635`, retirement zero-action receipt/review `d6486e10…8914` /
+`aa41ef95…173d` e lock ausente. A retenção incompleta é exclusivamente a dívida
+do builder externo. O aceite funcional parcial e seu backlog não foram ampliados.
 
 Este registro consolida a rodada documental e funcional dos PRs #476–#479, a
 geração bloqueada `195d4157` e sua sucessora `95fd82b9`. Ele não autoriza build,
@@ -224,12 +229,12 @@ driver sucessor e driver original consumido mantêm autoridades distintas.
   `124ed2ad…ed72` presente, marker ausente e retirement não executado. CRA-PR,
   SECULT-PE, Demo e Syer reconectaram naturalmente; o laboratório
   histórico permaneceu `QR_REQUIRED`.
-- closure preparada, não executada: builder 95FD
+- closure produtiva concluída e retenção administrativa preparada: builder 95FD
   `EXPORTED/AUTHORITY_EXPORTED`, contrato `38d2f7e1…6e90`, lifecycle
-  `271eb573…fe3`, export receipt `9b536ac0…47d5`, 3.394.101.248 bytes e 92.188
+  `271eb573…fe3`, export receipt `9b536ac0…47d5`, 3.394.093.056 bytes e 92.186
   entradas; control plane `95fd82b9ad28` preservado como dependência do driver
-  consumido; control plane sucessor `f78f5bc4201e` preservado para o ordinal 02;
-  retirement VPS zero-action pendente; #481 integrado e resíduos Git encerrados,
+  consumido; control plane sucessor `f78f5bc4201e` preservado como evidência;
+  retirement VPS zero-action concluído; #481 integrado e resíduos Git encerrados,
   PR #480 ainda ativo.
   A geração 195D permanece `EXPORTED/INSTALLED_INACTIVE_PROTECTED` e não herda
   elegibilidade da 95FD.
@@ -274,11 +279,12 @@ continuam sendo as autoridades byte-exatas. A autorização de retirement tem
 
 ## Próxima fronteira
 
-A ativação e o acceptance estão concluídos. #481 está integrado e a autoridade
-V3/request ordinal 02 foram materializados em custódia exclusiva. A menor
-fronteira seguinte é uma autorização `AUTHORIZE_ONCE` vinculada ao SHA
-`1e887178…0fd`, ao wrapper `cc3b68c5…1101`, ao driver sucessor
-`6eff4c6f…5b10`, ao driver original consumido `7c0f38ff…90b0`, ao journal,
-acceptance, lock e manifesto V3 vigentes. Retirement físico e sanitização
-permanecem fora de escopo; as closures administrativas são posteriores ao journal
-terminal e exigem autoridades próprias.
+Ativação, acceptance e finalize estão concluídos. A autoridade V3/request ordinal
+02 foi consumida exatamente uma vez e não admite replay. A menor fronteira
+seguinte é a closure administrativa: selar a intenção do builder pelo lifecycle
+canônico; depois obter `AUTHORIZE_ONCE` para seus dois comandos; normalizar apenas
+os três modos privados identificados nos control planes e consumir cada lifecycle
+com request/output exclusivos. A 195D permanece instalada e candidata no release
+graph, portanto sua retirada exige primeiro uma autoridade nominal que altere essa
+classificação. Nenhuma dessas etapas autoriza retirar release ativa, retorno,
+cache vivo, driver custodiado ou evidência.

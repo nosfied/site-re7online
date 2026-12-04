@@ -1,6 +1,14 @@
 # Modelo operacional canônico de implantação do Converta
 
-**Status: CANÔNICO / API+WORKER 7F8870F4 / FRONTEND A+B 5C67AEE4 / RETORNOS A+B E ED74 / ROLLBACK DURÁVEL #444 / RETENÇÃO ADMINISTRATIVA ENCERRADA**
+**Status: CANÔNICO / API+FRONTEND+WORKER 95FD82B9 / SAVE ÚNICO / LOCK AUSENTE / RETENÇÃO EXTERNA PENDENTE**
+
+**Fotografia vigente em 04/12/2026:** API, frontend e worker usam
+`immutable-95fd82b9-external-20261203T094652Z`. A continuação V3 ordinal 02
+encerrou o finalize com journal `303822bf…228b`, dump `8ba6bd7d…152`, marker
+`fa73c4f9…635`, `saveCount=1`, retirement zero-action e lock ausente. O estado
+`DEPLOYED_RETENTION_INCOMPLETE` decorre somente da dívida externa do builder;
+control planes aguardam consume administrativo próprio. A fotografia 7f8870f4
+abaixo é precedente histórico e retorno imediato, não composição atual.
 
 Este modelo deriva dos [princípios fundamentais de trabalho](WORKING_PRINCIPLES.md),
 define a arquitetura e os princípios vigentes para sua aplicação à implantação.

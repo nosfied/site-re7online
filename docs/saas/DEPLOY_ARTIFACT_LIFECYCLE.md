@@ -1,5 +1,16 @@
 # Ciclo de vida dos artefatos de implantação
 
+## Snapshot 95FD — 04/12/2026
+
+A transação 95FD encerrou em `DEPLOYED_RETENTION_INCOMPLETE`, com
+`saveCount=1`, marker, retirement zero-action e lock ausente. A dívida restante é
+externa: builder `EXPORTED/AUTHORITY_EXPORTED`, 3.394.093.056 bytes e 92.186
+inodes, custódia preservada. Os control planes `95fd82b9ad28` e `f78f5bc4201e`
+permanecem `OPEN` para consume administrativo; seus bytes correspondem ao Git e
+somente três modos privados precisam de normalização nominal autorizada. A
+release inativa 195D ainda é candidata no release graph final e não é elegível
+para retirada apenas por ter sido superada em produção.
+
 ## Snapshot vigente — reconciliado em 02/12/2026
 
 API e worker `7f8870f4` estão selecionados, frontend A+B está preservado, A+B e
