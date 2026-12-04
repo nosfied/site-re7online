@@ -3,7 +3,8 @@
 ## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
 
 **`PRIORIDADE FUNCIONAL 1 / RELEASE 95FD ATIVA / REPORTING_ACCEPTANCE_PARTIAL /
-OPERATIONAL_ACCEPTANCE_MATERIALIZED / FINALIZE FAILED PRE-SAVE / NOT FINALIZED`.**
+OPERATIONAL_ACCEPTANCE_MATERIALIZED / FINALIZE FAILED PRE-SAVE /
+CACHE V3 AUTHORITY MATERIALIZED / CONTINUATION REQUEST SEALED / NOT FINALIZED`.**
 
 A geração sucessora `immutable-95fd82b9-external-20261203T094652Z` alcançou
 `PREFLIGHT_PASS` e foi ativada uma vez nos três componentes. O acceptance schema
@@ -17,13 +18,11 @@ pré-journal permanece como evidência separada. O acceptance operacional do Inb
 está comprovado e materializado; a continuidade exige qualificar a autoridade
 de cache contra os extras físicos reais. O inventário canônico confirmou apenas
 o escopo `NEXT_IMAGE_CACHE_V1` (onze chaves/arquivos sob
-`frontend-runtime/.next/cache/images`); o PR #481 propõe a menor rota V3 fechada
-ao journal/evidências atuais e amplia V2 para o primeiro finalize normal 3/3.
-Ele permanece não integrado e nenhum request sucessor produtivo foi materializado.
-Sua CI canônica `47363223706` passou 4/4. Depois da revisão independente, ainda
-serão necessárias integração e uma
-autorização SHA-bound para produzir/consumir a autoridade sucessora, sem repetir o
-wrapper normal. O aceite funcional dos
+`frontend-runtime/.next/cache/images`). O PR #481 foi integrado no merge
+`f78f5bc4` com CI `47379950541` 4/4. A materialização produtiva selou manifesto
+V3 `14f6a249…3a4d` e request ordinal 02 `1e887178…0fd`, sem executar wrapper,
+save ou retirement. Resta somente autorização SHA-bound para uma execução da
+continuação, sem repetir o wrapper normal. O aceite funcional dos
 relatórios permanece parcial, sem rollback. Registro:
 [retrospectiva 95FD](saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
 

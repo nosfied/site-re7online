@@ -169,8 +169,10 @@ pela política do consumidor na última fronteira antes da materialização e no
 antes do save; uma fotografia anterior não pode ser reutilizada como autoridade.
 Rota normal, continuação pré-save e retomada pós-save são contratos distintos. A
 negativa 95FD demonstrou que provar o driver consumido e retirement isoladamente
-não comprovava a composição quando o cache surgia depois; o PR #481 permanece
-proposta não integrada até CI, revisão e autorização próprias.
+não comprovava a composição quando o cache surgia depois. O PR #481 foi
+integrado no merge `f78f5bc4`; a autoridade V3 produtiva e o request ordinal 02
+foram materializados, mas sua execução continua dependente de autorização
+SHA-bound própria.
 
 Essa negativa não é inédita: a seção 6 de
 `docs/reviews/CONVERTA_E1_4_CONTINUIDADE_E_LICOES_2026-11-13.md` registra o mesmo

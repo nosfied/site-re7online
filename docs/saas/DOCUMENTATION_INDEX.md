@@ -32,8 +32,9 @@
   distingue a novidade 3/3 + `consumedControlPlaneExecution`, registra que a R1
   usou acceptance textual e consolida a matriz física R2: normal sem cache, V2
   com cache e V3 excepcional, todas com materializador/consumidor schema 2 real;
-  também classifica builder, control plane, retirement e resíduos sem autorizar
-  retirada.
+  também registra a integração #481 (`f78f5bc4`), o manifesto V3 produtivo
+  `14f6a249…3a4d`, o request ordinal 02 `1e887178…0fd` ainda não executado e
+  classifica builder, control planes, retirement e resíduos sem autorizar retirada.
 
 - [Registro produtivo da resiliência Web Session 7f8870f4](releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json)
   — API+worker promovidos, frontend A+B preservado, retorno API A+B/worker ED74,

@@ -2036,9 +2036,12 @@ Readback de 04/12: o builder 95FD segue `EXPORTED/AUTHORITY_EXPORTED`, contrato
 plane `/opt/re7online/deploy-control/95fd82b9ad28` tem consume terminal
 `8e2ac21c…f27b`, porém conserva o driver original consumido pela transação
 `FAILED/recoveryAction=finalize` e permanece `ACTIVE_DEPENDENCY`, não resíduo.
-Retirement VPS zero-action, builder, control plane e refs/worktrees dos PRs #480
-e #481 só se tornam candidatos depois do journal terminal e de classificação
-nominal; closure de um não autoriza os demais. A geração 195D continua
+O lifecycle finalizador original `2097610f…3d9` permanece `OPEN`; o sucessor
+`f78f5bc4201e`, lifecycle `75ad0596…ee69`, também permanece `OPEN` e vinculado
+ao request ordinal 02. Retirement VPS zero-action, builder e esses control planes
+só se tornam candidatos depois do journal terminal e de classificação nominal;
+closure de um não autoriza os demais. Os resíduos Git do #481 foram encerrados;
+#480 permanece em revisão. A geração 195D continua
 `EXPORTED/INSTALLED_INACTIVE_PROTECTED` e exige qualificação/autoridade próprias.
 Nenhum temporário foi classificado como descartável por aproximação.
 
@@ -2050,4 +2053,6 @@ artefato, qualificar separadamente: (a) rota V2 normal, com cache criado depois
 de activation e inventário recapturado antes do finalize; (b) rota V3
 excepcional, somente após negativa real pré-save e com snapshot byte-exato do
 journal/evidências. Nenhuma das rotas autoriza apagar cache vivo, retirar o
-driver consumido ou antecipar closure do builder/control plane.
+driver consumido ou antecipar closure do builder/control plane. O inventário
+produtivo V3 selado contém 13 diretórios, 11 arquivos e 578.974 bytes; ele é
+autoridade da tentativa ordinal 02, não autorização de limpeza do cache.

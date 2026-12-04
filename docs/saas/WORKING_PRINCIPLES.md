@@ -211,6 +211,13 @@ antecipar hashes. `Integrado`, `instalado`, `ativo`, `aceito` e `validado
 funcionalmente` não são sinônimos. Closure operacional e closure de retenção também
 são estados independentes; nenhuma delas autoriza repetir efeito irreversível da outra.
 
+Uma continuidade excepcional só se torna executável depois que o produtor real
+recaptura o estado mutável na fronteira de consumo, sela journal/evidências e
+publica outputs exclusivos. A existência de V3 não autoriza planejar uma falha:
+a primeira execução deve escolher a rota normal sem cache ou V2 conforme o
+inventário atual. Helper de acceptance, runtime manifest e autoridade consumida
+devem pertencer à mesma instância física da transação.
+
 ## Ordem obrigatória de decisão
 
 Toda nova frente segue esta ordem:

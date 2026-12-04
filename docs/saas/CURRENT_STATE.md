@@ -3,7 +3,8 @@
 ## Release de relatórios 95FD82B9 — ativa, aceite operacional com ressalvas — 04/12/2026
 
 **`ACTIVATED 3/3 / ACCEPTANCE MATERIALIZED / FINALIZE FAILED PRE-SAVE /
-SAVECOUNT 0 / PRODUCTION PRESERVED`.**
+CACHE V3 AUTHORITY MATERIALIZED / CONTINUATION REQUEST SEALED / SAVECOUNT 0 /
+PRODUCTION PRESERVED`.**
 A geração integral `immutable-95fd82b9-external-20261203T094652Z`, merge
 `95fd82b9ad2856b969384708329687775a83b93c`, está instalada e ativa 3/3. A
 intenção zero-action `5eb6058f…97f3` foi autorizada por
@@ -52,9 +53,9 @@ físico pós-ativação. API, frontend e worker seguem online em 95FD; quatro We
 Sessions produtivas estão `CONNECTED`; o laboratório histórico permanece
 `QR_REQUIRED`; a raiz persistente do Inbox, retornos e releases protegidas estão
 presentes. Isso demonstra a compatibilidade técnica 14/14 sem fabricar novo
-teste humano. O acceptance físico existe e permanece autenticado; a pendência é
-fechar a autoridade de runtime cache exigida pelos extras reais e qualificar a
-continuação `FAILED/recoveryAction=finalize`. Não repetir wrapper nem save.
+teste humano. O acceptance físico existe e permanece autenticado; a autoridade
+V3 e a continuação `FAILED/recoveryAction=finalize` estão agora seladas, mas não
+executadas. Não repetir wrapper normal nem save.
 
 O inventariador canônico foi executado em modo somente leitura sobre a árvore
 viva. Manifest `6e16a55b…ddee7` e index `6303c45b…561b4` permanecem
@@ -62,14 +63,14 @@ imutáveis; os únicos extras admitidos são `frontend-runtime/.next/cache` e
 `images`, onze diretórios de chave `0755` e onze arquivos regulares `0644`
 (`png`, `webp` ou `jpeg`), todos confinados pela política
 `NEXT_IMAGE_CACHE_V1`, com tamanho e SHA-256 individual registrados. Nenhum
-`.data` ou overlay alheio foi reclassificado. Como esse cache continua vivo, o
-inventário deve ser recapturado e selado pelo produtor imediatamente antes da
-continuação; a fotografia deste readback não é uma autoridade reutilizável.
+`.data` ou overlay alheio foi reclassificado. O produtor sucessor recapturou e
+selou essa fotografia na autoridade V3 `14f6a249…3a4d`; qualquer drift material
+posterior deve negar a execução, nunca ser congelado ou corrigido apagando cache.
 
-Não existe ainda rota **integrada na branch canônica** que componha simultaneamente o journal atual
-`FAILED/saveCount=0`, a negativa `runtime_cache_reconciliation_binding`, o
-perfil integral 3/3 e o driver original consumido. O PR corretivo #481, ainda
-não integrado, preserva V1 e os perfis históricos, amplia a rota normal V2 para
+O PR corretivo #481 foi integrado canonicamente no merge
+`f78f5bc4201ee03353fe6a3ec10aad8a154e9883`, tree
+`b980d6ac392def98c2d09580d83104e2ed71cd61`. Ele preserva V1 e os perfis
+históricos, amplia a rota normal V2 para
 `api,frontend,worker` e introduz uma continuidade V3 fechada à negativa atual.
 Ela autentica request/evidências anteriores, acceptance, lock, manifest/index,
 runtime manifest, consumed execution, driver original, checkout/driver sucessor,
@@ -88,16 +89,28 @@ produziu primeiro `runtime_cache_reconciliation_binding` e preservou os bytes do
 acceptance `a45b85cf…9f6` até a closure. O precedente `fa10f4f5` já registrava o
 predicado; a novidade provada é 3/3 + `consumedControlPlaneExecution` +
 acceptance schema 2 derivado da autoridade durável.
-Revisão independente e integração do HEAD exato continuam como fronteiras
-obrigatórias antes de qualquer materialização produtiva. Nenhum request sucessor
-produtivo foi publicado.
+O control plane sucessor foi materializado em
+`/opt/re7online/deploy-control/f78f5bc4201e`, contrato
+`34d2e608…1cc3`, lifecycle `75ad0596…ee69`, receipt `aa86d93f…90eb` e
+physical tree `13712469…6770`. O produtor integrado recapturou o inventário
+vivo `NEXT_IMAGE_CACHE_V1` (13 diretórios, 11 arquivos, 578.974 bytes), publicou
+o snapshot byte-exato do journal `c26fe883…11f9`, o manifesto V3
+`14f6a249…3a4d` e o request ordinal 02 `1e887178…0fd`. O request de
+materialização é `c1406317…709a`; wrapper sucessor `cc3b68c5…1101`, driver
+sucessor `6eff4c6f…5b10` e driver original consumido `7c0f38ff…90b0` permanecem
+autoridades distintas. Os destinos de stdout/stderr/exit da tentativa 02 estão
+ausentes: o wrapper não foi executado. Journal, acceptance, lock e dump mantêm
+os hashes anteriores, `saveCount=0`, marker ausente e retirement não executado.
 
 O builder 95FD permanece `EXPORTED/AUTHORITY_EXPORTED`: contrato
 `38d2f7e1…6e90`, lifecycle `271eb573…fe3`, export receipt
 `9b536ac0…47d5`, raiz presente com 3.394.101.248 bytes e 92.188 entradas,
 custódia preservada. O control plane original `95fd82b9ad28` conserva o driver
-consumido e depende da transação aberta; apesar do terminal receipt de consume
-`8e2ac21c…f27b`, não é elegível para disposição antes do finalize/closure. A
+consumido e depende da transação aberta. Seu lifecycle de finalização
+`2097610f…3d9` permanece `OPEN`; os lifecycles anteriores já encerrados não
+autorizam retirar a worktree. O sucessor `f78f5bc4201e` também permanece `OPEN`
+e necessário à tentativa ordinal 02. Ambos só serão elegíveis após
+finalize/closure e consume administrativo próprios. A
 geração 195D continua `EXPORTED`, instalada inativa e protegida; sua disposição
 exige qualificação e autoridade próprias, não herda a futura closure 95FD.
 

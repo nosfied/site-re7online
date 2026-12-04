@@ -3,7 +3,8 @@
 Data de corte: 03/12/2026 (Fortaleza).
 
 Estado: `RELEASE_ACTIVE_3_OF_3 / OPERATIONAL_ACCEPTANCE_MATERIALIZED /
-REPORTING_ACCEPTANCE_PARTIAL / FINALIZE_FAILED_PRE_SAVE / SAVECOUNT_0 /
+REPORTING_ACCEPTANCE_PARTIAL / FINALIZE_FAILED_PRE_SAVE /
+CACHE_V3_AUTHORITY_MATERIALIZED / CONTINUATION_REQUEST_SEALED / SAVECOUNT_0 /
 PRODUCTION_PRESERVED`.
 
 Este registro consolida a rodada documental e funcional dos PRs #476–#479, a
@@ -126,12 +127,24 @@ qualificar a primeira execução integral com cache, e V3 vincula a continuaçã
 atual ao request/evidências anteriores, journal FAILED, acceptance, lock,
 manifest/index, runtime/retirement, consumed execution/driver original, sucessor
 autenticado e inventário exato. Perfis V1 e exceções históricas permanecem
-fechados. As provas locais passaram 20/20, 24/24 e 151/151; integração e nova
-autoridade produtiva continuam proibidas. O fechamento R1 está no HEAD
+fechados. As provas locais passaram 20/20, 24/24 e 151/151. O fechamento R1 está no HEAD
 `5c987389…9d23`, tree `6b49329d…2030`; a CI canônica `47372097996` passou 4/4.
 Essa primeira prova física usou o acceptance textual histórico
 `ACEITE TÉCNICO PASS\n`, SHA `1427ff7d…e7a`; não usou o materializador schema 2
 da transação 95FD e, portanto, não fechava essa fidelidade específica.
+
+Os precedentes permanecem distintos: `36b94c6d` comprova continuação incerta e
+cache sem representar o perfil atual; `fa10f4f5` comprova o predicado nominal;
+ED74 comprova fechamento 3/3/retorno do worker; 41D comprova a primeira geração
+durável e suas exceções históricas. Nenhum deles, isoladamente, substitui a
+composição 95FD 3/3 com `consumedControlPlaneExecution`.
+
+Na primeira composição R2, a prova negou
+`runtime_manifest_sha256_mismatch`: o helper de acceptance havia sido associado
+à instância anterior à autoridade consumida, e não à instância que efetivamente
+possuía a transação. A correção vinculou o helper à autoridade física da própria
+transação; não relaxou SHA, runtime manifest nem consumed execution. Essa
+negativa intermediária é parte da prova e não uma etapa normal do finalize.
 
 A prova inicial #478 observava a árvore antes da evolução temporal e, por isso,
 não autorizava concluir que o cache seguiria ausente no finalize. O fechamento R1
@@ -157,6 +170,15 @@ acceptance `a45b85cf…9f6`, e encerrou com request/journal `f07e1dd6…cf09` /
 `40e7ac5d…30eb`, dump/marker `a385a6da…4591` / `2dfb63be…12e9`, retirement
 receipt/review `0c231883…da63` / `9fb41194…412c`. Todas tiveram lock ausente e
 replay negado.
+
+O HEAD aprovado foi integrado no merge
+`f78f5bc4201ee03353fe6a3ec10aad8a154e9883`, tree
+`b980d6ac392def98c2d09580d83104e2ed71cd61`, assinatura GitHub válida. A
+materialização produtiva posterior recapturou 13 diretórios, 11 arquivos e
+578.974 bytes e publicou, sem executar o wrapper: request do produtor
+`c1406317…709a`, snapshot byte-exato `c26fe883…11f9`, manifesto V3
+`14f6a249…3a4d` e request ordinal 02 `1e887178…0fd`. Wrapper sucessor,
+driver sucessor e driver original consumido mantêm autoridades distintas.
 
 ## Release sucessora e autoridade atual
 
@@ -206,7 +228,9 @@ replay negado.
   `EXPORTED/AUTHORITY_EXPORTED`, contrato `38d2f7e1…6e90`, lifecycle
   `271eb573…fe3`, export receipt `9b536ac0…47d5`, 3.394.101.248 bytes e 92.188
   entradas; control plane `95fd82b9ad28` preservado como dependência do driver
-  consumido; retirement VPS zero-action pendente; PRs #480/#481 ainda ativos.
+  consumido; control plane sucessor `f78f5bc4201e` preservado para o ordinal 02;
+  retirement VPS zero-action pendente; #481 integrado e resíduos Git encerrados,
+  PR #480 ainda ativo.
   A geração 195D permanece `EXPORTED/INSTALLED_INACTIVE_PROTECTED` e não herda
   elegibilidade da 95FD.
 
@@ -250,10 +274,11 @@ continuam sendo as autoridades byte-exatas. A autorização de retirement tem
 
 ## Próxima fronteira
 
-A ativação e o acceptance estão concluídos. O inventário e a lacuna executável
-foram qualificados no PR #481 R1, cuja CI `47372097996` passou 4/4. A menor fronteira seguinte é
-a revisão independente; depois, integrar o HEAD exato e materializar, em custódia
-exclusiva, a autoridade V3 e o request ordinal sucessor. Somente seus hashes reais
-podem receber `AUTHORIZE_ONCE` para uma chamada. Retirement físico e sanitização
+A ativação e o acceptance estão concluídos. #481 está integrado e a autoridade
+V3/request ordinal 02 foram materializados em custódia exclusiva. A menor
+fronteira seguinte é uma autorização `AUTHORIZE_ONCE` vinculada ao SHA
+`1e887178…0fd`, ao wrapper `cc3b68c5…1101`, ao driver sucessor
+`6eff4c6f…5b10`, ao driver original consumido `7c0f38ff…90b0`, ao journal,
+acceptance, lock e manifesto V3 vigentes. Retirement físico e sanitização
 permanecem fora de escopo; as closures administrativas são posteriores ao journal
 terminal e exigem autoridades próprias.

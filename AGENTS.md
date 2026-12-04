@@ -153,6 +153,11 @@ Precedentes orientam a solução; não são comandos para repetição:
   `runtime_cache_reconciliation_binding` e continuação autenticada do cache; ele
   prova que a classe de falha antecede 95FD, mas não substitui a prova atual da
   composição integral 3/3 com `consumedControlPlaneExecution`.
+- PR #481 / merge `f78f5bc4`: fecha as três composições físicas — normal sem
+  cache, V2 3/3 com cache e V3 excepcional após negativa autenticada. Na 95FD, a
+  autoridade V3 `14f6a249…3a4d` e o request ordinal 02 `1e887178…0fd` estão
+  selados, mas não executados; V3 continua recuperação excepcional, nunca etapa
+  esperada da primeira execução.
 
 Os registros estão indexados em `docs/saas/DOCUMENTATION_INDEX.md`. Ao reutilizar
 um precedente, compare target, produtor, consumidor, schema, modos, paths, ambiente,
