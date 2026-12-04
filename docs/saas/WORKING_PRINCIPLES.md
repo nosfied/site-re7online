@@ -185,7 +185,10 @@ os consumidores reais de build, instalação, control plane consumido, preflight
 ativação, acceptance, materializador de finalize, wrapper, driver executado, save,
 marker, retirement e closure. Produtor, wrapper e driver são autoridades distintas e
 devem ser comparados por path, bytes, hash, tree e binding físico. A observação inclui
-health técnico e estado funcional das integrações vivas. Em incidente, a cronologia
+health técnico e estado funcional das integrações vivas. Estado físico mutável deve
+ser observado na fronteira real de consumo: uma ausência anterior ou uma prova
+isolada sem a evolução temporal de cache/overlay não autoriza classificá-lo como
+inaplicável depois. Em incidente, a cronologia
 das próprias intervenções é confrontada antes de se atribuir causalidade externa.
 
 Falha previsível exige regressão e correção na origem. A retomada começa na última

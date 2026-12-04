@@ -15,8 +15,15 @@ worker apontam para 95FD, health local/público e banco passaram e as quatro Web
 Sessions produtivas retornaram naturalmente a `CONNECTED`. A negativa inicial
 pré-journal permanece como evidência separada. O acceptance operacional do Inbox
 está comprovado e materializado; a continuidade exige qualificar a autoridade
-de cache contra os extras físicos reais e preparar request sucessor SHA-bound,
-sem repetir o wrapper normal. O aceite funcional dos
+de cache contra os extras físicos reais. O inventário canônico confirmou apenas
+o escopo `NEXT_IMAGE_CACHE_V1` (onze chaves/arquivos sob
+`frontend-runtime/.next/cache/images`); o PR #481 propõe a menor rota V3 fechada
+ao journal/evidências atuais e amplia V2 para o primeiro finalize normal 3/3.
+Ele permanece não integrado e nenhum request sucessor produtivo foi materializado.
+Sua CI canônica `47363223706` passou 4/4. Depois da revisão independente, ainda
+serão necessárias integração e uma
+autorização SHA-bound para produzir/consumir a autoridade sucessora, sem repetir o
+wrapper normal. O aceite funcional dos
 relatórios permanece parcial, sem rollback. Registro:
 [retrospectiva 95FD](saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
 
@@ -91,8 +98,8 @@ intenção e autorização zero-action reais, além de journal, receipt e review
 canônicos; não substitui retirement VPS por closure do builder. A rota normal
 sem cache e a sucessão autenticada de runtime-cache permanecem autoridades
 distintas. A execução física 95FD revelou extras legítimos e negou o finalize
-normal sem autoridade de cache; qualificar a continuação sem institucionalizar
-recuperação `FAILED` é bloqueio transacional explícito. O delta integrado exige
+normal sem autoridade de cache; concluir #481 sem institucionalizar recuperação
+`FAILED` como rota normal é o bloqueio transacional explícito. O delta integrado exige
 pacote/promoção 3/3 porque
 `apps/whatsapp-web-worker/src/whatsappWebSessionWorker.ts` importa a superfície
 compartilhada `apps/whatsapp-agent/src/web-session/webSessionInbound.ts`

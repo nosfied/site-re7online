@@ -106,6 +106,29 @@ exclusiva. A authority schema 2 é `c369f426…f18df`, a continuity evidence é
 | DNS local intermitente | resolução do host administrativo falhou no ThinkPad | usar readback autenticado e temporário de endereço somente para transporte, sem alterar DNS/VPS |
 | Preflight 95FD negado antes do journal | `--release` recebeu o caminho absoluto, enquanto o relatório external-retirement autenticava o ID literal | o argv deve ser renderizado e comparado campo a campo com a autoridade antes do consumo. A chamada não criou transaction root, journal ou lock e não pode ser repetida sem nova autorização explícita |
 | Primeiro finalize normal 95FD negado antes do save | a árvore física continha extras legítimos de runtime cache, mas o materializador recebeu `optionalAuthorities={}`; o driver consumido negou `runtime_cache_reconciliation_binding` | confrontar inventário vivo e consumidor de cache antes de classificá-lo como inaplicável; preservar journal FAILED, lock e evidências, qualificar a menor continuação e nunca repetir o wrapper normal |
+| Provas/revisões anteriores aceitaram composição insuficiente | a prova #478 exercitou driver consumido, save, retirement e closure, mas não reproduziu cache surgindo entre activation, acceptance e finalize; pareceres favoráveis refletiram esse limite e não comprovavam a árvore produtiva posterior | registrar o limite explicitamente; para estado mutável, testar a evolução temporal e recapturar a árvore na fronteira real de consumo. Revisão arquitetural não substitui evidência física ausente |
+
+O readback dirigido posterior usou o próprio inventariador exigido pelo consumidor.
+Manifest `6e16a55b…ddee7` e index `6303c45b…561b4` continuam imutáveis. O
+escopo vivo contém somente as duas bases de cache, onze diretórios de chave
+`0755` e onze arquivos regulares `0644` (`png`, `webp` ou `jpeg`) sob
+`frontend-runtime/.next/cache/images`; nenhum `.data` ou overlay foi promovido a
+cache. A fotografia pode sofrer drift legítimo e, portanto, não é request nem
+autoridade operacional reutilizável.
+
+O confronto nominal provou que V2 aceitava somente `api,frontend`, que o driver e
+wrapper repetiam a mesma restrição e que a recuperação genérica não admitia a
+negativa atual fora do perfil histórico 41D. A continuidade de driver consumido
+sem cache aceitava apenas `consumed_control_plane_driver`. Logo, não havia rota
+integrada para 95FD 3/3. O PR #481 corrige somente essas interfaces: V2 passa a
+qualificar a primeira execução integral com cache, e V3 vincula a continuação
+atual ao request/evidências anteriores, journal FAILED, acceptance, lock,
+manifest/index, runtime/retirement, consumed execution/driver original, sucessor
+autenticado e inventário exato. Perfis V1 e exceções históricas permanecem
+fechados. As provas locais passaram 20/20, 24/24 e 151/151; integração e nova
+autoridade produtiva continuam proibidas. A CI canônica `47363223706` passou 4/4,
+inclusive com PM2 real; ainda faltam revisão independente, integração do HEAD
+exato e decisão SHA-bound.
 
 ## Release sucessora e autoridade atual
 
@@ -151,6 +174,13 @@ exclusiva. A authority schema 2 é `c369f426…f18df`, a continuity evidence é
   `124ed2ad…ed72` presente, marker ausente e retirement não executado. CRA-PR,
   SECULT-PE, Demo e Syer reconectaram naturalmente; o laboratório
   histórico permaneceu `QR_REQUIRED`.
+- closure preparada, não executada: builder 95FD
+  `EXPORTED/AUTHORITY_EXPORTED`, contrato `38d2f7e1…6e90`, lifecycle
+  `271eb573…fe3`, export receipt `9b536ac0…47d5`, 3.394.101.248 bytes e 92.188
+  entradas; control plane `95fd82b9ad28` preservado como dependência do driver
+  consumido; retirement VPS zero-action pendente; PRs #480/#481 ainda ativos.
+  A geração 195D permanece `EXPORTED/INSTALLED_INACTIVE_PROTECTED` e não herda
+  elegibilidade da 95FD.
 
 Os hashes abreviados acima são índices de navegação; os contratos privados
 continuam sendo as autoridades byte-exatas. A autorização de retirement tem
@@ -189,9 +219,10 @@ continuam sendo as autoridades byte-exatas. A autorização de retirement tem
 
 ## Próxima fronteira
 
-A ativação e o acceptance estão concluídos. A menor fronteira seguinte é
-qualificar o inventário real de runtime cache e a continuidade canônica do
-journal `FAILED/recoveryAction=finalize`, sem segundo save e sem repetição do
-wrapper normal. Somente uma autoridade sucessora materializada e revisada poderá
-receber nova autorização SHA-bound. Retirement físico e sanitização permanecem
-fora de escopo.
+A ativação e o acceptance estão concluídos. O inventário e a lacuna executável
+foram qualificados no PR #481, cuja CI passou 4/4. A menor fronteira seguinte é
+a revisão independente; depois, integrar o HEAD exato e materializar, em custódia
+exclusiva, a autoridade V3 e o request ordinal sucessor. Somente seus hashes reais
+podem receber `AUTHORIZE_ONCE` para uma chamada. Retirement físico e sanitização
+permanecem fora de escopo; as closures administrativas são posteriores ao journal
+terminal e exigem autoridades próprias.

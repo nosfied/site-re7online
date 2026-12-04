@@ -56,6 +56,39 @@ teste humano. O acceptance físico existe e permanece autenticado; a pendência 
 fechar a autoridade de runtime cache exigida pelos extras reais e qualificar a
 continuação `FAILED/recoveryAction=finalize`. Não repetir wrapper nem save.
 
+O inventariador canônico foi executado em modo somente leitura sobre a árvore
+viva. Manifest `6e16a55b…ddee7` e index `6303c45b…561b4` permanecem
+imutáveis; os únicos extras admitidos são `frontend-runtime/.next/cache` e
+`images`, onze diretórios de chave `0755` e onze arquivos regulares `0644`
+(`png`, `webp` ou `jpeg`), todos confinados pela política
+`NEXT_IMAGE_CACHE_V1`, com tamanho e SHA-256 individual registrados. Nenhum
+`.data` ou overlay alheio foi reclassificado. Como esse cache continua vivo, o
+inventário deve ser recapturado e selado pelo produtor imediatamente antes da
+continuação; a fotografia deste readback não é uma autoridade reutilizável.
+
+Não existia rota integrada que compusesse simultaneamente o journal atual
+`FAILED/saveCount=0`, a negativa `runtime_cache_reconciliation_binding`, o
+perfil integral 3/3 e o driver original consumido. O PR corretivo #481, ainda
+não integrado, preserva V1 e os perfis históricos, amplia a rota normal V2 para
+`api,frontend,worker` e introduz uma continuidade V3 fechada à negativa atual.
+Ela autentica request/evidências anteriores, acceptance, lock, manifest/index,
+runtime manifest, consumed execution, driver original, checkout/driver sucessor,
+retirement zero-action e inventário exato, usando ordinal e outputs exclusivos.
+As regressões locais concluíram 20/20 no produtor composto, 24/24 no wrapper e
+151/151 no driver; a CI canônica `47363223706` concluiu 4/4 PASS, incluindo a
+prova PM2 real. Revisão independente e integração do HEAD exato continuam como
+fronteiras obrigatórias antes de qualquer materialização produtiva. Nenhum request
+sucessor produtivo foi publicado.
+
+O builder 95FD permanece `EXPORTED/AUTHORITY_EXPORTED`: contrato
+`38d2f7e1…6e90`, lifecycle `271eb573…fe3`, export receipt
+`9b536ac0…47d5`, raiz presente com 3.394.101.248 bytes e 92.188 entradas,
+custódia preservada. O control plane original `95fd82b9ad28` conserva o driver
+consumido e depende da transação aberta; apesar do terminal receipt de consume
+`8e2ac21c…f27b`, não é elegível para disposição antes do finalize/closure. A
+geração 195D continua `EXPORTED`, instalada inativa e protegida; sua disposição
+exige qualificação e autoridade próprias, não herda a futura closure 95FD.
+
 A retrospectiva, causas, gates permanentes e cadeia #476–#479 estão no
 [registro consolidado](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
 

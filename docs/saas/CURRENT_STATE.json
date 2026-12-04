@@ -1,6 +1,6 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-04T12:48:11Z",
+  "updatedAtUtc": "2026-12-04T15:30:00Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
   "reportsRelease95fd82b9Preparation20261203": {
     "state": "ACTIVE_3_OF_3_ACCEPTANCE_MATERIALIZED_FINALIZE_FAILED_PRE_SAVE",
@@ -99,6 +99,62 @@
       "retirementExecuted": false,
       "deploymentLockSha256": "124ed2ad511dfcb6de1cc4720a83ebf8f9021751bd83a44af7f2859bfba1ed72",
       "saveCount": 0
+    },
+    "runtimeCacheFinalizeRecovery": {
+      "state": "CORRECTIVE_PR_OPEN_NOT_INTEGRATED_NO_PRODUCTIVE_SUCCESSOR_AUTHORITY_MATERIALIZED",
+      "pullRequest": 481,
+      "head": "066bd3ac6020c6b563b6e2f9610a83f351a92f8e",
+      "tree": "039a7b8e994ede2def5032dce6e3dbd61536b0ca",
+      "signature": "GITHUB_VERIFIED_VALID",
+      "ciRun": 47363223706,
+      "ciResult": "4_OF_4_PASS",
+      "gap": "NO_INTEGRATED_ROUTE_COMPOSED_FAILED_PRE_SAVE_RUNTIME_CACHE_BINDING_WITH_THREE_COMPONENT_CONSUMED_DRIVER",
+      "liveInventory": {
+        "policy": "NEXT_IMAGE_CACHE_V1",
+        "manifestSha256": "6e16a55b44c950bf784e832db547516829467d1a77e5d05f1605cbdde77ddee7",
+        "indexSha256": "6303c45b3bffcb7af1c5b02ab659a570f7e947ff9a5cf1c98b0db9ef4ee561b4",
+        "baseDirectories": 2,
+        "keyDirectories": 11,
+        "regularFiles": 11,
+        "directoryMode": "0755",
+        "fileMode": "0644",
+        "extensions": ["jpeg", "png", "webp"],
+        "scope": "frontend-runtime/.next/cache/images",
+        "otherOverlaysReclassified": false,
+        "driftable": true
+      },
+      "normalRoute": "V2_THREE_COMPONENT_FIRST_FINALIZE_WITH_LIVE_CACHE",
+      "exceptionalRoute": "V3_EXACT_FAILED_JOURNAL_PRIOR_REQUEST_EVIDENCE_CONSUMED_ORIGINAL_AND_SUCCESSOR_AUTHORITY",
+      "localProofs": [
+        "FIXED_CURRENT_FINALIZE_REQUEST_MATERIALIZER_20_OF_20_PASS",
+        "FIXED_CURRENT_FINALIZATION_CONTINUATION_24_OF_24_PASS",
+        "CONVERTA_DEPLOY_DRIVER_151_OF_151_PASS"
+      ],
+      "productiveEffects": "NONE"
+    },
+    "retentionClosureInventory": {
+      "state": "PREPARED_READ_ONLY_NOT_AUTHORIZED_FOR_EXECUTION",
+      "builder95fd": {
+        "state": "EXPORTED_AUTHORITY_EXPORTED_ROOT_PRESENT_PROTECTED",
+        "contractSha256": "38d2f7e113b950fce9640ea42b4b02103374cc698c3fcecb00104d09cb986e90",
+        "lifecycleSha256": "271eb573c0f6ffac98378d7dfe7321086f2d949b800c763d322b24eaa1ff6fe3",
+        "exportReceiptSha256": "9b536ac009228a17ca70d05f715637875ce537351385b388a1a71688f9ec47d5",
+        "allocatedBytes": 3394101248,
+        "entries": 92188,
+        "eligibleBeforeFinalize": false
+      },
+      "originalControlPlane95fd": {
+        "path": "/opt/re7online/deploy-control/95fd82b9ad28",
+        "consumedExecutionSha256": "a9eb12e32be9b68b7ae8c4d1a6863d6f14110d2beb8af445f012e792580a2d1d",
+        "consumeTerminalReceiptSha256": "8e2ac21c767b111c08a94f961491d1fbeb81f3cef07ef4ef768cf45ab675f27b",
+        "state": "CONSUMED_BUT_PHYSICALLY_REQUIRED_BY_OPEN_TRANSACTION",
+        "eligibleBeforeFinalize": false
+      },
+      "successorControlPlane": "NOT_MATERIALIZED",
+      "blockedGeneration195d": "EXPORTED_INSTALLED_INACTIVE_PROTECTED_REQUIRES_SEPARATE_QUALIFICATION_AND_AUTHORITY",
+      "retirementVps": "ZERO_ACTION_READY_NOT_EXECUTED",
+      "gitResidues": "PR480_AND_PR481_WORKTREES_AND_REFS_ACTIVE_NOT_ELIGIBLE",
+      "temporaryExecutionResidues": "NO_NOMINAL_DISPOSABLE_RESIDUE_AUTHORIZED"
     },
     "blockedPredecessor195d4157": "PRESERVED_INSTALLED_INACTIVE_NOT_REUSABLE_AS_SUCCESSOR",
     "productionMutationPerformed": true

@@ -165,7 +165,10 @@ prove a composição completa nos consumidores reais: build, instalação, contr
 plane consumido, preflight, activate, acceptance, produtor do finalize, wrapper,
 driver efetivamente executado, save, marker, retirement e closure. Compare
 produtor/wrapper/driver por identidade física; acompanhe também o estado funcional
-das sessões, não apenas health de processo. Em incidente, confronte primeiro as
+das sessões, não apenas health de processo. Recapture também overlays e caches
+vivos na fronteira em que serão consumidos: ausência antes de `activate` ou
+`acceptance` não prova ausência no `finalize`, e uma fixture sem essa evolução
+temporal não comprova a composição produtiva. Em incidente, confronte primeiro as
 intervenções internas registradas antes de atribuir causalidade externa. Consolide
 autorizações quando os hashes já existirem e nunca repita efeito irreversível.
 

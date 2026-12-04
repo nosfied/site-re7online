@@ -2029,3 +2029,15 @@ alcançou `PREFLIGHT_PASS`; a ativação única 3/3 chegou a `AWAITING_ACCEPTANC
 com `saveCount=0`, dump anterior preservado e lock canônico presente. O lifecycle
 do builder e a custódia continuam abertos/protegidos até acceptance/finalize e
 autoridade própria de closure; o estado atual não autoriza retirement.
+
+Readback de 04/12: o builder 95FD segue `EXPORTED/AUTHORITY_EXPORTED`, contrato
+`38d2f7e1…6e90`, lifecycle `271eb573…fe3` e export receipt
+`9b536ac0…47d5`; a raiz ocupa 3.394.101.248 bytes e 92.188 entradas. O control
+plane `/opt/re7online/deploy-control/95fd82b9ad28` tem consume terminal
+`8e2ac21c…f27b`, porém conserva o driver original consumido pela transação
+`FAILED/recoveryAction=finalize` e permanece `ACTIVE_DEPENDENCY`, não resíduo.
+Retirement VPS zero-action, builder, control plane e refs/worktrees dos PRs #480
+e #481 só se tornam candidatos depois do journal terminal e de classificação
+nominal; closure de um não autoriza os demais. A geração 195D continua
+`EXPORTED/INSTALLED_INACTIVE_PROTECTED` e exige qualificação/autoridade próprias.
+Nenhum temporário foi classificado como descartável por aproximação.

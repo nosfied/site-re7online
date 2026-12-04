@@ -162,6 +162,16 @@ wrapper deve executar o driver original no caminho custodiado. A rota comprovada
 não usa autoridade artificial de runtime-cache. Testes isolados continuam úteis,
 mas não provam sozinhos essa composição integral.
 
+Cache de runtime é estado temporal, não característica permanente do pacote.
+Qualification deve exercitar tanto a primeira execução sem extras quanto a criação
+legítima entre activation, acceptance e finalize. A árvore viva é inventariada
+pela política do consumidor na última fronteira antes da materialização e novamente
+antes do save; uma fotografia anterior não pode ser reutilizada como autoridade.
+Rota normal, continuação pré-save e retomada pós-save são contratos distintos. A
+negativa 95FD demonstrou que provar o driver consumido e retirement isoladamente
+não comprovava a composição quando o cache surgia depois; o PR #481 permanece
+proposta não integrada até CI, revisão e autorização próprias.
+
 A qualification inclui a disposição administrativa dos control planes. Antes de
 publicar ou consumir seu request, autenticar a árvore física integral contra Git:
 bytes, modos, owner/group, paths, ausência de symlink e `physicalTreeSha256`.
