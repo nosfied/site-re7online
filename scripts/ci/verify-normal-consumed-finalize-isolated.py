@@ -328,6 +328,11 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             fixture_driver.inputs, host=host, repo=fixture_driver.repo,
             releases=case.releases, stable=case.stable, lock=case.lock,
             dump=case.dump, pm2=pm2)
+        # The acceptance request producer is a fixture helper, but it must read
+        # the journal through the same consumed-driver instance that owns this
+        # transaction.  Keeping the pre-consumption fixture driver here would
+        # retain the runtime-manifest hash from before _consumed_driver().
+        case.driver = driver
         driver.preflight()
         driver.activate()
         cache_paths = ([] if scenario == "normal-no-cache"
