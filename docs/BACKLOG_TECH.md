@@ -2,18 +2,46 @@
 
 ## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
 
-**`PRIORIDADE FUNCIONAL 1 / RELEASE 95FD ATIVA / AWAITING_ACCEPTANCE /
-NOT FINALIZED`.**
+**`PRIORIDADE FUNCIONAL 1 / RELEASE 95FD ATIVA / REPORTING_ACCEPTANCE_PARTIAL /
+OPERATIONAL_ACCEPTANCE_READY / NOT FINALIZED`.**
 
 A geração sucessora `immutable-95fd82b9-external-20261203T094652Z` alcançou
 `PREFLIGHT_PASS` e foi ativada uma vez nos três componentes. A transação está em
 `AWAITING_ACCEPTANCE`, `saveCount=0`, com lock canônico presente; API/frontend/
 worker apontam para 95FD, health local/público e banco passaram e as quatro Web
 Sessions produtivas retornaram naturalmente a `CONNECTED`. A negativa inicial
-pré-journal permanece como evidência separada. Próxima ação: aceite humano
-dirigido dos relatórios e continuidade do Inbox; finalize/save exigem autorização
-própria e não estão implícitos. Registro:
+pré-journal permanece como evidência separada. O acceptance operacional do Inbox
+está tecnicamente comprovado 14/14, mas ainda não foi materializado;
+finalize/save exigem autorização SHA-bound própria. O aceite funcional dos
+relatórios permanece parcial, sem rollback. Registro:
 [retrospectiva 95FD](saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
+
+Correção incremental P1 consolidada após o aceite humano:
+
+1. **Escolha inicial:** ajustar prospectivamente os dois padrões funcionais
+   homologados (fluxo Demo e fluxo Tendência), sem inferir história ausente, e
+   incluir `Escolha Inicial` nos filtros.
+2. **Automação:** incluir filtro de atendente e corrigir a apresentação para os
+   dois padrões de fluxo; a aba recebeu FAIL humano e deve ser revalidada.
+3. **Totais:** exibir total de registros em todas as listas, coerente com filtros
+   e paginação, sem truncamento silencioso.
+4. **Exportação por aba:** disponibilizar CSV e Imprimir / Salvar PDF para cada
+   aba individualmente, mantendo o relatório consolidado existente. Cada saída
+   deve refletir exatamente os filtros e resultados da aba e organizar todas as
+   páginas para impressão.
+5. **Impressão:** corrigir a falha observada no caminho HTML/impressão existente;
+   não criar gerador de PDF, endpoint binário, fila ou armazenamento.
+6. **Métricas fotográficas:** apresentar horário da fotografia e comportamento
+   de atualização; mudanças posteriores não podem alterar silenciosamente a
+   interpretação da tela já exibida.
+7. **Semântica:** documentar denominadores das médias e distinguir zero, ausência
+   de amostra, não configurado e indisponível.
+8. **Conversas:** tornar inequívoca a nomenclatura e a lógica de atribuição e
+   transferência.
+9. **Medição:** simplificar a aba preservando a separação entre ledger técnico,
+   equivalência contratual não comprovada, preço não configurado e custos Meta.
+
+Permanecem como regras da frente, sem reabrir o baseline já implantado:
 
 1. Medição contratual CRA-PR: compor os relatórios já existentes de sessões
    receptivas, mensagens ativas e consumo Meta sob uma única autoridade de

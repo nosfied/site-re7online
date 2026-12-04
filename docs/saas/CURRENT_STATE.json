@@ -1,6 +1,6 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-03T13:42:39Z",
+  "updatedAtUtc": "2026-12-04T11:50:57Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
   "reportsRelease95fd82b9Preparation20261203": {
     "state": "ACTIVE_3_OF_3_AWAITING_ACCEPTANCE_NOT_FINALIZED",
@@ -51,14 +51,43 @@
       "dumpSha256": "eb1dc91168def8d7b71e5e8606c2667e4853fded40c6177a9fd657c376d63e9f",
       "deploymentLockSha256": "124ed2ad511dfcb6de1cc4720a83ebf8f9021751bd83a44af7f2859bfba1ed72",
       "inboxRootPhysicalIdentityPreserved": true,
-      "humanAcceptance": "PENDING",
+      "humanAcceptance": "PARTIAL_WITH_EXPLICIT_FUNCTIONAL_RESERVATIONS",
+      "humanResults": {
+        "inboxReadUnread": "PASS",
+        "inboxAssignmentContinuity": "PASS",
+        "agentReports": "PASS",
+        "generalContinuity": "PASS",
+        "automationReports": "FAIL",
+        "printSavePdf": "FAIL",
+        "csv": "NOT_TESTED_BY_OWNER",
+        "managementPresentation": "NOT_TESTED_BY_OWNER"
+      },
       "finalizeAuthorized": false
+    },
+    "acceptanceBoundary": {
+      "ownerDecision": "CURRENT_VERSION_PRESERVED_NO_ROLLBACK",
+      "operationalTransaction": "TECHNICALLY_PROVED_14_OF_14_NOT_MATERIALIZED_NOT_AUTHORIZED",
+      "reportingFunctionalAcceptance": "PARTIAL",
+      "craPrContractualAcceptance": "PENDING",
+      "canonicalInboxProfileSha256": "0dc6c91a8aac45900c3d5b0e713cfa0f8ee3e7d3527309a7f14f9dc936328569",
+      "exactTargetCiRun": 47078669340,
+      "exactTargetCiResult": "4_OF_4_PASS",
+      "sourceClasses": [
+        "DRIVER_INTEGRATION",
+        "DURABLE_GATE_INTEGRATION",
+        "EFFECTIVE_TREE_BROWSER_BACKEND_COMPOSITION",
+        "POST_ACTIVATION_PHYSICAL_READBACK",
+        "OWNER_HUMAN_STATEMENT_WITH_EXPLICIT_LIMITS"
+      ],
+      "acceptanceArtifact": "NOT_MATERIALIZED",
+      "finalize": "NOT_AUTHORIZED",
+      "saveCount": 0
     },
     "blockedPredecessor195d4157": "PRESERVED_INSTALLED_INACTIVE_NOT_REUSABLE_AS_SUCCESSOR",
     "productionMutationPerformed": true
   },
   "craPrReportingEvolution20261202": {
-    "state": "FUNCTIONAL_IMPLEMENTATION_INTEGRATED_RELEASE_ACTIVE_AWAITING_ACCEPTANCE_NOT_FINALIZED",
+    "state": "FUNCTIONAL_IMPLEMENTATION_INTEGRATED_RELEASE_ACTIVE_REPORTING_ACCEPTANCE_PARTIAL_OPERATIONAL_ACCEPTANCE_READY_NOT_FINALIZED",
     "baselineHead": "37a8ef363db6fca90f5dd2bf807c770ed7c0bd58",
     "baselineTree": "de12c08f1aa8d91d8b10efb46bdc90e02de0e9bc",
     "functionalPriority": 1,

@@ -2,8 +2,8 @@
 
 Data de corte: 03/12/2026 (Fortaleza).
 
-Estado: `RELEASE_ACTIVE_3_OF_3 / AWAITING_ACCEPTANCE / SAVECOUNT_0 /
-PRODUCTION_PRESERVED`.
+Estado: `RELEASE_ACTIVE_3_OF_3 / OPERATIONAL_ACCEPTANCE_READY /
+REPORTING_ACCEPTANCE_PARTIAL / SAVECOUNT_0 / PRODUCTION_PRESERVED`.
 
 Este registro consolida a rodada documental e funcional dos PRs #476–#479, a
 geração bloqueada `195d4157` e sua sucessora `95fd82b9`. Ele não autoriza build,
@@ -26,6 +26,54 @@ em isolamento a primeira rota normal de finalize com driver consumido e
 retirement zero-action canônico. O PR #479 vinculou admission e capacidade antes
 da alocação do builder e fechou a composição entre a raiz física do builder e o
 candidate root definitivo do Gate V5 no host consumidor.
+
+## Aceite operacional e ressalvas funcionais
+
+Em 04/12/2026, o Owner decidiu preservar a release atual e não realizar
+rollback. A manifestação humana efetivamente fornecida foi:
+
+| Escopo | Resultado humano |
+| --- | --- |
+| Inbox: lido/não lido | PASS |
+| Inbox: atribuição e continuidade | PASS |
+| Relatórios por atendente | PASS |
+| Continuidade geral | PASS |
+| Relatórios de Automação | FAIL |
+| Imprimir / Salvar PDF | FAIL |
+| CSV | NOT_TESTED |
+| Apresentação gerencial | NOT_TESTED |
+
+Nenhuma falha ou ausência de teste acima foi promovida a PASS. O aceite
+funcional integral dos relatórios e o aceite contratual CRA-PR permanecem
+pendentes.
+
+O acceptance transacional usa outra autoridade: o perfil permanente de
+continuidade do Inbox, SHA-256
+`0dc6c91a8aac45900c3d5b0e713cfa0f8ee3e7d3527309a7f14f9dc936328569`,
+com 14 requisitos obrigatórios. O target exato `95fd82b9` passou a CI pós-merge
+`47078669340` (4/4), incluindo browser real, driver, gate durável, isolamento
+tenant e contratos do repositório. O readback posterior confirmou current 3/3,
+health, banco, quatro sessões produtivas conectadas, raiz persistente e lock da
+fase. Portanto, a closure operacional é compatível com as ressalvas funcionais,
+desde que elas permaneçam registradas e que o produtor canônico materialize as
+evidências físicas exigidas. Acceptance, finalize e save não foram executados.
+
+A matriz reaproveitada pelo consumidor integrado é:
+
+| Requisito permanente | Evidência de integração nominal |
+| --- | --- |
+| lido permanece lido; não lido permanece não lido; manuallyUnread; nova mensagem; reload/restart; rollback compatível; deploy não muta conversa | `test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot` |
+| dot não reaparece; atribuição e destino | `CONVERTA_AB_EFFECTIVE_TREE_PASS` |
+| shared/assigned; isolamento tenant | `test_cross_host_authorization_relocation_is_closed_and_physical` |
+| concorrência legítima de writers | `test_aggregate_reconciliation_requires_complete_individual_receipts` |
+| troca compatível de release | `test_v2_authority_is_bound_to_every_canonical_phase` |
+| anonimização preservada | `test_live_destination_denies_reintroduced_anonymized_key` |
+
+Essa matriz demonstra a cobertura, mas não substitui os arquivos físicos que o
+materializador autentica: authority schema 2, source reports, produtores, argv,
+target, tree e marcadores. Esses arquivos ainda não foram publicados em custódia
+operacional para esta transação; por isso não há SHA legítimo de acceptance ou
+finalize a antecipar.
 
 ## Ocorrências e causas
 
@@ -133,8 +181,10 @@ continuam sendo as autoridades byte-exatas. A autorização de retirement tem
 
 ## Próxima fronteira
 
-A ativação está concluída e a transação aguarda acceptance. A menor fronteira
-seguinte é o aceite humano dirigido dos relatórios e da continuidade do Inbox,
-sem fabricar dados ou tráfego. Acceptance canônico e finalize/save exigem
-autoridade própria vinculada ao journal vigente; retirement e sanitização
-permanecem fora de escopo.
+A ativação está concluída. A menor fronteira seguinte é materializar, em
+custódia exclusiva, a autoridade de evidências 14/14 e o request de acceptance
+vinculados ao journal `b8acb1c8…64ebf1`, preservando no documento de aceite as
+ressalvas funcionais acima. Somente os hashes físicos produzidos poderão compor
+uma autorização `AUTHORIZE_ONCE` para acceptance e finalize/save único. Nenhum
+hash futuro foi antecipado. Retirement físico e sanitização permanecem fora de
+escopo.

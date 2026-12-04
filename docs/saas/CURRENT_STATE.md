@@ -1,10 +1,10 @@
 # Estado canônico do Converta
 
-## Release de relatórios 95FD82B9 — ativa, aguardando acceptance — 03/12/2026
+## Release de relatórios 95FD82B9 — ativa, aceite operacional com ressalvas — 04/12/2026
 
 **`ACTIVATED 3/3 / AWAITING_ACCEPTANCE / SAVECOUNT 0 / PRODUCTION PRESERVED`.**
 A geração integral `immutable-95fd82b9-external-20261203T094652Z`, merge
-`95fd82b9ad2856b969384708329687775a83b93c`, está instalada de forma inerte. A
+`95fd82b9ad2856b969384708329687775a83b93c`, está instalada e ativa 3/3. A
 intenção zero-action `5eb6058f…97f3` foi autorizada por
 `01e92548…41f7`, e `check-external-retirement` retornou
 `EXTERNAL_RETIREMENT_READY`. A única chamada autorizada de preflight foi negada
@@ -22,10 +22,30 @@ aponta para 95FD, readiness e health local/público passaram, o banco respondeu
 `ok` e CRA-PR, SECULT-PE, Demo e Syer retornaram naturalmente a `CONNECTED`. O
 laboratório histórico permanece `QR_REQUIRED`. `saveCount=0`, o dump anterior
 `eb1dc911…e9f` permanece byte-exato e o lock `124ed2ad…ed72` está presente como
-exigido pela fase. Não houve finalize, save, retirement ou aceite humano
-presumido. A raiz externa do Inbox preservou identidade física. A geração
+exigido pela fase. Não houve finalize, save ou retirement. A raiz externa do
+Inbox preservou identidade física. A geração
 bloqueada `195d4157` permanece preservada e não pode ser reutilizada como
 sucessora.
+
+O Owner decidiu manter a versão atual, sem rollback, e registrou aceite humano
+parcial: continuidade de lido/não lido, atribuição/continuidade do Inbox,
+relatórios por atendente e continuidade geral passaram; relatórios de Automação
+e Imprimir/Salvar PDF falharam; CSV e apresentação gerencial não foram testados
+pelo Owner. Esses resultados não foram ampliados nem convertidos em PASS. O
+aceite funcional integral dos relatórios e o aceite contratual CRA-PR continuam
+pendentes e pertencem ao backlog incremental.
+
+O acceptance transacional permanece separado desses resultados funcionais. O
+perfil canônico de continuidade do Inbox contém 14 requisitos e foi novamente
+confrontado com a CI exata do target `95fd82b9` (run `47078669340`, 4/4 PASS),
+com os relatórios de integração do driver/gate/árvore efetiva e com o readback
+físico pós-ativação. API, frontend e worker seguem online em 95FD; quatro Web
+Sessions produtivas estão `CONNECTED`; o laboratório histórico permanece
+`QR_REQUIRED`; a raiz persistente do Inbox, retornos e releases protegidas estão
+presentes. Isso demonstra a compatibilidade técnica 14/14 sem fabricar novo
+teste humano. Ainda não existe acceptance materializado: a próxima operação deve
+primeiro produzir, em custódia exclusiva, a autoridade de evidências e o request
+canônicos vinculados ao journal vigente; seus hashes não podem ser antecipados.
 
 A retrospectiva, causas, gates permanentes e cadeia #476–#479 estão no
 [registro consolidado](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
@@ -33,7 +53,8 @@ A retrospectiva, causas, gates permanentes e cadeia #476–#479 estão no
 ## Prioridade funcional CRA-PR — relatórios, automação e medição contratual — 02/12/2026
 
 **`FUNCTIONAL_IMPLEMENTATION_INTEGRATED / RELEASE ACTIVE 3/3 /
-AWAITING_ACCEPTANCE / NOT FINALIZED / PRODUCTION PRESERVED`.**
+OPERATIONAL_ACCEPTANCE_READY / REPORTING_ACCEPTANCE_PARTIAL / NOT FINALIZED /
+PRODUCTION PRESERVED`.**
 Por decisão do Owner, CRA-PR ocupa a primeira posição do backlog funcional. A
 próxima frente deve evoluir, nesta ordem, medição contratual/faturamento,
 relatórios de automação, detalhamento por atendente e contato e apresentação
@@ -54,8 +75,11 @@ indefinido e na última prioridade geral. O PR #477 foi integrado no merge
 `de12c08f1aa8d91d8b10efb46bdc90e02de0e9bc`, com as cinco frentes
 multitenant. A sucessora `95fd82b9` foi construída uma única vez e instalada
 inertemente, alcançou `PREFLIGHT_PASS` e foi ativada 3/3. A implantação ainda não
-é terminal: aguarda acceptance humano/técnico, finalize e save autorizados
-separadamente.
+é terminal: o acceptance operacional 14/14 está tecnicamente comprovado, mas os
+artefatos canônicos ainda não foram materializados; finalize e save dependem de
+autorização SHA-bound própria. O aceite funcional dos relatórios permanece
+parcial e não bloqueia, por si, a closure operacional quando for preservado como
+ressalva explícita.
 
 A condicionante
 `NORMAL_FIRST_FINALIZE_WITH_CONSUMED_CONTROL_PLANE_DRIVER_NOT_COMPOSITIONALLY_PROVED`
