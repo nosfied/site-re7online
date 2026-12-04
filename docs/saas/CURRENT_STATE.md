@@ -2,7 +2,8 @@
 
 ## Release de relatórios 95FD82B9 — ativa, aceite operacional com ressalvas — 04/12/2026
 
-**`ACTIVATED 3/3 / AWAITING_ACCEPTANCE / SAVECOUNT 0 / PRODUCTION PRESERVED`.**
+**`ACTIVATED 3/3 / ACCEPTANCE MATERIALIZED / FINALIZE FAILED PRE-SAVE /
+SAVECOUNT 0 / PRODUCTION PRESERVED`.**
 A geração integral `immutable-95fd82b9-external-20261203T094652Z`, merge
 `95fd82b9ad2856b969384708329687775a83b93c`, está instalada e ativa 3/3. A
 intenção zero-action `5eb6058f…97f3` foi autorizada por
@@ -22,8 +23,16 @@ aponta para 95FD, readiness e health local/público passaram, o banco respondeu
 `ok` e CRA-PR, SECULT-PE, Demo e Syer retornaram naturalmente a `CONNECTED`. O
 laboratório histórico permanece `QR_REQUIRED`. `saveCount=0`, o dump anterior
 `eb1dc911…e9f` permanece byte-exato e o lock `124ed2ad…ed72` está presente como
-exigido pela fase. Não houve finalize, save ou retirement. A raiz externa do
-Inbox preservou identidade física. A geração
+exigido pela fase. O acceptance schema 2 foi materializado canonicamente com SHA
+`de574572…17324`, perfil `0dc6c91a…328569` e continuity evidence
+`74ccb058…44b11`. O request normal `dfe6314b…2caae` derivou o driver da consumed
+execution. A única chamada autorizada do wrapper terminou antes do save com
+`DEPLOY_DENY:runtime_cache_reconciliation_binding`: a árvore ativa continha
+extras legítimos de runtime cache, mas o request foi selado com
+`optionalAuthorities={}`. O journal passou a `FAILED/recoveryAction=finalize`,
+SHA `c26fe883…11f9`; `saveCount=0`, dump, marker ausente e lock permaneceram
+intactos. Não houve retirement nem segunda chamada. A raiz externa do Inbox
+preservou identidade física. A geração
 bloqueada `195d4157` permanece preservada e não pode ser reutilizada como
 sucessora.
 
@@ -43,9 +52,9 @@ físico pós-ativação. API, frontend e worker seguem online em 95FD; quatro We
 Sessions produtivas estão `CONNECTED`; o laboratório histórico permanece
 `QR_REQUIRED`; a raiz persistente do Inbox, retornos e releases protegidas estão
 presentes. Isso demonstra a compatibilidade técnica 14/14 sem fabricar novo
-teste humano. Ainda não existe acceptance materializado: a próxima operação deve
-primeiro produzir, em custódia exclusiva, a autoridade de evidências e o request
-canônicos vinculados ao journal vigente; seus hashes não podem ser antecipados.
+teste humano. O acceptance físico existe e permanece autenticado; a pendência é
+fechar a autoridade de runtime cache exigida pelos extras reais e qualificar a
+continuação `FAILED/recoveryAction=finalize`. Não repetir wrapper nem save.
 
 A retrospectiva, causas, gates permanentes e cadeia #476–#479 estão no
 [registro consolidado](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
@@ -53,7 +62,8 @@ A retrospectiva, causas, gates permanentes e cadeia #476–#479 estão no
 ## Prioridade funcional CRA-PR — relatórios, automação e medição contratual — 02/12/2026
 
 **`FUNCTIONAL_IMPLEMENTATION_INTEGRATED / RELEASE ACTIVE 3/3 /
-OPERATIONAL_ACCEPTANCE_READY / REPORTING_ACCEPTANCE_PARTIAL / NOT FINALIZED /
+OPERATIONAL_ACCEPTANCE_MATERIALIZED / REPORTING_ACCEPTANCE_PARTIAL /
+FINALIZE_FAILED_PRE_SAVE / NOT FINALIZED /
 PRODUCTION PRESERVED`.**
 Por decisão do Owner, CRA-PR ocupa a primeira posição do backlog funcional. A
 próxima frente deve evoluir, nesta ordem, medição contratual/faturamento,
@@ -75,9 +85,9 @@ indefinido e na última prioridade geral. O PR #477 foi integrado no merge
 `de12c08f1aa8d91d8b10efb46bdc90e02de0e9bc`, com as cinco frentes
 multitenant. A sucessora `95fd82b9` foi construída uma única vez e instalada
 inertemente, alcançou `PREFLIGHT_PASS` e foi ativada 3/3. A implantação ainda não
-é terminal: o acceptance operacional 14/14 está tecnicamente comprovado, mas os
-artefatos canônicos ainda não foram materializados; finalize e save dependem de
-autorização SHA-bound própria. O aceite funcional dos relatórios permanece
+é terminal: o acceptance operacional 14/14 foi materializado, mas o primeiro
+finalize normal negou `runtime_cache_reconciliation_binding` antes do save. O
+aceite funcional dos relatórios permanece
 parcial e não bloqueia, por si, a closure operacional quando for preservado como
 ressalva explícita.
 
@@ -100,7 +110,10 @@ uma autoridade de runtime-cache sucessora for aplicável, as regressões existen
 exigem a identidade 3/3, autenticam checkout/executor sucessores e negam árvore,
 autoridade ou transação divergentes. Isso preserva os perfis históricos, sem
 criar política nova de cache nem transformar
-`FAILED/recoveryAction=finalize` em requisito da rota normal.
+`FAILED/recoveryAction=finalize` em requisito da rota normal. A execução física
+95FD demonstrou que a classificação “sem cache aplicável” não correspondia à
+árvore viva; a continuação deve autenticar os extras e a autoridade efetivamente
+exigida antes de selar qualquer request sucessor.
 
 Campanhas Utility e suporte IMAGE/VIDEO não são nova frente de desenvolvimento:
 o mecanismo genérico está implementado e implantado, e as campanhas manuais com

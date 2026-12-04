@@ -3,16 +3,20 @@
 ## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
 
 **`PRIORIDADE FUNCIONAL 1 / RELEASE 95FD ATIVA / REPORTING_ACCEPTANCE_PARTIAL /
-OPERATIONAL_ACCEPTANCE_READY / NOT FINALIZED`.**
+OPERATIONAL_ACCEPTANCE_MATERIALIZED / FINALIZE FAILED PRE-SAVE / NOT FINALIZED`.**
 
 A geração sucessora `immutable-95fd82b9-external-20261203T094652Z` alcançou
-`PREFLIGHT_PASS` e foi ativada uma vez nos três componentes. A transação está em
-`AWAITING_ACCEPTANCE`, `saveCount=0`, com lock canônico presente; API/frontend/
+`PREFLIGHT_PASS` e foi ativada uma vez nos três componentes. O acceptance schema
+2 foi materializado 14/14. A única chamada normal de finalize terminou em
+`FAILED/recoveryAction=finalize` por `runtime_cache_reconciliation_binding`,
+antes de save, marker ou retirement. `saveCount=0`, com lock canônico presente;
+API/frontend/
 worker apontam para 95FD, health local/público e banco passaram e as quatro Web
 Sessions produtivas retornaram naturalmente a `CONNECTED`. A negativa inicial
 pré-journal permanece como evidência separada. O acceptance operacional do Inbox
-está tecnicamente comprovado 14/14, mas ainda não foi materializado;
-finalize/save exigem autorização SHA-bound própria. O aceite funcional dos
+está comprovado e materializado; a continuidade exige qualificar a autoridade
+de cache contra os extras físicos reais e preparar request sucessor SHA-bound,
+sem repetir o wrapper normal. O aceite funcional dos
 relatórios permanece parcial, sem rollback. Registro:
 [retrospectiva 95FD](saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
 
@@ -21,8 +25,10 @@ Correção incremental P1 consolidada após o aceite humano:
 1. **Escolha inicial:** ajustar prospectivamente os dois padrões funcionais
    homologados (fluxo Demo e fluxo Tendência), sem inferir história ausente, e
    incluir `Escolha Inicial` nos filtros.
-2. **Automação:** incluir filtro de atendente e corrigir a apresentação para os
-   dois padrões de fluxo; a aba recebeu FAIL humano e deve ser revalidada.
+2. **Automação:** acrescentar **Automação como opção do filtro Atendente** dos
+   relatórios e corrigir a apresentação para os dois padrões de fluxo; não se
+   trata apenas de adicionar filtro de atendente à aba Automação. A aba recebeu
+   FAIL humano e deve ser revalidada.
 3. **Totais:** exibir total de registros em todas as listas, coerente com filtros
    e paginação, sem truncamento silencioso.
 4. **Exportação por aba:** disponibilizar CSV e Imprimir / Salvar PDF para cada
@@ -78,18 +84,20 @@ Event Retention está adiada; 86D.2 só retorna com nova evidência nominal; B3
 permanece `PREEXISTING_MITIGATED`, não bloqueante. Origem cadastral passa à última
 prioridade/standby indefinido e não deve gerar nova auditoria, migration ou
 backfill. A condicionante do primeiro finalize normal com driver consumido foi
-fechada por prova isolada composta, com driver físico derivado da autoridade
+fechada apenas em prova isolada composta, com driver físico derivado da autoridade
 consumida, wrapper sucessor autenticado separadamente, save único e replay
 negado. A mesma cadeia usa o `generation-retirement.py` físico com contrato,
 intenção e autorização zero-action reais, além de journal, receipt e review
 canônicos; não substitui retirement VPS por closure do builder. A rota normal
 sem cache e a sucessão autenticada de runtime-cache permanecem autoridades
-distintas, sem institucionalizar recuperação `FAILED`. O delta integrado exige
+distintas. A execução física 95FD revelou extras legítimos e negou o finalize
+normal sem autoridade de cache; qualificar a continuação sem institucionalizar
+recuperação `FAILED` é bloqueio transacional explícito. O delta integrado exige
 pacote/promoção 3/3 porque
 `apps/whatsapp-web-worker/src/whatsappWebSessionWorker.ts` importa a superfície
 compartilhada `apps/whatsapp-agent/src/web-session/webSessionInbound.ts`
-alterada; a release 95FD correspondente está ativa e aguarda acceptance, sem
-finalize ou save.
+alterada; a release 95FD correspondente está ativa, com acceptance materializado,
+sem finalize terminal ou save.
 
 ## Fechamento administrativo 7f8870f4 — concluído em 02/12/2026
 

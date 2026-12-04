@@ -1,9 +1,9 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-04T11:50:57Z",
+  "updatedAtUtc": "2026-12-04T12:48:11Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
   "reportsRelease95fd82b9Preparation20261203": {
-    "state": "ACTIVE_3_OF_3_AWAITING_ACCEPTANCE_NOT_FINALIZED",
+    "state": "ACTIVE_3_OF_3_ACCEPTANCE_MATERIALIZED_FINALIZE_FAILED_PRE_SAVE",
     "record": "docs/saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md",
     "merge": "95fd82b9ad2856b969384708329687775a83b93c",
     "tree": "bfb88f37a2301ed883aea0f69fd3dcd3933563f9",
@@ -62,11 +62,12 @@
         "csv": "NOT_TESTED_BY_OWNER",
         "managementPresentation": "NOT_TESTED_BY_OWNER"
       },
-      "finalizeAuthorized": false
+      "finalizeAuthorized": true,
+      "finalizeAuthorization": "CONSUMED_ONCE_NO_RETRY"
     },
     "acceptanceBoundary": {
       "ownerDecision": "CURRENT_VERSION_PRESERVED_NO_ROLLBACK",
-      "operationalTransaction": "TECHNICALLY_PROVED_14_OF_14_NOT_MATERIALIZED_NOT_AUTHORIZED",
+      "operationalTransaction": "TECHNICALLY_PROVED_14_OF_14_MATERIALIZED_FINALIZE_FAILED_PRE_SAVE",
       "reportingFunctionalAcceptance": "PARTIAL",
       "craPrContractualAcceptance": "PENDING",
       "canonicalInboxProfileSha256": "0dc6c91a8aac45900c3d5b0e713cfa0f8ee3e7d3527309a7f14f9dc936328569",
@@ -79,15 +80,31 @@
         "POST_ACTIVATION_PHYSICAL_READBACK",
         "OWNER_HUMAN_STATEMENT_WITH_EXPLICIT_LIMITS"
       ],
-      "acceptanceArtifact": "NOT_MATERIALIZED",
-      "finalize": "NOT_AUTHORIZED",
+      "acceptanceArtifact": "MATERIALIZED_SCHEMA_2",
+      "acceptanceSha256": "de5745721ed0a5abd565172aec094420a8d4ac0392b23e9e912f24cc6ea17324",
+      "continuityEvidenceSha256": "74ccb058ca003fde5acd3be11b8945b71aeec03abdbd25b9346f5f5fac444b11",
+      "finalize": "FAILED_PRE_SAVE_RUNTIME_CACHE_RECONCILIATION_BINDING",
+      "finalizeRequestSha256": "dfe6314b3a8decbfaa50a748527d2096f16e429741a33a3487de7e018f62caae",
+      "terminalJournalSha256": "c26fe883fa28328e16c3392c1cf6801c70060500b66e73a6df454ed86fe611f9",
+      "finalizeEvidence": {
+        "exitCode": 2,
+        "predicate": "runtime_cache_reconciliation_binding",
+        "exitOutputSha256": "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3",
+        "stderrSha256": "5ce244457d76d02dc200771b496c553abbbde78ec17bac5c06acd84b57a02915",
+        "stdoutSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "automaticRetry": false
+      },
+      "recoveryAction": "finalize",
+      "deploymentMarkerCreated": false,
+      "retirementExecuted": false,
+      "deploymentLockSha256": "124ed2ad511dfcb6de1cc4720a83ebf8f9021751bd83a44af7f2859bfba1ed72",
       "saveCount": 0
     },
     "blockedPredecessor195d4157": "PRESERVED_INSTALLED_INACTIVE_NOT_REUSABLE_AS_SUCCESSOR",
     "productionMutationPerformed": true
   },
   "craPrReportingEvolution20261202": {
-    "state": "FUNCTIONAL_IMPLEMENTATION_INTEGRATED_RELEASE_ACTIVE_REPORTING_ACCEPTANCE_PARTIAL_OPERATIONAL_ACCEPTANCE_READY_NOT_FINALIZED",
+    "state": "FUNCTIONAL_IMPLEMENTATION_INTEGRATED_RELEASE_ACTIVE_REPORTING_ACCEPTANCE_PARTIAL_OPERATIONAL_ACCEPTANCE_MATERIALIZED_FINALIZE_FAILED_PRE_SAVE",
     "baselineHead": "37a8ef363db6fca90f5dd2bf807c770ed7c0bd58",
     "baselineTree": "de12c08f1aa8d91d8b10efb46bdc90e02de0e9bc",
     "functionalPriority": 1,
@@ -116,6 +133,7 @@
     "newPdfInfrastructureAuthorized": false,
     "implementationDirectives": {
       "automationMenuChoice": "PREFER_EXISTING_EVENT_AFTER_TENANT_CONVERSATION_CYCLE_ACCEPTED_CHOICE_HISTORICAL_OPTION_IDEMPOTENCY_CONCURRENCY_RETENTION_PROOF",
+      "automationAttendantFilter": "ADD_AUTOMATION_AS_AN_OPTION_IN_THE_ATTENDANT_FILTER_NOT_ONLY_AN_ATTENDANT_FILTER_INSIDE_AUTOMATION_TAB",
       "historicalAutomationChoiceWithoutAuthority": "UNAVAILABLE_DO_NOT_INFER",
       "completedServiceIdentity": "USE_EXISTING_RELATIONSHIPS_ONLY_WHEN_HISTORICAL_IDENTITY_PROVED_PRESERVE_ANONYMIZATION_RBAC",
       "userServiceScope": "EXAMINE_COMPLETED_ASSIGNMENT_PARTICIPATION_AND_HUMAN_ACTIVITY",
@@ -124,9 +142,9 @@
       "tenantEnablement": "NO_TENANT_NAME_SLUG_OR_ID_HARDCODING_FEATURE_AND_RBAC_GOVERN",
       "billingPolicyChangeAuthorized": false
     },
-    "futureActivationCondition": "NORMAL_FIRST_FINALIZE_WITH_CONSUMED_CONTROL_PLANE_DRIVER_COMPOSITIONALLY_PROVED_IN_ISOLATED_CI",
+    "futureActivationCondition": "NORMAL_FIRST_FINALIZE_MUST_COMPOSE_LIVE_RUNTIME_CACHE_AUTHORITY_WITH_CONSUMED_DRIVER_BEFORE_ANY_FUTURE_ACTIVATION",
     "normalFirstFinalizeQualification": {
-      "state": "COMPOSITIONALLY_PROVED_NOT_PRODUCTIVELY_EXECUTED",
+      "state": "ISOLATED_PROOF_PASSED_PRODUCTIVE_FIRST_FINALIZE_FAILED_PRE_SAVE_ON_RUNTIME_CACHE_BINDING",
       "normalRoute": "MATERIALIZER_WRAPPER_PHYSICAL_CONSUMED_DRIVER_SAVE_DUMP_MARKER_JOURNAL_ZERO_ACTION_RETIREMENT_CLOSURE_UNLOCK",
       "driverAuthority": "CONSUMED_CONTROL_PLANE_EXECUTION",
       "wrapperAuthority": "INDEPENDENT_SUCCESSOR_CHECKOUT",
@@ -134,9 +152,9 @@
       "retirementAuthority": "REAL_ZERO_ACTION_CONTRACT_INTENT_AUTHORIZATION_JOURNAL_RECEIPT_REVIEW",
       "retirementApprovedPaths": [],
       "retirementClosureScope": "VPS_GENERATION_RETIREMENT_NOT_BUILDER_LIFECYCLE",
-      "cacheComposition": "NORMAL_NO_CACHE_DERIVES_CONSUMED_DRIVER_SEPARATELY_SUCCESSOR_CACHE_WHEN_APPLICABLE_REQUIRES_AUTHENTICATED_3_OF_3_EXECUTOR_AND_REJECTS_DRIFT",
-      "saveCount": 1,
-      "replay": "DENIED_WITHOUT_SECOND_SAVE",
+      "cacheComposition": "LIVE_95FD_TREE_HAS_LEGITIMATE_CACHE_EXTRAS_OPTIONAL_AUTHORITIES_EMPTY_WAS_INVALID_RUNTIME_CACHE_AUTHORITY_REQUIRED_BEFORE_SUCCESSOR_REQUEST",
+      "saveCount": 0,
+      "replay": "NOT_ATTEMPTED_WRAPPER_CALL_CONSUMED_ONCE_NO_RETRY",
       "historicalCacheAndRecoveryProfiles": "PRESERVED"
     },
     "releaseImpact": {

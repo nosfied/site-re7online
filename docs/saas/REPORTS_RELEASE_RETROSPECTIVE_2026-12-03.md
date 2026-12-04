@@ -2,8 +2,9 @@
 
 Data de corte: 03/12/2026 (Fortaleza).
 
-Estado: `RELEASE_ACTIVE_3_OF_3 / OPERATIONAL_ACCEPTANCE_READY /
-REPORTING_ACCEPTANCE_PARTIAL / SAVECOUNT_0 / PRODUCTION_PRESERVED`.
+Estado: `RELEASE_ACTIVE_3_OF_3 / OPERATIONAL_ACCEPTANCE_MATERIALIZED /
+REPORTING_ACCEPTANCE_PARTIAL / FINALIZE_FAILED_PRE_SAVE / SAVECOUNT_0 /
+PRODUCTION_PRESERVED`.
 
 Este registro consolida a rodada documental e funcional dos PRs #476–#479, a
 geração bloqueada `195d4157` e sua sucessora `95fd82b9`. Ele não autoriza build,
@@ -54,9 +55,11 @@ com 14 requisitos obrigatórios. O target exato `95fd82b9` passou a CI pós-merg
 `47078669340` (4/4), incluindo browser real, driver, gate durável, isolamento
 tenant e contratos do repositório. O readback posterior confirmou current 3/3,
 health, banco, quatro sessões produtivas conectadas, raiz persistente e lock da
-fase. Portanto, a closure operacional é compatível com as ressalvas funcionais,
-desde que elas permaneçam registradas e que o produtor canônico materialize as
-evidências físicas exigidas. Acceptance, finalize e save não foram executados.
+fase. Portanto, a closure operacional é compatível com as ressalvas funcionais.
+O produtor canônico materializou o acceptance schema 2, SHA
+`de5745721ed0a5abd565172aec094420a8d4ac0392b23e9e912f24cc6ea17324`,
+sem ampliar o aceite humano parcial. O finalize normal foi tentado uma única vez
+e negou antes do save; closure e retirement não foram executados.
 
 A matriz reaproveitada pelo consumidor integrado é:
 
@@ -69,11 +72,10 @@ A matriz reaproveitada pelo consumidor integrado é:
 | troca compatível de release | `test_v2_authority_is_bound_to_every_canonical_phase` |
 | anonimização preservada | `test_live_destination_denies_reintroduced_anonymized_key` |
 
-Essa matriz demonstra a cobertura, mas não substitui os arquivos físicos que o
-materializador autentica: authority schema 2, source reports, produtores, argv,
-target, tree e marcadores. Esses arquivos ainda não foram publicados em custódia
-operacional para esta transação; por isso não há SHA legítimo de acceptance ou
-finalize a antecipar.
+Essa matriz foi substituída, para a transação efetiva, pelos source reports
+físicos, produtores, argv, target, tree e marcadores autenticados na custódia
+exclusiva. A authority schema 2 é `c369f426…f18df`, a continuity evidence é
+`74ccb058…44b11` e o acceptance resultante é `de574572…17324`.
 
 ## Ocorrências e causas
 
@@ -103,6 +105,7 @@ finalize a antecipar.
 | Primeiro retirement prepare gerou `PermissionError` | `generation-retirement.py prepare` recebeu o dump em `observations.pm2.path`, que exige o executável PM2 | apontar binário PM2 autenticado e fingerprint derivado do `jlist`; dump permanece autoridade separada; não reutilizar saída parcial |
 | DNS local intermitente | resolução do host administrativo falhou no ThinkPad | usar readback autenticado e temporário de endereço somente para transporte, sem alterar DNS/VPS |
 | Preflight 95FD negado antes do journal | `--release` recebeu o caminho absoluto, enquanto o relatório external-retirement autenticava o ID literal | o argv deve ser renderizado e comparado campo a campo com a autoridade antes do consumo. A chamada não criou transaction root, journal ou lock e não pode ser repetida sem nova autorização explícita |
+| Primeiro finalize normal 95FD negado antes do save | a árvore física continha extras legítimos de runtime cache, mas o materializador recebeu `optionalAuthorities={}`; o driver consumido negou `runtime_cache_reconciliation_binding` | confrontar inventário vivo e consumidor de cache antes de classificá-lo como inaplicável; preservar journal FAILED, lock e evidências, qualificar a menor continuação e nunca repetir o wrapper normal |
 
 ## Release sucessora e autoridade atual
 
@@ -140,9 +143,13 @@ finalize a antecipar.
 - ativação única: journal `b8acb1c8521da9bf2bc8433805d3597ec70f5ec7edaa0e2b31a02a4fbc64ebf1`,
   API/frontend/worker selecionados em 95FD, readiness 3/3, health local/público e
   banco `ok`, estado `AWAITING_ACCEPTANCE`;
-- fase atual: `saveCount=0`, dump anterior `eb1dc911…e9f` preservado, lock
-  `124ed2ad…ed72` presente, retirement não executado e acceptance humano ainda
-  pendente. CRA-PR, SECULT-PE, Demo e Syer reconectaram naturalmente; o laboratório
+- acceptance schema 2: `de574572…17324`, continuity evidence `74ccb058…44b11`;
+- finalize request normal: `dfe6314b…2caae`; a chamada única terminou com exit 2
+  e `DEPLOY_DENY:runtime_cache_reconciliation_binding`;
+- fase atual: journal FAILED `c26fe883…11f9`, `recoveryAction=finalize`,
+  `saveCount=0`, dump anterior `eb1dc911…e9f` preservado, lock
+  `124ed2ad…ed72` presente, marker ausente e retirement não executado. CRA-PR,
+  SECULT-PE, Demo e Syer reconectaram naturalmente; o laboratório
   histórico permaneceu `QR_REQUIRED`.
 
 Os hashes abreviados acima são índices de navegação; os contratos privados
@@ -156,7 +163,8 @@ continuam sendo as autoridades byte-exatas. A autorização de retirement tem
   foi recapturado nesta retrospectiva e, portanto, não é estimado.
 - `95fd82b9`: houve um único build. As negativas de verify, export, consume, PM2
   binding e retirement prepare ocorreram antes do efeito daquela fase e foram
-  corrigidas sem reconstruir o pacote.
+  corrigidas sem reconstruir o pacote. A negativa de finalize ocorreu após
+  acceptance, mas antes de save/marker/retirement; não houve retry.
 - preflight: a primeira chamada permanece como negativa pré-journal. A
   autorização sucessora foi consumida uma vez com argv corrigido e alcançou
   `PREFLIGHT_PASS`; seu transaction root e journal são evidências distintas da
@@ -169,8 +177,8 @@ continuam sendo as autoridades byte-exatas. A autorização de retirement tem
 1. Validar semanticamente admission e capacidade antes de `OPEN`; os hashes
    passam a integrar lifecycle e builder sem substituição posterior.
 2. Escolher o schema vigente confrontando produtores e consumidores reais.
-3. Provar composição completa, inclusive dependências transitivas e consumers de
-   finalize/retirement, antes de build produtivo.
+3. Provar composição completa, inclusive inventário vivo de cache, dependências
+   transitivas e consumers de finalize/retirement, antes de build produtivo.
 4. Renderizar o argv final e comparar cada identidade com reports e bindings;
    basename, ID e caminho não são intercambiáveis.
 5. Tratar negativa pré-efeito como evidência: autenticar ausência de root,
@@ -181,10 +189,9 @@ continuam sendo as autoridades byte-exatas. A autorização de retirement tem
 
 ## Próxima fronteira
 
-A ativação está concluída. A menor fronteira seguinte é materializar, em
-custódia exclusiva, a autoridade de evidências 14/14 e o request de acceptance
-vinculados ao journal `b8acb1c8…64ebf1`, preservando no documento de aceite as
-ressalvas funcionais acima. Somente os hashes físicos produzidos poderão compor
-uma autorização `AUTHORIZE_ONCE` para acceptance e finalize/save único. Nenhum
-hash futuro foi antecipado. Retirement físico e sanitização permanecem fora de
-escopo.
+A ativação e o acceptance estão concluídos. A menor fronteira seguinte é
+qualificar o inventário real de runtime cache e a continuidade canônica do
+journal `FAILED/recoveryAction=finalize`, sem segundo save e sem repetição do
+wrapper normal. Somente uma autoridade sucessora materializada e revisada poderá
+receber nova autorização SHA-bound. Retirement físico e sanitização permanecem
+fora de escopo.
