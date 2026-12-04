@@ -421,3 +421,15 @@ banco atual ou do próprio manifesto.
   mutação de destino;
 - replay agregado: readback de receipts e destinos; adulteração, omissão,
   expansão e drift continuam negativas.
+
+## Composição Gate V5 da geração 95FD
+
+Na rota 3/3 atual, Gate V5, autoridade compilada, manifest e handoff são uma
+cadeia única. A construção ocorre na raiz descartável do builder, mas o
+candidate root compilado pertence ao destino definitivo do consumidor,
+`/opt/re7online/releases/<release-id>`; runner e `candidateStorage` derivam desse
+destino. Admission, build, verify, install e handoff preservam o mesmo Gate/SHA.
+A+B é o precedente Gate V5/manifest schema 2; diferenças de admission são outra
+fronteira. O manifest schema 1 de `7f8870f4` não comprovava `durablePersistence`
+compilado. Gate V2 mantém `/opt/re7online/runtime-data/inbox-read-state`; runtime
+e driver consumido são reabertos por hashes próprios antes do preflight.

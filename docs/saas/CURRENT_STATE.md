@@ -1,8 +1,177 @@
 # Estado canônico do Converta
 
+## Release de relatórios 95FD82B9 — implantação encerrada, aceite funcional com ressalvas — 04/12/2026
+
+**`DEPLOYED_RETENTION_INCOMPLETE / SAVECOUNT 1 / MARKER DEPLOYED /
+LOCK ABSENT / PRODUCTION PRESERVED / REPORTING_ACCEPTANCE_PARTIAL`.**
+A geração integral `immutable-95fd82b9-external-20261203T094652Z`, merge
+`95fd82b9ad2856b969384708329687775a83b93c`, está instalada e ativa 3/3. A
+continuação V3 ordinal 02 foi executada uma única vez pelo wrapper sucessor após
+revalidação integral do inventário vivo. O journal terminal é
+`303822bf5a775a2e0adfac8019dfecaa936923501a64fd5394f55011c277228b`, o
+dump PM2 é `8ba6bd7de858a29891dafccac0ddf9aaeb7fa1c41fe549642233d9f9db7fa152`,
+o marker `DEPLOYED` é
+`fa73c4f906a82e2410b3aa286839a48b108b947de32530109113d7d7ddca9635`,
+`saveCount=1` e o lock está ausente. Retirement foi estritamente zero-action:
+receipt `d6486e10c20af4ed5e382d321db46170d184d88b83ae9f637c7b3ee76d4f8914`
+e review `aa41ef95e4221128cd8ac8c76b86e096b52b294c8157d4b68d8cf1a0ebc173d2`;
+o terminal permanece `DEPLOYED_RETENTION_INCOMPLETE` exclusivamente pela
+custódia externa do builder. API, frontend e worker permanecem em 95FD, health e
+banco passaram, quatro Web Sessions produtivas estão `CONNECTED` e o laboratório
+histórico continua `QR_REQUIRED`. Os parágrafos seguintes preservam a cronologia
+pré-terminal e não substituem essas autoridades terminais.
+
+A
+intenção zero-action `5eb6058f…97f3` foi autorizada por
+`01e92548…41f7`, e `check-external-retirement` retornou
+`EXTERNAL_RETIREMENT_READY`. A única chamada autorizada de preflight foi negada
+antes de transaction root, journal e lock porque o argv forneceu um caminho no
+campo `--release`, cujo contrato exige o ID literal. Não houve retry nem mutação
+produtiva. Após a conectividade retornar, current, PM2, dump, health, lock,
+candidata, geração `195d4157` e ausências transacionais foram recapturados. O
+`check-external-retirement` reabriu o root policy do control plane consumido e
+retornou `EXTERNAL_RETIREMENT_READY`. A chamada sucessora usou o ID literal,
+alcançou `PREFLIGHT_PASS` e criou o journal
+`178d8445…621c86`; o lock ficou ausente após a chamada. Após nova autenticação
+temporal, a única ativação autorizada promoveu API, frontend e worker e terminou
+em `AWAITING_ACCEPTANCE`. O journal vigente é `b8acb1c8…64ebf1`, current 3/3
+aponta para 95FD, readiness e health local/público passaram, o banco respondeu
+`ok` e CRA-PR, SECULT-PE, Demo e Syer retornaram naturalmente a `CONNECTED`. O
+laboratório histórico permanece `QR_REQUIRED`. `saveCount=0`, o dump anterior
+`eb1dc911…e9f` permanece byte-exato e o lock `124ed2ad…ed72` está presente como
+exigido pela fase. O acceptance schema 2 foi materializado canonicamente com SHA
+`de574572…17324`, perfil `0dc6c91a…328569` e continuity evidence
+`74ccb058…44b11`. O request normal `dfe6314b…2caae` derivou o driver da consumed
+execution. A única chamada autorizada do wrapper terminou antes do save com
+`DEPLOY_DENY:runtime_cache_reconciliation_binding`: a árvore ativa continha
+extras legítimos de runtime cache, mas o request foi selado com
+`optionalAuthorities={}`. O journal passou a `FAILED/recoveryAction=finalize`,
+SHA `c26fe883…11f9`; `saveCount=0`, dump, marker ausente e lock permaneceram
+intactos. Não houve retirement nem segunda chamada. A raiz externa do Inbox
+preservou identidade física. A geração
+bloqueada `195d4157` permanece preservada e não pode ser reutilizada como
+sucessora.
+
+O Owner decidiu manter a versão atual, sem rollback, e registrou aceite humano
+parcial: continuidade de lido/não lido, atribuição/continuidade do Inbox,
+relatórios por atendente e continuidade geral passaram; relatórios de Automação
+e Imprimir/Salvar PDF falharam; CSV e apresentação gerencial não foram testados
+pelo Owner. Esses resultados não foram ampliados nem convertidos em PASS. O
+aceite funcional integral dos relatórios e o aceite contratual CRA-PR continuam
+pendentes e pertencem ao backlog incremental.
+
+O acceptance transacional permanece separado desses resultados funcionais. O
+perfil canônico de continuidade do Inbox contém 14 requisitos e foi novamente
+confrontado com a CI exata do target `95fd82b9` (run `47078669340`, 4/4 PASS),
+com os relatórios de integração do driver/gate/árvore efetiva e com o readback
+físico pós-ativação. API, frontend e worker seguem online em 95FD; quatro Web
+Sessions produtivas estão `CONNECTED`; o laboratório histórico permanece
+`QR_REQUIRED`; a raiz persistente do Inbox, retornos e releases protegidas estão
+presentes. Isso demonstra a compatibilidade técnica 14/14 sem fabricar novo
+teste humano. O acceptance físico existe e permanece autenticado; a autoridade
+V3 foi consumida exatamente uma vez e encerrou a continuação. Não repetir
+wrapper, driver ou save.
+
+O inventariador canônico foi executado em modo somente leitura sobre a árvore
+viva. Manifest `6e16a55b…ddee7` e index `6303c45b…561b4` permanecem
+imutáveis; os únicos extras admitidos são `frontend-runtime/.next/cache` e
+`images`, onze diretórios de chave `0755` e onze arquivos regulares `0644`
+(`png`, `webp` ou `jpeg`), todos confinados pela política
+`NEXT_IMAGE_CACHE_V1`, com tamanho e SHA-256 individual registrados. Nenhum
+`.data` ou overlay alheio foi reclassificado. O produtor sucessor recapturou e
+selou essa fotografia na autoridade V3 `14f6a249…3a4d`; qualquer drift material
+posterior deve negar a execução, nunca ser congelado ou corrigido apagando cache.
+
+O PR corretivo #481 foi integrado canonicamente no merge
+`f78f5bc4201ee03353fe6a3ec10aad8a154e9883`, tree
+`b980d6ac392def98c2d09580d83104e2ed71cd61`. Ele preserva V1 e os perfis
+históricos, amplia a rota normal V2 para
+`api,frontend,worker` e introduz uma continuidade V3 fechada à negativa atual.
+Ela autentica request/evidências anteriores, acceptance, lock, manifest/index,
+runtime manifest, consumed execution, driver original, checkout/driver sucessor,
+retirement zero-action e inventário exato, usando ordinal e outputs exclusivos.
+As regressões locais concluíram 20/20 no produtor composto, 24/24 no wrapper e
+151/151 no driver. A R1 (`5c987389…9d23`, tree `6b49329d…2030`, CI
+`47372097996` 4/4) provou V2/V3 com o acceptance textual histórico
+`ACEITE TÉCNICO PASS\n`, SHA `1427ff7d…e7a`; ela não comprovou o materializador
+schema 2 da 95FD. A R2 corrige somente essa fidelidade e restaura a matriz
+permanente: rota normal sem cache, V2 3/3 com cache vivo e V3 após a negativa
+real. No HEAD `5b8720d6…7302`, tree `b980d6ac…cd61`, CI `47379950541` 4/4,
+as três rotas executaram o materializador e consumidor reais do acceptance
+schema 2, binding durável 3/3, driver consumido, PM2 real, save único, dump,
+marker, retirement zero-action, terminal, lock ausente e replay negado. A V3
+produziu primeiro `runtime_cache_reconciliation_binding` e preservou os bytes do
+acceptance `a45b85cf…9f6` até a closure. O precedente `fa10f4f5` já registrava o
+predicado; a novidade provada é 3/3 + `consumedControlPlaneExecution` +
+acceptance schema 2 derivado da autoridade durável.
+O control plane sucessor foi materializado em
+`/opt/re7online/deploy-control/f78f5bc4201e`, contrato
+`34d2e608…1cc3`, lifecycle `75ad0596…ee69`, receipt `aa86d93f…90eb` e
+physical tree `13712469…6770`. O produtor integrado recapturou o inventário
+vivo `NEXT_IMAGE_CACHE_V1` (13 diretórios, 11 arquivos, 578.974 bytes), publicou
+o snapshot byte-exato do journal `c26fe883…11f9`, o manifesto V3
+`14f6a249…3a4d` e o request ordinal 02 `1e887178…0fd`. O request de
+materialização é `c1406317…709a`; wrapper sucessor `cc3b68c5…1101`, driver
+sucessor `6eff4c6f…5b10` e driver original consumido `7c0f38ff…90b0` permanecem
+autoridades distintas. Os destinos de stdout/stderr/exit da tentativa 02 foram
+publicados pelo único wrapper autorizado; exit 0 e stdout autenticado encerraram
+a transação. O acceptance permaneceu byte-exato, `saveCount=1`, marker presente,
+retirement zero-action concluído e lock ausente.
+
+O builder 95FD permanece `EXPORTED/AUTHORITY_EXPORTED` e agora constitui a dívida
+administrativa terminal: contrato
+`38d2f7e1…6e90`, lifecycle `271eb573…fe3`, export receipt
+`9b536ac0…47d5`, raiz presente com 3.394.093.056 bytes e 92.186 inodes,
+custódia preservada. O control plane original `95fd82b9ad28` conserva o driver
+consumido como evidência. Seu lifecycle de finalização `2097610f…3d9` permanece
+`OPEN`; os lifecycles anteriores já encerrados não
+autorizam retirar a worktree. O sucessor `f78f5bc4201e` também permanece `OPEN`
+e já não é necessário à execução produtiva. Ambos são elegíveis somente após
+normalização nominal dos três modos privados, readback físico e consume
+administrativo próprio. Os requests preparados, ainda não consumidos, são
+`a87943a1…ccdf` (original) e `59343fbe…2286` (sucessor), cada um com outputRoot
+exclusivo `deploy:deploy 0700`. A
+geração 195D continua `EXPORTED`, instalada inativa e protegida; sua disposição
+exige qualificação e autoridade próprias, pois ainda aparece como candidata no
+release graph final e não herda a closure 95FD.
+
+A retrospectiva, causas, gates permanentes e cadeia #476–#479 estão no
+[registro consolidado](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
+
+### Closure privilegiada do builder V2 — correção versionada em qualificação
+
+O `prepare` real do builder 95FD foi negado por
+`DURABLE_DISPOSABLE_CONTRACT` antes da publicação de intent e antes de qualquer
+comando de disposition. O contrato V2 introduzido pelo PR #479 é canônico, mas
+o helper privilegiado V3 instalado admitia somente o conjunto fechado do
+contrato V1; além disso, o lifecycle exportado fixa nominalmente helper,
+instalador e executor. Portanto, autenticação sudo disponível não era a única
+precondição e atualizar somente um desses consumidores seria incompatível.
+
+O PR #480 passa a qualificar a composição completa sem tocar a geração real:
+helper V4 preserva V1 e admite somente V2 fechado com
+`admissionRequired=true`; admission/capacidade físicas são recapturadas em
+`PREPARE` e `EXECUTE`; o instalador autentica exclusivamente o predecessor V3 e
+preserva o sudoers; e uma sucessão explícita vincula executor histórico e
+executor sucessor antes de selar a intenção. A prova privilegiada ocorre somente
+em runner isolado e percorre admission → OPEN → export → instalação V3→V4 →
+duas observações → intent/autorização → dois comandos descartáveis → receipt
+terminal → `SANITIZED/CLOSURE_RECORDED`, com replay sem novos efeitos.
+O ambiente sudo permanece fechado: aceita o formato histórico de quatro
+autoridades e o formato atual que acrescenta somente `SUDO_HOME`, autenticado
+contra o home cadastrado do chamador; qualquer outra variável `SUDO_*` é negada.
+
+Na produção, contrato `38d2f7e1…6e90`, lifecycle `271eb573…fe3`, export receipt
+`9b536ac0…47d5`, raiz, worktree e custódia 95FD permanecem byte-exatos. Helper
+V3 continua instalado; não existe intent real e nenhuma instalação, prepare ou
+retirada foi executada nesta correção. Os requests administrativos dos control
+planes permanecem elegíveis e não foram consumidos.
+
 ## Prioridade funcional CRA-PR — relatórios, automação e medição contratual — 02/12/2026
 
-**`FUNCTIONAL_IMPLEMENTATION_INTEGRATED / RELEASE_NOT_BUILT / NOT DEPLOYED /
+**`FUNCTIONAL_IMPLEMENTATION_INTEGRATED / RELEASE ACTIVE 3/3 /
+OPERATIONAL_ACCEPTANCE_MATERIALIZED / REPORTING_ACCEPTANCE_PARTIAL /
+FINALIZE_COMPLETE / SAVECOUNT_1 /
 PRODUCTION PRESERVED`.**
 Por decisão do Owner, CRA-PR ocupa a primeira posição do backlog funcional. A
 próxima frente deve evoluir, nesta ordem, medição contratual/faturamento,
@@ -22,7 +191,13 @@ Validações funcionais residuais são posteriores; Event Retention está adiada
 indefinido e na última prioridade geral. O PR #477 foi integrado no merge
 `37a8ef363db6fca90f5dd2bf807c770ed7c0bd58`, tree
 `de12c08f1aa8d91d8b10efb46bdc90e02de0e9bc`, com as cinco frentes
-multitenant; ainda não houve build ou implantação dessa geração.
+multitenant. A sucessora `95fd82b9` foi construída uma única vez e instalada
+inertemente, alcançou `PREFLIGHT_PASS` e foi ativada 3/3. A implantação ainda não
+é terminal: o acceptance operacional 14/14 foi materializado, mas o primeiro
+finalize normal negou `runtime_cache_reconciliation_binding` antes do save. O
+aceite funcional dos relatórios permanece
+parcial e não bloqueia, por si, a closure operacional quando for preservado como
+ressalva explícita.
 
 A condicionante
 `NORMAL_FIRST_FINALIZE_WITH_CONSUMED_CONTROL_PLANE_DRIVER_NOT_COMPOSITIONALLY_PROVED`
@@ -43,7 +218,10 @@ uma autoridade de runtime-cache sucessora for aplicável, as regressões existen
 exigem a identidade 3/3, autenticam checkout/executor sucessores e negam árvore,
 autoridade ou transação divergentes. Isso preserva os perfis históricos, sem
 criar política nova de cache nem transformar
-`FAILED/recoveryAction=finalize` em requisito da rota normal.
+`FAILED/recoveryAction=finalize` em requisito da rota normal. A execução física
+95FD demonstrou que a classificação “sem cache aplicável” não correspondia à
+árvore viva; a continuação deve autenticar os extras e a autoridade efetivamente
+exigida antes de selar qualquer request sucessor.
 
 Campanhas Utility e suporte IMAGE/VIDEO não são nova frente de desenvolvimento:
 o mecanismo genérico está implementado e implantado, e as campanhas manuais com

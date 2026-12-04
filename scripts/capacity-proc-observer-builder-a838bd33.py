@@ -127,6 +127,7 @@ DURABLE_CONTRACT_KEYS = {
     "disposableRoot", "custodyRoot", "ownerUid", "groupGid", "rootMode",
     "budget", "roots", "worktreePath", "locks", "protectedPaths",
 }
+DURABLE_CONTRACT_V2_KEYS = DURABLE_CONTRACT_KEYS | {"admissionRequired", "releaseId"}
 DURABLE_ROOT_KEYS = {
     "worktrees", "outputs", "releases", "staging", "cache", "temporary", "auxiliary",
 }
@@ -161,12 +162,16 @@ def identity(info: os.stat_result) -> dict[str, Any]:
     }
 
 
-def authority_file(value: Any, custody: Path, predicate: str) -> bytes:
+def authority_file(value: Any, custody: Path, predicate: str,
+                   *, expected_path: Path | None = None) -> bytes:
     if (not isinstance(value, dict) or set(value) != AUTHORITY_RECORD_KEYS or
             value.get("mode") != "0600"):
         refuse(predicate)
     path = _closed_absolute_path(value.get("path"), predicate)
-    if path.parent != custody or not isinstance(value.get("sha256"), str):
+    if ((expected_path is None and path.parent != custody) or
+            (expected_path is not None and path != expected_path) or
+            custody != path and custody not in path.parents or
+            not isinstance(value.get("sha256"), str)):
         refuse(predicate)
     try:
         before = path.lstat()
@@ -192,6 +197,54 @@ def authority_file(value: Any, custody: Path, predicate: str) -> bytes:
              current.st_mode, current.st_size) != expected or digest(raw) != value["sha256"]):
         refuse(predicate)
     return raw
+
+
+def durable_v2_admission(value: Any, contract: dict[str, Any], contract_raw: bytes,
+                         lifecycle: dict[str, Any], custody: Path) -> dict[str, str]:
+    """Authenticate the admission authorities that created one canonical V2 contract."""
+    if not isinstance(value, dict) or set(value) != {"report", "capacityContract"}:
+        refuse("DURABLE_DISPOSABLE_ADMISSION")
+    report_path = custody / "admission/admission-report.private.json"
+    capacity_path = custody / "capacity-contract.private.json"
+    report_raw = authority_file(value.get("report"), custody,
+                                "DURABLE_DISPOSABLE_ADMISSION_REPORT",
+                                expected_path=report_path)
+    capacity_raw = authority_file(value.get("capacityContract"), custody,
+                                  "DURABLE_DISPOSABLE_ADMISSION_CAPACITY",
+                                  expected_path=capacity_path)
+    try:
+        report = json.loads(report_raw)
+        capacity = json.loads(capacity_raw)
+    except json.JSONDecodeError:
+        refuse("DURABLE_DISPOSABLE_ADMISSION")
+    report_sha = digest(report_raw); capacity_sha = digest(capacity_raw)
+    if (canonical(report) != report_raw or canonical(capacity) != capacity_raw or
+            report.get("schemaVersion") != 1 or
+            report.get("result") != "P00_AGGREGATE_ADMISSION_PASS" or
+            report.get("generationId") != contract["generationId"] or
+            report.get("releaseId") != contract["releaseId"] or
+            report.get("targetCommit") != contract["targetCommit"] or
+            report.get("builderContract") != {
+                "path": str(custody / "disposable-builder.contract.private.json"),
+                "sha256": digest(contract_raw)} or
+            report.get("capacityContract") != {
+                "path": str(capacity_path), "sha256": capacity_sha} or
+            capacity.get("schemaVersion") != 1 or
+            capacity.get("targetCommit") != contract["targetCommit"] or
+            capacity.get("releaseId") != contract["releaseId"] or
+            capacity.get("filesystemPath") != contract["disposableRoot"]):
+        refuse("DURABLE_DISPOSABLE_ADMISSION_BINDING")
+    lifecycle_admission = lifecycle.get("admission")
+    expected = {"reportSha256": report_sha, "capacityContractSha256": capacity_sha}
+    # Exported V2 lifecycles produced before V4 lost this projection while
+    # retaining the immutable physical authorities. New exports must preserve it.
+    if lifecycle_admission is not None and lifecycle_admission != expected:
+        refuse("DURABLE_DISPOSABLE_ADMISSION_LIFECYCLE")
+    if lifecycle_admission is None and not (
+            lifecycle.get("state") == "EXPORTED" and
+            lifecycle.get("event") == "AUTHORITY_EXPORTED"):
+        refuse("DURABLE_DISPOSABLE_ADMISSION_LIFECYCLE")
+    return expected
 
 
 def process_stat(proc: Path) -> tuple[str, int, int]:
@@ -741,14 +794,22 @@ def builder_administrative_execution(owner: tuple[int, int],
     if not sudo:
         return {"mode": "DIRECT_ROOT"}
     expected_keys = {"SUDO_UID", "SUDO_GID", "SUDO_USER", "SUDO_COMMAND"}
+    accepted_key_sets = {frozenset(expected_keys),
+                         frozenset(expected_keys | {"SUDO_HOME"})}
     try:
         account = pwd.getpwuid(owner[0])
     except KeyError:
         refuse("BUILDER_SUDO_CALLER_IDENTITY")
-    if (set(sudo) != expected_keys or sudo["SUDO_UID"] != str(owner[0]) or
-            sudo["SUDO_GID"] != str(owner[1]) or sudo["SUDO_USER"] != account.pw_name or
-            sudo["SUDO_COMMAND"] != expected_command):
+    if frozenset(sudo) not in accepted_key_sets:
+        refuse("BUILDER_SUDO_ENVIRONMENT")
+    if (sudo["SUDO_UID"] != str(owner[0]) or
+            sudo["SUDO_GID"] != str(owner[1]) or
+            sudo["SUDO_USER"] != account.pw_name):
         refuse("BUILDER_SUDO_CALLER_IDENTITY")
+    if "SUDO_HOME" in sudo and sudo["SUDO_HOME"] != account.pw_dir:
+        refuse("BUILDER_SUDO_CALLER_IDENTITY")
+    if sudo["SUDO_COMMAND"] != expected_command:
+        refuse("BUILDER_SUDO_COMMAND")
     return {"mode": "AUTHENTICATED_SUDO", "uid": owner[0], "gid": owner[1],
             "user": account.pw_name, "commandSha256": digest(expected_command.encode())}
 
@@ -850,11 +911,14 @@ def durable_disposable_request(raw: bytes) -> dict[str, Any]:
     actual_fields = set(value) if isinstance(value, dict) else set()
     continuation_present = "authorityContinuation" in actual_fields
     recovery_present = "retirementRecovery" in actual_fields
+    admission_present = "admission" in actual_fields
     continuation_fields = {"authorityContinuation", "authorityContinuationAuthority"}
     recovery_fields = {"retirementRecovery"} if recovery_present else set()
+    admission_fields = {"admission"} if admission_present else set()
     if (not isinstance(value, dict) or
             actual_fields != expected_fields | (continuation_fields
-                                                 if continuation_present else set()) | recovery_fields or
+                                                 if continuation_present else set()) |
+            recovery_fields | admission_fields or
             canonical(value) != raw or
             value.get("schemaVersion") != 1 or
             value.get("kind") != "DISPOSABLE_BUILDER_PROC_REQUEST" or
@@ -881,8 +945,15 @@ def durable_disposable_request(raw: bytes) -> dict[str, Any]:
     if (canonical(lifecycle) != lifecycle_raw or digest(contract_raw) != value.get("contractSha256") or
             digest(lifecycle_raw) != value.get("lifecycleSha256")):
         refuse("DURABLE_DISPOSABLE_AUTHORITY")
-    if (not isinstance(contract, dict) or set(contract) != DURABLE_CONTRACT_KEYS or
-            contract.get("schemaVersion") != 1 or contract.get("generationId") != generation or
+    contract_v1 = (isinstance(contract, dict) and
+                   set(contract) == DURABLE_CONTRACT_KEYS and
+                   contract.get("schemaVersion") == 1 and not admission_present)
+    contract_v2 = (isinstance(contract, dict) and
+                   set(contract) == DURABLE_CONTRACT_V2_KEYS and
+                   contract.get("schemaVersion") == 2 and admission_present and
+                   contract.get("admissionRequired") is True and
+                   contract.get("releaseId") == generation)
+    if (not (contract_v1 or contract_v2) or contract.get("generationId") != generation or
             contract.get("targetCommit") != target or contract.get("rootMode") != "0700" or
             type(contract.get("ownerUid")) is not int or type(contract.get("groupGid")) is not int or
             contract["ownerUid"] <= 0 or contract["groupGid"] < 0):
@@ -890,6 +961,9 @@ def durable_disposable_request(raw: bytes) -> dict[str, Any]:
     root = _closed_absolute_path(contract.get("disposableRoot"), "DURABLE_DISPOSABLE_ROOT")
     custody = _closed_absolute_path(contract.get("custodyRoot"), "DURABLE_DISPOSABLE_CUSTODY")
     repository = _closed_absolute_path(contract.get("repository"), "DURABLE_DISPOSABLE_REPOSITORY")
+    if contract_v2:
+        durable_v2_admission(value.get("admission"), contract, contract_raw,
+                             lifecycle, custody)
     if contract_raw == canonical_contract:
         if continuation_present:
             refuse("DURABLE_DISPOSABLE_CONTINUATION_UNEXPECTED")

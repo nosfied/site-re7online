@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Prove V2 builder closure through the real privileged helper and installer."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[2]
+LIFECYCLE = ROOT / "scripts/disposable-builder-lifecycle.py"
+HELPER = ROOT / "scripts/capacity-proc-observer-builder-a838bd33.py"
+INSTALLER = ROOT / "scripts/install-capacity-proc-observer-builder-a838bd33.py"
+POLICY = ROOT / "scripts/release-assets/disposable-builder-root-policy.v1.json"
+V3_COMMIT = "f78f5bc4201ee03353fe6a3ec10aad8a154e9883"
+V3_HELPER_SHA = "a234a141a08397599c263d341bcb9dd448a5e4c5f4d5ef57ae515557dbaf87a1"
+V3_INSTALLER_SHA = "ca562def0151e0b56c45ba6046b8e0003f18ef3beda4f8c8587a68f85ce2af2f"
+
+
+def canonical(value) -> bytes:
+    return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+
+def digest(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def write(path: Path, value, mode: int = 0o600) -> str:
+    raw = value if isinstance(value, bytes) else canonical(value)
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path.write_bytes(raw); path.chmod(mode)
+    return digest(raw)
+
+
+def run(*args: str, input: bytes | None = None, check: bool = True,
+        cwd: Path | None = None) -> subprocess.CompletedProcess:
+    result = subprocess.run(args, input=input, cwd=cwd, capture_output=True, timeout=120)
+    if check and result.returncode:
+        raise AssertionError((args, result.returncode, result.stdout, result.stderr))
+    return result
+
+
+def git(*args: str, cwd: Path = ROOT) -> bytes:
+    return run("git", *args, cwd=cwd).stdout
+
+
+def sudoers_projection() -> str:
+    # The runner account cannot read 0440 sudoers files.  Read only their
+    # identities and hashes through the already available ephemeral-runner
+    # sudo authority; no policy file is ever written by this proof.
+    source = (
+        "import hashlib,json,os,stat; from pathlib import Path; "
+        "paths=[Path('/etc/sudoers'),*sorted(Path('/etc/sudoers.d').glob('*'))]; "
+        "items=[]; "
+        "exec(\"for p in paths:\\n"
+        " if p.is_file() and not p.is_symlink():\\n"
+        "  s=p.stat(); items.append({'path':str(p),'mode':stat.S_IMODE(s.st_mode),"
+        "'uid':s.st_uid,'gid':s.st_gid,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()})\"); "
+        "print(json.dumps(items,sort_keys=True,separators=(',',':')))"
+    )
+    raw = run("sudo", "-n", "/usr/bin/python3", "-B", "-c", source).stdout
+    return digest(raw)
+
+
+def install_helper(base: Path) -> tuple[dict, dict]:
+    install_root = base / "install-authorities"; install_root.mkdir(mode=0o700)
+    v3_installer = install_root / INSTALLER.name
+    v3_helper = install_root / HELPER.name
+    write(v3_installer, git("show", f"{V3_COMMIT}:scripts/{INSTALLER.name}"))
+    write(v3_helper, git("show", f"{V3_COMMIT}:scripts/{HELPER.name}"))
+    assert digest(v3_installer.read_bytes()) == V3_INSTALLER_SHA
+    assert digest(v3_helper.read_bytes()) == V3_HELPER_SHA
+    before = sudoers_projection()
+    first = run("sudo", "-n", "/usr/bin/python3", "-B", str(v3_installer))
+    v3_report = json.loads(first.stdout)
+    assert v3_report["helper"]["sha256"] == V3_HELPER_SHA
+    assert v3_report["sudoersChanged"] is False
+
+    v4_root = base / "v4-install-authorities"; v4_root.mkdir(mode=0o700)
+    v4_installer = v4_root / INSTALLER.name; v4_helper = v4_root / HELPER.name
+    shutil.copyfile(INSTALLER, v4_installer); shutil.copyfile(HELPER, v4_helper)
+    v4_installer.chmod(0o600); v4_helper.chmod(0o600)
+    second = run("sudo", "-n", "/usr/bin/python3", "-B", str(v4_installer))
+    v4_report = json.loads(second.stdout)
+    assert v4_report["kind"] == "DISPOSABLE_BUILDER_DURABLE_PROC_V4_INSTALLATION"
+    assert v4_report["state"] == "UPGRADED"
+    assert v4_report["sudoersChanged"] is False
+    assert sudoers_projection() == before
+    report_path = base / "helper-v4-installation.private.json"
+    write(report_path, second.stdout)
+    return v3_report, {**v4_report, "reportPath": str(report_path),
+                       "reportSha256": digest(second.stdout)}
+
+
+def invoke(*args: str, check: bool = True) -> subprocess.CompletedProcess:
+    return run("/usr/bin/python3", "-B", str(LIFECYCLE), *args, check=check)
+
+
+def main() -> None:
+    assert os.geteuid() != 0, "run the lifecycle as the unprivileged CI account"
+    base = Path(tempfile.mkdtemp(prefix="re7-v2-closure-", dir=str(Path.home())))
+    v3_report, installation = install_helper(base)
+    repository = base / "repository"; repository.mkdir(mode=0o700)
+    run("git", "init", "-q", str(repository))
+    run("git", "config", "user.email", "fixture@example.invalid", cwd=repository)
+    run("git", "config", "user.name", "fixture", cwd=repository)
+    write(repository / ".gitignore", b"node_modules/\n", 0o644)
+    write(repository / "tracked.txt", b"v2 authority\n", 0o644)
+    run("git", "add", ".", cwd=repository); run("git", "commit", "-qm", "fixture", cwd=repository)
+    target = run("git", "rev-parse", "HEAD", cwd=repository).stdout.decode().strip()
+    generation = f"immutable-{target[:8]}-external-20261204T000000Z"
+    root = base / "builder"; custody = base / "custody"; custody.mkdir(mode=0o700)
+    (custody / "exported").mkdir(mode=0o700)
+    roots = {name: str(root / child) for name, child in {
+        "worktrees": "build-worktrees", "outputs": "build-output", "releases": "releases",
+        "staging": "staging", "cache": "npm-cache", "temporary": "temporary",
+        "auxiliary": "auxiliary"}.items()}
+    contract_path = custody / "disposable-builder.contract.private.json"
+    contract = {"schemaVersion": 2, "admissionRequired": True, "releaseId": generation,
+                "generationId": generation, "targetCommit": target,
+                "repository": str(repository), "disposableRoot": str(root),
+                "custodyRoot": str(custody), "ownerUid": os.geteuid(),
+                "groupGid": os.getegid(), "rootMode": "0700",
+                "budget": {"requiredFreeBytes": 64 * 1024 * 1024,
+                           "requiredFreeInodes": 8192,
+                           "operationalReserveBytes": 16 * 1024 * 1024,
+                           "operationalReserveInodes": 1024},
+                "roots": roots, "worktreePath": str(Path(roots["worktrees"]) / "source"),
+                "locks": {"lifecycle": str(custody / "disposable-builder.lifecycle.lock"),
+                          "writer": str(custody / "disposable-builder.writer.lock")},
+                "protectedPaths": [str(base / "protected")]}
+    contract_sha = write(contract_path, contract)
+    historical_executor = custody / "execution-controls/disposable-builder-lifecycle.py"
+    historical_executor_sha = write(
+        historical_executor,
+        git("show", f"{V3_COMMIT}:scripts/disposable-builder-lifecycle.py"))
+    capacity_path = custody / "capacity-contract.private.json"
+    capacity = {"schemaVersion": 1, "targetCommit": target, "releaseId": generation,
+                "filesystemPath": str(root)}
+    capacity_sha = write(capacity_path, capacity)
+    admission_path = custody / "admission/admission-report.private.json"
+    admission = {"schemaVersion": 1, "result": "P00_AGGREGATE_ADMISSION_PASS",
+                 "generationId": generation, "releaseId": generation, "targetCommit": target,
+                 "builderContract": {"path": str(contract_path), "sha256": contract_sha},
+                 "capacityContract": {"path": str(capacity_path), "sha256": capacity_sha}}
+    admission_sha = write(admission_path, admission)
+    common = ["--contract", str(contract_path), "--contract-sha256", contract_sha]
+    opened = json.loads(invoke("open", *common,
+        "--root-policy", str(POLICY), "--root-policy-sha256", digest(POLICY.read_bytes()),
+        "--admission-report", str(admission_path),
+        "--admission-report-sha256", admission_sha).stdout)
+    lifecycle_sha = opened["lifecycleSha256"]
+    worktree = Path(contract["worktreePath"])
+    run("git", "worktree", "add", "--detach", str(worktree), target, cwd=repository)
+    (worktree / "node_modules").mkdir(); write(worktree / "node_modules/derived", b"derived\n")
+    output = Path(roots["outputs"]) / f"{generation}-producer"; release = output / generation
+    release.mkdir(parents=True)
+    sources = {"package": output / f"{generation}.tar.xz", "manifest": release / "manifest.json",
+               "index": release / "index.sha256",
+               "generation-contract": output / "generation-artifacts.private.json",
+               "generation-lifecycle": output / "generation-lifecycle.private.json"}
+    artifacts = []
+    for name, source in sources.items():
+        sha = write(source, (name + "\n").encode())
+        destination = custody / "exported" / source.name
+        artifacts.append({"name": name, "source": str(source),
+                          "destination": str(destination), "sha256": sha})
+    export_request = custody / "disposable-builder.export-request.private.json"
+    export_sha = write(export_request, {"schemaVersion": 1, "generationId": generation,
+        "contractSha256": contract_sha, "outcome": "SUCCESS", "artifacts": artifacts})
+    exported = json.loads(invoke("export", *common, "--lifecycle-sha256", lifecycle_sha,
+        "--export-request", str(export_request), "--export-request-sha256", export_sha).stdout)
+    lifecycle_sha = exported["lifecycleSha256"]
+    succession = json.loads(invoke(
+        "materialize-closure-succession", *common, "--lifecycle-sha256", lifecycle_sha,
+        "--historical-executor", str(historical_executor),
+        "--historical-executor-sha256", historical_executor_sha,
+        "--admission-report", str(admission_path),
+        "--admission-report-sha256", admission_sha).stdout)
+    succession_path = custody / "disposable-builder.closure-succession.private.json"
+    report_path = Path(installation["reportPath"])
+    observer_args = ["--process-observer", "/usr/local/libexec/re7online/capacity-proc-observer.py",
+                     "--process-observer-sha256", installation["helper"]["sha256"],
+                     "--process-observer-installation-report", str(report_path),
+                     "--process-observer-installation-report-sha256", installation["reportSha256"],
+                     "--admission-report", str(admission_path),
+                     "--admission-report-sha256", admission_sha,
+                     "--closure-succession", str(succession_path),
+                     "--closure-succession-sha256", succession["closureSuccessionSha256"]]
+    prepared = json.loads(invoke("prepare", *common, "--lifecycle-sha256", lifecycle_sha,
+                                 *observer_args).stdout)
+    intent_path = custody / "disposable-builder.intent.private.json"
+    intent = json.loads(intent_path.read_bytes())
+    authorization_path = custody / "disposable-builder.authorization.private.json"
+    authorization_sha = write(authorization_path, {"schemaVersion": 1,
+        "decision": "AUTHORIZE_ONCE", "intentSha256": prepared["intentSha256"],
+        "approvedPaths": [item["path"] for item in intent["commands"]], "owner": "CI fixture"})
+    terminal = json.loads(invoke("execute", *common, "--lifecycle-sha256", lifecycle_sha,
+        *observer_args, "--intent", str(intent_path), "--intent-sha256", prepared["intentSha256"],
+        "--authorization", str(authorization_path),
+        "--authorization-sha256", authorization_sha).stdout)
+    assert terminal["state"] == "SANITIZED" and not root.exists()
+    assert str(worktree) not in run("git", "worktree", "list", "--porcelain", cwd=repository).stdout.decode()
+    lifecycle_path = custody / "disposable-builder.lifecycle.private.json"
+    lifecycle = json.loads(lifecycle_path.read_bytes())
+    assert lifecycle["event"] == "CLOSURE_RECORDED"
+    receipt_path = custody / "disposable-builder.terminal-receipt.private.json"
+    journal_path = custody / "disposable-builder.journal.private.jsonl"
+    before_replay = {path: digest(path.read_bytes()) for path in (lifecycle_path, receipt_path, journal_path)}
+    replay = json.loads(invoke("execute", *common, "--lifecycle-sha256",
+        digest(lifecycle_path.read_bytes()), *observer_args, "--intent", str(intent_path),
+        "--intent-sha256", prepared["intentSha256"], "--authorization", str(authorization_path),
+        "--authorization-sha256", authorization_sha).stdout)
+    assert replay["replayed"] is True
+    assert before_replay == {path: digest(path.read_bytes()) for path in before_replay}
+    print(canonical({"state": "V2_PRIVILEGED_CLOSURE_PASS",
+        "v3HelperSha256": v3_report["helper"]["sha256"],
+        "v4HelperSha256": installation["helper"]["sha256"],
+        "v4InstallerSha256": installation["installerSha256"],
+        "contractSha256": contract_sha, "admissionSha256": admission_sha,
+        "capacitySha256": capacity_sha, "intentSha256": prepared["intentSha256"],
+        "closureSuccessionSha256": succession["closureSuccessionSha256"],
+        "terminalReceiptSha256": digest(receipt_path.read_bytes()),
+        "journalSha256": digest(journal_path.read_bytes()),
+        "lifecycleSha256": digest(lifecycle_path.read_bytes()),
+        "commandsExecuted": len(intent["commands"]), "custodyPreserved": custody.is_dir(),
+        "rootAbsent": not root.exists(), "worktreeAbsent": not worktree.exists(),
+        "replayReadOnly": True, "sudoersPreserved": True}).decode(), end="")
+
+
+if __name__ == "__main__":
+    main()

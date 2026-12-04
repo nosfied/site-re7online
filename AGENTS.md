@@ -149,6 +149,24 @@ Precedentes orientam a solução; não são comandos para repetição:
   complementar do builder, dos dois control planes e dos resíduos Git terminou em
   `SANITIZED/CLOSURE_RECORDED`, sem reescrever esse journal;
 - PR #464: enforcement permanente do Inbox para futuras implantações.
+- `fa10f4f5`: precedente nominal de negativa pré-save
+  `runtime_cache_reconciliation_binding` e continuação autenticada do cache; ele
+  prova que a classe de falha antecede 95FD, mas não substitui a prova atual da
+  composição integral 3/3 com `consumedControlPlaneExecution`.
+- PR #481 / merge `f78f5bc4`: fecha as três composições físicas — normal sem
+  cache, V2 3/3 com cache e V3 excepcional após negativa autenticada. Na 95FD, a
+  autoridade V3 `14f6a249…3a4d` e o request ordinal 02 `1e887178…0fd` foram
+  consumidos uma única vez: journal `303822bf…228b`, save único, marker, retirement
+  zero-action e lock ausente. O terminal `DEPLOYED_RETENTION_INCOMPLETE` preserva
+  somente a dívida externa do builder; V3 continua recuperação excepcional,
+  nunca etapa esperada da primeira execução.
+- PR #480 / closure builder V2: a negativa 95FD
+  `DURABLE_DISPOSABLE_CONTRACT` ocorreu antes de intent/disposition porque o
+  helper V3 instalado aceitava somente V1, embora o lifecycle já admitisse V2.
+  O sucessor qualificado preserva V1, autentica V2/admission física, sucede
+  nominalmente V3 sem alterar sudoers e vincula o executor sucessor antes de
+  selar a intent. Enquanto não houver integração, instalação e autorização
+  SHA-bound, V3, builder, worktree e custódia 95FD permanecem intactos.
 
 Os registros estão indexados em `docs/saas/DOCUMENTATION_INDEX.md`. Ao reutilizar
 um precedente, compare target, produtor, consumidor, schema, modos, paths, ambiente,
@@ -165,9 +183,16 @@ prove a composição completa nos consumidores reais: build, instalação, contr
 plane consumido, preflight, activate, acceptance, produtor do finalize, wrapper,
 driver efetivamente executado, save, marker, retirement e closure. Compare
 produtor/wrapper/driver por identidade física; acompanhe também o estado funcional
-das sessões, não apenas health de processo. Em incidente, confronte primeiro as
+das sessões, não apenas health de processo. Recapture também overlays e caches
+vivos na fronteira em que serão consumidos: ausência antes de `activate` ou
+`acceptance` não prova ausência no `finalize`, e uma fixture sem essa evolução
+temporal não comprova a composição produtiva. Em incidente, confronte primeiro as
 intervenções internas registradas antes de atribuir causalidade externa. Consolide
 autorizações quando os hashes já existirem e nunca repita efeito irreversível.
+O percurso é obrigatório e ordenado: precedente equivalente → negativas históricas
+nominais → perfil atual → consumidores reais → lacuna comprovada → prova composta.
+Uma negativa histórica conhecida não pode ser reapresentada como descoberta, e
+`FAILED` nunca é etapa normal necessária quando uma rota preventiva V2 existe.
 
 Distinga sempre `integrado`, `instalado`, `selecionado/ativo`, `aceito` e
 `validado funcionalmente`. Fechamento operacional e quitação de retenção são

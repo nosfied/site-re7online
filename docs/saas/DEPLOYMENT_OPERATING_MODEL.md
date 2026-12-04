@@ -1,6 +1,14 @@
 # Modelo operacional canônico de implantação do Converta
 
-**Status: CANÔNICO / API+WORKER 7F8870F4 / FRONTEND A+B 5C67AEE4 / RETORNOS A+B E ED74 / ROLLBACK DURÁVEL #444 / RETENÇÃO ADMINISTRATIVA ENCERRADA**
+**Status: CANÔNICO / API+FRONTEND+WORKER 95FD82B9 / SAVE ÚNICO / LOCK AUSENTE / RETENÇÃO EXTERNA PENDENTE**
+
+**Fotografia vigente em 04/12/2026:** API, frontend e worker usam
+`immutable-95fd82b9-external-20261203T094652Z`. A continuação V3 ordinal 02
+encerrou o finalize com journal `303822bf…228b`, dump `8ba6bd7d…152`, marker
+`fa73c4f9…635`, `saveCount=1`, retirement zero-action e lock ausente. O estado
+`DEPLOYED_RETENTION_INCOMPLETE` decorre somente da dívida externa do builder;
+control planes aguardam consume administrativo próprio. A fotografia 7f8870f4
+abaixo é precedente histórico e retorno imediato, não composição atual.
 
 Este modelo deriva dos [princípios fundamentais de trabalho](WORKING_PRINCIPLES.md),
 define a arquitetura e os princípios vigentes para sua aplicação à implantação.
@@ -31,6 +39,15 @@ efeito produtivo. A 41D comprovou depois a primeira release produtiva conjunta e
 a CB3721D4 repetiu a cadeia com closure terminal. Continua aberta apenas a prova de reboot com geração ainda
 aberta e retomada, além de replay real não exercitado; não são lacunas de
 arquitetura.
+
+**Compatibilidade de closure V2:** schema novo de builder não termina no
+produtor/export. A qualification acompanha contrato e autoridades até o helper
+privilegiado instalado fora do checkout, seu instalador, os callsites distintos
+de `prepare`/`execute` e o executor literal selado na intent. O helper V4
+qualificado preserva V1 e autentica V2/admission de forma fechada; a sucessão do
+executor é explícita e integra intent/receipt. Sudo autenticado não supera
+incompatibilidade de schema ou identidade. A 95FD permanece sob V3 e sem intent
+até integração, instalação e autorização específicas.
 
 **Incidente histórico 3/3 de 15/11/2026:** a primeira tentativa de promover `ed74c483` terminou em
 rollback canônico verificado. API/frontend `fa10f4f5` e worker `e2e7f17a` foram
@@ -161,6 +178,28 @@ driver original consumido. O request deve transportar ambas as identidades e o
 wrapper deve executar o driver original no caminho custodiado. A rota comprovada
 não usa autoridade artificial de runtime-cache. Testes isolados continuam úteis,
 mas não provam sozinhos essa composição integral.
+
+Cache de runtime é estado temporal, não característica permanente do pacote.
+Qualification deve exercitar tanto a primeira execução sem extras quanto a criação
+legítima entre activation, acceptance e finalize. A árvore viva é inventariada
+pela política do consumidor na última fronteira antes da materialização e novamente
+antes do save; uma fotografia anterior não pode ser reutilizada como autoridade.
+Rota normal, continuação pré-save e retomada pós-save são contratos distintos. A
+negativa 95FD demonstrou que provar o driver consumido e retirement isoladamente
+não comprovava a composição quando o cache surgia depois. O PR #481 foi
+integrado no merge `f78f5bc4`; a autoridade V3 produtiva e o request ordinal 02
+foram materializados, mas sua execução continua dependente de autorização
+SHA-bound própria.
+
+Essa negativa não é inédita: a seção 6 de
+`docs/reviews/CONVERTA_E1_4_CONTINUIDADE_E_LICOES_2026-11-13.md` registra o mesmo
+predicado em `fa10f4f5`. O diferencial de 95FD é o pacote 3/3 associado a
+`consumedControlPlaneExecution`. A qualification deve partir desse precedente,
+recuperar suas negativas, comparar o perfil atual e seus consumers e só então
+provar a lacuna em composição. A rota V2 normal sela o inventário vivo após
+activation sem passar por `FAILED`; a V3 excepcional autentica journal, request e
+evidências da negativa pré-save. Nenhuma fotografia sem cache autoriza inferir o
+estado na fronteira de finalize.
 
 A qualification inclui a disposição administrativa dos control planes. Antes de
 publicar ou consumir seu request, autenticar a árvore física integral contra Git:
@@ -565,3 +604,25 @@ atribuídos ao navegador.
 agregada posterior ausente ou divergente é qualificada no rollback authority e somente
 permite recuperação durável, nunca retorno release-local. Após commit, essa recuperação
 preserva a evolução viva legitimamente escrita.
+
+## Admission, capacidade e composição pré-build
+
+Admission e capacidade são autoridades semânticas, não blobs opacos. Seus
+schemas, conteúdo e hashes são validados antes de `OPEN` e passam a integrar o
+lifecycle e o contrato do builder. Depois da alocação, não podem ser substituídos
+por re-admission; uma correção exige preservar a geração e criar sucessora. O
+Gate V5 autentica como candidate root o destino definitivo do host consumidor,
+`/opt/re7online/releases/<release-id>`, nunca a raiz física do builder. Runner e
+`candidateStorage` derivam desse destino. Admission, build, verify, instalação e
+handoff reabrem o mesmo Gate e SHA; o handoff usa o schema exigido pelo manifest
+compilado. A+B é o precedente Gate V5/manifest schema 2; sua admission histórica
+é tratada separadamente. O manifest schema 1 de `7f8870f4` não comprovava essa
+interface.
+
+A matriz de componentes percorre dependências transitivas. Arquivo não alterado
+diretamente pode exigir promoção quando importa uma superfície compartilhada.
+Qualification só fecha quando produtores e consumidores reais formam a mesma
+cadeia — inclusive materializador, wrapper, driver consumido, PM2, marker e
+retirement canônico — e não quando testes isolados apenas passam individualmente.
+O precedente consolidado e suas negativas estão na
+[retrospectiva 95FD](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).

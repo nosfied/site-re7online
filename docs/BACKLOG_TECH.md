@@ -2,7 +2,59 @@
 
 ## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
 
-**`PRIORIDADE FUNCIONAL 1 / PR #477 INTEGRADO / RELEASE NÃO CONSTRUÍDA / NOT DEPLOYED`.**
+**`PRIORIDADE FUNCIONAL 1 / RELEASE 95FD DEPLOYED_RETENTION_INCOMPLETE /
+REPORTING_ACCEPTANCE_PARTIAL / OPERATIONAL_ACCEPTANCE_MATERIALIZED /
+SAVECOUNT 1 / LOCK ABSENT / CORREÇÃO INCREMENTAL PENDENTE`.**
+
+A geração sucessora `immutable-95fd82b9-external-20261203T094652Z` alcançou
+`PREFLIGHT_PASS` e foi ativada uma vez nos três componentes. O acceptance schema
+2 foi materializado 14/14. A única chamada normal de finalize terminou em
+`FAILED/recoveryAction=finalize` por `runtime_cache_reconciliation_binding`,
+antes de save, marker ou retirement. `saveCount=0`, com lock canônico presente;
+API/frontend/
+worker apontam para 95FD, health local/público e banco passaram e as quatro Web
+Sessions produtivas retornaram naturalmente a `CONNECTED`. A negativa inicial
+pré-journal permanece como evidência separada. O acceptance operacional do Inbox
+está comprovado e materializado; a continuidade exige qualificar a autoridade
+de cache contra os extras físicos reais. O inventário canônico confirmou apenas
+o escopo `NEXT_IMAGE_CACHE_V1` (onze chaves/arquivos sob
+`frontend-runtime/.next/cache/images`). O PR #481 foi integrado no merge
+`f78f5bc4` com CI `47379950541` 4/4. A materialização produtiva selou manifesto
+V3 `14f6a249…3a4d` e request ordinal 02 `1e887178…0fd`. A continuação foi
+executada uma única vez e encerrou com journal `303822bf…228b`, `saveCount=1`,
+marker, retirement zero-action e lock ausente. Resta a closure administrativa do
+builder/control planes, sem repetir wrapper ou save. O aceite funcional dos
+relatórios permanece parcial, sem rollback. Registro:
+[retrospectiva 95FD](saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
+
+Correção incremental P1 consolidada após o aceite humano:
+
+1. **Escolha inicial:** ajustar prospectivamente os dois padrões funcionais
+   homologados (fluxo Demo e fluxo Tendência), sem inferir história ausente, e
+   incluir `Escolha Inicial` nos filtros.
+2. **Automação:** acrescentar **Automação como opção do filtro Atendente** dos
+   relatórios e corrigir a apresentação para os dois padrões de fluxo; não se
+   trata apenas de adicionar filtro de atendente à aba Automação. A aba recebeu
+   FAIL humano e deve ser revalidada.
+3. **Totais:** exibir total de registros em todas as listas, coerente com filtros
+   e paginação, sem truncamento silencioso.
+4. **Exportação por aba:** disponibilizar CSV e Imprimir / Salvar PDF para cada
+   aba individualmente, mantendo o relatório consolidado existente. Cada saída
+   deve refletir exatamente os filtros e resultados da aba e organizar todas as
+   páginas para impressão.
+5. **Impressão:** corrigir a falha observada no caminho HTML/impressão existente;
+   não criar gerador de PDF, endpoint binário, fila ou armazenamento.
+6. **Métricas fotográficas:** apresentar horário da fotografia e comportamento
+   de atualização; mudanças posteriores não podem alterar silenciosamente a
+   interpretação da tela já exibida.
+7. **Semântica:** documentar denominadores das médias e distinguir zero, ausência
+   de amostra, não configurado e indisponível.
+8. **Conversas:** tornar inequívoca a nomenclatura e a lógica de atribuição e
+   transferência.
+9. **Medição:** simplificar a aba preservando a separação entre ledger técnico,
+   equivalência contratual não comprovada, preço não configurado e custos Meta.
+
+Permanecem como regras da frente, sem reabrir o baseline já implantado:
 
 1. Medição contratual CRA-PR: compor os relatórios já existentes de sessões
    receptivas, mensagens ativas e consumo Meta sob uma única autoridade de
@@ -39,17 +91,20 @@ Event Retention está adiada; 86D.2 só retorna com nova evidência nominal; B3
 permanece `PREEXISTING_MITIGATED`, não bloqueante. Origem cadastral passa à última
 prioridade/standby indefinido e não deve gerar nova auditoria, migration ou
 backfill. A condicionante do primeiro finalize normal com driver consumido foi
-fechada por prova isolada composta, com driver físico derivado da autoridade
+fechada apenas em prova isolada composta, com driver físico derivado da autoridade
 consumida, wrapper sucessor autenticado separadamente, save único e replay
 negado. A mesma cadeia usa o `generation-retirement.py` físico com contrato,
 intenção e autorização zero-action reais, além de journal, receipt e review
 canônicos; não substitui retirement VPS por closure do builder. A rota normal
 sem cache e a sucessão autenticada de runtime-cache permanecem autoridades
-distintas, sem institucionalizar recuperação `FAILED`. O delta integrado exige
+distintas. A execução física 95FD revelou extras legítimos e negou o finalize
+normal sem autoridade de cache; concluir #481 sem institucionalizar recuperação
+`FAILED` como rota normal é o bloqueio transacional explícito. O delta integrado exige
 pacote/promoção 3/3 porque
 `apps/whatsapp-web-worker/src/whatsappWebSessionWorker.ts` importa a superfície
 compartilhada `apps/whatsapp-agent/src/web-session/webSessionInbound.ts`
-alterada; nenhum build ou deploy foi feito.
+alterada; a release 95FD correspondente está ativa, com acceptance materializado,
+sem finalize terminal ou save.
 
 ## Fechamento administrativo 7f8870f4 — concluído em 02/12/2026
 

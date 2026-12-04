@@ -11,13 +11,38 @@
 ## Snapshot vigente e política de não retrabalho
 
 - [Prioridade CRA-PR no estado canônico](CURRENT_STATE.md#prioridade-funcional-cra-pr--relatórios-automação-e-medição-contratual--02122026)
-  — implementação multitenant do PR #477 integrada, ainda não implantada, para
+  — implementação multitenant do PR #477 implantada na release 95FD, para
   medição contratual, automação, detalhe por atendente/contato e apresentação
-  gerencial. Registra a prova composta do primeiro finalize normal com driver
-  consumido, retirement zero-action pelo consumidor canônico e a composição
+  gerencial. Registra a prova isolada do primeiro finalize normal com driver
+  consumido e o resultado produtivo pré-save que revelou a autoridade de cache
+  ausente; preserva retirement zero-action pelo consumidor canônico e a composição
   obrigatória 3/3 pela dependência compartilhada do worker. PDF continua sendo
   HTML + impressão do navegador, sem nova infraestrutura, e separa uso CRA-PR
   confirmado pelo Owner de aceite contratual/evidência operacional granular.
+
+- [Retrospectiva da release de relatórios 95FD82B9](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md)
+  — consolida #476–#481, a geração bloqueada 195D, a sucessora 95FD instalada e
+  o terminal produtivo `DEPLOYED_RETENTION_INCOMPLETE`: journal
+  `303822bf…228b`, save único, marker, retirement zero-action e lock ausente. O
+  aceite funcional dos relatórios permanece parcial e o builder/control planes
+  aguardam closure administrativa própria;
+  a negativa pré-journal preservada, o `PREFLIGHT_PASS` da retomada e a ativação
+  3/3; registra o aceite humano parcial sem converter FAIL/NOT_TESTED em PASS, o
+  acceptance schema 2 materializado 14/14, a negativa do primeiro finalize
+  normal por autoridade de runtime cache ausente, `saveCount=0` e o journal
+  FAILED preservado, além dos gates institucionais para
+  admission, capacidade, composição, CI e argv. O complemento de 04/12 inventaria
+  o cache vivo `NEXT_IMAGE_CACHE_V1`, recupera o precedente nominal `fa10f4f5`,
+  distingue a novidade 3/3 + `consumedControlPlaneExecution`, registra que a R1
+  usou acceptance textual e consolida a matriz física R2: normal sem cache, V2
+  com cache e V3 excepcional, todas com materializador/consumidor schema 2 real;
+  também registra a integração #481 (`f78f5bc4`), o manifesto V3 produtivo
+  `14f6a249…3a4d`, o request ordinal 02 `1e887178…0fd` ainda não executado e
+  classifica builder, control planes, retirement e resíduos sem autorizar retirada;
+  o complemento de closure registra a negativa privilegiada
+  `DURABLE_DISPOSABLE_CONTRACT`, a incompatibilidade V2/helper V3 e a correção
+  composta V4 + instalador + sucessão explícita do executor, ainda sem instalação
+  ou prepare real.
 
 - [Registro produtivo da resiliência Web Session 7f8870f4](releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json)
   — API+worker promovidos, frontend A+B preservado, retorno API A+B/worker ED74,
@@ -70,7 +95,7 @@
 - [Registro histórico 41D Meta DB-first](releases/META_DBFIRST_41D70B53_2026-11-20_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente produtivo durável; não é o rollback imediato vigente depois da promoção A+B.
 - [Registro histórico ED74](releases/INBOX_ED74C483_2026-11-17_DEPLOYED_RETENTION_INCOMPLETE.json) — fotografia anterior 3/3 que hoje autentica somente o worker ED74 preservado; o rollback imediato de API/frontend é #444.
 - [Registro terminal de fa10f4f5: deploy + closure do builder](releases/INBOX_FA10F4F5_2026-11-13_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente histórico de closure canônica; não substitui os receipts privados.
-- [Estado canônico atualizado](CURRENT_STATE.md) e [snapshot verificável](CURRENT_STATE.json) — API+worker `7f8870f4`, frontend A+B, retornos A+B/ED74, rollback durável #444 e retenção administrativa complementar encerrada por receipts autenticados.
+- [Estado canônico atualizado](CURRENT_STATE.md) e [snapshot verificável](CURRENT_STATE.json) — API/frontend/worker 95FD ativos; acceptance 14/14 materializado; recuperação V3 concluída com save único, marker e lock ausente; aceite funcional parcial, retornos 7f8870f4/A+B/ED74, rollback durável #444 e custódias preservados.
 - [Inventário VPS de 24/10](VPS_CAPACITY_AUDIT_2026-10-24.md), [inventário de 26/10](VPS_CAPACITY_AUDIT_2026-10-26.md) e [política com receipts P00](CAPACITY_RECOVERY_POLICY.md) — **históricos reaproveitáveis**, lotes terminais irrepetíveis. Não reiniciar coleta massiva; qualificar apenas delta de candidatos pendentes.
 
 ## Estado ativo

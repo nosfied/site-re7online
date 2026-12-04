@@ -1,5 +1,16 @@
 # Ciclo de vida dos artefatos de implantação
 
+## Snapshot 95FD — 04/12/2026
+
+A transação 95FD encerrou em `DEPLOYED_RETENTION_INCOMPLETE`, com
+`saveCount=1`, marker, retirement zero-action e lock ausente. A dívida restante é
+externa: builder `EXPORTED/AUTHORITY_EXPORTED`, 3.394.093.056 bytes e 92.186
+inodes, custódia preservada. Os control planes `95fd82b9ad28` e `f78f5bc4201e`
+permanecem `OPEN` para consume administrativo; seus bytes correspondem ao Git e
+somente três modos privados precisam de normalização nominal autorizada. A
+release inativa 195D ainda é candidata no release graph final e não é elegível
+para retirada apenas por ter sido superada em produção.
+
 ## Snapshot vigente — reconciliado em 02/12/2026
 
 API e worker `7f8870f4` estão selecionados, frontend A+B está preservado, A+B e
@@ -2015,3 +2026,68 @@ qualifica exclusivamente a recuperação durável e registra a evidência agrega
 `UNAVAILABLE_OR_DIVERGENT`, sem restaurar snapshot. Depois de commit, rollback durável
 autentica a transação e preserva a evolução atômica legítima do read-state vivo, sem
 reescrever evidência histórica.
+
+## Gerações 195D e 95FD — fronteira de admission
+
+A geração `195d4157` provou que pacote instalado não supera um `OPEN` sem binding
+de admission/capacidade: ela permanece preservada, inativa e não reutilizável
+como identidade sucessora. A geração `95fd82b9` vinculou essas autoridades antes
+da alocação, chegou a `EXPORTED/AUTHORITY_EXPORTED`, foi instalada inertemente e
+publicou intenção zero-action. O `check-external-retirement` passou; retirement
+não foi executado. A primeira tentativa de preflight foi negada antes de journal
+por argv incompatível e permanece preservada. A chamada sucessora autenticada
+alcançou `PREFLIGHT_PASS`; a ativação única 3/3 chegou a `AWAITING_ACCEPTANCE`,
+com `saveCount=0`, dump anterior preservado e lock canônico presente. O lifecycle
+do builder e a custódia continuam abertos/protegidos até acceptance/finalize e
+autoridade própria de closure; o estado atual não autoriza retirement.
+
+Readback de 04/12: o builder 95FD segue `EXPORTED/AUTHORITY_EXPORTED`, contrato
+`38d2f7e1…6e90`, lifecycle `271eb573…fe3` e export receipt
+`9b536ac0…47d5`; a raiz ocupa 3.394.101.248 bytes e 92.188 entradas. O control
+plane `/opt/re7online/deploy-control/95fd82b9ad28` tem consume terminal
+`8e2ac21c…f27b`, porém conserva o driver original consumido pela transação
+`FAILED/recoveryAction=finalize` e permanece `ACTIVE_DEPENDENCY`, não resíduo.
+O lifecycle finalizador original `2097610f…3d9` permanece `OPEN`; o sucessor
+`f78f5bc4201e`, lifecycle `75ad0596…ee69`, também permanece `OPEN` e vinculado
+ao request ordinal 02. Retirement VPS zero-action, builder e esses control planes
+só se tornam candidatos depois do journal terminal e de classificação nominal;
+closure de um não autoriza os demais. Os resíduos Git do #481 foram encerrados;
+#480 permanece em revisão. A geração 195D continua
+`EXPORTED/INSTALLED_INACTIVE_PROTECTED` e exige qualificação/autoridade próprias.
+Nenhum temporário foi classificado como descartável por aproximação.
+
+O cache vivo de 95FD não é dívida de retenção. A negativa
+`runtime_cache_reconciliation_binding` já possui precedente nominal em
+`fa10f4f5` (seção 6 da continuidade E1.4), mas a interface atual acrescenta
+pacote 3/3 e `consumedControlPlaneExecution`. Antes de classificar qualquer
+artefato, qualificar separadamente: (a) rota V2 normal, com cache criado depois
+de activation e inventário recapturado antes do finalize; (b) rota V3
+excepcional, somente após negativa real pré-save e com snapshot byte-exato do
+journal/evidências. Nenhuma das rotas autoriza apagar cache vivo, retirar o
+driver consumido ou antecipar closure do builder/control plane. O inventário
+produtivo V3 selado contém 13 diretórios, 11 arquivos e 578.974 bytes; ele é
+autoridade da tentativa ordinal 02, não autorização de limpeza do cache.
+
+### Closure V2 e fronteira privilegiada
+
+O primeiro `prepare` administrativo do builder 95FD foi negado pelo helper V3
+com `DURABLE_DISPOSABLE_CONTRACT`. A negativa ocorreu antes de intent, journal de
+disposition ou comando; contrato V2, lifecycle `EXPORTED/AUTHORITY_EXPORTED`,
+export receipt, raiz, worktree e custódia permanecem preservados. O PR #479
+confrontou admission, `OPEN`, build e export, mas não rastreou o schema V2 até os
+dois callsites privilegiados da closure nem até a identidade fixa do helper no
+lifecycle.
+
+A correção versionada preserva o contrato e acrescenta o consumidor V4 fechado:
+V1 permanece literal; V2 exige campos exatos, admission/capacidade físicas e
+binding de release/target/generation. O instalador admite somente V3 como
+predecessor, não altera sudoers e publica V4 root:root `0500`. Como os comandos
+da intent devem apontar ao executor efetivo, uma autoridade de sucessão separada
+vincula o executor histórico exportado ao sucessor antes de `prepare`; não há
+substituição automática. A instalação e a prova terminal são qualificadas em
+ambiente isolado. Nenhum desses artefatos autoriza instalar V4, preparar intent
+ou retirar o builder 95FD sem decisão SHA-bound posterior.
+O perfil administrativo reconhece exclusivamente as quatro autoridades sudo
+históricas ou essas mesmas autoridades acrescidas de `SUDO_HOME`; no segundo
+caso, o valor deve coincidir com o cadastro do chamador. O suporte à variável
+padrão não amplia comandos, identidades nem o conjunto de ambiente aceito.

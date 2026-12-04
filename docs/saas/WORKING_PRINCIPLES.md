@@ -180,12 +180,24 @@ que já funcionou, identificar a diferença atual e testar a transição complet
 CI verde de módulos isolados não prova compatibilidade entre produtor e consumidor.
 Dados de diagnóstico voláteis não são identidade imutável do artefato.
 
+O confronto prévio segue a ordem fechada **precedente equivalente → negativas
+históricas → perfil atual → consumidores reais → lacuna comprovada → prova
+composta**. O precedente `fa10f4f5` já registrava nominalmente
+`runtime_cache_reconciliation_binding`; 95FD não descobriu uma classe nova, mas
+expôs a falta de composição entre cache criado após activation, perfil 3/3 e
+`consumedControlPlaneExecution`. Rota normal preventiva e recuperação após
+`FAILED` são contratos distintos; a segunda não pode ser institucionalizada como
+primeira etapa.
+
 A qualificação deve começar pelos precedentes aplicáveis e atravessar, em composição,
 os consumidores reais de build, instalação, control plane consumido, preflight,
 ativação, acceptance, materializador de finalize, wrapper, driver executado, save,
 marker, retirement e closure. Produtor, wrapper e driver são autoridades distintas e
 devem ser comparados por path, bytes, hash, tree e binding físico. A observação inclui
-health técnico e estado funcional das integrações vivas. Em incidente, a cronologia
+health técnico e estado funcional das integrações vivas. Estado físico mutável deve
+ser observado na fronteira real de consumo: uma ausência anterior ou uma prova
+isolada sem a evolução temporal de cache/overlay não autoriza classificá-lo como
+inaplicável depois. Em incidente, a cronologia
 das próprias intervenções é confrontada antes de se atribuir causalidade externa.
 
 Falha previsível exige regressão e correção na origem. A retomada começa na última
@@ -198,6 +210,29 @@ Quando as identidades já existem, autorizações dependentes devem ser consolid
 antecipar hashes. `Integrado`, `instalado`, `ativo`, `aceito` e `validado
 funcionalmente` não são sinônimos. Closure operacional e closure de retenção também
 são estados independentes; nenhuma delas autoriza repetir efeito irreversível da outra.
+
+Uma continuidade excepcional só se torna executável depois que o produtor real
+recaptura o estado mutável na fronteira de consumo, sela journal/evidências e
+publica outputs exclusivos. A existência de V3 não autoriza planejar uma falha:
+a primeira execução deve escolher a rota normal sem cache ou V2 conforme o
+inventário atual. Helper de acceptance, runtime manifest e autoridade consumida
+devem pertencer à mesma instância física da transação.
+
+Na 95FD, tanto a revisão arquitetural quanto a execução deixaram de recuperar e
+aplicar cedo o precedente nominal `fa10f4f5`, apesar de já documentado. A regra
+permanente é operacional, não apenas editorial: antes de classificar uma negativa
+como nova, Arquiteto e Executor devem localizar o predicado no índice canônico,
+comparar o consumidor histórico com o atual e registrar objetivamente o delta.
+O fechamento posterior por V3 não transforma essa insuficiência em procedimento
+aceitável nem substitui a rota normal preventiva.
+
+Alteração de schema ou autoridade deve ser rastreada até todos os consumidores
+da última fase do lifecycle, inclusive binários privilegiados instalados fora do
+checkout. Provar produtor, `OPEN`, build e export não comprova `prepare` ou
+`execute`; hashes nominais de helper, instalador e executor também fazem parte do
+contrato. Autenticação sudo é precondição de execução, não evidência de
+compatibilidade. Uma negativa pré-efeito preserva as autoridades históricas e é
+corrigida por sucessão explícita, nunca reescrevendo-as.
 
 ## Ordem obrigatória de decisão
 
