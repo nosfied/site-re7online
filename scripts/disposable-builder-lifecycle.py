@@ -1102,6 +1102,20 @@ def privileged_process_observation(args: argparse.Namespace, contract: dict[str,
     command = ["/usr/bin/sudo", "-n", "--", "/usr/bin/python3", "-I", "-B", "-E", "-s",
                str(observer), command_name]
     result = subprocess.run(command, input=request_raw, capture_output=True, check=False)
+    if result.returncode != 0:
+        try:
+            refusal = json.loads(result.stdout)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            refusal = None
+        if (isinstance(refusal, dict) and canonical(refusal) == result.stdout and
+                set(refusal) == {"schemaVersion", "kind", "state", "predicate"} and
+                refusal.get("schemaVersion") == 1 and
+                refusal.get("kind") == "CAPACITY_PROC_OBSERVATION_ERROR" and
+                refusal.get("state") == "DENY" and
+                isinstance(refusal.get("predicate"), str) and
+                refusal["predicate"].replace("_", "").isalnum()):
+            sys.stderr.write("disposable_privileged_observer_denial:" +
+                             refusal["predicate"] + "\n")
     require(result.returncode == 0, "disposable_privileged_observer_execution")
     require(len(result.stdout) <= 4 * 1024 * 1024 and not result.stderr,
             "disposable_privileged_observer_output")
