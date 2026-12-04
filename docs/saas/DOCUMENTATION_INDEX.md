@@ -21,11 +21,12 @@
   confirmado pelo Owner de aceite contratual/evidência operacional granular.
 
 - [Retrospectiva da release de relatórios 95FD82B9](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md)
-  — consolida #476–#481, a geração bloqueada 195D, a sucessora 95FD instalada e
-  o terminal produtivo `DEPLOYED_RETENTION_INCOMPLETE`: journal
+  — consolida #476–#481, a geração bloqueada 195D, a sucessora 95FD instalada,
+  a closure administrativa terminal do builder e dos dois control planes, e o
+  journal produtivo histórico `DEPLOYED_RETENTION_INCOMPLETE`: journal
   `303822bf…228b`, save único, marker, retirement zero-action e lock ausente. O
-  aceite funcional dos relatórios permanece parcial e o builder/control planes
-  aguardam closure administrativa própria;
+  aceite funcional dos relatórios permanece parcial; builder/control planes
+  estão `SANITIZED/CLOSURE_RECORDED`, com custódias preservadas;
   a negativa pré-journal preservada, o `PREFLIGHT_PASS` da retomada e a ativação
   3/3; registra o aceite humano parcial sem converter FAIL/NOT_TESTED em PASS, o
   acceptance schema 2 materializado 14/14, a negativa do primeiro finalize
@@ -95,7 +96,7 @@
 - [Registro histórico 41D Meta DB-first](releases/META_DBFIRST_41D70B53_2026-11-20_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente produtivo durável; não é o rollback imediato vigente depois da promoção A+B.
 - [Registro histórico ED74](releases/INBOX_ED74C483_2026-11-17_DEPLOYED_RETENTION_INCOMPLETE.json) — fotografia anterior 3/3 que hoje autentica somente o worker ED74 preservado; o rollback imediato de API/frontend é #444.
 - [Registro terminal de fa10f4f5: deploy + closure do builder](releases/INBOX_FA10F4F5_2026-11-13_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente histórico de closure canônica; não substitui os receipts privados.
-- [Estado canônico atualizado](CURRENT_STATE.md) e [snapshot verificável](CURRENT_STATE.json) — API/frontend/worker 95FD ativos; acceptance 14/14 materializado; recuperação V3 concluída com save único, marker e lock ausente; aceite funcional parcial, retornos 7f8870f4/A+B/ED74, rollback durável #444 e custódias preservados.
+- [Estado canônico atualizado](CURRENT_STATE.md) e [snapshot verificável](CURRENT_STATE.json) — API/frontend/worker 95FD ativos; acceptance 14/14 materializado; recuperação V3 concluída com save único, marker e lock ausente; closure administrativa complementar concluída sem reescrever o journal produtivo; aceite funcional parcial, 195D protegida, retornos 7f8870f4/A+B/ED74, rollback durável #444 e custódias preservados.
 - [Inventário VPS de 24/10](VPS_CAPACITY_AUDIT_2026-10-24.md), [inventário de 26/10](VPS_CAPACITY_AUDIT_2026-10-26.md) e [política com receipts P00](CAPACITY_RECOVERY_POLICY.md) — **históricos reaproveitáveis**, lotes terminais irrepetíveis. Não reiniciar coleta massiva; qualificar apenas delta de candidatos pendentes.
 
 ## Estado ativo

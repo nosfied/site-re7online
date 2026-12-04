@@ -1,9 +1,9 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-04T20:00:00Z",
+  "updatedAtUtc": "2026-12-04T21:49:20Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
   "reportsRelease95fd82b9Preparation20261203": {
-    "state": "DEPLOYED_RETENTION_INCOMPLETE_SAVECOUNT_1_LOCK_ABSENT_REPORTING_ACCEPTANCE_PARTIAL",
+    "state": "DEPLOYED_HISTORICAL_JOURNAL_RETENTION_INCOMPLETE_ADMINISTRATIVE_RETENTION_CLOSED_SAVECOUNT_1_LOCK_ABSENT_REPORTING_ACCEPTANCE_PARTIAL",
     "record": "docs/saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md",
     "merge": "95fd82b9ad2856b969384708329687775a83b93c",
     "tree": "bfb88f37a2301ed883aea0f69fd3dcd3933563f9",
@@ -234,59 +234,84 @@
       "productiveEffects": "FINALIZE_SAVE_ONCE_MARKER_ZERO_ACTION_RETIREMENT_CLOSURE_LOCK_RELEASE"
     },
     "retentionClosureInventory": {
-      "state": "PREPARED_READ_ONLY_NOT_AUTHORIZED_FOR_EXECUTION",
+      "state": "CLOSED_SANITIZED_CLOSURE_RECORDED_PRODUCTION_PRESERVED",
       "builder95fd": {
-        "state": "EXPORTED_AUTHORITY_EXPORTED_ROOT_PRESENT_PROTECTED",
+        "state": "SANITIZED_CLOSURE_RECORDED_ROOT_AND_WORKTREE_ABSENT_CUSTODY_PRESERVED",
         "contractSha256": "38d2f7e113b950fce9640ea42b4b02103374cc698c3fcecb00104d09cb986e90",
-        "lifecycleSha256": "271eb573c0f6ffac98378d7dfe7321086f2d949b800c763d322b24eaa1ff6fe3",
+        "initialLifecycleSha256": "271eb573c0f6ffac98378d7dfe7321086f2d949b800c763d322b24eaa1ff6fe3",
+        "terminalLifecycleSha256": "660d6190550f7d50cc5afe497073980d46197365b62a8cb2d0ebd982ee551687",
         "exportReceiptSha256": "9b536ac009228a17ca70d05f715637875ce537351385b388a1a71688f9ec47d5",
-        "allocatedBytes": 3394093056,
-        "inodes": 92186,
+        "terminalReceiptSha256": "029d5042df972c7a7c970a7be47f205a2a542347665028e63b9a4abba454a182",
+        "journalSha256": "00d56d6b79339959af69fdf82a0b9970d3312ec60add99f334da584481075c4a",
+        "authorizationSha256": "0c2fcc194fa014419baade0db60dad9086f6d851401292ad82f74eb29cd2f474",
+        "closureSuccessionSha256": "6f262d3b7ce50b37dc59e94607ea09d6dbcf25a19cc63decafd16ed053726b09",
+        "intentSha256": "553125457710581f30803c5d5d8d5f9a02e1958199bcd441b95eef5b9d5665ea",
+        "helperV4Sha256": "49c5f6f04bb4bcc6c76b008cbc6b52d93616779b44e0bbf46a18c07cd2ffdd74",
+        "helperV4InstallationReceiptSha256": "14dc951b5dc32fdcf3b88060c6754bcaccf5958ba01a871c3270a04dcb56ac8a",
+        "retiredBytes": 3394101248,
+        "retiredInodes": 92186,
+        "attemptedCommands": 2,
+        "completedCommands": 2,
+        "rootAbsent": true,
+        "worktreeRegistrationAbsent": true,
+        "custodyPreserved": true,
         "eligibleBeforeFinalize": true,
-        "closureState": "AWAITING_V4_INTEGRATION_INSTALLATION_AND_REAL_PREPARE_AUTHORIZATION",
+        "closureState": "COMPLETE_DO_NOT_REPEAT",
         "closureCompatibility": {
           "observedPredicate": "DURABLE_DISPOSABLE_CONTRACT",
           "effectBoundary": "BEFORE_INTENT_AND_BEFORE_DISPOSITION",
           "contractSchema": 2,
-          "installedHelper": "V3_SCHEMA1_ONLY_PRESERVED",
-          "successor": "V4_VERSIONED_NOT_INSTALLED",
+          "installedHelper": "V4_INSTALLED_AND_AUTHENTICATED",
+          "successor": "V4_CONSUMED_ONCE",
           "executorSuccessionRequired": true,
-          "physicalProofEnvironment": "ISOLATED_CI_ONLY",
-          "realIntentPublished": false,
-          "realDispositionEffects": false
+          "physicalProofEnvironment": "REAL_LOCAL_BUILDER_CLOSURE",
+          "realIntentPublished": true,
+          "realDispositionEffects": true
         }
       },
       "originalControlPlane95fd": {
         "path": "/opt/re7online/deploy-control/95fd82b9ad28",
         "consumedExecutionSha256": "a9eb12e32be9b68b7ae8c4d1a6863d6f14110d2beb8af445f012e792580a2d1d",
         "consumeTerminalReceiptSha256": "8e2ac21c767b111c08a94f961491d1fbeb81f3cef07ef4ef768cf45ab675f27b",
-        "finalizeLifecycleSha256": "2097610f17330ea92c42933fc9f7434d72191b863f0ee69d293adc78154193d9",
-        "state": "OPEN_ADMINISTRATIVE_CONSUME_PENDING_ONE_AUTHORIZED_MODE_NORMALIZATION",
+        "initialFinalizeLifecycleSha256": "2097610f17330ea92c42933fc9f7434d72191b863f0ee69d293adc78154193d9",
+        "terminalLifecycleSha256": "95346f26f5bc20f6f11888b0535cf80482cb218f225ae9f4e210553b7502e0d6",
+        "operationReceiptSha256": "e2189eaa4f20c930138d3fca08b7a2e931434507cef7e4185ac6913afdce7d1c",
+        "terminalReceiptSha256": "78e66a9236cd3d9118e1a5a4c4bebd105d98552ecf7caeaf4c7e604cf27cbeac",
+        "state": "SANITIZED_CLOSURE_RECORDED_CONTROLS_PRESERVED",
         "eligibleBeforeFinalize": true,
         "consumeRequestSha256": "a87943a113816c71a19e330bdacba49d912980a204119df70d8ce2f5ead8ccdf",
-        "modeDrift": ["scripts/fixed-current-finalization-continuation.py:0600_TO_0644"]
+        "authorizedModeNormalizationApplied": ["scripts/fixed-current-finalization-continuation.py:0600_TO_0644"],
+        "controlPathAbsent": true,
+        "worktreeRegistrationAbsent": true
       },
       "successorControlPlane": {
         "path": "/opt/re7online/deploy-control/f78f5bc4201e",
-        "lifecycleSha256": "75ad0596fd7395889e9cc866e69e6f8d11ec57230461826c7d3646b0436bee69",
-        "state": "OPEN_ADMINISTRATIVE_CONSUME_PENDING_TWO_AUTHORIZED_MODE_NORMALIZATIONS",
+        "initialLifecycleSha256": "75ad0596fd7395889e9cc866e69e6f8d11ec57230461826c7d3646b0436bee69",
+        "terminalLifecycleSha256": "5eff91838a7c46d71a87e9bffb330bcd9922e2ad1164e11109a0f29806ca002f",
+        "operationReceiptSha256": "c452cd6986442fd30788eaa666a820ddf2ba5028fed53ad3442acfad7cba4ce0",
+        "terminalReceiptSha256": "fa4038c6455a944cc71389dbf51d56b7da8b526e7b2546bf5ea4684999d9841b",
+        "state": "SANITIZED_CLOSURE_RECORDED_CONTROLS_PRESERVED",
         "eligibleBeforeFinalize": true,
         "consumeRequestSha256": "59343fbe97044f645e26e64d4d060724bf486b68bb980fd23a62505d2ab82286",
-        "modeDrift": [
+        "authorizedModeNormalizationsApplied": [
           "scripts/converta-deploy.py:0600_TO_0644",
           "scripts/fixed-current-finalization-continuation.py:0600_TO_0644"
-        ]
+        ],
+        "controlPathAbsent": true,
+        "worktreeRegistrationAbsent": true
       },
       "blockedGeneration195d": "EXPORTED_INSTALLED_INACTIVE_PROTECTED_REQUIRES_SEPARATE_QUALIFICATION_AND_AUTHORITY",
       "retirementVps": "ZERO_ACTION_EXECUTED_RECEIPT_AND_REVIEW_AUTHENTICATED",
-      "gitResidues": "PR481_RESIDUES_CLOSED_PR480_ACTIVE_PENDING_REVIEW",
-      "temporaryExecutionResidues": "NO_NOMINAL_DISPOSABLE_RESIDUE_AUTHORIZED"
+      "gitResidues": "PR480_WORKTREES_REMOVED_BRANCH_LOCAL_CAS_REMOTE_EXPLICIT_LEASE_COMPLETE",
+      "temporaryExecutionResidues": "AUTHORIZED_RESIDUES_CLOSED",
+      "productiveHistoricalJournalRewritten": false,
+      "productionMutationPerformed": false
     },
     "blockedPredecessor195d4157": "PRESERVED_INSTALLED_INACTIVE_NOT_REUSABLE_AS_SUCCESSOR",
     "productionMutationPerformed": true
   },
   "craPrReportingEvolution20261202": {
-    "state": "FUNCTIONAL_IMPLEMENTATION_DEPLOYED_REPORTING_ACCEPTANCE_PARTIAL_OPERATIONAL_ACCEPTANCE_MATERIALIZED_FINALIZE_COMPLETE_RETENTION_DEBT",
+    "state": "FUNCTIONAL_IMPLEMENTATION_DEPLOYED_REPORTING_ACCEPTANCE_PARTIAL_OPERATIONAL_ACCEPTANCE_MATERIALIZED_FINALIZE_COMPLETE_ADMINISTRATIVE_RETENTION_CLOSED",
     "baselineHead": "37a8ef363db6fca90f5dd2bf807c770ed7c0bd58",
     "baselineTree": "de12c08f1aa8d91d8b10efb46bdc90e02de0e9bc",
     "functionalPriority": 1,
@@ -3116,8 +3141,8 @@
     "destructiveCommandsExecuted": 0,
     "nextAction": "AUTHORIZE_SEPARATE_EMBEDDED_DATA_MIGRATION_AND_WHOLE_RELEASE_CUSTODY_PLAN_FOR_NINE_LITERAL_RELEASES"
   },
-  "updatedAtDate": "2026-12-02",
-  "updatedAtUtcScope": "WEB_SESSION_RESILIENCE_API_WORKER_DEPLOYED_FRONTEND_AB_PRESERVED_ADMINISTRATIVE_RETENTION_CLOSED",
+  "updatedAtDate": "2026-12-04",
+  "updatedAtUtcScope": "REPORTS_95FD_ADMINISTRATIVE_RETENTION_CLOSED_AND_EXISTING_WEB_SESSION_CLOSURE_PRESERVED",
   "lastOperationalChange": {
     "state": "RETENTION_CLOSURE_DOCUMENTED",
     "front": "WEB_SESSION_RESILIENCE_ADMINISTRATIVE_RETENTION_CLOSURE",
@@ -3125,7 +3150,7 @@
     "releaseId": "immutable-7f8870f4-external-20261201T212910Z",
     "targetCommit": "7f8870f42d2992d6b246de8d08524413f24111d6",
     "repeatBuildInstallActivationOrRetirement": false,
-    "nextFront": "EXISTING_FUNCTIONAL_BACKLOG_PRESERVED_NO_NEW_FRONT_AUTHORIZED"
+    "nextFront": "REPORTING_FUNCTIONAL_INCREMENTAL_BACKLOG_OR_195D_DISPOSITION_ONLY_UNDER_SEPARATE_AUTHORITY"
   },
   "currentVerifiedSnapshot20261113": {
     "status": "DEPLOYED_RETENTION_INCOMPLETE_WITH_SUCCESSFUL_BUILDER_CLOSURE",

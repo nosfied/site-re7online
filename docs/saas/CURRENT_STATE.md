@@ -2,7 +2,8 @@
 
 ## Release de relatórios 95FD82B9 — implantação encerrada, aceite funcional com ressalvas — 04/12/2026
 
-**`DEPLOYED_RETENTION_INCOMPLETE / SAVECOUNT 1 / MARKER DEPLOYED /
+**`DEPLOYED_RETENTION_INCOMPLETE_HISTORICAL_JOURNAL /
+ADMINISTRATIVE_RETENTION_CLOSED / SAVECOUNT 1 / MARKER DEPLOYED /
 LOCK ABSENT / PRODUCTION PRESERVED / REPORTING_ACCEPTANCE_PARTIAL`.**
 A geração integral `immutable-95fd82b9-external-20261203T094652Z`, merge
 `95fd82b9ad2856b969384708329687775a83b93c`, está instalada e ativa 3/3. A
@@ -15,11 +16,26 @@ o marker `DEPLOYED` é
 `saveCount=1` e o lock está ausente. Retirement foi estritamente zero-action:
 receipt `d6486e10c20af4ed5e382d321db46170d184d88b83ae9f637c7b3ee76d4f8914`
 e review `aa41ef95e4221128cd8ac8c76b86e096b52b294c8157d4b68d8cf1a0ebc173d2`;
-o terminal permanece `DEPLOYED_RETENTION_INCOMPLETE` exclusivamente pela
-custódia externa do builder. API, frontend e worker permanecem em 95FD, health e
+o journal terminal histórico permanece `DEPLOYED_RETENTION_INCOMPLETE`, sem
+reescrita. A dívida externa foi posteriormente quitada pela closure administrativa
+complementar. API, frontend e worker permanecem em 95FD, health e
 banco passaram, quatro Web Sessions produtivas estão `CONNECTED` e o laboratório
 histórico continua `QR_REQUIRED`. Os parágrafos seguintes preservam a cronologia
 pré-terminal e não substituem essas autoridades terminais.
+
+Em 04/12/2026, a closure administrativa complementar terminou sem efeito
+produtivo. O builder 95FD alcançou `SANITIZED/CLOSURE_RECORDED`, terminal receipt
+`029d5042df972c7a7c970a7be47f205a2a542347665028e63b9a4abba454a182`,
+journal `00d56d6b79339959af69fdf82a0b9970d3312ec60add99f334da584481075c4a`
+e lifecycle `660d6190550f7d50cc5afe497073980d46197365b62a8cb2d0ebd982ee551687`.
+Os dois comandos selados concluíram; raiz e registro Git estão ausentes;
+3.394.101.248 bytes e 92.186 inodes foram recuperados; custódia e export receipt
+permanecem preservados. O control plane original encerrou com receipts
+`e2189eaa…7d1c` / `78e66a92…beac` e lifecycle `95346f26…e0d6`; o sucessor,
+com `c452cd69…4ce0` / `fa4038c6…841b` e lifecycle `5eff9183…002f`. As duas
+worktrees exclusivas e a branch documental do #480 foram retiradas por
+CAS/lease; controles privados e driver consumido seguem custodiados. A geração
+195D permanece instalada, inativa e protegida sob autoridade separada.
 
 A
 intenção zero-action `5eb6058f…97f3` foi autorizada por
