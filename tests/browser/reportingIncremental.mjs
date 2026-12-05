@@ -51,7 +51,17 @@ const conversationReport = {
   conversations: fixtureConversations, notes: [],
 };
 const completedReport = { ok: true, periodFrom: conversationReport.periodFrom, periodTo: conversationReport.periodTo, totalCompleted: 2, daily: [{ date: '2026-12-03', completedCount: 1 }, { date: '2026-12-04', completedCount: 1 }], byAgent: [{ id: user.id, name: user.name, completedCount: 2 }], byDepartment: [{ id: 'department-a', name: 'Atendimento', completedCount: 2 }], byDepartmentAgent: [{ departmentId: 'department-a', departmentName: 'Atendimento', assignedUserId: user.id, agentName: user.name, completedCount: 2 }], details: [{ id: 'completed-1', protocol: 'CVT-COMPLETED1', closedAt: '2026-12-04T10:00:00.000Z', agentName: user.name, departmentName: 'Atendimento', queueName: 'Principal', closeReason: null, closeSource: null, contactName: 'Contato protegido', contactPhone: null, contactUnavailableReason: 'anonymized' }], history: { prospectiveFrom: null, complete: true } };
-const satisfactionReport = { ok: true, periodFrom: conversationReport.periodFrom, periodTo: conversationReport.periodTo, page: 1, limit: 25, total: 0, totalPages: 1, rows: [], summary: { sent: 0, responded: 0, responseRate: 0, averageScore: null, distribution: {}, byAgent: [], byDepartment: [] } };
+const satisfactionRow = { surveyId: 'survey-1', sentAt: '2026-12-04T10:00:00.000Z', answeredAt: '2026-12-04T10:05:00.000Z', protocol: 'CVT-SAT1', departmentName: 'Atendimento', assignedUserName: user.name, score: 5, scoreLabel: 'Muito Satisfeito', comment: 'Atendimento objetivo' };
+const satisfactionReport = {
+  ok: true, periodFrom: conversationReport.periodFrom, periodTo: conversationReport.periodTo,
+  filters: { from: conversationReport.periodFrom, to: conversationReport.periodTo },
+  page: 1, limit: 25, total: 1, totalPages: 1, rows: [satisfactionRow],
+  summary: {
+    sent: 1, responded: 1, responseRate: 1, averageScore: 5, distribution: { '5': 1 },
+    byAgent: [{ id: user.id, name: user.name, sent: 1, responded: 1, responseRate: 1, averageScore: 5, distribution: { '5': 1 } }],
+    byDepartment: [{ id: 'department-a', name: 'Atendimento', sent: 1, responded: 1, responseRate: 1, averageScore: 5, distribution: { '5': 1 } }],
+  },
+};
 const sessionItems = Array.from({ length: 137 }, (_, index) => ({ id: `session-${index + 1}`, userId: user.id, userName: user.name, role: 'ADMIN', loginAt: generatedAt, endedAt: null, endReason: null, endReasonLabel: 'Em aberto', status: 'OPEN', statusLabel: 'Aberta', durationObservedSec: 60 + index, lastSeenAt: generatedAt }));
 const sessionReport = { ok: true, periodFrom: conversationReport.periodFrom, periodTo: conversationReport.periodTo, userId: null, role: null, status: null, page: 1, limit: 25, total: 137, totalPages: 6, items: sessionItems.slice(0, 25), notes: [] };
 const receptiveReport = { ok: true, reportType: 'receptive_sessions_monthly', tenantKey: user.clientId, tenantName: 'Tenant Fixture', month: '2026-12', generatedAt, currency: null, unitPrice: null, total: null, contractualAuthority: { quantityEvidence: 'technical_ledger', contractualEquivalence: 'not_proven', priceAuthority: 'not_configured' }, summary: { sessionCount: 2, evidenceCount: 2, channel: 'whatsapp', channelName: 'WhatsApp', windowHours: 24 }, rows: [{ sessionStartedAt: '2026-12-01T10:00:00.000Z', sessionEndsAt: '2026-12-02T10:00:00.000Z', channel: 'whatsapp', channelName: 'WhatsApp', maskedContact: '***0101' }, { sessionStartedAt: '2026-12-03T10:00:00.000Z', sessionEndsAt: '2026-12-04T10:00:00.000Z', channel: 'whatsapp', channelName: 'WhatsApp', maskedContact: '***0202' }], notes: [] };
@@ -118,6 +128,8 @@ try {
       if (route === '/app/usage/receptive-sessions/report.csv') return await fulfill(requestId, 'inicio,fim,canal,contato\n2026-12-01,2026-12-02,WhatsApp,***0101\n2026-12-03,2026-12-04,WhatsApp,***0202', 'text/csv');
       if (route === '/app/usage/active-messages/report.csv') return await fulfill(requestId, 'campanha,template,processadas,entregues,valor\nCampanha Fixture,utility_fixture,10,8,Nao configurado', 'text/csv');
       if (route === '/app/reports/conversations/export') return await fulfill(requestId, 'protocol,automationParticipation\nCVT-FIXTURE0001,automation_only\nCVT-FIXTURE0002,mixed', 'text/csv');
+      if (route === '/app/reports/satisfaction/export') return await fulfill(requestId, 'protocolo,nota,comentario\nCVT-SAT1,5,Atendimento objetivo', 'text/csv');
+      if (route === '/app/reports/sessions/export') return await fulfill(requestId, `sessao,usuario,situacao\n${sessionItems.map(item => `${item.id},${item.userName},${item.status}`).join('\n')}`, 'text/csv');
       return await fulfill(requestId, { ok: true, items: [] });
     } catch (error) { report.exceptions.push(`intercept:${pathname}:${error.message}`); await intercept('Fetch.failRequest', { requestId, errorReason: 'Failed' }); }
   };
@@ -218,6 +230,25 @@ try {
   assert.match(overviewPrint.text, /Atendimentos concluídos por dia/i); assert.match(overviewPrint.text, /03\/12\/2026/); assert.doesNotMatch(overviewPrint.text, /Campanhas e mensagens ativas/i);
   pass('overview complete CSV and print include the daily completion series without unrelated sections');
 
+  await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Conversas')).click();return true})()`);
+  await until(() => evaluate(`document.body?.innerText.includes('Protocolos')`), 'conversations tab');
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
+  await until(() => fs.existsSync(path.join(downloadDir, 'conversation-report-app-7d.csv')), 'conversations csv');
+  const conversationsCsv = fs.readFileSync(path.join(downloadDir, 'conversation-report-app-7d.csv'), 'utf8');
+  assert.match(conversationsCsv, /Total — ciclos/); assert.match(conversationsCsv, /Subtotal — conversas/); assert.match(conversationsCsv, /CVT-FIXTURE0001/); assert.doesNotMatch(conversationsCsv, /Campanha Fixture/);
+  const conversationsPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'conversations print');
+  assert.match(conversationsPrint.text, /CVT-FIXTURE0001/); assert.match(conversationsPrint.text, /Atendimento institucional/); assert.doesNotMatch(conversationsPrint.text, /Campanhas e mensagens ativas/i);
+  pass('conversations primary CSV and print preserve cycle/conversation units, filters and projection boundaries');
+
+  await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('SLA de atendimento')).click();return true})()`);
+  await until(() => evaluate(`document.querySelector('[role="tab"][aria-selected="true"]')?.innerText.includes('SLA de atendimento') && document.body?.innerText.includes('SLA por responsável')`), 'sla tab');
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
+  await until(() => fs.existsSync(path.join(downloadDir, 'sla.csv')), 'sla csv');
+  const slaCsv = fs.readFileSync(path.join(downloadDir, 'sla.csv'), 'utf8'); assert.match(slaCsv, /Total — indicadores/); assert.match(slaCsv, /Pontos fora do SLA/); assert.doesNotMatch(slaCsv, /CVT-FIXTURE0001/);
+  const slaPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'sla print');
+  assert.match(slaPrint.text, /Pontos fora do SLA/i); assert.doesNotMatch(slaPrint.text, /CVT-FIXTURE0001/);
+  pass('SLA primary CSV and print expose indicator units without conversation detail leakage');
+
   await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Atendentes')).click();return true})()`);
   await until(() => evaluate(`document.body?.innerText.includes('Conversas atribuídas — detalhamento')`), 'agents tab');
   await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
@@ -255,11 +286,23 @@ try {
   await until(() => evaluate(`!document.body.innerText.includes('Carregando autoridades de medição')`), 'measurement reload complete');
   pass('measurement complete and individual outputs preserve authority context and stay disabled during reload');
 
+  await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Satisfação')).click();return true})()`);
+  await until(() => evaluate(`document.body?.innerText.includes('Atendimento objetivo')`), 'satisfaction tab');
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
+  await until(() => fs.existsSync(path.join(downloadDir, 'satisfaction-report.csv')), 'satisfaction csv');
+  const satisfactionCsv = fs.readFileSync(path.join(downloadDir, 'satisfaction-report.csv'), 'utf8'); assert.match(satisfactionCsv, /Total — respostas/); assert.match(satisfactionCsv, /CVT-SAT1/); assert.match(satisfactionCsv, /Atendimento objetivo/); assert.doesNotMatch(satisfactionCsv, /Campanha Fixture/);
+  const satisfactionPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'satisfaction print');
+  assert.match(satisfactionPrint.text, /CVT-SAT1/); assert.match(satisfactionPrint.text, /Atendimento objetivo/); assert.doesNotMatch(satisfactionPrint.text, /Sessões receptivas/i);
+  pass('satisfaction primary CSV and print carry response authority and exclude unrelated sections');
+
   await evaluate(`(()=>{const tab=[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Acessos'));tab.click();return true})()`);
   await until(() => evaluate(`document.body?.innerText.includes('Sessões no resultado')`), 'sessions tab');
   const sessionRequestsBefore = report.requests.filter(item => item.startsWith('GET /app/reports/sessions?')).length;
   const sessionsPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'sessions multipage print');
   assert.match(sessionsPrint.text, /Total filtrado\s+137/i); assert(report.requests.slice(sessionRequestsBefore).some(item => item.includes('page=2'))); assert(report.requests.slice(sessionRequestsBefore).some(item => item.includes('page=2') && item.includes('limit=100')));
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
+  await until(() => fs.existsSync(path.join(downloadDir, 'session-audit.csv')), 'sessions csv');
+  const sessionsCsv = fs.readFileSync(path.join(downloadDir, 'session-audit.csv'), 'utf8'); assert.match(sessionsCsv, /Total — sessões/); assert.match(sessionsCsv, /session-137/); assert.doesNotMatch(sessionsCsv, /Campanha Fixture/);
   pass('existing paginated sessions consumer retrieves and readbacks more than 100 records across HTTP pages');
   mutateSessionReadback = true;
   sessionReadCount = 0;
