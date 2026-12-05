@@ -291,6 +291,7 @@ jobs:
             src/http/automationConversations.test.ts
       - name: Reporting automation authority and cross-transport parity
         env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:55781/re7_config_persistence_ci
           APP_AUTH_SECRET: synthetic-reporting-ci-secret
         run: |
           node --import tsx --test \
