@@ -328,6 +328,48 @@ dos respectivos ledgers. Sem autoridade contratual específica, sua equivalênci
 ao faturamento permanece `not_proven`, e preço permanece `not_configured`; isso
 não bloqueia os relatórios gerenciais independentes nem altera billing.
 
+### Candidata incremental de relatórios — 05/12/2026
+
+**`PR483_R1_IMPLEMENTED / MATERIAL_FINDINGS_RESOLVED / PR_REVIEW_READY /
+NOT_MERGED / NOT_DEPLOYED / PRODUCTION_PRESERVED`.** A branch
+`feat/reporting-incremental-20261205`, derivada da baseline canônica
+`f8653dc7f92de3cf1916105efcd96eac98815db7`, implementa o backlog incremental
+sem migration. Esta fotografia descreve somente código candidato; não altera o
+aceite funcional parcial nem a composição produtiva 95FD.
+
+O ledger prospectivo agora distingue a primeira opção operacional explícita da
+escolha de departamento e registra participação da automação por
+tenant/conversa/ciclo. Identidade estável, CAS, idempotência concorrente,
+retenção `CRITICAL` e consumidores Meta Cloud/Web Session preservam ciclos
+sucessores e negam seleção inválida ou rota automática. História sem autoridade
+permanece `Indisponível`; `Não se aplica` só pode ser emitido quando houver prova
+positiva dessa condição.
+
+Os relatórios preservam a distinção entre participação comprovada e
+exclusividade comprovada: ausência de evento não fabrica `automation_only` ou
+`human_only`. Filtros de atendente, participação e escolha precisam ser
+satisfeitos pelo mesmo ciclo; mensagens, atribuições e escolhas usam sua
+autoridade por ciclo, enquanto tempos historicamente definidos por conversa são
+excluídos de recortes multiciclo parciais, com denominador explícito. Identidade
+estável sobrevive a label/reordenação; fallback legado incorpora a definição da
+opção e permanece rotulado como legado, sem equivalência histórica fabricada.
+Escolha operacional e escolha histórica de departamento continuam separadas.
+
+A UI identifica `generatedAt` e `dataAsOf` como fotografia, nega exportação
+durante atualização de filtros e compara conteúdo integral no readback. CSV e
+**Imprimir / Salvar PDF** reutilizam os consumidores existentes, com saídas
+consolidadas e individuais por aba, tabela e detalhe, abrangendo o recorte além
+da paginação. Fórmulas CSV são neutralizadas e, acima do limite seguro de 5.000
+linhas, nenhuma saída parcial é gerada. A prova isolada cobre 137 registros e
+múltiplas páginas físicas. Não foi criada infraestrutura própria de PDF.
+
+A qualificação R1 executou PostgreSQL isolado, consumidores HTTP reais e Chrome
+real para filtros, CSV integral, detalhe e impressão nativa. A dependência
+compartilhada do inbound Web Session mantém impacto transitivo 3/3
+(`api,frontend,worker`). Integração, build de release, deploy e aceite humano
+continuam sujeitos às autoridades posteriores; nenhum desses efeitos é
+concedido por este registro.
+
 ## Resiliência Web Session implantada — 01/12/2026
 
 **`API_WORKER_DEPLOYED / FRONTEND_PRESERVED / SAVECOUNT_1 /

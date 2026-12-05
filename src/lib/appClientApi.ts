@@ -4405,6 +4405,8 @@ export async function fetchAppConversationReport(
     userId?: string | null;
     departmentId?: string | null;
     queueId?: string | null;
+    participant?: "automation" | null;
+    initialChoiceId?: string | null;
   }
 ): Promise<ConversationReportResponse> {
   const query = new URLSearchParams({
@@ -4417,6 +4419,8 @@ export async function fetchAppConversationReport(
   if (params.dedupe) query.set("dedupe", "true");
   if (params.channel) query.set("channel", params.channel);
   if (params.queueId) query.set("queueId", params.queueId);
+  if (params.participant) query.set("participant", params.participant);
+  if (params.initialChoiceId) query.set("initialChoiceId", params.initialChoiceId);
   return requestAppJson(session, `/app/reports/conversations?${query.toString()}`);
 }
 
@@ -4454,6 +4458,8 @@ export async function fetchAppSatisfactionReport(
     assignedUserId?: string | null;
     departmentId?: string | null;
     channel?: string | null;
+    participant?: "automation" | null;
+    initialChoiceId?: string | null;
     page?: number | null;
     limit?: number | null;
   }
@@ -4464,6 +4470,8 @@ export async function fetchAppSatisfactionReport(
   if (params.assignedUserId) query.set("assignedUserId", params.assignedUserId);
   if (params.departmentId) query.set("departmentId", params.departmentId);
   if (params.channel) query.set("channel", params.channel);
+  if (params.participant) query.set("participant", params.participant);
+  if (params.initialChoiceId) query.set("initialChoiceId", params.initialChoiceId);
   if (params.page) query.set("page", String(params.page));
   if (params.limit) query.set("limit", String(params.limit));
   const suffix = query.toString() ? `?${query.toString()}` : "";
@@ -4478,6 +4486,8 @@ export async function fetchAppCompletedServiceReport(
     assignedUserId?: string | null;
     departmentId?: string | null;
     details?: boolean;
+    participant?: "automation" | null;
+    initialChoiceId?: string | null;
   }
 ): Promise<AppCompletedServiceReport> {
   const query = new URLSearchParams();
@@ -4486,6 +4496,8 @@ export async function fetchAppCompletedServiceReport(
   if (params.assignedUserId) query.set("assignedUserId", params.assignedUserId);
   if (params.departmentId) query.set("departmentId", params.departmentId);
   if (params.details) query.set("details", "true");
+  if (params.participant) query.set("participant", params.participant);
+  if (params.initialChoiceId) query.set("initialChoiceId", params.initialChoiceId);
   const suffix = query.toString() ? `?${query.toString()}` : "";
   return requestAppJson(session, `/app/reports/completed-services${suffix}`);
 }
@@ -4550,6 +4562,8 @@ export async function exportAppConversationReportCsv(
     channel?: string | null;
     userId?: string | null;
     departmentId?: string | null;
+    participant?: "automation" | null;
+    initialChoiceId?: string | null;
     queueId?: string | null;
   }
 ) {
@@ -4558,6 +4572,8 @@ export async function exportAppConversationReportCsv(
   });
   if (params.userId) query.set("userId", params.userId);
   if (params.departmentId) query.set("departmentId", params.departmentId);
+  if (params.participant) query.set("participant", params.participant);
+  if (params.initialChoiceId) query.set("initialChoiceId", params.initialChoiceId);
   if (params.from) query.set("from", params.from);
   if (params.to) query.set("to", params.to);
   if (params.dedupe) query.set("dedupe", "true");
@@ -4596,6 +4612,8 @@ export async function exportAppSatisfactionReportCsv(
     assignedUserId?: string | null;
     departmentId?: string | null;
     channel?: string | null;
+    participant?: "automation" | null;
+    initialChoiceId?: string | null;
   }
 ) {
   const query = new URLSearchParams();
@@ -4604,6 +4622,8 @@ export async function exportAppSatisfactionReportCsv(
   if (params.assignedUserId) query.set("assignedUserId", params.assignedUserId);
   if (params.departmentId) query.set("departmentId", params.departmentId);
   if (params.channel) query.set("channel", params.channel);
+  if (params.participant) query.set("participant", params.participant);
+  if (params.initialChoiceId) query.set("initialChoiceId", params.initialChoiceId);
   const suffix = query.toString() ? `?${query.toString()}` : "";
   return requestAppText(session, `/app/reports/satisfaction/export${suffix}`);
 }
@@ -4616,6 +4636,8 @@ export async function exportAppCompletedServiceReportCsv(
     assignedUserId?: string | null;
     departmentId?: string | null;
     view?: "by-agent" | "department-agent" | "detail";
+    participant?: "automation" | null;
+    initialChoiceId?: string | null;
   }
 ) {
   const query = new URLSearchParams();
@@ -4624,6 +4646,8 @@ export async function exportAppCompletedServiceReportCsv(
   if (params.assignedUserId) query.set("assignedUserId", params.assignedUserId);
   if (params.departmentId) query.set("departmentId", params.departmentId);
   if (params.view) query.set("view", params.view);
+  if (params.participant) query.set("participant", params.participant);
+  if (params.initialChoiceId) query.set("initialChoiceId", params.initialChoiceId);
   const suffix = query.toString() ? `?${query.toString()}` : "";
   return requestAppText(session, `/app/reports/completed-services/export${suffix}`);
 }

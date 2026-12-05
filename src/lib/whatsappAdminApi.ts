@@ -405,11 +405,25 @@ export type ConversationReportConversationItem = {
   startedAt: string;
   closedAt: string | null;
   automationChoice: {
+    optionIdentity?: string;
+    optionLabel: string;
+    selectedAt: string;
+    optionIdentityAuthority?: "explicit_stable_id" | "legacy_definition" | "historical_unknown";
+    departmentId?: string;
+    queueId?: string | null;
+  } | null;
+  departmentChoice?: {
     optionLabel: string;
     selectedAt: string;
     departmentId: string;
     queueId: string | null;
   } | null;
+  initialChoiceEvidence?: "proven" | "not_applicable" | "unavailable";
+  automationParticipation?: "automation_only" | "mixed" | "human_only" | "insufficient";
+  automationProven?: boolean;
+  humanProven?: boolean;
+  humanAssignmentCount?: number;
+  humanTransferCount?: number;
 };
 
 export type ConversationReportResponse = {
@@ -422,11 +436,38 @@ export type ConversationReportResponse = {
   userId: string | null;
   departmentId: string | null;
   queueId?: string | null;
+  participant?: "automation" | null;
+  initialChoiceId?: string | null;
+  generatedAt?: string;
+  dataAsOf?: string;
   totalConversations: number;
+  totalCycles?: number;
   automatedConversations?: number;
+  automationClassification?: {
+    automationOnly: number;
+    mixed: number;
+    humanOnly: number;
+    insufficient: number;
+  };
+  participationEvidence?: {
+    automationProven: number;
+    humanProven: number;
+    bothProven: number;
+    automationWithoutHumanEvidence?: number;
+    humanWithoutAutomationEvidence?: number;
+    neitherProven?: number;
+  };
+  initialChoiceDistribution?: Array<{
+    optionIdentity: string;
+    optionLabel: string;
+    optionIdentityAuthority: "explicit_stable_id" | "legacy_definition" | "historical_unknown";
+    cycles: number;
+  }>;
+  humanAssignmentCount?: number;
   humanTransferCount?: number;
   avgFirstResponseTimeSec: number | null;
   avgResolutionTimeSec: number | null;
+  timingMetricConversationCount?: number;
   slaOperational?: {
     waitingFirstResponse: number;
     inProgress: number;

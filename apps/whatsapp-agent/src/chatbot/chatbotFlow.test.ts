@@ -2628,3 +2628,87 @@ test("department option identity is stable for the same accepted option and chan
   assert.equal(acceptedIdentity("Atendimento"), acceptedIdentity("Atendimento"));
   assert.notEqual(acceptedIdentity("Atendimento"), acceptedIdentity("Atendimento geral"));
 });
+
+test("explicit operational choice has stable prospective identity without treating label changes as a new choice", () => {
+  function choose(label: string, optionsBefore = 0) {
+    const options = [
+      ...Array.from({ length: optionsBefore }, (_, index) => ({ label: `Outra ${index}`, next: `other-${index}` })),
+      { optionId: "stable-support-option", label, next: "done", departmentId: "department-1", queueId: "queue-1" },
+    ];
+    const nodes: Record<string, unknown> = {
+      menu: { type: "menu", text: "Como podemos ajudar?", options },
+      done: { type: "text", text: "Certo" },
+    };
+    for (let index = 0; index < optionsBefore; index += 1) nodes[`other-${index}`] = { type: "text", text: "Outro" };
+    const validated = validateChatbotFlowDefinition({ start: "menu", nodes });
+    assert.equal(validated.ok, true);
+    if (!validated.ok) return null;
+    const prompt = executeChatbotFlow({ flowId: "operational-flow", definition: validated.definition, state: makeState(), inboundText: "oi", nowIso: "2032-01-01T10:00:00.000Z" });
+    const accepted = executeChatbotFlow({ flowId: "operational-flow", definition: validated.definition, state: prompt.state, inboundText: String(optionsBefore + 1), nowIso: "2032-01-01T10:01:00.000Z" });
+    return accepted.events?.find((item) => item.event === "flow.operational_option.accepted") ?? null;
+  }
+  const original = choose("Atendimento", 0);
+  const renamedAndReordered = choose("Atendimento geral", 1);
+  assert.ok(original?.event === "flow.operational_option.accepted");
+  assert.ok(renamedAndReordered?.event === "flow.operational_option.accepted");
+  assert.equal(original.optionIdentity, renamedAndReordered.optionIdentity);
+  assert.equal(original.optionIdentityAuthority, "explicit_stable_id");
+  assert.equal(original.optionLabel, "Atendimento");
+  assert.equal(renamedAndReordered.optionLabel, "Atendimento geral");
+});
+
+test("legacy operational options sharing a destination remain distinct without claiming rename equivalence", () => {
+  function choose(selection: string, firstLabel = "Primeira") {
+    const validated = validateChatbotFlowDefinition({
+      start: "menu",
+      nodes: {
+        menu: { type: "menu", text: "Menu", options: [
+          { label: firstLabel, next: "done", departmentId: "department-1", queueId: "queue-1" },
+          { label: "Segunda", next: "done", departmentId: "department-1", queueId: "queue-1" },
+        ] },
+        done: { type: "text", text: "Fim" },
+      },
+    });
+    assert.equal(validated.ok, true);
+    if (!validated.ok) return null;
+    const prompt = executeChatbotFlow({ flowId: "legacy-flow", definition: validated.definition, state: makeState(), inboundText: "oi", nowIso: "2032-01-01T10:00:00.000Z" });
+    const accepted = executeChatbotFlow({ flowId: "legacy-flow", definition: validated.definition, state: prompt.state, inboundText: selection, nowIso: "2032-01-01T10:01:00.000Z" });
+    return accepted.events?.find((item) => item.event === "flow.operational_option.accepted") ?? null;
+  }
+  const first = choose("1");
+  const second = choose("2");
+  const renamed = choose("1", "Primeira renomeada");
+  assert.ok(first?.event === "flow.operational_option.accepted");
+  assert.ok(second?.event === "flow.operational_option.accepted");
+  assert.ok(renamed?.event === "flow.operational_option.accepted");
+  assert.notEqual(first.optionIdentity, second.optionIdentity);
+  assert.notEqual(first.optionIdentity, renamed.optionIdentity);
+  assert.equal(first.optionIdentityAuthority, "legacy_definition");
+});
+
+test("invalid replies and automatic single-route selection do not create operational choice authority", () => {
+  const validated = validateChatbotFlowDefinition({
+    start: "menu",
+    nodes: {
+      menu: { type: "menu", text: "Menu", options: [{ label: "Única", next: "done" }] },
+      done: { type: "text", text: "Fim" },
+    },
+  });
+  assert.equal(validated.ok, true);
+  if (!validated.ok) return;
+  const automatic = executeChatbotFlow({ flowId: "flow", definition: validated.definition, state: makeState(), inboundText: "oi", nowIso: "2032-01-01T10:00:00.000Z" });
+  assert.equal(automatic.events?.some((item) => item.event === "flow.operational_option.accepted") ?? false, false);
+
+  const twoOptions = validateChatbotFlowDefinition({
+    start: "menu",
+    nodes: {
+      menu: { type: "menu", text: "Menu", options: [{ label: "A", next: "done" }, { label: "B", next: "done" }] },
+      done: { type: "text", text: "Fim" },
+    },
+  });
+  assert.equal(twoOptions.ok, true);
+  if (!twoOptions.ok) return;
+  const prompt = executeChatbotFlow({ flowId: "flow", definition: twoOptions.definition, state: makeState(), inboundText: "oi", nowIso: "2032-01-01T10:00:00.000Z" });
+  const rejected = executeChatbotFlow({ flowId: "flow", definition: twoOptions.definition, state: prompt.state, inboundText: "99", nowIso: "2032-01-01T10:01:00.000Z" });
+  assert.equal(rejected.events?.some((item) => item.event === "flow.operational_option.accepted") ?? false, false);
+});

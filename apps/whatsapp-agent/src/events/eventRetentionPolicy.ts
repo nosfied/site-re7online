@@ -23,6 +23,8 @@ const CRITICAL_EXACT_EVENTS = new Set([
   // tenant/conversation/service cycle. Compaction would erase the historical
   // option identity and make the management report infer state after the fact.
   "chatbot.department_choice.accepted.v1",
+  "chatbot.operational_choice.accepted.v1",
+  "chatbot.automation_participated.v1",
 ]);
 
 const CRITICAL_PREFIXES = [
