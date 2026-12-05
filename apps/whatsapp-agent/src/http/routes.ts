@@ -29482,6 +29482,9 @@ function buildConversationReportSummary(options: {
   const automationClassification = { automationOnly: 0, mixed: 0, humanOnly: 0, insufficient: 0 };
   let automationProvenCycles = 0;
   let humanProvenCycles = 0;
+  let automationWithoutHumanEvidenceCycles = 0;
+  let humanWithoutAutomationEvidenceCycles = 0;
+  let neitherProvenCycles = 0;
   const initialChoiceDistribution = new Map<string, { optionIdentity: string; optionLabel: string; optionIdentityAuthority: "explicit_stable_id" | "legacy_definition" | "historical_unknown"; cycles: number }>();
   const conversations = options.filteredMetrics.flatMap((item) => {
     const runtimeState = options.stateByWaId.get(item.conversation.waId);
@@ -29500,6 +29503,9 @@ function buildConversationReportSummary(options: {
       else automationClassification.insufficient += 1;
       if (authority?.automationProven) automationProvenCycles += 1;
       if ((authority?.humanUserIds.size ?? 0) > 0) humanProvenCycles += 1;
+      if (authority?.automationProven && (authority?.humanUserIds.size ?? 0) === 0) automationWithoutHumanEvidenceCycles += 1;
+      else if (!authority?.automationProven && (authority?.humanUserIds.size ?? 0) > 0) humanWithoutAutomationEvidenceCycles += 1;
+      else if (!authority?.automationProven && (authority?.humanUserIds.size ?? 0) === 0) neitherProvenCycles += 1;
       humanAssignmentCount += authority?.assignmentCount ?? 0;
       humanTransferCount += authority?.transferCount ?? 0;
       if (authority?.operationalChoice) {
@@ -29525,6 +29531,8 @@ function buildConversationReportSummary(options: {
       departmentName: departmentBucket.departmentName,
       assignedUserIds: authority?.humanUserIds.size ? Array.from(authority.humanUserIds) : (cycles.length ? [] : runtimeState?.assignedUserIds ?? []),
       automationParticipation: classification,
+      automationProven: authority?.automationProven === true,
+      humanProven: (authority?.humanUserIds.size ?? 0) > 0,
       humanAssignmentCount: authority?.assignmentCount ?? 0,
       humanTransferCount: authority?.transferCount ?? 0,
       status: runtimeState?.status ?? null,
@@ -29570,6 +29578,9 @@ function buildConversationReportSummary(options: {
       automationProven: automationProvenCycles,
       humanProven: humanProvenCycles,
       bothProven: automationClassification.mixed,
+      automationWithoutHumanEvidence: automationWithoutHumanEvidenceCycles,
+      humanWithoutAutomationEvidence: humanWithoutAutomationEvidenceCycles,
+      neitherProven: neitherProvenCycles,
     },
     initialChoiceDistribution: Array.from(initialChoiceDistribution.values()).sort((left, right) => right.cycles - left.cycles || left.optionLabel.localeCompare(right.optionLabel, "pt-BR")),
     humanAssignmentCount,
@@ -29715,6 +29726,7 @@ function buildConversationReportCsv(options: {
       "automationParticipation",
       "humanAssignmentCount",
       "humanTransferCount",
+      "timingAuthority",
       "firstResponseTimeSec",
       "resolutionTimeSec",
       "createdAt",
@@ -29740,6 +29752,7 @@ function buildConversationReportCsv(options: {
         const automationChoice = authority?.operationalChoice ?? null;
         const departmentChoice = displayedCycleId ? options.automationChoices.get(`${item.conversationId}:${displayedCycleId}`) ?? null : null;
         const classification = authority?.automationProven && authority.humanUserIds.size > 0 ? "mixed" : "insufficient";
+        const cycleTimingAvailable = cycles.length <= 1;
         return [[
           csvCell(item.conversationId),
           csvCell(displayedCycleId),
@@ -29758,8 +29771,9 @@ function buildConversationReportCsv(options: {
           csvCell(classification),
           csvCell(authority?.assignmentCount ?? 0),
           csvCell(authority?.transferCount ?? 0),
-          csvCell(item.firstResponseTimeSec),
-          csvCell(item.resolutionTimeSec),
+          csvCell(cycleTimingAvailable ? "single_cycle_conversation_metric" : "conversation_metric_unavailable_per_cycle"),
+          csvCell(cycleTimingAvailable ? item.firstResponseTimeSec : null),
+          csvCell(cycleTimingAvailable ? item.resolutionTimeSec : null),
           csvCell((cycle?.startedAt ?? item.startedAt).toISOString()),
           csvCell(cycle?.closedAt?.toISOString() ?? (item.closedAt ? item.closedAt.toISOString() : null)),
           csvCell(automationChoice?.optionLabel ?? null),

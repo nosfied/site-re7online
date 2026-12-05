@@ -420,6 +420,8 @@ export type ConversationReportConversationItem = {
   } | null;
   initialChoiceEvidence?: "proven" | "not_applicable" | "unavailable";
   automationParticipation?: "automation_only" | "mixed" | "human_only" | "insufficient";
+  automationProven?: boolean;
+  humanProven?: boolean;
   humanAssignmentCount?: number;
   humanTransferCount?: number;
 };
@@ -451,6 +453,9 @@ export type ConversationReportResponse = {
     automationProven: number;
     humanProven: number;
     bothProven: number;
+    automationWithoutHumanEvidence?: number;
+    humanWithoutAutomationEvidence?: number;
+    neitherProven?: number;
   };
   initialChoiceDistribution?: Array<{
     optionIdentity: string;

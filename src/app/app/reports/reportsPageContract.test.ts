@@ -35,6 +35,25 @@ test("report tabs and second-level results expose CSV and native print parity", 
   assert.ok(pageSource.includes("Total filtrado:"));
   assert.ok(pageSource.includes("Fotografia capturada em"));
   assert.ok(pageSource.includes("abrangem todos os registros, não apenas a página visível"));
+  assert.ok(pageSource.includes('printReportRows("Ciclos e participação"'));
+  assert.ok(pageSource.includes('exportReportRows("automacao-completa.csv"'));
+  assert.ok(pageSource.includes('exportReportRows("medicao-completa.csv"'));
+  assert.ok(pageSource.includes('["Atendimentos concluídos", item.name'));
+  assert.ok(pageSource.includes("receptiveMeasurementRows"));
+  assert.ok(pageSource.includes("activeMeasurementRows"));
+});
+
+test("report outputs bind authority, managerial context and conservative participation labels", () => {
+  assert.ok(pageSource.includes("ReportOutputValidityContext"));
+  assert.ok(pageSource.includes("contextualOutputsValid"));
+  assert.ok(pageSource.includes("activeScopeValid"));
+  assert.ok(pageSource.includes("Referência dos dados"));
+  assert.ok(pageSource.includes("Filtros aplicados"));
+  assert.ok(pageSource.includes("Filtros de conversa não aplicáveis"));
+  assert.ok(pageSource.includes("Automação comprovada; exclusividade indeterminada"));
+  assert.ok(pageSource.includes("Humano comprovado; exclusividade indeterminada"));
+  assert.ok(pageSource.includes("Evidência insuficiente"));
+  assert.ok(!pageSource.includes("Participação comprovada; exclusividade indeterminada"));
 });
 
 test("tenant management surface is transport neutral and hides provider internals", () => {

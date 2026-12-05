@@ -9605,9 +9605,9 @@ test("conversation reports separate human message activity from assignment metri
     notes: string[];
     totalCycles: number;
     automationClassification: { automationOnly: number; mixed: number; humanOnly: number; insufficient: number };
-    participationEvidence: { automationProven: number; humanProven: number; bothProven: number };
+    participationEvidence: { automationProven: number; humanProven: number; bothProven: number; automationWithoutHumanEvidence: number; humanWithoutAutomationEvidence: number; neitherProven: number };
     initialChoiceDistribution: Array<{ optionIdentity: string; optionLabel: string; optionIdentityAuthority: string; cycles: number }>;
-    conversations: Array<{ conversationId: string; contactPhone: string | null; automationParticipation: string; humanAssignmentCount: number; humanTransferCount: number; automationChoice: { optionIdentity?: string; optionLabel: string; selectedAt: string } | null }>;
+    conversations: Array<{ conversationId: string; contactPhone: string | null; automationParticipation: string; automationProven: boolean; humanProven: boolean; humanAssignmentCount: number; humanTransferCount: number; automationChoice: { optionIdentity?: string; optionLabel: string; selectedAt: string } | null }>;
   }>(
     "GET",
     `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&clientId=malicious`,
@@ -9626,6 +9626,10 @@ test("conversation reports separate human message activity from assignment metri
     "Solicitar atendimento"
   );
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.automationParticipation, "mixed");
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.automationProven, true);
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.humanProven, true);
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationB.id)?.automationProven, false);
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationB.id)?.humanProven, false);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.humanAssignmentCount, 1);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.humanTransferCount, 1);
   assert.equal(response.body.automationClassification.mixed, 1);
@@ -9637,6 +9641,9 @@ test("conversation reports separate human message activity from assignment metri
   }]);
   assert.equal(response.body.participationEvidence.automationProven, 1);
   assert.equal(response.body.participationEvidence.humanProven, 1);
+  assert.equal(response.body.participationEvidence.automationWithoutHumanEvidence, 0);
+  assert.equal(response.body.participationEvidence.humanWithoutAutomationEvidence, 0);
+  assert.equal(response.body.participationEvidence.neitherProven, 1);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.contactPhone, "12025550199");
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationB.id)?.contactPhone, null);
   assert.equal(JSON.stringify(response.body).includes(conversationA.waId), false);
@@ -9702,7 +9709,33 @@ test("conversation reports separate human message activity from assignment metri
     clientId: businessClientId, conversationId: conversationA.id, requestId: `${prefix}-assignment-report-a2`,
     eventName: "conversation.assigned", payloadJson: { toUserId: businessSupervisor.id, cycleId: `${prefix}-cycle-report-a2` },
     createdAt: new Date("2030-02-01T09:03:00.000Z"),
+  }, {
+    clientId: businessClientId, conversationId: conversationB.id, requestId: `${prefix}-protocol-start-report-b1`,
+    eventName: "conversation.protocol.started", payloadJson: { cycleId: `${prefix}-cycle-report-b1`, protocol: "CVT-REPORTB00001", issuedAt: "2030-02-01T09:10:00.000Z", source: "meta_cloud" },
+    createdAt: new Date("2030-02-01T09:10:00.000Z"),
+  }, {
+    clientId: businessClientId, conversationId: conversationB.id, requestId: `${prefix}-automation-participation-report-b1`,
+    eventName: "chatbot.automation_participated.v1", payloadJson: { cycleId: `${prefix}-cycle-report-b1`, protocol: "CVT-REPORTB00001" },
+    createdAt: new Date("2030-02-01T09:11:00.000Z"),
+  }, {
+    clientId: businessClientId, conversationId: conversationB.id, requestId: `${prefix}-protocol-start-report-b2`,
+    eventName: "conversation.protocol.started", payloadJson: { cycleId: `${prefix}-cycle-report-b2`, protocol: "CVT-REPORTB00002", issuedAt: "2030-02-01T09:20:00.000Z", source: "meta_cloud" },
+    createdAt: new Date("2030-02-01T09:20:00.000Z"),
+  }, {
+    clientId: businessClientId, conversationId: conversationB.id, requestId: `${prefix}-assignment-report-b2`,
+    eventName: "conversation.assigned", payloadJson: { toUserId: businessSupervisor.id, cycleId: `${prefix}-cycle-report-b2` },
+    createdAt: new Date("2030-02-01T09:21:00.000Z"),
   }] });
+  const participationStates = await request<{ ok: true; conversations: Array<{ protocol: string; automationProven: boolean; humanProven: boolean }> }>(
+    "GET",
+    `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}`,
+    businessAdmin
+  );
+  assert.equal(participationStates.status, 200, JSON.stringify(participationStates.body));
+  assert.equal(participationStates.body.conversations.find((item) => item.protocol === "CVT-REPORTB00001")?.automationProven, true);
+  assert.equal(participationStates.body.conversations.find((item) => item.protocol === "CVT-REPORTB00001")?.humanProven, false);
+  assert.equal(participationStates.body.conversations.find((item) => item.protocol === "CVT-REPORTB00002")?.automationProven, false);
+  assert.equal(participationStates.body.conversations.find((item) => item.protocol === "CVT-REPORTB00002")?.humanProven, true);
   const crossCycleFalsePositive = await request<{ ok: true; totalCycles: number }>(
     "GET",
     `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&userId=${businessAgent.id}&initialChoiceId=${"b".repeat(64)}`,
@@ -9719,6 +9752,18 @@ test("conversation reports separate human message activity from assignment metri
   assert.equal(sameCycleMatch.body.totalCycles, 1);
   assert.equal(sameCycleMatch.body.timingMetricConversationCount, 0);
   assert.equal(sameCycleMatch.body.avgFirstResponseTimeSec, null);
+  const sameCycleCsv = await requestText(
+    "GET",
+    `/app/reports/conversations/export?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&userId=${businessSupervisor.id}&initialChoiceId=${"b".repeat(64)}`,
+    businessAdmin
+  );
+  assert.equal(sameCycleCsv.status, 200, sameCycleCsv.text);
+  assert.match(sameCycleCsv.text, /timingAuthority/);
+  assert.match(sameCycleCsv.text, /conversation_metric_unavailable_per_cycle/);
+  const selectedCycleCsvRow = sameCycleCsv.text.split("\n").find((row) => row.includes("CVT-REPORTA00002"));
+  assert.ok(selectedCycleCsvRow, sameCycleCsv.text);
+  assert.match(selectedCycleCsvRow, /conversation_metric_unavailable_per_cycle,,,/);
+  assert.doesNotMatch(selectedCycleCsvRow, /,30,300,/);
 });
 
 test("completed service reports aggregate immutable snapshots with RBAC scope", async () => {

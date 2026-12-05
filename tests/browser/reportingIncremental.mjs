@@ -25,6 +25,8 @@ const fixtureConversations = Array.from({ length: 137 }, (_, index) => ({
   channel: 'whatsapp', channelName: 'WhatsApp', departmentId: 'department-a', departmentName: 'Atendimento',
   assignedUserIds: index === 1 ? [user.id] : [],
   automationParticipation: index === 1 ? 'mixed' : 'insufficient',
+  automationProven: index === 0 || index === 1,
+  humanProven: index === 1 || index === 2,
   humanAssignmentCount: index === 1 ? 1 : 0, humanTransferCount: 0,
   status: index === 1 ? 'IN_PROGRESS' : 'CLOSED',
   startedAt: `2026-12-${String(1 + (index % 5)).padStart(2, '0')}T10:00:00.000Z`, closedAt: index === 1 ? null : '2026-12-05T10:05:00.000Z',
@@ -38,7 +40,7 @@ const conversationReport = {
   avgFirstResponseTimeSec: 45, avgResolutionTimeSec: 240, slaBreaches: 0,
   slaOperational: { waitingFirstResponse: 0, inProgress: 1, waitingUser: 0, closed: 1, avgFirstResponseTimeSec: 45, avgResolutionTimeSec: 240 },
   automationClassification: { automationOnly: 0, mixed: 1, humanOnly: 0, insufficient: 136 },
-  participationEvidence: { automationProven: 137, humanProven: 1, bothProven: 1 },
+  participationEvidence: { automationProven: 2, humanProven: 2, bothProven: 1, automationWithoutHumanEvidence: 1, humanWithoutAutomationEvidence: 1, neitherProven: 134 },
   initialChoiceDistribution: Array.from({ length: 137 }, (_, index) => ({ optionIdentity: `choice-${index}`, optionLabel: index === 0 ? 'Solicitar atendimento' : index === 1 ? '=2+2' : `Opção operacional ${index + 1}`, optionIdentityAuthority: index === 0 ? 'explicit_stable_id' : 'legacy_definition', cycles: 1 })),
   humanAssignmentCount: 1, humanTransferCount: 0,
   agentMessageActivity: [{ userId: user.id, userName: user.name, outboundMessages: 3 }],
@@ -55,6 +57,7 @@ const sessionReport = { ok: true, periodFrom: conversationReport.periodFrom, per
 let mutateSessionReadback = false;
 let sessionReadCount = 0;
 let oversizedOutput = false;
+let slowConversationRead = false;
 const report = { scope: 'REAL_BROWSER_CHROME_CDP_SYNTHETIC_LOOPBACK_API', cases: [], requests: [], exceptions: [] };
 const profile = fs.mkdtempSync('/tmp/re7-reporting-browser-');
 const chromeLog = fs.openSync(path.join(evidenceDir, 'chrome.log'), 'w');
@@ -93,10 +96,10 @@ try {
       if (route === '/app/users') return await fulfill(requestId, { ok: true, items: [user] });
       if (route === '/app/departments') return await fulfill(requestId, { ok: true, items: [{ id: 'department-a', name: 'Atendimento', isActive: true }] });
       if (route === '/app/privacy/retention') return await fulfill(requestId, { ok: true, retentionDays: 365 });
-      if (route === '/app/reports/conversations') return await fulfill(requestId, oversizedOutput ? {
+      if (route === '/app/reports/conversations') { if (slowConversationRead) await sleep(500); return await fulfill(requestId, oversizedOutput ? {
         ...conversationReport,
         initialChoiceDistribution: Array.from({ length: 5001 }, (_, index) => ({ optionIdentity: `oversized-${index}`, optionLabel: `Opção ${index + 1}`, optionIdentityAuthority: 'explicit_stable_id', cycles: 1 })),
-      } : conversationReport);
+      } : conversationReport); }
       if (route === '/app/reports/completed-services') return await fulfill(requestId, completedReport);
       if (route === '/app/reports/satisfaction') return await fulfill(requestId, satisfactionReport);
       if (route === '/app/reports/sessions') {
@@ -120,15 +123,17 @@ try {
   assert.equal(await evaluate(`document.body.innerText.includes('Escolha inicial: Todas')`), true); pass('automation attendee and initial choice filters render');
   await evaluate(`(()=>{const tab=[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Automação'));tab.click();return true})()`);
   await until(() => evaluate(`document.body?.innerText.includes('Escolhas iniciais comprovadas')`), 'automation tab');
-  assert.equal(await evaluate(`document.body.innerText.includes('Participação comprovada; exclusividade indeterminada')&&document.body.innerText.includes('Automação e humano comprovados')`), true); pass('automation participation renders without inferring exclusivity from missing events');
+  assert.equal(await evaluate(`['Automação e humano comprovados','Automação comprovada; exclusividade indeterminada','Humano comprovado; exclusividade indeterminada','Evidência insuficiente'].every(x=>document.body.innerText.includes(x))`), true); pass('four conservative participation states render from explicit authorities');
   const clickedCsv = await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Escolhas iniciais comprovadas'));const button=[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Exportar CSV'));button.click();return true})()`);
   assert(clickedCsv); await until(() => fs.existsSync(path.join(downloadDir, 'escolhas-iniciais.csv')), 'section csv');
   const sectionCsv = fs.readFileSync(path.join(downloadDir, 'escolhas-iniciais.csv'), 'utf8');
   assert.match(sectionCsv, /Solicitar atendimento/);
-  assert.equal(sectionCsv.trim().split(/\r?\n/).length, 138);
+  assert.equal(sectionCsv.trim().split(/\r?\n/).length, 147);
+  assert.match(sectionCsv, /Organização/);
+  assert.match(sectionCsv, /Filtros aplicados/);
   assert.match(sectionCsv, /"'=2\+2"/); pass('individual second-level CSV contains more than 100 rows and protects spreadsheet formulas');
   const targetsBefore = (await fetch('http://127.0.0.1:9261/json').then(r => r.json())).length;
-  await send('Runtime.evaluate', { expression: `(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Escolhas iniciais comprovadas'));const button=[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir / Salvar PDF'));button.click();return true})()`, returnByValue: true, awaitPromise: true, userGesture: true });
+  await send('Runtime.evaluate', { expression: `(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Ciclos e participação'));const button=[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir / Salvar PDF'));button.click();return true})()`, returnByValue: true, awaitPromise: true, userGesture: true });
   let popupTarget;
   await until(async () => {
     const targets = await fetch('http://127.0.0.1:9261/json').then(r => r.json());
@@ -146,16 +151,20 @@ try {
     else waiter.resolve(message.result);
   };
   const popupSend = (method, params = {}) => new Promise((resolve, reject) => { const id = ++popupSerial; popupPending.set(id, { resolve, reject }); popupWs.send(JSON.stringify({ id, method, params })); });
-  await popupSend('Page.enable');
+  await popupSend('Page.enable'); await popupSend('Runtime.enable');
+  const popupText = await popupSend('Runtime.evaluate', { expression: 'document.body.innerText', returnByValue: true });
+  assert.match(popupText.result.value, /Protocolo/);
+  assert.match(popupText.result.value, /Participação comprovada/);
+  assert.doesNotMatch(popupText.result.value, /Escolhas iniciais comprovadas/);
   const layout = await popupSend('Page.getLayoutMetrics');
   assert(layout.cssContentSize.height > 1122, 'print document must span more than one A4-height viewport');
   const printed = await popupSend('Page.printToPDF', { printBackground: true, preferCSSPageSize: true });
   const printedPdf = Buffer.from(printed.data, 'base64');
   assert(printedPdf.length > 5000);
-  fs.writeFileSync(path.join(evidenceDir, 'escolhas-iniciais.pdf'), printedPdf);
+  fs.writeFileSync(path.join(evidenceDir, 'ciclos-participacao.pdf'), printedPdf);
   await popupSend('Page.close');
   popupWs.close();
-  pass('individual native HTML print/PDF opens and renders multiple physical pages');
+  pass('individual participation print contains only its six-field projection and spans physical pages');
   await evaluate(`(()=>{const tab=[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Acessos'));tab.click();return true})()`);
   await until(() => evaluate(`document.body?.innerText.includes('Sessões no resultado')`), 'sessions tab');
   mutateSessionReadback = true;
@@ -169,8 +178,12 @@ try {
   await evaluate(`(()=>{const original=window.open;window.open=()=>null;const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Escolhas iniciais comprovadas'));const button=[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir / Salvar PDF'));button.click();window.open=original;return true})()`);
   await until(() => evaluate(`document.body.innerText.includes('Não foi possível abrir a janela de impressão')`), 'blocked popup feedback');
   pass('blocked popup produces explicit feedback without partial document');
+  slowConversationRead = true;
   await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.innerText.includes('Atendente'));const select=label.querySelector('select');select.value='__automation__';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => evaluate(`[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Ciclos e participação'))?.querySelectorAll('button:disabled').length===2`), 'context outputs disabled while filters reload');
+  pass('contextual CSV and print stay disabled while new filters are loading');
   await until(() => report.requests.some(item => item.includes('participant=automation')), 'automation query'); pass('automation filter reaches API contract');
+  slowConversationRead = false;
   await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true }).then(({ data }) => fs.writeFileSync(path.join(evidenceDir, 'reporting-automation.png'), Buffer.from(data, 'base64')));
   oversizedOutput = true;
   const requestCountBeforeOversized = report.requests.filter(item => item.startsWith('GET /app/reports/conversations?')).length;
