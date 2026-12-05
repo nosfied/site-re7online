@@ -38,12 +38,13 @@
   usou acceptance textual e consolida a matriz física R2: normal sem cache, V2
   com cache e V3 excepcional, todas com materializador/consumidor schema 2 real;
   também registra a integração #481 (`f78f5bc4`), o manifesto V3 produtivo
-  `14f6a249…3a4d`, o request ordinal 02 `1e887178…0fd` ainda não executado e
-  classifica builder, control planes, retirement e resíduos sem autorizar retirada;
+  `14f6a249…3a4d`, o request ordinal 02 `1e887178…0fd` consumido uma única vez e
+  a classificação histórica de builder, control planes, retirement e resíduos;
   o complemento de closure registra a negativa privilegiada
   `DURABLE_DISPOSABLE_CONTRACT`, a incompatibilidade V2/helper V3 e a correção
-  composta V4 + instalador + sucessão explícita do executor, ainda sem instalação
-  ou prepare real.
+  composta V4 + instalador + sucessão explícita do executor. A closure posterior
+  instalou V4, consumiu sucessão/intent e encerrou builder e control planes por
+  receipts próprios; os estados anteriores permanecem apenas como cronologia.
 
 - [Registro produtivo da resiliência Web Session 7f8870f4](releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json)
   — API+worker promovidos, frontend A+B preservado, retorno API A+B/worker ED74,

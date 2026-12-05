@@ -1,14 +1,16 @@
 # Modelo operacional canônico de implantação do Converta
 
-**Status: CANÔNICO / API+FRONTEND+WORKER 95FD82B9 / SAVE ÚNICO / LOCK AUSENTE / RETENÇÃO EXTERNA PENDENTE**
+**Status: CANÔNICO / API+FRONTEND+WORKER 95FD82B9 / SAVE ÚNICO / LOCK AUSENTE / RETENÇÃO ADMINISTRATIVA ENCERRADA**
 
 **Fotografia vigente em 04/12/2026:** API, frontend e worker usam
 `immutable-95fd82b9-external-20261203T094652Z`. A continuação V3 ordinal 02
 encerrou o finalize com journal `303822bf…228b`, dump `8ba6bd7d…152`, marker
-`fa73c4f9…635`, `saveCount=1`, retirement zero-action e lock ausente. O estado
-`DEPLOYED_RETENTION_INCOMPLETE` decorre somente da dívida externa do builder;
-control planes aguardam consume administrativo próprio. A fotografia 7f8870f4
-abaixo é precedente histórico e retorno imediato, não composição atual.
+`fa73c4f9…635`, `saveCount=1`, retirement zero-action e lock ausente. O journal
+histórico permanece `DEPLOYED_RETENTION_INCOMPLETE`, sem reescrita, mas a closure
+administrativa complementar encerrou builder e os dois control planes em
+`SANITIZED/CLOSURE_RECORDED`; recuperou 3.394.101.248 bytes e 92.186 inodes e
+preservou custódias, receipts e driver consumido. A fotografia 7f8870f4 abaixo é
+precedente histórico e retorno imediato, não composição atual.
 
 Este modelo deriva dos [princípios fundamentais de trabalho](WORKING_PRINCIPLES.md),
 define a arquitetura e os princípios vigentes para sua aplicação à implantação.
@@ -19,8 +21,8 @@ e no registro ativo
 com recibos e limites de inferência em
 [CAPACITY_INVENTORY_AND_EXTERNAL_RELEASE_STANDARD_2026-11-13.md](CAPACITY_INVENTORY_AND_EXTERNAL_RELEASE_STANDARD_2026-11-13.md).
 
-**Fotografia vigente, sem nova coleta:** API e worker usam
-`immutable-7f8870f4-external-20261201T212910Z`; o frontend permanece em
+**Fotografia precedente de 7f8870f4, sem nova coleta:** API e worker usavam
+`immutable-7f8870f4-external-20261201T212910Z`; o frontend permanecia em
 `immutable-5c67aee4-external-20261125T211634Z`. Os retornos imediatos são A+B
 para API e ED74 para worker; #444 permanece rollback durável de API/frontend.
 Houve um único `pm2 save`, marker `DEPLOYED`, lock liberado e a raiz viva do
@@ -46,8 +48,10 @@ privilegiado instalado fora do checkout, seu instalador, os callsites distintos
 de `prepare`/`execute` e o executor literal selado na intent. O helper V4
 qualificado preserva V1 e autentica V2/admission de forma fechada; a sucessão do
 executor é explícita e integra intent/receipt. Sudo autenticado não supera
-incompatibilidade de schema ou identidade. A 95FD permanece sob V3 e sem intent
-até integração, instalação e autorização específicas.
+incompatibilidade de schema ou identidade. Na 95FD, V4 foi posteriormente
+instalado e autenticado; sucessão, intent e autorização foram consumidas uma única
+vez, e o builder encerrou no lifecycle `660d6190…1687`. Esse resultado é terminal,
+não uma autorização para repetir a closure.
 
 **Incidente histórico 3/3 de 15/11/2026:** a primeira tentativa de promover `ed74c483` terminou em
 rollback canônico verificado. API/frontend `fa10f4f5` e worker `e2e7f17a` foram
@@ -188,8 +192,9 @@ Rota normal, continuação pré-save e retomada pós-save são contratos distint
 negativa 95FD demonstrou que provar o driver consumido e retirement isoladamente
 não comprovava a composição quando o cache surgia depois. O PR #481 foi
 integrado no merge `f78f5bc4`; a autoridade V3 produtiva e o request ordinal 02
-foram materializados, mas sua execução continua dependente de autorização
-SHA-bound própria.
+foram materializados, autorizados e consumidos uma única vez. A transação encerrou
+com journal `303822bf…228b`, save único, marker, retirement zero-action e lock
+ausente; V3 permanece recuperação excepcional, não rota normal.
 
 Essa negativa não é inédita: a seção 6 de
 `docs/reviews/CONVERTA_E1_4_CONTINUIDADE_E_LICOES_2026-11-13.md` registra o mesmo
