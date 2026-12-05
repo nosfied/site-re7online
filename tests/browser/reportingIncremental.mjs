@@ -1,0 +1,342 @@
+// Real Next reports page + Chrome/CDP. API data is synthetic and loopback-only.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+const WebSocket = createRequire(import.meta.url)('next/dist/compiled/ws');
+const local = process.argv[2] || 'http://127.0.0.1:3078';
+assert(['127.0.0.1', 'localhost'].includes(new URL(local).hostname), 'loopback frontend required');
+const chromeBinary = process.env.CHROME_BIN || '/usr/bin/google-chrome';
+const evidenceDir = path.resolve(process.env.REPORTING_BROWSER_EVIDENCE_DIR || 'local-evidence/reporting-incremental-browser');
+const downloadDir = path.join(evidenceDir, 'downloads');
+fs.mkdirSync(downloadDir, { recursive: true });
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const user = { id: 'fixture-admin', clientId: 'fixture-tenant', name: 'Gestora Fixture', email: 'reports@example.invalid', role: 'ADMIN', departmentIds: ['department-a'] };
+const token = Buffer.from('{}').toString('base64url') + '.' + Buffer.from(JSON.stringify({ sub: user.id, sid: 'reporting-browser', clientId: user.clientId, exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url') + '.synthetic';
+const session = { baseUrl: '/agent-api', token, user, profile: 'business', features: { reports: true, satisfaction: true } };
+const generatedAt = '2026-12-05T11:00:00.000Z';
+const fixtureConversations = Array.from({ length: 137 }, (_, index) => ({
+  conversationId: `conversation-${index + 1}`,
+  cycleId: `cycle-${index + 1}`,
+  protocol: `CVT-FIXTURE${String(index + 1).padStart(4, '0')}`,
+  contactPhone: null,
+  channel: 'whatsapp', channelName: 'WhatsApp', departmentId: 'department-a', departmentName: 'Atendimento',
+  assignedUserIds: index === 1 ? [user.id] : [],
+  automationParticipation: index === 1 ? 'mixed' : 'insufficient',
+  automationProven: index === 0 || index === 1,
+  humanProven: index === 1 || index === 2,
+  humanAssignmentCount: index === 1 ? 1 : 0, humanTransferCount: 0,
+  status: index === 1 ? 'IN_PROGRESS' : 'CLOSED',
+  startedAt: `2026-12-${String(1 + (index % 5)).padStart(2, '0')}T10:00:00.000Z`, closedAt: index === 1 ? null : '2026-12-05T10:05:00.000Z',
+  automationChoice: { optionIdentity: `choice-${index}`, optionLabel: index === 0 ? 'Solicitar atendimento' : index === 1 ? '=2+2' : `Opção operacional ${index + 1}`, selectedAt: generatedAt },
+  departmentChoice: index === 0 ? { optionLabel: 'Atendimento institucional', selectedAt: generatedAt, departmentId: 'department-a', queueId: null } : null,
+}));
+const conversationReport = {
+  ok: true, range: '7d', periodFrom: '2026-11-28T00:00:00.000Z', periodTo: '2026-12-05T11:00:00.000Z',
+  dedupe: false, channel: null, userId: null, departmentId: null, queueId: null, participant: null, initialChoiceId: null,
+  generatedAt, dataAsOf: generatedAt, totalConversations: 137, totalCycles: 137, automatedConversations: 137,
+  avgFirstResponseTimeSec: 45, avgResolutionTimeSec: 240, slaBreaches: 0,
+  slaOperational: { waitingFirstResponse: 0, inProgress: 1, waitingUser: 0, closed: 1, avgFirstResponseTimeSec: 45, avgResolutionTimeSec: 240 },
+  automationClassification: { automationOnly: 0, mixed: 1, humanOnly: 0, insufficient: 136 },
+  participationEvidence: { automationProven: 2, humanProven: 2, bothProven: 1, automationWithoutHumanEvidence: 1, humanWithoutAutomationEvidence: 1, neitherProven: 134 },
+  initialChoiceDistribution: Array.from({ length: 137 }, (_, index) => ({ optionIdentity: `choice-${index}`, optionLabel: index === 0 ? 'Solicitar atendimento' : index === 1 ? '=2+2' : `Opção operacional ${index + 1}`, optionIdentityAuthority: index === 0 ? 'explicit_stable_id' : 'legacy_definition', cycles: 1 })),
+  humanAssignmentCount: 1, humanTransferCount: 0,
+  agentMessageActivity: [{ userId: user.id, userName: user.name, outboundMessages: 3 }],
+  assignedConversationsByAgent: [{ userId: user.id, conversations: 1, avgResponseTimeSec: 45 }],
+  byAgent: [{ userId: user.id, conversations: 1, avgResponseTimeSec: 45 }],
+  byDepartment: [{ departmentId: 'department-a', departmentName: 'Atendimento', conversations: 2, avgResponseTimeSec: 45 }],
+  byChannel: [{ channel: 'whatsapp', channelName: 'WhatsApp', conversations: 2 }],
+  conversations: fixtureConversations, notes: [],
+};
+const completedReport = { ok: true, periodFrom: conversationReport.periodFrom, periodTo: conversationReport.periodTo, totalCompleted: 2, daily: [{ date: '2026-12-03', completedCount: 1 }, { date: '2026-12-04', completedCount: 1 }], byAgent: [{ id: user.id, name: user.name, completedCount: 2 }], byDepartment: [{ id: 'department-a', name: 'Atendimento', completedCount: 2 }], byDepartmentAgent: [{ departmentId: 'department-a', departmentName: 'Atendimento', assignedUserId: user.id, agentName: user.name, completedCount: 2 }], details: [{ id: 'completed-1', protocol: 'CVT-COMPLETED1', closedAt: '2026-12-04T10:00:00.000Z', agentName: user.name, departmentName: 'Atendimento', queueName: 'Principal', closeReason: null, closeSource: null, contactName: 'Contato protegido', contactPhone: null, contactUnavailableReason: 'anonymized' }], history: { prospectiveFrom: null, complete: true } };
+const satisfactionRow = { surveyId: 'survey-1', sentAt: '2026-12-04T10:00:00.000Z', answeredAt: '2026-12-04T10:05:00.000Z', protocol: 'CVT-SAT1', departmentName: 'Atendimento', assignedUserName: user.name, score: 5, scoreLabel: 'Muito Satisfeito', comment: 'Atendimento objetivo' };
+const satisfactionReport = {
+  ok: true, periodFrom: conversationReport.periodFrom, periodTo: conversationReport.periodTo,
+  filters: { from: conversationReport.periodFrom, to: conversationReport.periodTo },
+  page: 1, limit: 25, total: 1, totalPages: 1, rows: [satisfactionRow],
+  summary: {
+    sent: 1, responded: 1, responseRate: 1, averageScore: 5, distribution: { '5': 1 },
+    byAgent: [{ id: user.id, name: user.name, sent: 1, responded: 1, responseRate: 1, averageScore: 5, distribution: { '5': 1 } }],
+    byDepartment: [{ id: 'department-a', name: 'Atendimento', sent: 1, responded: 1, responseRate: 1, averageScore: 5, distribution: { '5': 1 } }],
+  },
+};
+const sessionItems = Array.from({ length: 137 }, (_, index) => ({ id: `session-${index + 1}`, userId: user.id, userName: user.name, role: 'ADMIN', loginAt: generatedAt, endedAt: null, endReason: null, endReasonLabel: 'Em aberto', status: 'OPEN', statusLabel: 'Aberta', durationObservedSec: 60 + index, lastSeenAt: generatedAt }));
+const sessionReport = { ok: true, periodFrom: conversationReport.periodFrom, periodTo: conversationReport.periodTo, userId: null, role: null, status: null, page: 1, limit: 25, total: 137, totalPages: 6, items: sessionItems.slice(0, 25), notes: [] };
+const receptiveReport = { ok: true, reportType: 'receptive_sessions_monthly', tenantKey: user.clientId, tenantName: 'Tenant Fixture', month: '2026-12', generatedAt, currency: 'BRL', unitPrice: 456.785, total: 913.57, contractualAuthority: { quantityEvidence: 'technical_ledger', contractualEquivalence: 'not_proven', priceAuthority: 'not_configured' }, summary: { sessionCount: 2, evidenceCount: 2, channel: 'whatsapp', channelName: 'WhatsApp', windowHours: 24 }, rows: [{ sessionStartedAt: '2026-12-01T10:00:00.000Z', sessionEndsAt: '2026-12-02T10:00:00.000Z', channel: 'whatsapp', channelName: 'WhatsApp', maskedContact: '***0101' }, { sessionStartedAt: '2026-12-03T10:00:00.000Z', sessionEndsAt: '2026-12-04T10:00:00.000Z', channel: 'whatsapp', channelName: 'WhatsApp', maskedContact: '***0202' }], notes: [] };
+const activeReport = { ok: true, reportType: 'active_message_billing', month: '2026-12', from: '2026-12-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z', generatedAt, unitPrice: null, currency: 'BRL', contractualAuthority: { quantityEvidence: 'technical_ledger', contractualEquivalence: 'not_proven', priceAuthority: 'not_configured' }, summary: { campaigns: 1, processed: 10, sent: 9, delivered: 7, read: 1, failed: 1, rejected: 0, blocked: 0, optOut: 0, billableDelivered: 8, total: null }, rows: [{ campaignName: 'Campanha Fixture', template: 'utility_fixture', category: 'UTILITY', firstActivityAt: generatedAt, processed: 10, sent: 9, delivered: 7, read: 1, failed: 1, rejected: 0, blocked: 0, optOut: 0, billableDelivered: 8, unitPrice: null, total: null }], notes: [] };
+let mutateSessionReadback = false;
+let sessionReadCount = 0;
+let oversizedOutput = false;
+let slowConversationRead = false;
+let slowMeasurementRead = false;
+const report = { scope: 'REAL_BROWSER_CHROME_CDP_SYNTHETIC_LOOPBACK_API', cases: [], requests: [], exceptions: [] };
+const profile = fs.mkdtempSync('/tmp/re7-reporting-browser-');
+const chromeLog = fs.openSync(path.join(evidenceDir, 'chrome.log'), 'w');
+const chrome = spawn(chromeBinary, ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-networking', '--disable-component-update', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=9261', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', chromeLog, chromeLog] });
+let ws; let serial = 0; const pending = new Map(); let send;
+async function until(fn, label, timeout = 45000) { const deadline = Date.now() + timeout; while (Date.now() < deadline) { try { if (await fn()) return; } catch (error) { if (!/context|document|Cannot read|Uncaught/.test(error.message)) throw error; } await sleep(60); } throw new Error(`timeout:${label}`); }
+const pass = name => report.cases.push({ name, result: 'PASS', coverage: 'REAL_BROWSER_CHROME_CDP' });
+try {
+  let target;
+  await until(async () => { try { target = (await fetch('http://127.0.0.1:9261/json').then(r => r.json())).find(item => item.type === 'page'); return Boolean(target); } catch { return false; } }, 'chrome');
+  ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+  send = (method, params = {}) => new Promise((resolve, reject) => { const id = ++serial; pending.set(id, { resolve, reject }); ws.send(JSON.stringify({ id, method, params })); });
+  const intercept = async (method, params) => { try { return await send(method, params); } catch (error) { if (error.message === 'Invalid InterceptionId.') return undefined; throw error; } };
+  const fulfill = (requestId, body, contentType = 'application/json') => intercept('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: contentType }], body: Buffer.from(contentType.includes('json') ? JSON.stringify(body) : String(body)).toString('base64') });
+  ws.onmessage = async ({ data }) => {
+    const message = JSON.parse(data);
+    if (message.id) {
+      const waiter = pending.get(message.id);
+      if (waiter) {
+        pending.delete(message.id);
+        if (message.error) waiter.reject(new Error(message.error.message));
+        else waiter.resolve(message.result);
+      }
+      return;
+    }
+    if (message.method === 'Runtime.exceptionThrown') report.exceptions.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
+    if (message.method !== 'Fetch.requestPaused') return;
+    const { requestId, request } = message.params; const url = new URL(request.url); const pathname = url.pathname;
+    try {
+      if (url.origin === local && !pathname.startsWith('/agent-api')) return await intercept('Fetch.continueRequest', { requestId });
+      if (url.origin !== local) return await intercept('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+      const route = pathname.slice('/agent-api'.length); report.requests.push(`${request.method} ${route}${url.search}`);
+      if (route === '/auth/me') return await fulfill(requestId, { ok: true, ...session });
+      if (route === '/app/tenant') return await fulfill(requestId, { ok: true, tenant: { id: user.clientId, name: 'Tenant Fixture', profile: 'business', features: session.features } });
+      if (route === '/app/users') return await fulfill(requestId, { ok: true, items: [user] });
+      if (route === '/app/departments') return await fulfill(requestId, { ok: true, items: [{ id: 'department-a', name: 'Atendimento', isActive: true }] });
+      if (route === '/app/privacy/retention') return await fulfill(requestId, { ok: true, retentionDays: 365 });
+      if (route === '/app/reports/conversations') { if (slowConversationRead) await sleep(500); return await fulfill(requestId, oversizedOutput ? {
+        ...conversationReport,
+        initialChoiceDistribution: Array.from({ length: 5001 }, (_, index) => ({ optionIdentity: `oversized-${index}`, optionLabel: `Opção ${index + 1}`, optionIdentityAuthority: 'explicit_stable_id', cycles: 1 })),
+      } : conversationReport); }
+      if (route === '/app/reports/completed-services') return await fulfill(requestId, completedReport);
+      if (route === '/app/reports/satisfaction') return await fulfill(requestId, satisfactionReport);
+      if (route === '/app/reports/sessions') {
+        sessionReadCount += 1;
+        const page = Number(url.searchParams.get('page') || '1');
+        const limit = Number(url.searchParams.get('limit') || '25');
+        const items = sessionItems.slice((page - 1) * limit, page * limit);
+        const changed = mutateSessionReadback && sessionReadCount >= 2;
+        return await fulfill(requestId, { ...sessionReport, page, limit, totalPages: Math.max(1, Math.ceil(sessionItems.length / limit)), items: changed && page === 1 ? items.map((item, index) => index === 0 ? { ...item, status: 'CLOSED', statusLabel: 'Encerrada' } : item) : items });
+      }
+      if (route === '/app/usage/receptive-sessions/report') { if (slowMeasurementRead) await sleep(500); return await fulfill(requestId, receptiveReport); }
+      if (route === '/app/usage/active-messages/report') { if (slowMeasurementRead) await sleep(500); return await fulfill(requestId, activeReport); }
+      if (route === '/app/usage/receptive-sessions/report.csv') return await fulfill(requestId, 'inicio,fim,canal,contato\n2026-12-01,2026-12-02,WhatsApp,***0101\n2026-12-03,2026-12-04,WhatsApp,***0202', 'text/csv');
+      if (route === '/app/usage/active-messages/report.csv') return await fulfill(requestId, 'campanha,template,processadas,entregues,valor\nCampanha Fixture,utility_fixture,10,8,Nao configurado', 'text/csv');
+      if (route === '/app/reports/conversations/export') return await fulfill(requestId, 'protocol,automationParticipation\nCVT-FIXTURE0001,automation_only\nCVT-FIXTURE0002,mixed', 'text/csv');
+      if (route === '/app/reports/satisfaction/export') return await fulfill(requestId, 'protocolo,nota,comentario\nCVT-SAT1,5,Atendimento objetivo', 'text/csv');
+      if (route === '/app/reports/sessions/export') return await fulfill(requestId, `sessao,usuario,situacao\n${sessionItems.map(item => `${item.id},${item.userName},${item.status}`).join('\n')}`, 'text/csv');
+      return await fulfill(requestId, { ok: true, items: [] });
+    } catch (error) { report.exceptions.push(`intercept:${pathname}:${error.message}`); await intercept('Fetch.failRequest', { requestId, errorReason: 'Failed' }); }
+  };
+  await send('Runtime.enable'); await send('Page.enable'); await send('Network.setBypassServiceWorker', { bypass: true }); await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+  await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadDir });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `sessionStorage.setItem('wa_app_session_session_v1',${JSON.stringify(JSON.stringify(session))});` });
+  const evaluate = async expression => { const result = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text); return result.result.value; };
+  const openPrintAndRead = async (expression, label) => {
+    const before = new Set((await fetch('http://127.0.0.1:9261/json').then(r => r.json())).map(item => item.id));
+    await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true });
+    let printTarget;
+    await until(async () => {
+      const targets = await fetch('http://127.0.0.1:9261/json').then(r => r.json());
+      printTarget = targets.find(item => item.type === 'page' && !before.has(item.id));
+      return Boolean(printTarget);
+    }, label);
+    const printWs = new WebSocket(printTarget.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => { printWs.onopen = resolve; printWs.onerror = reject; });
+    let printSerial = 0; const printPending = new Map();
+    printWs.onmessage = ({ data }) => {
+      const message = JSON.parse(data); const waiter = printPending.get(message.id);
+      if (!waiter) return;
+      printPending.delete(message.id);
+      if (message.error) waiter.reject(new Error(message.error.message)); else waiter.resolve(message.result);
+    };
+    const printSend = (method, params = {}) => new Promise((resolve, reject) => { const id = ++printSerial; printPending.set(id, { resolve, reject }); printWs.send(JSON.stringify({ id, method, params })); });
+    await printSend('Page.enable'); await printSend('Runtime.enable');
+    await until(async () => (await printSend('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true })).result.value === 'complete', `${label} ready`);
+    await until(async () => !(await printSend('Runtime.evaluate', { expression: 'document.body.innerText.includes("Preparando relatório completo")', returnByValue: true })).result.value, `${label} content`);
+    const textResult = await printSend('Runtime.evaluate', { expression: 'document.body.innerText', returnByValue: true });
+    const layoutResult = await printSend('Page.getLayoutMetrics');
+    await printSend('Page.close'); printWs.close();
+    return { text: textResult.result.value, height: layoutResult.cssContentSize.height };
+  };
+  await send('Page.navigate', { url: `${local}/app/reports` });
+  await until(() => evaluate(`document.body?.innerText.includes('Atendimentos concluídos por dia')`), 'reports page');
+  assert.equal(await evaluate(`document.body.innerText.includes('Fotografia capturada em')`), true); pass('snapshot timestamp and non-live semantics render');
+  assert.equal(await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.innerText.includes('Atendente'));return [...label.querySelectorAll('option')].some(x=>x.textContent==='Automação')})()`), true);
+  assert.equal(await evaluate(`document.body.innerText.includes('Escolha inicial: Todas')`), true); pass('automation attendee and initial choice filters render');
+  await evaluate(`(()=>{const tab=[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Automação'));tab.click();return true})()`);
+  await until(() => evaluate(`document.body?.innerText.includes('Escolhas iniciais comprovadas')`), 'automation tab');
+  assert.equal(await evaluate(`['Automação e humano comprovados','Automação comprovada; exclusividade indeterminada','Humano comprovado; exclusividade indeterminada','Evidência insuficiente'].every(x=>document.body.innerText.includes(x))`), true); pass('four conservative participation states render from explicit authorities');
+  const clickedCsv = await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Escolhas iniciais comprovadas'));const button=[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Exportar CSV'));button.click();return true})()`);
+  assert(clickedCsv); await until(() => fs.existsSync(path.join(downloadDir, 'escolhas-iniciais.csv')), 'section csv');
+  const sectionCsv = fs.readFileSync(path.join(downloadDir, 'escolhas-iniciais.csv'), 'utf8');
+  assert.match(sectionCsv, /Solicitar atendimento/);
+  assert.equal(sectionCsv.trim().split(/\r?\n/).length, 148);
+  assert.match(sectionCsv, /Organização/);
+  assert.match(sectionCsv, /Filtros aplicados/);
+  assert.match(sectionCsv, /"'=2\+2"/); pass('individual second-level CSV contains more than 100 rows and protects spreadsheet formulas');
+  const targetsBefore = (await fetch('http://127.0.0.1:9261/json').then(r => r.json())).length;
+  await send('Runtime.evaluate', { expression: `(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Ciclos e participação'));const button=[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir / Salvar PDF'));button.click();return true})()`, returnByValue: true, awaitPromise: true, userGesture: true });
+  let popupTarget;
+  await until(async () => {
+    const targets = await fetch('http://127.0.0.1:9261/json').then(r => r.json());
+    popupTarget = targets.find(item => item.type === 'page' && item.id !== target.id);
+    return targets.length > targetsBefore && Boolean(popupTarget);
+  }, 'print popup');
+  const popupWs = new WebSocket(popupTarget.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { popupWs.onopen = resolve; popupWs.onerror = reject; });
+  let popupSerial = 0; const popupPending = new Map();
+  popupWs.onmessage = ({ data }) => {
+    const message = JSON.parse(data); const waiter = popupPending.get(message.id);
+    if (!waiter) return;
+    popupPending.delete(message.id);
+    if (message.error) waiter.reject(new Error(message.error.message));
+    else waiter.resolve(message.result);
+  };
+  const popupSend = (method, params = {}) => new Promise((resolve, reject) => { const id = ++popupSerial; popupPending.set(id, { resolve, reject }); popupWs.send(JSON.stringify({ id, method, params })); });
+  await popupSend('Page.enable'); await popupSend('Runtime.enable');
+  const popupText = await popupSend('Runtime.evaluate', { expression: 'document.body.innerText', returnByValue: true });
+  assert.match(popupText.result.value, /Protocolo/);
+  assert.match(popupText.result.value, /Participação comprovada/);
+  assert.doesNotMatch(popupText.result.value, /Escolhas iniciais comprovadas/);
+  const layout = await popupSend('Page.getLayoutMetrics');
+  assert(layout.cssContentSize.height > 1122, 'print document must span more than one A4-height viewport');
+  const printed = await popupSend('Page.printToPDF', { printBackground: true, preferCSSPageSize: true });
+  const printedPdf = Buffer.from(printed.data, 'base64');
+  assert(printedPdf.length > 5000);
+  fs.writeFileSync(path.join(evidenceDir, 'ciclos-participacao.pdf'), printedPdf);
+  await popupSend('Page.close');
+  popupWs.close();
+  pass('individual participation print contains only its six-field projection and spans physical pages');
+
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
+  await until(() => fs.existsSync(path.join(downloadDir, 'automacao-completa.csv')), 'automation complete csv');
+  const automationCsv = fs.readFileSync(path.join(downloadDir, 'automacao-completa.csv'), 'utf8');
+  assert.match(automationCsv, /Escolha de departamento/); assert.match(automationCsv, /Atendimento institucional/); assert.match(automationCsv, /Total — linhas gerenciais/); assert.doesNotMatch(automationCsv, /Campanha Fixture/);
+  pass('automation complete CSV carries operational and department choices with cycle-aware context only');
+
+  await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Visão geral')).click();return true})()`);
+  await until(() => evaluate(`document.body?.innerText.includes('Atendimentos concluídos por dia')`), 'overview tab');
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
+  await until(() => fs.existsSync(path.join(downloadDir, 'visao-geral.csv')), 'overview csv');
+  const overviewCsv = fs.readFileSync(path.join(downloadDir, 'visao-geral.csv'), 'utf8');
+  assert.match(overviewCsv, /Concluídos por dia/); assert.match(overviewCsv, /2026-12-03/); assert.match(overviewCsv, /Subtotal — dias com conclusão/); assert.doesNotMatch(overviewCsv, /Campanha Fixture/);
+  const overviewPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'overview print');
+  assert.match(overviewPrint.text, /Atendimentos concluídos por dia/i); assert.match(overviewPrint.text, /03\/12\/2026/); assert.doesNotMatch(overviewPrint.text, /Campanhas e mensagens ativas/i);
+  pass('overview complete CSV and print include the daily completion series without unrelated sections');
+
+  await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Conversas')).click();return true})()`);
+  await until(() => evaluate(`document.body?.innerText.includes('Protocolos')`), 'conversations tab');
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
+  await until(() => fs.existsSync(path.join(downloadDir, 'conversation-report-app-7d.csv')), 'conversations csv');
+  const conversationsCsv = fs.readFileSync(path.join(downloadDir, 'conversation-report-app-7d.csv'), 'utf8');
+  assert.match(conversationsCsv, /Total — ciclos/); assert.match(conversationsCsv, /Subtotal — conversas/); assert.match(conversationsCsv, /CVT-FIXTURE0001/); assert.doesNotMatch(conversationsCsv, /Campanha Fixture/);
+  const conversationsPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'conversations print');
+  assert.match(conversationsPrint.text, /CVT-FIXTURE0001/); assert.match(conversationsPrint.text, /Atendimento institucional/); assert.doesNotMatch(conversationsPrint.text, /Campanhas e mensagens ativas/i);
+  pass('conversations primary CSV and print preserve cycle/conversation units, filters and projection boundaries');
+
+  await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('SLA de atendimento')).click();return true})()`);
+  await until(() => evaluate(`document.querySelector('[role="tab"][aria-selected="true"]')?.innerText.includes('SLA de atendimento') && document.body?.innerText.includes('SLA por responsável')`), 'sla tab');
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
+  await until(() => fs.existsSync(path.join(downloadDir, 'sla.csv')), 'sla csv');
+  const slaCsv = fs.readFileSync(path.join(downloadDir, 'sla.csv'), 'utf8'); assert.match(slaCsv, /Total — indicadores/); assert.match(slaCsv, /Pontos fora do SLA/); assert.doesNotMatch(slaCsv, /CVT-FIXTURE0001/);
+  const slaPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'sla print');
+  assert.match(slaPrint.text, /Pontos fora do SLA/i); assert.doesNotMatch(slaPrint.text, /CVT-FIXTURE0001/);
+  pass('SLA primary CSV and print expose indicator units without conversation detail leakage');
+
+  await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Atendentes')).click();return true})()`);
+  await until(() => evaluate(`document.body?.innerText.includes('Conversas atribuídas — detalhamento')`), 'agents tab');
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
+  await until(() => fs.existsSync(path.join(downloadDir, 'atendentes.csv')), 'agents csv');
+  const agentsCsv = fs.readFileSync(path.join(downloadDir, 'atendentes.csv'), 'utf8');
+  assert.match(agentsCsv, /Concluídos por setor\/atendente/); assert.match(agentsCsv, /Atendimento concluído — detalhe/); assert.match(agentsCsv, /CVT-COMPLETED1/); assert.doesNotMatch(agentsCsv, /Campanha Fixture/);
+  const agentsPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'agents print');
+  assert.match(agentsPrint.text, /Atendimentos concluídos por setor e atendente/i); assert.match(agentsPrint.text, /CVT-COMPLETED1/); assert.doesNotMatch(agentsPrint.text, /Sessões receptivas/i);
+  pass('agents complete CSV and print include distributions and individual detail without unrelated authorities');
+
+  await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Medição')).click();return true})()`);
+  await until(() => evaluate(`document.body?.innerText.includes('Campanha Fixture')`), 'measurement tab');
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='CSV completo').click();return true})()`);
+  await until(() => fs.existsSync(path.join(downloadDir, 'medicao-completa.csv')), 'measurement complete csv');
+  const measurementCsv = fs.readFileSync(path.join(downloadDir, 'medicao-completa.csv'), 'utf8');
+  assert.match(measurementCsv, /Indicador consolidado/); assert.match(measurementCsv, /not_proven/); assert.match(measurementCsv, /not_configured/); assert.match(measurementCsv, /Campanha Fixture/); assert.match(measurementCsv, /Subtotal — sessões receptivas/);
+  assert.equal(measurementCsv.match(/913\.57/g)?.length, 1, 'aggregate receptive total must appear only in the consolidated indicator');
+  assert.equal(measurementCsv.match(/Indisponível por sessão/g)?.length, 2, 'each receptive row must reject an unsupported individual value');
+  await evaluate(`(()=>{const card=[...document.querySelectorAll('section')].find(x=>x.querySelector('h2')?.textContent==='Sessões receptivas');[...card.querySelectorAll('button')].find(x=>x.textContent.includes('Exportar CSV')).click();return true})()`);
+  await until(() => fs.readdirSync(downloadDir).some(name => name.startsWith('receptive-sessions-')), 'receptive csv');
+  const receptiveCsvPath = path.join(downloadDir, fs.readdirSync(downloadDir).find(name => name.startsWith('receptive-sessions-')));
+  const receptiveCsv = fs.readFileSync(receptiveCsvPath, 'utf8'); assert.match(receptiveCsv, /Total — sessões receptivas/); assert.match(receptiveCsv, /\*\*\*0101/); assert.doesNotMatch(receptiveCsv, /Campanha Fixture/);
+  await evaluate(`(()=>{const card=[...document.querySelectorAll('section')].find(x=>x.querySelector('h2')?.textContent==='Mensagens ativas');[...card.querySelectorAll('button')].find(x=>x.textContent.includes('Exportar CSV')).click();return true})()`);
+  await until(() => fs.readdirSync(downloadDir).some(name => name.startsWith('active-messages-')), 'active csv');
+  const activeCsvPath = path.join(downloadDir, fs.readdirSync(downloadDir).find(name => name.startsWith('active-messages-')));
+  const activeCsv = fs.readFileSync(activeCsvPath, 'utf8'); assert.match(activeCsv, /Total — linhas de campanha\/template/); assert.match(activeCsv, /Campanha Fixture/); assert.doesNotMatch(activeCsv, /\*\*\*0101/);
+  const receptivePrint = await openPrintAndRead(`(()=>{const card=[...document.querySelectorAll('section')].find(x=>x.querySelector('h2')?.textContent==='Sessões receptivas');[...card.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'receptive print');
+  assert.match(receptivePrint.text, /Total — sessões receptivas/); assert.match(receptivePrint.text, /\*\*\*0101/); assert.doesNotMatch(receptivePrint.text, /Campanha Fixture/);
+  const activePrint = await openPrintAndRead(`(()=>{const card=[...document.querySelectorAll('section')].find(x=>x.querySelector('h2')?.textContent==='Mensagens ativas');[...card.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'active print');
+  assert.match(activePrint.text, /Total — linhas de campanha\/template/); assert.match(activePrint.text, /Campanha Fixture/); assert.doesNotMatch(activePrint.text, /\*\*\*0101/);
+  slowMeasurementRead = true;
+  await evaluate(`(()=>{const input=document.querySelector('input[type="month"]');const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(input,'2026-11');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await sleep(120);
+  const measurementGuardState = await evaluate(`(()=>{const sections=[...document.querySelectorAll('section')];const scopes=[['top',sections.find(x=>x.querySelector('p')?.textContent==='Saídas deste recorte')],['receptive',sections.find(x=>x.querySelector('h2')?.textContent==='Sessões receptivas')],['active',sections.find(x=>x.querySelector('h2')?.textContent==='Mensagens ativas')],['detail',sections.find(x=>x.querySelector('h2')?.textContent==='Campanhas e mensagens ativas')]];return scopes.map(([name,scope])=>({name,found:Boolean(scope),buttons:scope?[...scope.querySelectorAll('button')].map(button=>({text:button.textContent.trim(),disabled:button.disabled})):[]}))})()`);
+  assert(measurementGuardState.every(scope => scope.found && scope.buttons.length > 0 && scope.buttons.every(button => button.disabled)), JSON.stringify(measurementGuardState));
+  slowMeasurementRead = false;
+  await until(() => evaluate(`!document.body.innerText.includes('Carregando autoridades de medição')`), 'measurement reload complete');
+  pass('measurement complete and individual outputs preserve authority context and stay disabled during reload');
+
+  await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Satisfação')).click();return true})()`);
+  await until(() => evaluate(`document.body?.innerText.includes('Atendimento objetivo')`), 'satisfaction tab');
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
+  await until(() => fs.existsSync(path.join(downloadDir, 'satisfaction-report.csv')), 'satisfaction csv');
+  const satisfactionCsv = fs.readFileSync(path.join(downloadDir, 'satisfaction-report.csv'), 'utf8'); assert.match(satisfactionCsv, /Total — respostas/); assert.match(satisfactionCsv, /CVT-SAT1/); assert.match(satisfactionCsv, /Atendimento objetivo/); assert.doesNotMatch(satisfactionCsv, /Campanha Fixture/);
+  const satisfactionPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'satisfaction print');
+  assert.match(satisfactionPrint.text, /CVT-SAT1/); assert.match(satisfactionPrint.text, /Atendimento objetivo/); assert.doesNotMatch(satisfactionPrint.text, /Sessões receptivas/i);
+  pass('satisfaction primary CSV and print carry response authority and exclude unrelated sections');
+
+  await evaluate(`(()=>{const tab=[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Acessos'));tab.click();return true})()`);
+  await until(() => evaluate(`document.body?.innerText.includes('Sessões no resultado')`), 'sessions tab');
+  const sessionRequestsBefore = report.requests.filter(item => item.startsWith('GET /app/reports/sessions?')).length;
+  const sessionsPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'sessions multipage print');
+  assert.match(sessionsPrint.text, /Total filtrado\s+137/i); assert(report.requests.slice(sessionRequestsBefore).some(item => item.includes('page=2'))); assert(report.requests.slice(sessionRequestsBefore).some(item => item.includes('page=2') && item.includes('limit=100')));
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
+  await until(() => fs.existsSync(path.join(downloadDir, 'session-audit.csv')), 'sessions csv');
+  const sessionsCsv = fs.readFileSync(path.join(downloadDir, 'session-audit.csv'), 'utf8'); assert.match(sessionsCsv, /Total — sessões/); assert.match(sessionsCsv, /session-137/); assert.doesNotMatch(sessionsCsv, /Campanha Fixture/);
+  pass('existing paginated sessions consumer retrieves and readbacks more than 100 records across HTTP pages');
+  mutateSessionReadback = true;
+  sessionReadCount = 0;
+  await send('Runtime.evaluate', { expression: `(()=>{const button=[...document.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir / Salvar PDF'));button.click();return true})()`, returnByValue: true, awaitPromise: true, userGesture: true });
+  await until(() => evaluate(`document.body.innerText.includes('Não foi possível carregar o detalhamento completo para impressão')`), 'content readback changed');
+  pass('same IDs and totals with changed content are rejected by full readback');
+  mutateSessionReadback = false;
+  await evaluate(`(()=>{const tab=[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Automação'));tab.click();return true})()`);
+  await until(() => evaluate(`document.body?.innerText.includes('Escolhas iniciais comprovadas')`), 'automation tab restored');
+  await evaluate(`(()=>{const original=window.open;window.open=()=>null;const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Escolhas iniciais comprovadas'));const button=[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir / Salvar PDF'));button.click();window.open=original;return true})()`);
+  await until(() => evaluate(`document.body.innerText.includes('Não foi possível abrir a janela de impressão')`), 'blocked popup feedback');
+  pass('blocked popup produces explicit feedback without partial document');
+  slowConversationRead = true;
+  await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.innerText.includes('Atendente'));const select=label.querySelector('select');select.value='__automation__';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => evaluate(`[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Ciclos e participação'))?.querySelectorAll('button:disabled').length===2`), 'context outputs disabled while filters reload');
+  pass('contextual CSV and print stay disabled while new filters are loading');
+  await until(() => report.requests.some(item => item.includes('participant=automation')), 'automation query'); pass('automation filter reaches API contract');
+  slowConversationRead = false;
+  await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true }).then(({ data }) => fs.writeFileSync(path.join(evidenceDir, 'reporting-automation.png'), Buffer.from(data, 'base64')));
+  oversizedOutput = true;
+  const requestCountBeforeOversized = report.requests.filter(item => item.startsWith('GET /app/reports/conversations?')).length;
+  await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.innerText.includes('Atendente'));const select=label.querySelector('select');select.value='';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => report.requests.filter(item => item.startsWith('GET /app/reports/conversations?')).length > requestCountBeforeOversized, 'oversized report reload');
+  await until(() => evaluate(`document.body.innerText.includes('Opção 5001')`), 'oversized report rendered');
+  const oversizedCsvPath = path.join(downloadDir, 'escolhas-iniciais.csv');
+  fs.rmSync(oversizedCsvPath, { force: true });
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Escolhas iniciais comprovadas'));const button=[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Exportar CSV'));button.click();return true})()`);
+  await until(() => evaluate(`document.body.innerText.includes('excede o limite seguro')`), 'safe output limit');
+  assert.equal(fs.existsSync(oversizedCsvPath), false);
+  pass('more than 5000 rows are rejected without a partial output');
+  assert.deepEqual(report.exceptions, []);
+  report.result = 'PASS'; report.generatedAt = new Date().toISOString();
+  fs.writeFileSync(path.join(evidenceDir, 'report.json'), JSON.stringify(report, null, 2));
+  console.log(JSON.stringify({ result: report.result, cases: report.cases.length, evidenceDir }));
+} finally { try { ws?.close(); } catch {} chrome.kill('SIGTERM'); fs.closeSync(chromeLog); }

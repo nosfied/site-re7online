@@ -9439,7 +9439,7 @@ test("conversation reports separate human message activity from assignment metri
         type: MessageType.TEXT,
         status: MessageStatus.SENT,
         bodyText: "human message one",
-        rawPayload: { actor: { source: "human_inbox", userId: businessAgent.id } },
+        rawPayload: { actor: { source: "human_inbox", userId: businessAgent.id }, serviceCycle: { cycleId: `${prefix}-cycle-report-a`, protocol: "CVT-REPORTA00001", issuedAt: "2030-02-01T08:00:00.000Z" } },
         createdAt: new Date("2030-02-01T10:00:00.000Z"),
       },
       {
@@ -9537,6 +9537,27 @@ test("conversation reports separate human message activity from assignment metri
     }, {
       clientId: businessClientId,
       conversationId: conversationA.id,
+      requestId: `${prefix}-automation-participation-report`,
+      eventName: "chatbot.automation_participated.v1",
+      payloadJson: { schemaVersion: 1, flowId: "flow-report", cycleId: `${prefix}-cycle-report-a`, protocol: "CVT-REPORTA00001" },
+      createdAt: new Date("2030-02-01T08:04:00.000Z"),
+    }, {
+      clientId: businessClientId,
+      conversationId: conversationA.id,
+      requestId: `${prefix}-operational-choice-report`,
+      eventName: "chatbot.operational_choice.accepted.v1",
+      payloadJson: {
+        schemaVersion: 1,
+        optionIdentity: "a".repeat(64),
+        optionLabel: "Solicitar atendimento",
+        selectedAt: "2030-02-01T08:04:30.000Z",
+        cycleId: `${prefix}-cycle-report-a`,
+        protocol: "CVT-REPORTA00001",
+      },
+      createdAt: new Date("2030-02-01T08:04:30.000Z"),
+    }, {
+      clientId: businessClientId,
+      conversationId: conversationA.id,
       requestId: `${prefix}-department-choice-report`,
       eventName: "chatbot.department_choice.accepted.v1",
       payloadJson: {
@@ -9549,6 +9570,30 @@ test("conversation reports separate human message activity from assignment metri
         protocol: "CVT-REPORTA00001",
       },
       createdAt: new Date("2030-02-01T08:05:00.000Z"),
+    }, {
+      clientId: businessClientId,
+      conversationId: conversationA.id,
+      requestId: `${prefix}-assignment-report`,
+      eventName: "conversation.assigned",
+      payloadJson: {
+        fromUserId: null,
+        toUserId: businessAgent.id,
+        cycleId: `${prefix}-cycle-report-a`,
+        assignedAt: "2030-02-01T08:06:00.000Z",
+      },
+      createdAt: new Date("2030-02-01T08:06:00.000Z"),
+    }, {
+      clientId: businessClientId,
+      conversationId: conversationA.id,
+      requestId: `${prefix}-transfer-report`,
+      eventName: "conversation.transferred",
+      payloadJson: {
+        fromUserId: businessAgent.id,
+        toUserId: businessSupervisor.id,
+        cycleId: `${prefix}-cycle-report-a`,
+        assignedAt: "2030-02-01T08:07:00.000Z",
+      },
+      createdAt: new Date("2030-02-01T08:07:00.000Z"),
     }],
   });
 
@@ -9558,7 +9603,11 @@ test("conversation reports separate human message activity from assignment metri
     assignedConversationsByAgent: Array<{ userId: string; conversations: number; avgResponseTimeSec: number | null }>;
     byAgent: Array<{ userId: string; conversations: number; avgResponseTimeSec: number | null }>;
     notes: string[];
-    conversations: Array<{ conversationId: string; contactPhone: string | null; automationChoice: { optionLabel: string; selectedAt: string } | null }>;
+    totalCycles: number;
+    automationClassification: { automationOnly: number; mixed: number; humanOnly: number; insufficient: number };
+    participationEvidence: { automationProven: number; humanProven: number; bothProven: number; automationWithoutHumanEvidence: number; humanWithoutAutomationEvidence: number; neitherProven: number };
+    initialChoiceDistribution: Array<{ optionIdentity: string; optionLabel: string; optionIdentityAuthority: string; cycles: number }>;
+    conversations: Array<{ conversationId: string; contactPhone: string | null; automationParticipation: string; automationProven: boolean; humanProven: boolean; humanAssignmentCount: number; humanTransferCount: number; automationChoice: { optionIdentity?: string; optionLabel: string; selectedAt: string } | null }>;
   }>(
     "GET",
     `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&clientId=malicious`,
@@ -9574,8 +9623,27 @@ test("conversation reports separate human message activity from assignment metri
   assert.equal(response.body.agentMessageActivity.length, 2);
   assert.equal(
     response.body.conversations.find((item) => item.conversationId === conversationA.id)?.automationChoice?.optionLabel,
-    "Atendimento institucional"
+    "Solicitar atendimento"
   );
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.automationParticipation, "mixed");
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.automationProven, true);
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.humanProven, true);
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationB.id)?.automationProven, false);
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationB.id)?.humanProven, false);
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.humanAssignmentCount, 1);
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.humanTransferCount, 1);
+  assert.equal(response.body.automationClassification.mixed, 1);
+  assert.deepEqual(response.body.initialChoiceDistribution, [{
+    optionIdentity: "a".repeat(64),
+    optionLabel: "Solicitar atendimento",
+    optionIdentityAuthority: "historical_unknown",
+    cycles: 1,
+  }]);
+  assert.equal(response.body.participationEvidence.automationProven, 1);
+  assert.equal(response.body.participationEvidence.humanProven, 1);
+  assert.equal(response.body.participationEvidence.automationWithoutHumanEvidence, 0);
+  assert.equal(response.body.participationEvidence.humanWithoutAutomationEvidence, 0);
+  assert.equal(response.body.participationEvidence.neitherProven, 1);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.contactPhone, "12025550199");
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationB.id)?.contactPhone, null);
   assert.equal(JSON.stringify(response.body).includes(conversationA.waId), false);
@@ -9584,7 +9652,7 @@ test("conversation reports separate human message activity from assignment metri
     response.body.assignedConversationsByAgent.map((item) => [item.userId, item.conversations])
   );
   assert.equal(assignmentsByUser.get(businessSupervisor.id), 2);
-  assert.equal(assignmentsByUser.has(businessAgent.id), false);
+  assert.equal(assignmentsByUser.get(businessAgent.id), 1);
   assert.deepEqual(response.body.byAgent, response.body.assignedConversationsByAgent);
   assert.equal(
     response.body.notes.some((note) => note.includes("mensagens historicas anteriores")),
@@ -9597,9 +9665,105 @@ test("conversation reports separate human message activity from assignment metri
   );
   assert.equal(choiceCsv.status, 200, choiceCsv.text);
   assert.match(choiceCsv.text, /automationFirstChoice/);
-  assert.match(choiceCsv.text, /Atendimento institucional/);
+  assert.match(choiceCsv.text, /automationFirstChoiceIdentityAuthority/);
+  assert.match(choiceCsv.text, /historical_unknown/);
+  assert.match(choiceCsv.text, /Solicitar atendimento/);
+  assert.match(choiceCsv.text, /mixed/);
   assert.match(choiceCsv.text, /12025550199/);
   assert.equal(choiceCsv.text.includes(conversationA.waId), false);
+
+  const automationFiltered = await request<{ ok: true; totalCycles: number; conversations: Array<{ conversationId: string }> }>(
+    "GET",
+    `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&participant=automation`,
+    businessAdmin
+  );
+  assert.equal(automationFiltered.status, 200, JSON.stringify(automationFiltered.body));
+  assert.deepEqual(automationFiltered.body.conversations.map((item) => item.conversationId), [conversationA.id]);
+
+  const choiceFiltered = await request<{ ok: true; totalCycles: number; conversations: Array<{ conversationId: string }> }>(
+    "GET",
+    `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&initialChoiceId=${"a".repeat(64)}`,
+    businessAdmin
+  );
+  assert.equal(choiceFiltered.status, 200, JSON.stringify(choiceFiltered.body));
+  assert.equal(choiceFiltered.body.totalCycles, 1);
+  assert.deepEqual(choiceFiltered.body.conversations.map((item) => item.conversationId), [conversationA.id]);
+
+  await prisma.event.createMany({ data: [{
+    clientId: businessClientId, conversationId: conversationA.id, requestId: `${prefix}-protocol-close-report-a`,
+    eventName: "conversation.protocol.closed", payloadJson: { cycleId: `${prefix}-cycle-report-a`, protocol: "CVT-REPORTA00001", closedAt: "2030-02-01T09:00:00.000Z" },
+    createdAt: new Date("2030-02-01T09:00:00.000Z"),
+  }, {
+    clientId: businessClientId, conversationId: conversationA.id, requestId: `${prefix}-protocol-start-report-a2`,
+    eventName: "conversation.protocol.started", payloadJson: { cycleId: `${prefix}-cycle-report-a2`, protocol: "CVT-REPORTA00002", issuedAt: "2030-02-01T09:01:00.000Z", source: "meta_cloud" },
+    createdAt: new Date("2030-02-01T09:01:00.000Z"),
+  }, {
+    clientId: businessClientId, conversationId: conversationA.id, requestId: `${prefix}-automation-participation-report-a2`,
+    eventName: "chatbot.automation_participated.v1", payloadJson: { cycleId: `${prefix}-cycle-report-a2`, protocol: "CVT-REPORTA00002" },
+    createdAt: new Date("2030-02-01T09:02:00.000Z"),
+  }, {
+    clientId: businessClientId, conversationId: conversationA.id, requestId: `${prefix}-operational-choice-report-a2`,
+    eventName: "chatbot.operational_choice.accepted.v1", payloadJson: { optionIdentity: "b".repeat(64), optionLabel: "Segunda escolha", cycleId: `${prefix}-cycle-report-a2`, protocol: "CVT-REPORTA00002", selectedAt: "2030-02-01T09:02:30.000Z" },
+    createdAt: new Date("2030-02-01T09:02:30.000Z"),
+  }, {
+    clientId: businessClientId, conversationId: conversationA.id, requestId: `${prefix}-assignment-report-a2`,
+    eventName: "conversation.assigned", payloadJson: { toUserId: businessSupervisor.id, cycleId: `${prefix}-cycle-report-a2` },
+    createdAt: new Date("2030-02-01T09:03:00.000Z"),
+  }, {
+    clientId: businessClientId, conversationId: conversationB.id, requestId: `${prefix}-protocol-start-report-b1`,
+    eventName: "conversation.protocol.started", payloadJson: { cycleId: `${prefix}-cycle-report-b1`, protocol: "CVT-REPORTB00001", issuedAt: "2030-02-01T09:10:00.000Z", source: "meta_cloud" },
+    createdAt: new Date("2030-02-01T09:10:00.000Z"),
+  }, {
+    clientId: businessClientId, conversationId: conversationB.id, requestId: `${prefix}-automation-participation-report-b1`,
+    eventName: "chatbot.automation_participated.v1", payloadJson: { cycleId: `${prefix}-cycle-report-b1`, protocol: "CVT-REPORTB00001" },
+    createdAt: new Date("2030-02-01T09:11:00.000Z"),
+  }, {
+    clientId: businessClientId, conversationId: conversationB.id, requestId: `${prefix}-protocol-start-report-b2`,
+    eventName: "conversation.protocol.started", payloadJson: { cycleId: `${prefix}-cycle-report-b2`, protocol: "CVT-REPORTB00002", issuedAt: "2030-02-01T09:20:00.000Z", source: "meta_cloud" },
+    createdAt: new Date("2030-02-01T09:20:00.000Z"),
+  }, {
+    clientId: businessClientId, conversationId: conversationB.id, requestId: `${prefix}-assignment-report-b2`,
+    eventName: "conversation.assigned", payloadJson: { toUserId: businessSupervisor.id, cycleId: `${prefix}-cycle-report-b2` },
+    createdAt: new Date("2030-02-01T09:21:00.000Z"),
+  }] });
+  const participationStates = await request<{ ok: true; conversations: Array<{ protocol: string; automationProven: boolean; humanProven: boolean }> }>(
+    "GET",
+    `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}`,
+    businessAdmin
+  );
+  assert.equal(participationStates.status, 200, JSON.stringify(participationStates.body));
+  assert.equal(participationStates.body.conversations.find((item) => item.protocol === "CVT-REPORTB00001")?.automationProven, true);
+  assert.equal(participationStates.body.conversations.find((item) => item.protocol === "CVT-REPORTB00001")?.humanProven, false);
+  assert.equal(participationStates.body.conversations.find((item) => item.protocol === "CVT-REPORTB00002")?.automationProven, false);
+  assert.equal(participationStates.body.conversations.find((item) => item.protocol === "CVT-REPORTB00002")?.humanProven, true);
+  const crossCycleFalsePositive = await request<{ ok: true; totalCycles: number }>(
+    "GET",
+    `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&userId=${businessAgent.id}&initialChoiceId=${"b".repeat(64)}`,
+    businessAdmin
+  );
+  assert.equal(crossCycleFalsePositive.status, 200, JSON.stringify(crossCycleFalsePositive.body));
+  assert.equal(crossCycleFalsePositive.body.totalCycles, 0);
+  const sameCycleMatch = await request<{ ok: true; totalCycles: number; timingMetricConversationCount: number; avgFirstResponseTimeSec: number | null }>(
+    "GET",
+    `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&userId=${businessSupervisor.id}&initialChoiceId=${"b".repeat(64)}`,
+    businessAdmin
+  );
+  assert.equal(sameCycleMatch.status, 200, JSON.stringify(sameCycleMatch.body));
+  assert.equal(sameCycleMatch.body.totalCycles, 1);
+  assert.equal(sameCycleMatch.body.timingMetricConversationCount, 0);
+  assert.equal(sameCycleMatch.body.avgFirstResponseTimeSec, null);
+  const sameCycleCsv = await requestText(
+    "GET",
+    `/app/reports/conversations/export?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&userId=${businessSupervisor.id}&initialChoiceId=${"b".repeat(64)}`,
+    businessAdmin
+  );
+  assert.equal(sameCycleCsv.status, 200, sameCycleCsv.text);
+  assert.match(sameCycleCsv.text, /timingAuthority/);
+  assert.match(sameCycleCsv.text, /conversation_metric_unavailable_per_cycle/);
+  const selectedCycleCsvRow = sameCycleCsv.text.split("\n").find((row) => row.includes("CVT-REPORTA00002"));
+  assert.ok(selectedCycleCsvRow, sameCycleCsv.text);
+  assert.match(selectedCycleCsvRow, /conversation_metric_unavailable_per_cycle,,,/);
+  assert.doesNotMatch(selectedCycleCsvRow, /,30,300,/);
 });
 
 test("completed service reports aggregate immutable snapshots with RBAC scope", async () => {

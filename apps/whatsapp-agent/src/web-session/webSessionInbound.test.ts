@@ -2596,6 +2596,11 @@ test("chatbot handoff opens a new human service cycle with persisted operational
   const departmentChoices = state.events.filter((event) => event.eventName === "chatbot.department_choice.accepted.v1");
   assert.equal(departmentChoices.length, 1);
   assert.equal((departmentChoices[0]?.payloadJson as Record<string, unknown>)?.cycleId, operationalProtocol?.cycleId);
+  const operationalChoices = state.events.filter((event) => event.eventName === "chatbot.operational_choice.accepted.v1");
+  const automationParticipation = state.events.filter((event) => event.eventName === "chatbot.automation_participated.v1");
+  assert.equal(operationalChoices.length, 1);
+  assert.equal(automationParticipation.length, 1);
+  assert.equal((operationalChoices[0]?.payloadJson as Record<string, unknown>)?.cycleId, operationalProtocol?.cycleId);
 });
 
 test("web session clears active chatbot runtime when persisted flow is inactive", async () => {

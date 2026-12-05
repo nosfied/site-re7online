@@ -3144,6 +3144,24 @@
     "destructiveCommandsExecuted": 0,
     "nextAction": "AUTHORIZE_SEPARATE_EMBEDDED_DATA_MIGRATION_AND_WHOLE_RELEASE_CUSTODY_PLAN_FOR_NINE_LITERAL_RELEASES"
   },
+  "reportingIncrementalCandidate20261205": {
+    "state": "PR483_R1_IMPLEMENTED_MATERIAL_FINDINGS_RESOLVED_PR_REVIEW_READY_NOT_MERGED_NOT_DEPLOYED",
+    "branch": "feat/reporting-incremental-20261205",
+    "base": "f8653dc7f92de3cf1916105efcd96eac98815db7",
+    "productionSelectionUnchanged": "95FD_3_OF_3",
+    "cycleAuthority": "SAME_CYCLE_FILTER_COMPOSITION_MESSAGES_ASSIGNMENTS_CHOICES_AND_PARTICIPATION",
+    "conversationMetricBoundary": "PARTIAL_MULTI_CYCLE_SELECTION_EXCLUDES_UNATTRIBUTABLE_CONVERSATION_TIMES",
+    "automationExclusivity": "NOT_INFERRED_FROM_ABSENT_EVENTS",
+    "legacyOptionIdentity": "DECLARED_LEGACY_NO_FALSE_HISTORICAL_EQUIVALENCE",
+    "historicalDepartmentChoice": "PRESERVED_SEPARATELY_FROM_OPERATIONAL_INITIAL_CHOICE",
+    "outputParity": "CONTEXTUAL_CSV_AND_NATIVE_BROWSER_PRINT_PER_TAB_TABLE_AND_DETAIL",
+    "temporalReadback": "FULL_CONTENT_AND_ORDER",
+    "safeOutputLimit": 5000,
+    "realBrowserRecordCount": 137,
+    "migration": false,
+    "merged": false,
+    "deployed": false
+  },
   "updatedAtDate": "2026-12-05",
   "updatedAtUtcScope": "REPORTS_95FD_DOCUMENTARY_RECONCILIATION_AFTER_ADMINISTRATIVE_RETENTION_CLOSURE",
   "lastOperationalChange": {
