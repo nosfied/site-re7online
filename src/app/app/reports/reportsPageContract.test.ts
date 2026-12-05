@@ -41,6 +41,8 @@ test("report tabs and second-level results expose CSV and native print parity", 
   assert.ok(pageSource.includes('["Atendimentos concluídos", item.name'));
   assert.ok(pageSource.includes("receptiveMeasurementRows"));
   assert.ok(pageSource.includes("activeMeasurementRows"));
+  assert.ok(pageSource.includes('"Indisponível por sessão"'));
+  assert.ok(!pageSource.includes('item.maskedContact ?? "Anonimizado", "", receptiveSessionReport?.total'));
   assert.ok(pageSource.includes(">CSV completo</button>"));
   assert.ok(pageSource.includes("measurementAuthorityContext"));
   assert.ok(pageSource.includes("handleMeasurementPrint"));
