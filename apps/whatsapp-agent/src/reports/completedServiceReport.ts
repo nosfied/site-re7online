@@ -10,6 +10,7 @@ export type CompletedServiceReportFilters = {
   assignedUserId?: string | null;
   timezone: string;
   includeDetails?: boolean;
+  snapshotIds?: string[] | null;
 };
 
 export type CompletedServiceReportBucket = {
@@ -89,6 +90,7 @@ function buildWhere(params: CompletedServiceReportFilters): Prisma.CompletedServ
     and.push({ departmentId: { in: params.departmentIds } });
   }
   if (params.assignedUserId) and.push({ assignedUserId: params.assignedUserId });
+  if (params.snapshotIds) and.push({ id: { in: params.snapshotIds } });
   return { AND: and };
 }
 
@@ -168,6 +170,7 @@ async function loadDailyBuckets(
   params: CompletedServiceReportFilters
 ): Promise<CompletedServiceReportDailyBucket[]> {
   if (!params.departmentId && params.departmentIds?.length === 0) return [];
+  if (params.snapshotIds?.length === 0) return [];
   const rows = await prisma.$queryRaw<Array<{ date: string; completed_count: bigint | number }>>(
     Prisma.sql`
       SELECT to_char("closedAt" AT TIME ZONE 'UTC' AT TIME ZONE ${params.timezone}, 'YYYY-MM-DD') AS date,
@@ -183,6 +186,7 @@ async function loadDailyBuckets(
             : Prisma.empty
         }
         ${params.assignedUserId ? Prisma.sql`AND "assignedUserId" = ${params.assignedUserId}` : Prisma.empty}
+        ${params.snapshotIds ? Prisma.sql`AND "id" IN (${Prisma.join(params.snapshotIds)})` : Prisma.empty}
       GROUP BY date
       ORDER BY date ASC
     `
@@ -323,7 +327,8 @@ export async function buildCompletedServiceReport(
 }
 
 function csvCell(value: string | number | null | undefined) {
-  const text = String(value ?? "");
+  const raw = String(value ?? "");
+  const text = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
   return `"${text.replace(/"/g, '""')}"`;
 }
 

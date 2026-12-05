@@ -330,7 +330,7 @@ não bloqueia os relatórios gerenciais independentes nem altera billing.
 
 ### Candidata incremental de relatórios — 05/12/2026
 
-**`IMPLEMENTED_IN_BRANCH / ISOLATED_QUALIFICATION_PENDING_FINAL_READBACK /
+**`PR483_R1_IMPLEMENTED / MATERIAL_FINDINGS_RESOLVED / PR_REVIEW_READY /
 NOT_MERGED / NOT_DEPLOYED / PRODUCTION_PRESERVED`.** A branch
 `feat/reporting-incremental-20261205`, derivada da baseline canônica
 `f8653dc7f92de3cf1916105efcd96eac98815db7`, implementa o backlog incremental
@@ -345,19 +345,26 @@ sucessores e negam seleção inválida ou rota automática. História sem autori
 permanece `Indisponível`; `Não se aplica` só pode ser emitido quando houver prova
 positiva dessa condição.
 
-Os relatórios classificam ciclos como `automation_only`, `mixed`, `human_only`
-ou `insufficient`, incluem filtro de Escolha inicial e participante Automação,
-totalizam os recortes e distinguem contagens comprovadas de atribuição e
-transferência. A UI identifica `generatedAt` e `dataAsOf` como fotografia, e
-nega exportação paginada quando total, identidade ou conteúdo mudam durante a
-leitura. CSV e **Imprimir / Salvar PDF** reutilizam os consumidores existentes,
-com saídas consolidadas e individuais por aba, tabela e detalhe, abrangendo o
-recorte filtrado além da paginação até o limite seguro. Não foi criada
-infraestrutura própria de PDF.
+Os relatórios preservam a distinção entre participação comprovada e
+exclusividade comprovada: ausência de evento não fabrica `automation_only` ou
+`human_only`. Filtros de atendente, participação e escolha precisam ser
+satisfeitos pelo mesmo ciclo; mensagens, atribuições e escolhas usam sua
+autoridade por ciclo, enquanto tempos historicamente definidos por conversa são
+excluídos de recortes multiciclo parciais, com denominador explícito. Identidade
+estável sobrevive a label/reordenação; fallback legado incorpora a definição da
+opção e permanece rotulado como legado, sem equivalência histórica fabricada.
+Escolha operacional e escolha histórica de departamento continuam separadas.
 
-A qualificação desta candidata deve incluir PostgreSQL isolado, os consumidores
-reais dos dois transportes, concorrência do ledger, retenção, HTTP/CSV e Chrome
-real para filtro, detalhe de segundo nível, CSV e impressão nativa. A dependência
+A UI identifica `generatedAt` e `dataAsOf` como fotografia, nega exportação
+durante atualização de filtros e compara conteúdo integral no readback. CSV e
+**Imprimir / Salvar PDF** reutilizam os consumidores existentes, com saídas
+consolidadas e individuais por aba, tabela e detalhe, abrangendo o recorte além
+da paginação. Fórmulas CSV são neutralizadas e, acima do limite seguro de 5.000
+linhas, nenhuma saída parcial é gerada. A prova isolada cobre 137 registros e
+múltiplas páginas físicas. Não foi criada infraestrutura própria de PDF.
+
+A qualificação R1 executou PostgreSQL isolado, consumidores HTTP reais e Chrome
+real para filtros, CSV integral, detalhe e impressão nativa. A dependência
 compartilhada do inbound Web Session mantém impacto transitivo 3/3
 (`api,frontend,worker`). Integração, build de release, deploy e aceite humano
 continuam sujeitos às autoridades posteriores; nenhum desses efeitos é

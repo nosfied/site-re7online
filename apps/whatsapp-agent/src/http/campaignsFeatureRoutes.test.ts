@@ -9628,7 +9628,14 @@ test("conversation reports separate human message activity from assignment metri
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.humanAssignmentCount, 1);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.humanTransferCount, 1);
   assert.equal(response.body.automationClassification.mixed, 1);
-  assert.deepEqual(response.body.initialChoiceDistribution, [{ optionIdentity: "a".repeat(64), optionLabel: "Solicitar atendimento", cycles: 1 }]);
+  assert.deepEqual(response.body.initialChoiceDistribution, [{
+    optionIdentity: "a".repeat(64),
+    optionLabel: "Solicitar atendimento",
+    optionIdentityAuthority: "historical_unknown",
+    cycles: 1,
+  }]);
+  assert.equal(response.body.participationEvidence.automationProven, 1);
+  assert.equal(response.body.participationEvidence.humanProven, 1);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.contactPhone, "12025550199");
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationB.id)?.contactPhone, null);
   assert.equal(JSON.stringify(response.body).includes(conversationA.waId), false);
@@ -9637,7 +9644,7 @@ test("conversation reports separate human message activity from assignment metri
     response.body.assignedConversationsByAgent.map((item) => [item.userId, item.conversations])
   );
   assert.equal(assignmentsByUser.get(businessSupervisor.id), 2);
-  assert.equal(assignmentsByUser.has(businessAgent.id), false);
+  assert.equal(assignmentsByUser.get(businessAgent.id), 1);
   assert.deepEqual(response.body.byAgent, response.body.assignedConversationsByAgent);
   assert.equal(
     response.body.notes.some((note) => note.includes("mensagens historicas anteriores")),
@@ -9650,6 +9657,8 @@ test("conversation reports separate human message activity from assignment metri
   );
   assert.equal(choiceCsv.status, 200, choiceCsv.text);
   assert.match(choiceCsv.text, /automationFirstChoice/);
+  assert.match(choiceCsv.text, /automationFirstChoiceIdentityAuthority/);
+  assert.match(choiceCsv.text, /historical_unknown/);
   assert.match(choiceCsv.text, /Solicitar atendimento/);
   assert.match(choiceCsv.text, /mixed/);
   assert.match(choiceCsv.text, /12025550199/);
@@ -9671,6 +9680,44 @@ test("conversation reports separate human message activity from assignment metri
   assert.equal(choiceFiltered.status, 200, JSON.stringify(choiceFiltered.body));
   assert.equal(choiceFiltered.body.totalCycles, 1);
   assert.deepEqual(choiceFiltered.body.conversations.map((item) => item.conversationId), [conversationA.id]);
+
+  await prisma.event.createMany({ data: [{
+    clientId: businessClientId, conversationId: conversationA.id, requestId: `${prefix}-protocol-close-report-a`,
+    eventName: "conversation.protocol.closed", payloadJson: { cycleId: `${prefix}-cycle-report-a`, protocol: "CVT-REPORTA00001", closedAt: "2030-02-01T09:00:00.000Z" },
+    createdAt: new Date("2030-02-01T09:00:00.000Z"),
+  }, {
+    clientId: businessClientId, conversationId: conversationA.id, requestId: `${prefix}-protocol-start-report-a2`,
+    eventName: "conversation.protocol.started", payloadJson: { cycleId: `${prefix}-cycle-report-a2`, protocol: "CVT-REPORTA00002", issuedAt: "2030-02-01T09:01:00.000Z", source: "meta_cloud" },
+    createdAt: new Date("2030-02-01T09:01:00.000Z"),
+  }, {
+    clientId: businessClientId, conversationId: conversationA.id, requestId: `${prefix}-automation-participation-report-a2`,
+    eventName: "chatbot.automation_participated.v1", payloadJson: { cycleId: `${prefix}-cycle-report-a2`, protocol: "CVT-REPORTA00002" },
+    createdAt: new Date("2030-02-01T09:02:00.000Z"),
+  }, {
+    clientId: businessClientId, conversationId: conversationA.id, requestId: `${prefix}-operational-choice-report-a2`,
+    eventName: "chatbot.operational_choice.accepted.v1", payloadJson: { optionIdentity: "b".repeat(64), optionLabel: "Segunda escolha", cycleId: `${prefix}-cycle-report-a2`, protocol: "CVT-REPORTA00002", selectedAt: "2030-02-01T09:02:30.000Z" },
+    createdAt: new Date("2030-02-01T09:02:30.000Z"),
+  }, {
+    clientId: businessClientId, conversationId: conversationA.id, requestId: `${prefix}-assignment-report-a2`,
+    eventName: "conversation.assigned", payloadJson: { toUserId: businessSupervisor.id, cycleId: `${prefix}-cycle-report-a2` },
+    createdAt: new Date("2030-02-01T09:03:00.000Z"),
+  }] });
+  const crossCycleFalsePositive = await request<{ ok: true; totalCycles: number }>(
+    "GET",
+    `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&userId=${businessAgent.id}&initialChoiceId=${"b".repeat(64)}`,
+    businessAdmin
+  );
+  assert.equal(crossCycleFalsePositive.status, 200, JSON.stringify(crossCycleFalsePositive.body));
+  assert.equal(crossCycleFalsePositive.body.totalCycles, 0);
+  const sameCycleMatch = await request<{ ok: true; totalCycles: number; timingMetricConversationCount: number; avgFirstResponseTimeSec: number | null }>(
+    "GET",
+    `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&userId=${businessSupervisor.id}&initialChoiceId=${"b".repeat(64)}`,
+    businessAdmin
+  );
+  assert.equal(sameCycleMatch.status, 200, JSON.stringify(sameCycleMatch.body));
+  assert.equal(sameCycleMatch.body.totalCycles, 1);
+  assert.equal(sameCycleMatch.body.timingMetricConversationCount, 0);
+  assert.equal(sameCycleMatch.body.avgFirstResponseTimeSec, null);
 });
 
 test("completed service reports aggregate immutable snapshots with RBAC scope", async () => {

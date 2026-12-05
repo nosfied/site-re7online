@@ -146,6 +146,7 @@ export async function persistFirstOperationalChoice(params: {
           flowId: params.choice.flowId,
           nodeId: params.choice.nodeId,
           optionIdentity: params.choice.optionIdentity,
+          optionIdentityAuthority: params.choice.optionIdentityAuthority ?? "legacy_definition",
           optionLabel: params.choice.optionLabel,
           selectedAt: params.choice.selectedAt,
           inboundRequestId: params.inboundRequestId,

@@ -17,28 +17,44 @@ const user = { id: 'fixture-admin', clientId: 'fixture-tenant', name: 'Gestora F
 const token = Buffer.from('{}').toString('base64url') + '.' + Buffer.from(JSON.stringify({ sub: user.id, sid: 'reporting-browser', clientId: user.clientId, exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url') + '.synthetic';
 const session = { baseUrl: '/agent-api', token, user, profile: 'business', features: { reports: true, satisfaction: true } };
 const generatedAt = '2026-12-05T11:00:00.000Z';
+const fixtureConversations = Array.from({ length: 137 }, (_, index) => ({
+  conversationId: `conversation-${index + 1}`,
+  cycleId: `cycle-${index + 1}`,
+  protocol: `CVT-FIXTURE${String(index + 1).padStart(4, '0')}`,
+  contactPhone: null,
+  channel: 'whatsapp', channelName: 'WhatsApp', departmentId: 'department-a', departmentName: 'Atendimento',
+  assignedUserIds: index === 1 ? [user.id] : [],
+  automationParticipation: index === 1 ? 'mixed' : 'insufficient',
+  humanAssignmentCount: index === 1 ? 1 : 0, humanTransferCount: 0,
+  status: index === 1 ? 'IN_PROGRESS' : 'CLOSED',
+  startedAt: `2026-12-${String(1 + (index % 5)).padStart(2, '0')}T10:00:00.000Z`, closedAt: index === 1 ? null : '2026-12-05T10:05:00.000Z',
+  automationChoice: { optionIdentity: `choice-${index}`, optionLabel: index === 0 ? 'Solicitar atendimento' : index === 1 ? '=2+2' : `Opção operacional ${index + 1}`, selectedAt: generatedAt },
+  departmentChoice: index === 0 ? { optionLabel: 'Atendimento institucional', selectedAt: generatedAt, departmentId: 'department-a', queueId: null } : null,
+}));
 const conversationReport = {
   ok: true, range: '7d', periodFrom: '2026-11-28T00:00:00.000Z', periodTo: '2026-12-05T11:00:00.000Z',
   dedupe: false, channel: null, userId: null, departmentId: null, queueId: null, participant: null, initialChoiceId: null,
-  generatedAt, dataAsOf: generatedAt, totalConversations: 2, totalCycles: 80, automatedConversations: 80,
+  generatedAt, dataAsOf: generatedAt, totalConversations: 137, totalCycles: 137, automatedConversations: 137,
   avgFirstResponseTimeSec: 45, avgResolutionTimeSec: 240, slaBreaches: 0,
   slaOperational: { waitingFirstResponse: 0, inProgress: 1, waitingUser: 0, closed: 1, avgFirstResponseTimeSec: 45, avgResolutionTimeSec: 240 },
-  automationClassification: { automationOnly: 79, mixed: 1, humanOnly: 0, insufficient: 0 },
-  initialChoiceDistribution: Array.from({ length: 80 }, (_, index) => ({ optionIdentity: `choice-${index}`, optionLabel: index === 0 ? 'Solicitar atendimento' : `Opção operacional ${index + 1}`, cycles: 1 })),
+  automationClassification: { automationOnly: 0, mixed: 1, humanOnly: 0, insufficient: 136 },
+  participationEvidence: { automationProven: 137, humanProven: 1, bothProven: 1 },
+  initialChoiceDistribution: Array.from({ length: 137 }, (_, index) => ({ optionIdentity: `choice-${index}`, optionLabel: index === 0 ? 'Solicitar atendimento' : index === 1 ? '=2+2' : `Opção operacional ${index + 1}`, optionIdentityAuthority: index === 0 ? 'explicit_stable_id' : 'legacy_definition', cycles: 1 })),
   humanAssignmentCount: 1, humanTransferCount: 0,
   agentMessageActivity: [{ userId: user.id, userName: user.name, outboundMessages: 3 }],
   assignedConversationsByAgent: [{ userId: user.id, conversations: 1, avgResponseTimeSec: 45 }],
   byAgent: [{ userId: user.id, conversations: 1, avgResponseTimeSec: 45 }],
   byDepartment: [{ departmentId: 'department-a', departmentName: 'Atendimento', conversations: 2, avgResponseTimeSec: 45 }],
   byChannel: [{ channel: 'whatsapp', channelName: 'WhatsApp', conversations: 2 }],
-  conversations: [
-    { conversationId: 'conversation-a', cycleId: 'cycle-a', protocol: 'CVT-FIXTURE0001', contactPhone: null, channel: 'whatsapp', channelName: 'WhatsApp', departmentId: 'department-a', departmentName: 'Atendimento', assignedUserIds: [], automationParticipation: 'automation_only', humanAssignmentCount: 0, humanTransferCount: 0, status: 'CLOSED', startedAt: '2026-12-04T10:00:00.000Z', closedAt: '2026-12-04T10:05:00.000Z', automationChoice: { optionIdentity: 'choice-support', optionLabel: 'Solicitar atendimento', selectedAt: '2026-12-04T10:01:00.000Z' } },
-    { conversationId: 'conversation-b', cycleId: 'cycle-b', protocol: 'CVT-FIXTURE0002', contactPhone: null, channel: 'whatsapp', channelName: 'WhatsApp', departmentId: 'department-a', departmentName: 'Atendimento', assignedUserIds: [user.id], automationParticipation: 'mixed', humanAssignmentCount: 1, humanTransferCount: 0, status: 'IN_PROGRESS', startedAt: '2026-12-05T10:00:00.000Z', closedAt: null, automationChoice: { optionIdentity: 'choice-support', optionLabel: 'Solicitar atendimento', selectedAt: '2026-12-05T10:01:00.000Z' } },
-  ], notes: [],
+  conversations: fixtureConversations, notes: [],
 };
 const completedReport = { ok: true, periodFrom: conversationReport.periodFrom, periodTo: conversationReport.periodTo, totalCompleted: 1, daily: [{ date: '2026-12-04', completedCount: 1 }], byAgent: [], byDepartment: [], byDepartmentAgent: [], details: [], history: { prospectiveFrom: null, complete: true } };
 const satisfactionReport = { ok: true, periodFrom: conversationReport.periodFrom, periodTo: conversationReport.periodTo, page: 1, limit: 25, total: 0, totalPages: 1, rows: [], summary: { sent: 0, responded: 0, responseRate: 0, averageScore: null, distribution: {}, byAgent: [], byDepartment: [] } };
-const sessionReport = { ok: true, periodFrom: conversationReport.periodFrom, periodTo: conversationReport.periodTo, page: 1, limit: 25, total: 0, totalPages: 1, items: [] };
+const sessionItem = { id: 'session-1', userId: user.id, userName: user.name, role: 'ADMIN', loginAt: generatedAt, endedAt: null, endReason: null, endReasonLabel: 'Em aberto', status: 'OPEN', statusLabel: 'Aberta', durationObservedSec: 60, lastSeenAt: generatedAt };
+const sessionReport = { ok: true, periodFrom: conversationReport.periodFrom, periodTo: conversationReport.periodTo, userId: null, role: null, status: null, page: 1, limit: 25, total: 1, totalPages: 1, items: [sessionItem], notes: [] };
+let mutateSessionReadback = false;
+let sessionReadCount = 0;
+let oversizedOutput = false;
 const report = { scope: 'REAL_BROWSER_CHROME_CDP_SYNTHETIC_LOOPBACK_API', cases: [], requests: [], exceptions: [] };
 const profile = fs.mkdtempSync('/tmp/re7-reporting-browser-');
 const chromeLog = fs.openSync(path.join(evidenceDir, 'chrome.log'), 'w');
@@ -77,10 +93,17 @@ try {
       if (route === '/app/users') return await fulfill(requestId, { ok: true, items: [user] });
       if (route === '/app/departments') return await fulfill(requestId, { ok: true, items: [{ id: 'department-a', name: 'Atendimento', isActive: true }] });
       if (route === '/app/privacy/retention') return await fulfill(requestId, { ok: true, retentionDays: 365 });
-      if (route === '/app/reports/conversations') return await fulfill(requestId, conversationReport);
+      if (route === '/app/reports/conversations') return await fulfill(requestId, oversizedOutput ? {
+        ...conversationReport,
+        initialChoiceDistribution: Array.from({ length: 5001 }, (_, index) => ({ optionIdentity: `oversized-${index}`, optionLabel: `Opção ${index + 1}`, optionIdentityAuthority: 'explicit_stable_id', cycles: 1 })),
+      } : conversationReport);
       if (route === '/app/reports/completed-services') return await fulfill(requestId, completedReport);
       if (route === '/app/reports/satisfaction') return await fulfill(requestId, satisfactionReport);
-      if (route === '/app/reports/sessions') return await fulfill(requestId, sessionReport);
+      if (route === '/app/reports/sessions') {
+        sessionReadCount += 1;
+        const changed = mutateSessionReadback && sessionReadCount >= 2;
+        return await fulfill(requestId, changed ? { ...sessionReport, items: [{ ...sessionItem, status: 'CLOSED', statusLabel: 'Encerrada' }] } : sessionReport);
+      }
       if (route.includes('/reports/receptive') || route.includes('/reports/active')) return await fulfill(requestId, { ok: true, rows: [], total: null, summary: { sessionCount: 0, billableDelivered: 0, total: null }, contractualAuthority: { contractualEquivalence: 'not_proven', priceAuthority: 'not_configured' } });
       if (route === '/app/reports/conversations/export') return await fulfill(requestId, 'protocol,automationParticipation\nCVT-FIXTURE0001,automation_only\nCVT-FIXTURE0002,mixed', 'text/csv');
       return await fulfill(requestId, { ok: true, items: [] });
@@ -97,12 +120,13 @@ try {
   assert.equal(await evaluate(`document.body.innerText.includes('Escolha inicial: Todas')`), true); pass('automation attendee and initial choice filters render');
   await evaluate(`(()=>{const tab=[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Automação'));tab.click();return true})()`);
   await until(() => evaluate(`document.body?.innerText.includes('Escolhas iniciais comprovadas')`), 'automation tab');
-  assert.equal(await evaluate(`document.body.innerText.includes('Somente automação')&&document.body.innerText.includes('Misto')`), true); pass('automation classification renders in real page');
+  assert.equal(await evaluate(`document.body.innerText.includes('Participação comprovada; exclusividade indeterminada')&&document.body.innerText.includes('Automação e humano comprovados')`), true); pass('automation participation renders without inferring exclusivity from missing events');
   const clickedCsv = await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Escolhas iniciais comprovadas'));const button=[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Exportar CSV'));button.click();return true})()`);
   assert(clickedCsv); await until(() => fs.existsSync(path.join(downloadDir, 'escolhas-iniciais.csv')), 'section csv');
   const sectionCsv = fs.readFileSync(path.join(downloadDir, 'escolhas-iniciais.csv'), 'utf8');
   assert.match(sectionCsv, /Solicitar atendimento/);
-  assert.equal(sectionCsv.trim().split(/\r?\n/).length, 81); pass('individual second-level CSV contains complete filtered aggregate');
+  assert.equal(sectionCsv.trim().split(/\r?\n/).length, 138);
+  assert.match(sectionCsv, /"'=2\+2"/); pass('individual second-level CSV contains more than 100 rows and protects spreadsheet formulas');
   const targetsBefore = (await fetch('http://127.0.0.1:9261/json').then(r => r.json())).length;
   await send('Runtime.evaluate', { expression: `(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Escolhas iniciais comprovadas'));const button=[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir / Salvar PDF'));button.click();return true})()`, returnByValue: true, awaitPromise: true, userGesture: true });
   let popupTarget;
@@ -129,14 +153,36 @@ try {
   const printedPdf = Buffer.from(printed.data, 'base64');
   assert(printedPdf.length > 5000);
   fs.writeFileSync(path.join(evidenceDir, 'escolhas-iniciais.pdf'), printedPdf);
+  await popupSend('Page.close');
   popupWs.close();
   pass('individual native HTML print/PDF opens and renders multiple physical pages');
+  await evaluate(`(()=>{const tab=[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Acessos'));tab.click();return true})()`);
+  await until(() => evaluate(`document.body?.innerText.includes('Sessões no resultado')`), 'sessions tab');
+  mutateSessionReadback = true;
+  sessionReadCount = 0;
+  await send('Runtime.evaluate', { expression: `(()=>{const button=[...document.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir / Salvar PDF'));button.click();return true})()`, returnByValue: true, awaitPromise: true, userGesture: true });
+  await until(() => evaluate(`document.body.innerText.includes('Não foi possível carregar o detalhamento completo para impressão')`), 'content readback changed');
+  pass('same IDs and totals with changed content are rejected by full readback');
+  mutateSessionReadback = false;
+  await evaluate(`(()=>{const tab=[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Automação'));tab.click();return true})()`);
+  await until(() => evaluate(`document.body?.innerText.includes('Escolhas iniciais comprovadas')`), 'automation tab restored');
   await evaluate(`(()=>{const original=window.open;window.open=()=>null;const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Escolhas iniciais comprovadas'));const button=[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir / Salvar PDF'));button.click();window.open=original;return true})()`);
   await until(() => evaluate(`document.body.innerText.includes('Não foi possível abrir a janela de impressão')`), 'blocked popup feedback');
   pass('blocked popup produces explicit feedback without partial document');
   await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.innerText.includes('Atendente'));const select=label.querySelector('select');select.value='__automation__';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
   await until(() => report.requests.some(item => item.includes('participant=automation')), 'automation query'); pass('automation filter reaches API contract');
   await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true }).then(({ data }) => fs.writeFileSync(path.join(evidenceDir, 'reporting-automation.png'), Buffer.from(data, 'base64')));
+  oversizedOutput = true;
+  const requestCountBeforeOversized = report.requests.filter(item => item.startsWith('GET /app/reports/conversations?')).length;
+  await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.innerText.includes('Atendente'));const select=label.querySelector('select');select.value='';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => report.requests.filter(item => item.startsWith('GET /app/reports/conversations?')).length > requestCountBeforeOversized, 'oversized report reload');
+  await until(() => evaluate(`document.body.innerText.includes('Opção 5001')`), 'oversized report rendered');
+  const oversizedCsvPath = path.join(downloadDir, 'escolhas-iniciais.csv');
+  fs.rmSync(oversizedCsvPath, { force: true });
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Escolhas iniciais comprovadas'));const button=[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Exportar CSV'));button.click();return true})()`);
+  await until(() => evaluate(`document.body.innerText.includes('excede o limite seguro')`), 'safe output limit');
+  assert.equal(fs.existsSync(oversizedCsvPath), false);
+  pass('more than 5000 rows are rejected without a partial output');
   assert.deepEqual(report.exceptions, []);
   report.result = 'PASS'; report.generatedAt = new Date().toISOString();
   fs.writeFileSync(path.join(evidenceDir, 'report.json'), JSON.stringify(report, null, 2));

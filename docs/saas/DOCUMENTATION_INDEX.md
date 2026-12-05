@@ -21,8 +21,11 @@
   confirmado pelo Owner de aceite contratual/evidência operacional granular.
   A subseção [Candidata incremental de relatórios — 05/12/2026](CURRENT_STATE.md#candidata-incremental-de-relatórios--05122026)
   registra, sem confundir com produção, o ledger prospectivo de primeira escolha,
-  classificação por ciclo, filtros, totalização e paridade CSV/impressão em cada
-  recorte gerencial; integração e implantação permanecem pendentes.
+  composição dos filtros no mesmo ciclo, separação das métricas por ciclo e por
+  conversa, preservação da escolha histórica de departamento, identidade legada
+  não equivalente, readback de conteúdo integral, proteção CSV e paridade
+  CSV/impressão em cada recorte gerencial. A prova R1 usa PostgreSQL isolado e
+  Chrome real com 137 registros; integração e implantação permanecem pendentes.
 
 - [Retrospectiva da release de relatórios 95FD82B9](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md)
   — consolida #476–#481, a geração bloqueada 195D, a sucessora 95FD instalada,

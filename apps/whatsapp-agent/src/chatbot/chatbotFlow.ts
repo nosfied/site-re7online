@@ -142,6 +142,7 @@ export type ChatbotExecutionEvent =
       flowId: string;
       nodeId: string;
       optionIdentity: string;
+      optionIdentityAuthority?: "explicit_stable_id" | "legacy_definition";
       optionLabel: string;
       selectedAt: string;
     }
@@ -2142,12 +2143,14 @@ export function executeChatbotFlow(params: {
         ...(explicitOptionId
           ? { explicitOptionId }
           : {
+              label: selectedOption.label.trim(),
               next: selectedOption.next,
               departmentId: selectedOption.departmentId ?? null,
               queueId: selectedOption.queueId ?? null,
             }),
       }))
       .digest("hex"),
+    optionIdentityAuthority: explicitOptionId ? "explicit_stable_id" : "legacy_definition",
     optionLabel: selectedOption.label,
     selectedAt: params.nowIso,
   });

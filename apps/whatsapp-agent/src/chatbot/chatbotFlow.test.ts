@@ -2633,7 +2633,7 @@ test("explicit operational choice has stable prospective identity without treati
   function choose(label: string, optionsBefore = 0) {
     const options = [
       ...Array.from({ length: optionsBefore }, (_, index) => ({ label: `Outra ${index}`, next: `other-${index}` })),
-      { label, next: "done", departmentId: "department-1", queueId: "queue-1" },
+      { optionId: "stable-support-option", label, next: "done", departmentId: "department-1", queueId: "queue-1" },
     ];
     const nodes: Record<string, unknown> = {
       menu: { type: "menu", text: "Como podemos ajudar?", options },
@@ -2652,8 +2652,38 @@ test("explicit operational choice has stable prospective identity without treati
   assert.ok(original?.event === "flow.operational_option.accepted");
   assert.ok(renamedAndReordered?.event === "flow.operational_option.accepted");
   assert.equal(original.optionIdentity, renamedAndReordered.optionIdentity);
+  assert.equal(original.optionIdentityAuthority, "explicit_stable_id");
   assert.equal(original.optionLabel, "Atendimento");
   assert.equal(renamedAndReordered.optionLabel, "Atendimento geral");
+});
+
+test("legacy operational options sharing a destination remain distinct without claiming rename equivalence", () => {
+  function choose(selection: string, firstLabel = "Primeira") {
+    const validated = validateChatbotFlowDefinition({
+      start: "menu",
+      nodes: {
+        menu: { type: "menu", text: "Menu", options: [
+          { label: firstLabel, next: "done", departmentId: "department-1", queueId: "queue-1" },
+          { label: "Segunda", next: "done", departmentId: "department-1", queueId: "queue-1" },
+        ] },
+        done: { type: "text", text: "Fim" },
+      },
+    });
+    assert.equal(validated.ok, true);
+    if (!validated.ok) return null;
+    const prompt = executeChatbotFlow({ flowId: "legacy-flow", definition: validated.definition, state: makeState(), inboundText: "oi", nowIso: "2032-01-01T10:00:00.000Z" });
+    const accepted = executeChatbotFlow({ flowId: "legacy-flow", definition: validated.definition, state: prompt.state, inboundText: selection, nowIso: "2032-01-01T10:01:00.000Z" });
+    return accepted.events?.find((item) => item.event === "flow.operational_option.accepted") ?? null;
+  }
+  const first = choose("1");
+  const second = choose("2");
+  const renamed = choose("1", "Primeira renomeada");
+  assert.ok(first?.event === "flow.operational_option.accepted");
+  assert.ok(second?.event === "flow.operational_option.accepted");
+  assert.ok(renamed?.event === "flow.operational_option.accepted");
+  assert.notEqual(first.optionIdentity, second.optionIdentity);
+  assert.notEqual(first.optionIdentity, renamed.optionIdentity);
+  assert.equal(first.optionIdentityAuthority, "legacy_definition");
 });
 
 test("invalid replies and automatic single-route selection do not create operational choice authority", () => {

@@ -23,6 +23,7 @@ type SatisfactionReportFilters = {
   departmentIds?: string[] | null;
   assignedUserId?: string | null;
   channel?: string | null;
+  surveyIds?: string[] | null;
 };
 
 type SatisfactionReportPagination = {
@@ -393,6 +394,7 @@ function buildSurveyWhere(clientId: string, filters: SatisfactionReportFilters =
   else if (filters.departmentIds) where.departmentId = { in: filters.departmentIds };
   if (filters.assignedUserId) where.assignedUserId = filters.assignedUserId;
   if (filters.channel) where.channel = filters.channel;
+  if (filters.surveyIds) where.id = { in: filters.surveyIds };
   return where;
 }
 

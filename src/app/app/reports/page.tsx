@@ -456,7 +456,15 @@ function escapeHtml(value: string | number | null | undefined) {
 type ReportOutputCell = string | number | null | undefined;
 
 function exportReportRows(fileName: string, headers: string[], rows: ReportOutputCell[][]) {
-  const quote = (value: ReportOutputCell) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+  if (rows.length > REPORT_PRINT_SAFE_ROW_LIMIT) {
+    window.dispatchEvent(new CustomEvent("converta:report-output-limit"));
+    return false;
+  }
+  const quote = (value: ReportOutputCell) => {
+    const raw = String(value ?? "");
+    const protectedValue = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
+    return `"${protectedValue.replaceAll('"', '""')}"`;
+  };
   const csv = `\uFEFF${[headers, ...rows].map((row) => row.map(quote).join(",")).join("\r\n")}`;
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const anchor = document.createElement("a");
@@ -466,9 +474,14 @@ function exportReportRows(fileName: string, headers: string[], rows: ReportOutpu
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(url);
+  return true;
 }
 
 function printReportRows(title: string, subtitle: string, headers: string[], rows: ReportOutputCell[][]) {
+  if (rows.length > REPORT_PRINT_SAFE_ROW_LIMIT) {
+    window.dispatchEvent(new CustomEvent("converta:report-output-limit"));
+    return false;
+  }
   const popup = window.open("", "_blank", "width=960,height=720");
   if (!popup) {
     window.dispatchEvent(new CustomEvent("converta:report-print-blocked"));
@@ -544,8 +557,13 @@ export default function AppReportsPage() {
 
   useEffect(() => {
     const reportPrintBlocked = () => setError("Não foi possível abrir a janela de impressão. Verifique o bloqueador de pop-ups.");
+    const reportOutputLimit = () => setError(`O recorte excede o limite seguro de ${REPORT_PRINT_SAFE_ROW_LIMIT.toLocaleString("pt-BR")} registros. Refine os filtros; nenhuma saída parcial foi gerada.`);
     window.addEventListener("converta:report-print-blocked", reportPrintBlocked);
-    return () => window.removeEventListener("converta:report-print-blocked", reportPrintBlocked);
+    window.addEventListener("converta:report-output-limit", reportOutputLimit);
+    return () => {
+      window.removeEventListener("converta:report-print-blocked", reportPrintBlocked);
+      window.removeEventListener("converta:report-output-limit", reportOutputLimit);
+    };
   }, []);
 
   useEffect(() => {
@@ -711,6 +729,8 @@ export default function AppReportsPage() {
       to,
       channel: channel || null,
       assignedUserId: userId || null,
+      participant: participantFilter || null,
+      initialChoiceId: initialChoiceId || null,
       departmentId: isAdminRole(session.user.role) || isSupervisorRole(session.user.role) ? departmentId || null : null,
       page: satisfactionPage,
       limit: 25,
@@ -738,7 +758,7 @@ export default function AppReportsPage() {
     return () => {
       cancelled = true;
     };
-  }, [channel, customFrom, customTo, departmentId, handleUnauthorized, periodMode, range, router, satisfactionPage, session, userId]);
+  }, [channel, customFrom, customTo, departmentId, handleUnauthorized, initialChoiceId, participantFilter, periodMode, range, router, satisfactionPage, session, userId]);
 
   useEffect(() => {
     if (!session) return;
@@ -754,6 +774,8 @@ export default function AppReportsPage() {
       from,
       to,
       assignedUserId: userId || null,
+      participant: participantFilter || null,
+      initialChoiceId: initialChoiceId || null,
       departmentId: isAdminRole(session.user.role) || isSupervisorRole(session.user.role) ? departmentId || null : null,
       details: true,
     })
@@ -780,7 +802,7 @@ export default function AppReportsPage() {
     return () => {
       cancelled = true;
     };
-  }, [customFrom, customTo, departmentId, handleUnauthorized, periodMode, range, router, session, userId]);
+  }, [customFrom, customTo, departmentId, handleUnauthorized, initialChoiceId, participantFilter, periodMode, range, router, session, userId]);
 
   useEffect(() => {
     if (!session) return;
@@ -836,7 +858,7 @@ export default function AppReportsPage() {
 
   useEffect(() => {
     setSatisfactionPage(1);
-  }, [channel, customFrom, customTo, departmentId, periodMode, range, userId]);
+  }, [channel, customFrom, customTo, departmentId, initialChoiceId, participantFilter, periodMode, range, userId]);
 
   const userNameById = useMemo(
     () => new Map(users.map((item) => [item.id, formatUserDisplayName(item.name, item.email)])),
@@ -963,6 +985,8 @@ export default function AppReportsPage() {
         to,
         channel: channel || null,
         assignedUserId: userId || null,
+        participant: participantFilter || null,
+        initialChoiceId: initialChoiceId || null,
         departmentId: isAdminRole(session.user.role) || isSupervisorRole(session.user.role) ? departmentId || null : null,
       });
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
@@ -1011,6 +1035,8 @@ export default function AppReportsPage() {
         from,
         to,
         assignedUserId: userId || null,
+        participant: participantFilter || null,
+        initialChoiceId: initialChoiceId || null,
         departmentId: isAdminRole(session.user.role) || isSupervisorRole(session.user.role) ? departmentId || null : null,
         view,
       });
@@ -1070,7 +1096,7 @@ export default function AppReportsPage() {
     }
   };
 
-  const handleGeneratePdf = async (scope: ReportsTab | "consolidated" = "consolidated") => {
+  const handleGeneratePdf = async (scope: ReportsTab | "completed" | "consolidated" = "consolidated") => {
     if (!session || !report) {
       setError("Carregue um relatório antes de gerar o PDF.");
       return;
@@ -1088,12 +1114,15 @@ export default function AppReportsPage() {
     let completeSessionReport = sessionReport;
     let completeSatisfactionReport = satisfactionReport;
     let completeCompletedServiceReport = completedServiceReport;
+    const needsSessions = scope === "sessions" || scope === "consolidated";
+    const needsSatisfaction = scope === "satisfaction" || scope === "consolidated";
+    const needsCompleted = scope === "completed" || scope === "agents" || scope === "overview" || scope === "consolidated";
     try {
       const sessionFromIso = sessionOpenNowMode
         ? new Date(Date.now() - APP_SESSION_OPEN_LOOKBACK_MS).toISOString()
         : dateTimeLocalToIso(sessionFrom);
       const sessionToIso = sessionOpenNowMode ? new Date().toISOString() : dateTimeLocalToIso(sessionTo);
-      if (sessionFromIso && sessionToIso) {
+      if (needsSessions && sessionFromIso && sessionToIso) {
         const first = await fetchAppSessionAuditReport(session, {
           from: sessionFromIso,
           to: sessionToIso,
@@ -1126,7 +1155,7 @@ export default function AppReportsPage() {
         if (sessionRows.length !== first.total || new Set(sessionRows.map((item) => item.id)).size !== sessionRows.length) {
           throw new Error("session_print_incomplete");
         }
-        const sessionReadbackIds: string[] = [];
+        const sessionReadbackRows: typeof sessionRows = [];
         for (let page = 1; page <= first.totalPages; page += 1) {
           const readback = await fetchAppSessionAuditReport(session, {
             from: sessionFromIso, to: sessionToIso, userId: sessionUserId || null, role: sessionRole || null,
@@ -1135,19 +1164,21 @@ export default function AppReportsPage() {
             page, limit: 100,
           });
           if (readback.total !== first.total) throw new Error("session_print_snapshot_changed");
-          sessionReadbackIds.push(...readback.items.map((item) => item.id));
+          sessionReadbackRows.push(...readback.items);
         }
-        if (JSON.stringify(sessionReadbackIds) !== JSON.stringify(sessionRows.map((item) => item.id))) {
+        if (JSON.stringify(sessionReadbackRows) !== JSON.stringify(sessionRows)) {
           throw new Error("session_print_snapshot_content_changed");
         }
         completeSessionReport = { ...first, page: 1, limit: Math.max(first.total, 1), totalPages: 1, items: sessionRows };
       }
-      if (reportFrom && reportTo) {
+      if (needsSatisfaction && reportFrom && reportTo) {
         const firstSatisfaction = await fetchAppSatisfactionReport(session, {
           from: reportFrom,
           to: reportTo,
           channel: channel || null,
           assignedUserId: userId || null,
+          participant: participantFilter || null,
+          initialChoiceId: initialChoiceId || null,
           departmentId: isAdminRole(session.user.role) || isSupervisorRole(session.user.role) ? departmentId || null : null,
           page: 1,
           limit: 100,
@@ -1162,6 +1193,8 @@ export default function AppReportsPage() {
             to: reportTo,
             channel: channel || null,
             assignedUserId: userId || null,
+            participant: participantFilter || null,
+            initialChoiceId: initialChoiceId || null,
             departmentId: isAdminRole(session.user.role) || isSupervisorRole(session.user.role) ? departmentId || null : null,
             page,
             limit: 100,
@@ -1176,24 +1209,29 @@ export default function AppReportsPage() {
         ) {
           throw new Error("satisfaction_print_incomplete");
         }
-        const satisfactionReadbackIds: string[] = [];
+        const satisfactionReadbackRows: typeof satisfactionRows = [];
         for (let page = 1; page <= firstSatisfaction.totalPages; page += 1) {
           const readback = await fetchAppSatisfactionReport(session, {
             from: reportFrom, to: reportTo, channel: channel || null, assignedUserId: userId || null,
+            participant: participantFilter || null, initialChoiceId: initialChoiceId || null,
             departmentId: isAdminRole(session.user.role) || isSupervisorRole(session.user.role) ? departmentId || null : null,
             page, limit: 100,
           });
           if (readback.total !== firstSatisfaction.total) throw new Error("satisfaction_print_snapshot_changed");
-          satisfactionReadbackIds.push(...readback.rows.map((item) => item.surveyId));
+          satisfactionReadbackRows.push(...readback.rows);
         }
-        if (JSON.stringify(satisfactionReadbackIds) !== JSON.stringify(satisfactionRows.map((item) => item.surveyId))) {
+        if (JSON.stringify(satisfactionReadbackRows) !== JSON.stringify(satisfactionRows)) {
           throw new Error("satisfaction_print_snapshot_content_changed");
         }
         completeSatisfactionReport = { ...firstSatisfaction, page: 1, limit: Math.max(firstSatisfaction.total, 1), totalPages: 1, rows: satisfactionRows };
+      }
+      if (needsCompleted && reportFrom && reportTo) {
         completeCompletedServiceReport = await fetchAppCompletedServiceReport(session, {
           from: reportFrom,
           to: reportTo,
           assignedUserId: userId || null,
+          participant: participantFilter || null,
+          initialChoiceId: initialChoiceId || null,
           departmentId: isAdminRole(session.user.role) || isSupervisorRole(session.user.role) ? departmentId || null : null,
           details: true,
         });
@@ -1300,10 +1338,11 @@ export default function AppReportsPage() {
         item.channelName,
         item.departmentName ?? "-",
         item.automationChoice?.optionLabel ?? "Indisponível",
+        item.departmentChoice?.optionLabel ?? "Indisponível",
         getConversationStatusUxLabel(item.status as Parameters<typeof getConversationStatusUxLabel>[0]),
         formatDateTime(item.startedAt),
       ]),
-      7,
+      8,
       "Não há protocolos no período selecionado."
     );
     const automationClassificationRows = printTableRows(
@@ -1316,8 +1355,12 @@ export default function AppReportsPage() {
       2
     );
     const initialChoiceRows = printTableRows(
-      (report.initialChoiceDistribution ?? []).map((item) => [item.optionLabel, item.cycles]),
-      2,
+      (report.initialChoiceDistribution ?? []).map((item) => [
+        item.optionLabel,
+        item.optionIdentityAuthority === "explicit_stable_id" ? "ID estável" : item.optionIdentityAuthority === "legacy_definition" ? "Definição legada" : "Histórica não comprovada",
+        item.cycles,
+      ]),
+      3,
       "Nenhuma primeira escolha operacional foi comprovada no recorte."
     );
     const sessionDetailRows = printTableRows(
@@ -1515,7 +1558,7 @@ export default function AppReportsPage() {
                 <table><thead><tr><th>Setor</th><th>Conversas</th><th>Tempo medio de resposta</th></tr></thead><tbody>${byDepartmentRows}</tbody></table>
               </div>
               <div class="note">A escolha inicial da automação aparece somente quando registrada prospectivamente; histórico ausente permanece indisponível.</div>
-              <table style="margin-top: 8px;"><thead><tr><th>Protocolo</th><th>Contato comprovado</th><th>Canal</th><th>Setor</th><th>Escolha inicial</th><th>Situação</th><th>Início</th></tr></thead><tbody>${protocolRows}</tbody></table>
+              <table style="margin-top: 8px;"><thead><tr><th>Protocolo</th><th>Contato comprovado</th><th>Canal</th><th>Setor</th><th>Escolha operacional</th><th>Escolha de departamento</th><th>Situação</th><th>Início</th></tr></thead><tbody>${protocolRows}</tbody></table>
             </section>
 
             <section class="section print-scope print-scope-automation">
@@ -1525,7 +1568,7 @@ export default function AppReportsPage() {
               </div>
               <div class="two-col">
                 <table><thead><tr><th>Classificação</th><th>Ciclos</th></tr></thead><tbody>${automationClassificationRows}</tbody></table>
-                <table><thead><tr><th>Escolha inicial</th><th>Ciclos</th></tr></thead><tbody>${initialChoiceRows}</tbody></table>
+                <table><thead><tr><th>Escolha inicial</th><th>Autoridade</th><th>Ciclos</th></tr></thead><tbody>${initialChoiceRows}</tbody></table>
               </div>
             </section>
 
@@ -1612,7 +1655,25 @@ export default function AppReportsPage() {
     if (activeTab === "sessions") return handleExportSessions();
     if (activeTab === "satisfaction") return handleExportSatisfaction();
     if (activeTab === "measurement") return handleMeasurementExport("active");
-    return handleExport();
+    if (!report) return;
+    if (activeTab === "conversations") return handleExport();
+    if (activeTab === "overview") return exportReportRows("visao-geral.csv", ["Indicador", "Valor"], [
+      ["Conversas", report.totalConversations], ["Ciclos", report.totalCycles ?? 0],
+      ["Tempo médio de primeira resposta", formatSeconds(report.avgFirstResponseTimeSec)],
+      ["Tempo médio de resolução", formatSeconds(report.avgResolutionTimeSec)], ["Pontos fora do SLA", report.slaBreaches],
+    ]);
+    if (activeTab === "automation") return exportReportRows("automacao-ciclos.csv", ["Protocolo", "Contato", "Escolha operacional", "Escolha de departamento", "Participação", "Início"],
+      (report.conversations ?? []).map((item) => [item.protocol, item.contactPhone ?? "Indisponível", item.automationChoice?.optionLabel ?? "Indisponível", item.departmentChoice?.optionLabel ?? "Indisponível", item.automationParticipation ?? "insufficient", formatDateTime(item.startedAt)]));
+    if (activeTab === "sla") return exportReportRows("sla.csv", ["Indicador", "Valor"], [
+      ["Aguardando primeira resposta", getSlaOperational(report).waitingFirstResponse], ["Em atendimento", getSlaOperational(report).inProgress],
+      ["Aguardando cliente", getSlaOperational(report).waitingUser], ["Fechados", getSlaOperational(report).closed],
+      ["Primeira resposta média", formatSeconds(report.avgFirstResponseTimeSec)], ["Resolução média", formatSeconds(report.avgResolutionTimeSec)],
+      ["Pontos fora do SLA", report.slaBreaches],
+    ]);
+    if (activeTab === "agents") return exportReportRows("atendentes.csv", ["Seção", "Atendente", "Quantidade", "Tempo médio"], [
+      ...(report.agentMessageActivity ?? []).map((item) => ["Atividade humana", item.userName ?? userNameById.get(item.userId) ?? "Atendente sem nome", item.outboundMessages, ""]),
+      ...(report.assignedConversationsByAgent ?? report.byAgent).map((item) => ["Conversas atribuídas", userNameById.get(item.userId) ?? "Atendente sem nome", item.conversations, formatSeconds(item.avgResponseTimeSec)]),
+    ]);
   };
 
   if (!session) {
@@ -1639,6 +1700,13 @@ export default function AppReportsPage() {
     : "Todas";
   const hasGlobalFilters = channel || userId || participantFilter || initialChoiceId || departmentId || dedupe || periodMode === "custom";
   const assignedConversations = report?.assignedConversationsByAgent ?? report?.byAgent ?? [];
+  const activeScopeLoading = loading ||
+    (activeTab === "satisfaction" && satisfactionLoading) ||
+    ((activeTab === "agents" || activeTab === "overview") && completedServiceLoading) ||
+    (activeTab === "sessions" && sessionsLoading) ||
+    (activeTab === "measurement" && measurementLoading);
+  const conversationAuthorityFiltersNotApplicable = Boolean(participantFilter || initialChoiceId) &&
+    (activeTab === "sessions" || activeTab === "measurement");
   const completedServiceHistoryNote = completedServiceHistoryMessage(completedServiceReport);
 
   return (
@@ -1865,6 +1933,7 @@ export default function AppReportsPage() {
       >
         <section className="report-info-panel rounded-lg border border-sky-300/20 bg-sky-500/10 p-3 text-xs text-sky-50">
           Fotografia capturada em {formatDateTime(report?.dataAsOf ?? report?.generatedAt ?? null)}. Os valores não são atualizados continuamente; altere um filtro ou recarregue a página para obter nova fotografia.
+          {conversationAuthorityFiltersNotApplicable ? <span className="mt-1 block text-amber-100">Os filtros Atendente = Automação e Escolha inicial não se aplicam a esta autoridade independente e não alteram os dados desta aba.</span> : null}
         </section>
         {activeTab !== "exports" ? (
           <section className="report-section flex flex-col gap-3 rounded-lg border border-white/10 bg-white/5 p-3 sm:flex-row sm:items-center sm:justify-between">
@@ -1879,9 +1948,9 @@ export default function AppReportsPage() {
                   <button type="button" onClick={() => handleMeasurementExport("active")} disabled={Boolean(measurementExporting)} className="rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-xs font-semibold hover:bg-re7-sky/20 disabled:opacity-50">CSV ativo</button>
                 </>
               ) : (
-                <button type="button" onClick={handleActiveCsvExport} disabled={exporting || exportingSessions || exportingSatisfaction || Boolean(exportingCompletedServices)} className="rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-xs font-semibold hover:bg-re7-sky/20 disabled:opacity-50">Exportar CSV</button>
+                <button type="button" onClick={handleActiveCsvExport} disabled={activeScopeLoading || exporting || exportingSessions || exportingSatisfaction || Boolean(exportingCompletedServices)} className="rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-xs font-semibold hover:bg-re7-sky/20 disabled:opacity-50">Exportar CSV</button>
               )}
-              <button type="button" onClick={() => void handleGeneratePdf(activeTab)} disabled={!report} className="rounded-md border border-emerald-300/30 bg-emerald-500/15 px-3 py-2 text-xs font-semibold hover:bg-emerald-500/25 disabled:opacity-50">Imprimir / Salvar PDF</button>
+              <button type="button" onClick={() => void handleGeneratePdf(activeTab)} disabled={!report || activeScopeLoading} className="rounded-md border border-emerald-300/30 bg-emerald-500/15 px-3 py-2 text-xs font-semibold hover:bg-emerald-500/25 disabled:opacity-50">Imprimir / Salvar PDF</button>
             </div>
           </section>
         ) : null}
@@ -2026,7 +2095,8 @@ export default function AppReportsPage() {
                         <th className="px-3 py-2">Contato comprovado</th>
                         <th className="px-3 py-2">Canal</th>
                         <th className="px-3 py-2">Setor</th>
-                        <th className="px-3 py-2">Escolha inicial</th>
+                        <th className="px-3 py-2">Escolha inicial operacional</th>
+                        <th className="px-3 py-2">Escolha de departamento</th>
                         <th className="px-3 py-2">Situação</th>
                         <th className="px-3 py-2">Início</th>
                       </tr>
@@ -2039,6 +2109,7 @@ export default function AppReportsPage() {
                           <td className="px-3 py-2">{item.channelName}</td>
                           <td className="px-3 py-2">{item.departmentName ?? "-"}</td>
                           <td className="px-3 py-2">{item.automationChoice?.optionLabel ?? "Indisponível"}</td>
+                          <td className="px-3 py-2">{item.departmentChoice?.optionLabel ?? "Indisponível"}</td>
                           <td className="px-3 py-2">
                             <span className={`inline-flex rounded-full border px-2 py-1 text-xs ${getReportStatusTone(item.status)}`}>
                               {getConversationStatusUxLabel(item.status as Parameters<typeof getConversationStatusUxLabel>[0])}
@@ -2060,19 +2131,19 @@ export default function AppReportsPage() {
         {activeTab === "automation" ? (
           <>
             <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <KpiCard label="Com participação da automação" value={(report?.automationClassification?.automationOnly ?? 0) + (report?.automationClassification?.mixed ?? 0)} tone="info" />
+              <KpiCard label="Com participação da automação" value={report?.participationEvidence?.automationProven ?? report?.automatedConversations ?? 0} tone="info" />
               <KpiCard label="Somente automação" value={report?.automationClassification?.automationOnly ?? 0} tone="neutral" />
               <KpiCard label="Misto" value={report?.automationClassification?.mixed ?? 0} tone="warn" detail="Pode aparecer também no filtro do atendente humano comprovado." />
               <KpiCard label="Evidência insuficiente" value={report?.automationClassification?.insufficient ?? 0} tone="neutral" />
             </section>
-            <ReportSection title="Escolhas iniciais comprovadas" description="Primeira escolha operacional explícita aceita em cada ciclo; consentimento, decisão interna e handoff automático não são inferidos." actions={<SectionOutputActions onCsv={() => exportReportRows("escolhas-iniciais.csv", ["Escolha histórica", "Ciclos"], (report?.initialChoiceDistribution ?? []).map((item) => [item.optionLabel, item.cycles]))} onPrint={() => void printReportRows("Escolhas iniciais comprovadas", periodLabel, ["Escolha histórica", "Ciclos"], (report?.initialChoiceDistribution ?? []).map((item) => [item.optionLabel, item.cycles]))} />}>
+            <ReportSection title="Escolhas iniciais comprovadas" description="Primeira escolha operacional explícita aceita em cada ciclo; identidades legadas permanecem declaradas como tal e não provam equivalência após renomeação." actions={<SectionOutputActions onCsv={() => exportReportRows("escolhas-iniciais.csv", ["Escolha histórica", "Autoridade da identidade", "Ciclos"], (report?.initialChoiceDistribution ?? []).map((item) => [item.optionLabel, item.optionIdentityAuthority === "explicit_stable_id" ? "ID estável" : item.optionIdentityAuthority === "legacy_definition" ? "Definição legada" : "Histórica não comprovada", item.cycles]))} onPrint={() => void printReportRows("Escolhas iniciais comprovadas", periodLabel, ["Escolha histórica", "Autoridade da identidade", "Ciclos"], (report?.initialChoiceDistribution ?? []).map((item) => [item.optionLabel, item.optionIdentityAuthority === "explicit_stable_id" ? "ID estável" : item.optionIdentityAuthority === "legacy_definition" ? "Definição legada" : "Histórica não comprovada", item.cycles]))} />}>
               {report?.initialChoiceDistribution?.length ? (
-                <table className="w-full text-sm"><thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Escolha histórica</th><th className="px-3 py-2 text-right">Ciclos</th></tr></thead><tbody>{report.initialChoiceDistribution.map((item) => <tr key={item.optionIdentity} className="border-t border-white/10"><td className="px-3 py-2">{item.optionLabel}</td><td className="px-3 py-2 text-right">{item.cycles}</td></tr>)}</tbody></table>
+                <table className="w-full text-sm"><thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Escolha histórica</th><th className="px-3 py-2">Autoridade</th><th className="px-3 py-2 text-right">Ciclos</th></tr></thead><tbody>{report.initialChoiceDistribution.map((item) => <tr key={item.optionIdentity} className="border-t border-white/10"><td className="px-3 py-2">{item.optionLabel}</td><td className="px-3 py-2">{item.optionIdentityAuthority === "explicit_stable_id" ? "ID estável" : item.optionIdentityAuthority === "legacy_definition" ? "Definição legada" : "Histórica não comprovada"}</td><td className="px-3 py-2 text-right">{item.cycles}</td></tr>)}</tbody></table>
               ) : <EmptyState>Nenhuma escolha inicial prospectiva comprovada neste recorte.</EmptyState>}
             </ReportSection>
-            <ReportSection title="Ciclos e participação" description="Classificação por autoridade comprovada, sem usar ausência de atendente como sinônimo de automação." actions={<SectionOutputActions onCsv={handleExport} onPrint={() => void handleGeneratePdf("automation")} />}>
+            <ReportSection title="Ciclos e participação" description="Participação comprovada por ciclo; ausência de evento não é tratada como exclusividade." actions={<SectionOutputActions onCsv={() => exportReportRows("automacao-ciclos.csv", ["Protocolo", "Contato", "Escolha operacional", "Escolha de departamento", "Participação", "Início"], (report?.conversations ?? []).map((item) => [item.protocol, item.contactPhone ?? "Indisponível", item.automationChoice?.optionLabel ?? "Indisponível", item.departmentChoice?.optionLabel ?? "Indisponível", item.automationParticipation ?? "insufficient", formatDateTime(item.startedAt)]))} onPrint={() => void handleGeneratePdf("automation")} />}>
               <p className="px-4 pt-3 text-xs text-white/55">Total filtrado: {report?.totalCycles ?? 0} ciclos. Exibidos: {report?.conversations?.length ?? 0}.</p>
-              {report?.conversations?.length ? <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-sm"><thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Protocolo</th><th className="px-3 py-2">Contato comprovado</th><th className="px-3 py-2">Escolha inicial</th><th className="px-3 py-2">Participação</th><th className="px-3 py-2">Início</th></tr></thead><tbody>{report.conversations.map((item) => <tr key={`automation:${item.conversationId}:${item.cycleId ?? item.startedAt}`} className="border-t border-white/10"><td className="px-3 py-2 font-mono text-xs">{item.protocol}</td><td className="px-3 py-2">{item.contactPhone ?? "Indisponível"}</td><td className="px-3 py-2">{item.automationChoice?.optionLabel ?? (item.initialChoiceEvidence === "not_applicable" ? "Não aplicável" : "Indisponível")}</td><td className="px-3 py-2">{item.automationParticipation === "automation_only" ? "Somente automação" : item.automationParticipation === "mixed" ? "Misto" : item.automationParticipation === "human_only" ? "Somente humano" : "Evidência insuficiente"}</td><td className="px-3 py-2">{formatDateTime(item.startedAt)}</td></tr>)}</tbody></table></div> : <EmptyState>Nenhum ciclo no recorte.</EmptyState>}
+              {report?.conversations?.length ? <div className="overflow-x-auto"><table className="w-full min-w-[980px] text-sm"><thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Protocolo</th><th className="px-3 py-2">Contato comprovado</th><th className="px-3 py-2">Escolha operacional</th><th className="px-3 py-2">Escolha de departamento</th><th className="px-3 py-2">Participação</th><th className="px-3 py-2">Início</th></tr></thead><tbody>{report.conversations.map((item) => <tr key={`automation:${item.conversationId}:${item.cycleId ?? item.startedAt}`} className="border-t border-white/10"><td className="px-3 py-2 font-mono text-xs">{item.protocol}</td><td className="px-3 py-2">{item.contactPhone ?? "Indisponível"}</td><td className="px-3 py-2">{item.automationChoice?.optionLabel ?? "Indisponível"}</td><td className="px-3 py-2">{item.departmentChoice?.optionLabel ?? "Indisponível"}</td><td className="px-3 py-2">{item.automationParticipation === "mixed" ? "Automação e humano comprovados" : "Participação comprovada; exclusividade indeterminada"}</td><td className="px-3 py-2">{formatDateTime(item.startedAt)}</td></tr>)}</tbody></table></div> : <EmptyState>Nenhum ciclo no recorte.</EmptyState>}
             </ReportSection>
           </>
         ) : null}
@@ -2176,7 +2247,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Conversas atribuídas — detalhamento"
               description="Protocolos e contatos vinculados aos atendentes no recorte atual; contatos sem identidade telefônica comprovada permanecem indisponíveis."
-              actions={<SectionOutputActions onCsv={handleExport} onPrint={() => void printReportRows("Conversas atribuídas — detalhamento", periodLabel, ["Protocolo", "Contato", "Atendentes", "Canal", "Início"], (report?.conversations ?? []).filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId))).map((item) => [item.protocol, item.contactPhone ?? "Indisponível", item.assignedUserIds.map((id) => userNameById.get(id) ?? "Usuário removido").join(", "), item.channelName, formatDateTime(item.startedAt)]))} />}
+              actions={<SectionOutputActions onCsv={() => exportReportRows("conversas-atribuidas-detalhe.csv", ["Protocolo", "Contato", "Atendentes", "Canal", "Início"], (report?.conversations ?? []).filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId))).map((item) => [item.protocol, item.contactPhone ?? "Indisponível", item.assignedUserIds.map((id) => userNameById.get(id) ?? "Usuário removido").join(", "), item.channelName, formatDateTime(item.startedAt)]))} onPrint={() => void printReportRows("Conversas atribuídas — detalhamento", periodLabel, ["Protocolo", "Contato", "Atendentes", "Canal", "Início"], (report?.conversations ?? []).filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId))).map((item) => [item.protocol, item.contactPhone ?? "Indisponível", item.assignedUserIds.map((id) => userNameById.get(id) ?? "Usuário removido").join(", "), item.channelName, formatDateTime(item.startedAt)]))} />}
             >
               {report?.conversations?.some((item) => item.assignedUserIds.length > 0) ? (
                 <div className="overflow-x-auto">
@@ -2233,7 +2304,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Detalhamento dos atendimentos concluídos"
               description="Identidade do contato somente quando comprovada e ativa; anonimizações e dados históricos ausentes permanecem indisponíveis."
-              actions={<SectionOutputActions onCsv={() => void handleExportCompletedServices("detail")} onPrint={() => void handleGeneratePdf("agents")} />}
+              actions={<SectionOutputActions onCsv={() => void handleExportCompletedServices("detail")} onPrint={() => void handleGeneratePdf("completed")} />}
             >
               {completedServiceReport?.details.length ? (
                 <div className="overflow-x-auto">

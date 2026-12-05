@@ -408,6 +408,7 @@ export type ConversationReportConversationItem = {
     optionIdentity?: string;
     optionLabel: string;
     selectedAt: string;
+    optionIdentityAuthority?: "explicit_stable_id" | "legacy_definition" | "historical_unknown";
     departmentId?: string;
     queueId?: string | null;
   } | null;
@@ -446,11 +447,22 @@ export type ConversationReportResponse = {
     humanOnly: number;
     insufficient: number;
   };
-  initialChoiceDistribution?: Array<{ optionIdentity: string; optionLabel: string; cycles: number }>;
+  participationEvidence?: {
+    automationProven: number;
+    humanProven: number;
+    bothProven: number;
+  };
+  initialChoiceDistribution?: Array<{
+    optionIdentity: string;
+    optionLabel: string;
+    optionIdentityAuthority: "explicit_stable_id" | "legacy_definition" | "historical_unknown";
+    cycles: number;
+  }>;
   humanAssignmentCount?: number;
   humanTransferCount?: number;
   avgFirstResponseTimeSec: number | null;
   avgResolutionTimeSec: number | null;
+  timingMetricConversationCount?: number;
   slaOperational?: {
     waitingFirstResponse: number;
     inProgress: number;

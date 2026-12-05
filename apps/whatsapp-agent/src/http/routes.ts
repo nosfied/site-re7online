@@ -13213,6 +13213,33 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         json(res, reportScope.status, httpError(reportScope.code, "Report filter not allowed"));
         return;
       }
+      const participantFilter = query.participant === "automation" ? "automation" : null;
+      const initialChoiceFilter = typeof query.initialChoiceId === "string" ? query.initialChoiceId.trim() : "";
+      const satisfactionCandidates = participantFilter || initialChoiceFilter
+        ? await prisma.satisfactionSurvey.findMany({
+            where: {
+              clientId: client.id,
+              type: "csat",
+              createdAt: { gte: period.from, ...(period.to ? { lte: period.to } : {}) },
+              ...(reportScope.requestedDepartmentId ? { departmentId: reportScope.requestedDepartmentId } : reportScope.effectiveDepartmentIds ? { departmentId: { in: reportScope.effectiveDepartmentIds } } : {}),
+              ...(reportScope.requestedUserId ? { assignedUserId: reportScope.requestedUserId } : {}),
+              ...(channel ? { channel } : {}),
+            },
+            select: { id: true, conversationId: true, metadata: true },
+          })
+        : [];
+      const scopedSurveyIds = await selectCycleScopedReportRecordIds(prisma, {
+        clientId: client.id,
+        records: satisfactionCandidates.map((survey) => ({
+          id: survey.id,
+          conversationId: survey.conversationId,
+          cycleId: survey.metadata && typeof survey.metadata === "object" && !Array.isArray(survey.metadata) && typeof (survey.metadata as Record<string, unknown>).cycleId === "string"
+            ? String((survey.metadata as Record<string, unknown>).cycleId)
+            : null,
+        })),
+        participantFilter,
+        initialChoiceFilter: initialChoiceFilter || null,
+      });
       const report = await buildSatisfactionReport({
         prisma,
         clientId: client.id,
@@ -13223,6 +13250,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           departmentIds: reportScope.requestedDepartmentId ? null : reportScope.effectiveDepartmentIds,
           assignedUserId: reportScope.requestedUserId,
           channel,
+          surveyIds: scopedSurveyIds,
         },
         pagination: pathname.endsWith("/export")
           ? { page: 1, limit: null }
@@ -13321,6 +13349,25 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         json(res, reportScope.status, httpError(reportScope.code, "Report filter not allowed"));
         return;
       }
+      const participantFilter = query.participant === "automation" ? "automation" : null;
+      const initialChoiceFilter = typeof query.initialChoiceId === "string" ? query.initialChoiceId.trim() : "";
+      const completedCandidates = participantFilter || initialChoiceFilter
+        ? await prisma.completedServiceSnapshot.findMany({
+            where: {
+              clientId: client.id,
+              closedAt: { gte: period.from, ...(period.to ? { lte: period.to } : {}) },
+              ...(reportScope.requestedDepartmentId ? { departmentId: reportScope.requestedDepartmentId } : reportScope.effectiveDepartmentIds ? { departmentId: { in: reportScope.effectiveDepartmentIds } } : {}),
+              ...(reportScope.requestedUserId ? { assignedUserId: reportScope.requestedUserId } : {}),
+            },
+            select: { id: true, conversationId: true, cycleId: true },
+          })
+        : [];
+      const scopedSnapshotIds = await selectCycleScopedReportRecordIds(prisma, {
+        clientId: client.id,
+        records: completedCandidates,
+        participantFilter,
+        initialChoiceFilter: initialChoiceFilter || null,
+      });
       const requestedView = String(query.view ?? "").trim();
       const view = requestedView === "department-agent" || requestedView === "detail" ? requestedView : "by-agent";
       const timezone = await resolveTenantOperationalTimezone(prisma, client.id);
@@ -13335,6 +13382,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         includeDetails:
           (pathname.endsWith("/export") && view === "detail") ||
           (!pathname.endsWith("/export") && String(query.details ?? "").trim() === "true"),
+        snapshotIds: scopedSnapshotIds,
       });
       if (pathname.endsWith("/export")) {
         const safeClientKey = client.clientKey.replace(/[^a-z0-9_-]+/gi, "-").toLowerCase();
@@ -13642,36 +13690,27 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
             (item) => reportData.stateByWaId.get(item.conversation.waId)?.queueId === requestedQueueId
           )
         : reportData.metrics;
-      const userFilteredMetrics = requestedUserId
-        ? queueFilteredMetrics.filter(
-            (item) => {
-              const cycles = reportData.serviceCyclesByConversationId.get(item.conversationId) ?? [];
-              const proven = cycles.some((cycle) => cycleAuthorities.get(reportCycleKey(item.conversationId, cycle.cycleId))?.humanUserIds.has(requestedUserId));
-              return proven || (!cycles.length && reportData.stateByWaId.get(item.conversation.waId)?.assignedUserIds.includes(requestedUserId));
-            }
-          )
-        : queueFilteredMetrics;
-      const authorityFilteredMetrics = userFilteredMetrics.filter((item) => {
-        if (!participantFilter && !initialChoiceFilter) return true;
-        const cycles = reportData.serviceCyclesByConversationId.get(item.conversationId) ?? [];
-        return cycles.some((cycle) => {
-          const authority = cycleAuthorities.get(reportCycleKey(item.conversationId, cycle.cycleId));
-          return (!participantFilter || authority?.automationProven === true) &&
-            (!initialChoiceFilter || authority?.operationalChoice?.optionIdentity === initialChoiceFilter);
-        });
+      const cycleSelection = selectConversationReportCycles({
+        metrics: queueFilteredMetrics,
+        stateByWaId: reportData.stateByWaId,
+        cyclesByConversationId: reportData.serviceCyclesByConversationId,
+        authorities: cycleAuthorities,
+        requestedUserId: reportScope.requestedUserId,
+        participantFilter,
+        initialChoiceFilter: initialChoiceFilter || null,
       });
       const filteredMetrics = dedupe
-        ? dedupeConversationReportMetrics(authorityFilteredMetrics, reportData.leadIdentityByWaId)
-        : authorityFilteredMetrics;
+        ? dedupeConversationReportMetrics(cycleSelection.filteredMetrics, reportData.leadIdentityByWaId)
+        : cycleSelection.filteredMetrics;
       const agentMessageActivity = await loadConversationReportAgentMessageActivity(prisma, {
         clientId: client.id,
         since: range.since,
         until: range.until,
         requestedUserId: reportScope.requestedUserId,
-        allowedWaIds:
-          reportScope.effectiveDepartmentIds || reportScope.requestedDepartmentId || requestedQueueId || channelFilter
-            ? Array.from(new Set(queueFilteredMetrics.map((item) => item.conversation.waId)))
-            : null,
+        allowedWaIds: Array.from(new Set(filteredMetrics.map((item) => item.conversation.waId))),
+        allowedCycleIds: reportScope.requestedUserId || participantFilter || initialChoiceFilter
+          ? cycleSelection.eligibleCycleIds
+          : null,
       });
       const automationChoices = await loadConversationReportAutomationChoices(prisma, {
         clientId: client.id,
@@ -13700,6 +13739,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           agentMessageActivity,
           automationChoices,
           cycleAuthorities,
+          eligibleCycleKeys: cycleSelection.eligibleCycleKeys,
           participantFilter,
           initialChoiceFilter: initialChoiceFilter || null,
           contactIdentityByConversationId: reportData.contactIdentityByConversationId,
@@ -13804,27 +13844,18 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
             (item) => reportData.stateByWaId.get(item.conversation.waId)?.queueId === requestedQueueId
           )
         : reportData.metrics;
-      const userFilteredMetrics = requestedUserId
-        ? queueFilteredMetrics.filter(
-            (item) => {
-              const cycles = reportData.serviceCyclesByConversationId.get(item.conversationId) ?? [];
-              const proven = cycles.some((cycle) => cycleAuthorities.get(reportCycleKey(item.conversationId, cycle.cycleId))?.humanUserIds.has(requestedUserId));
-              return proven || (!cycles.length && reportData.stateByWaId.get(item.conversation.waId)?.assignedUserIds.includes(requestedUserId));
-            }
-          )
-        : queueFilteredMetrics;
-      const authorityFilteredMetrics = userFilteredMetrics.filter((item) => {
-        if (!participantFilter && !initialChoiceFilter) return true;
-        const cycles = reportData.serviceCyclesByConversationId.get(item.conversationId) ?? [];
-        return cycles.some((cycle) => {
-          const authority = cycleAuthorities.get(reportCycleKey(item.conversationId, cycle.cycleId));
-          return (!participantFilter || authority?.automationProven === true) &&
-            (!initialChoiceFilter || authority?.operationalChoice?.optionIdentity === initialChoiceFilter);
-        });
+      const cycleSelection = selectConversationReportCycles({
+        metrics: queueFilteredMetrics,
+        stateByWaId: reportData.stateByWaId,
+        cyclesByConversationId: reportData.serviceCyclesByConversationId,
+        authorities: cycleAuthorities,
+        requestedUserId: reportScope.requestedUserId,
+        participantFilter,
+        initialChoiceFilter: initialChoiceFilter || null,
       });
       const filteredMetrics = dedupe
-        ? dedupeConversationReportMetrics(authorityFilteredMetrics, reportData.leadIdentityByWaId)
-        : authorityFilteredMetrics;
+        ? dedupeConversationReportMetrics(cycleSelection.filteredMetrics, reportData.leadIdentityByWaId)
+        : cycleSelection.filteredMetrics;
       const automationChoices = await loadConversationReportAutomationChoices(prisma, {
         clientId: client.id,
         conversationIds: filteredMetrics.map((item) => item.conversationId),
@@ -13843,6 +13874,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           departmentNameById: reportData.departmentNameById,
           automationChoices,
           cycleAuthorities,
+          eligibleCycleKeys: cycleSelection.eligibleCycleKeys,
           requestedUserId: reportScope.requestedUserId,
           participantFilter,
           initialChoiceFilter: initialChoiceFilter || null,
@@ -28935,9 +28967,86 @@ function buildReportRuntimeStateMap(
 
 function csvCell(value: string | number | null | undefined) {
   if (value === null || value === undefined) return "";
-  const text = String(value);
+  const raw = String(value);
+  const text = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
   if (!/[",\n]/.test(text)) return text;
   return `"${text.replace(/"/g, "\"\"")}"`;
+}
+
+function selectConversationReportCycles<T extends { conversationId: string; conversation: { waId: string } }>(options: {
+  metrics: T[];
+  stateByWaId: ReturnType<typeof buildReportRuntimeStateMap>;
+  cyclesByConversationId: Map<string, ServiceCycleHistory[]>;
+  authorities: Map<string, ConversationReportCycleAuthority>;
+  requestedUserId: string | null;
+  participantFilter: "automation" | null;
+  initialChoiceFilter: string | null;
+}) {
+  const eligibleCycleKeys = new Set<string>();
+  const eligibleCycleIds = new Set<string>();
+  const filteredMetrics = options.metrics.filter((item) => {
+    const cycles = options.cyclesByConversationId.get(item.conversationId) ?? [];
+    if (!cycles.length) {
+      return !options.participantFilter && !options.initialChoiceFilter &&
+        (!options.requestedUserId || options.stateByWaId.get(item.conversation.waId)?.assignedUserIds.includes(options.requestedUserId));
+    }
+    let matched = false;
+    for (const cycle of cycles) {
+      const key = reportCycleKey(item.conversationId, cycle.cycleId);
+      const authority = options.authorities.get(key);
+      if (options.requestedUserId && !authority?.humanUserIds.has(options.requestedUserId)) continue;
+      if (options.participantFilter && authority?.automationProven !== true) continue;
+      if (options.initialChoiceFilter && authority?.operationalChoice?.optionIdentity !== options.initialChoiceFilter) continue;
+      eligibleCycleKeys.add(key);
+      eligibleCycleIds.add(cycle.cycleId);
+      matched = true;
+    }
+    return matched;
+  });
+  return { filteredMetrics: filteredMetrics as T[], eligibleCycleKeys, eligibleCycleIds };
+}
+
+async function selectCycleScopedReportRecordIds(
+  prisma: ReturnType<typeof getPrisma>,
+  options: {
+    clientId: string;
+    records: Array<{ id: string; conversationId: string | null; cycleId: string | null }>;
+    participantFilter: "automation" | null;
+    initialChoiceFilter: string | null;
+  }
+) {
+  if (!options.participantFilter && !options.initialChoiceFilter) return null;
+  const conversationIds = Array.from(new Set(options.records.map((record) => record.conversationId).filter((id): id is string => Boolean(id))));
+  if (!conversationIds.length) return [];
+  const events = await prisma.event.findMany({
+    where: {
+      clientId: options.clientId,
+      conversationId: { in: conversationIds },
+      eventName: { in: ["chatbot.automation_participated.v1", "chatbot.department_choice.accepted.v1", "chatbot.operational_choice.accepted.v1"] },
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { conversationId: true, eventName: true, payloadJson: true },
+  });
+  const authorities = new Map<string, { automationProven: boolean; optionIdentity: string | null }>();
+  for (const event of events) {
+    if (!event.conversationId || !event.payloadJson || typeof event.payloadJson !== "object" || Array.isArray(event.payloadJson)) continue;
+    const payload = event.payloadJson as Record<string, unknown>;
+    const cycleId = typeof payload.cycleId === "string" ? payload.cycleId.trim() : "";
+    if (!cycleId) continue;
+    const key = reportCycleKey(event.conversationId, cycleId);
+    const authority = authorities.get(key) ?? { automationProven: false, optionIdentity: null };
+    authority.automationProven = true;
+    if (event.eventName === "chatbot.operational_choice.accepted.v1" && !authority.optionIdentity) {
+      authority.optionIdentity = typeof payload.optionIdentity === "string" ? payload.optionIdentity.trim() || null : null;
+    }
+    authorities.set(key, authority);
+  }
+  return options.records.filter((record) => {
+    if (!record.conversationId || !record.cycleId) return false;
+    const authority = authorities.get(reportCycleKey(record.conversationId, record.cycleId));
+    return (!options.participantFilter || authority?.automationProven === true) &&
+      (!options.initialChoiceFilter || authority?.optionIdentity === options.initialChoiceFilter);
+  }).map((record) => record.id);
 }
 
 async function loadConversationReportData(
@@ -29168,6 +29277,7 @@ async function loadConversationReportAgentMessageActivity(
     until?: Date | null;
     requestedUserId: string | null;
     allowedWaIds?: string[] | null;
+    allowedCycleIds?: Set<string> | null;
   }
 ) {
   const waIdFilter = options.allowedWaIds ? Array.from(new Set(options.allowedWaIds)) : null;
@@ -29183,11 +29293,16 @@ async function loadConversationReportAgentMessageActivity(
       ...(waIdFilter ? { waId: { in: waIdFilter } } : {}),
     },
     select: {
+      waId: true,
       rawPayload: true,
     },
   });
   const countsByUserId = new Map<string, number>();
   for (const outbound of outboundMessages) {
+    if (options.allowedCycleIds) {
+      const cycleId = getServiceCycleSnapshot(outbound.rawPayload)?.cycleId ?? null;
+      if (!cycleId || !options.allowedCycleIds.has(cycleId)) continue;
+    }
     const actor = extractOutboundActorPayload(outbound.rawPayload);
     if (!actor?.userId) continue;
     if (options.requestedUserId && actor.userId !== options.requestedUserId) continue;
@@ -29252,15 +29367,23 @@ function buildConversationReportSummary(options: {
   agentMessageActivity: Array<{ userId: string; userName: string | null; outboundMessages: number }>;
   automationChoices: Map<string, ConversationReportAutomationChoice>;
   cycleAuthorities: Map<string, ConversationReportCycleAuthority>;
+  eligibleCycleKeys: Set<string>;
   participantFilter: "automation" | null;
   initialChoiceFilter: string | null;
   contactIdentityByConversationId: Awaited<ReturnType<typeof loadCompletedServiceContacts>>;
 }) {
   const totalConversations = options.filteredMetrics.length;
-  const firstResponseValues = options.filteredMetrics
+  const cycleScopedFilterActive = Boolean(options.requestedUserId || options.participantFilter || options.initialChoiceFilter);
+  const timingMetrics = cycleScopedFilterActive
+    ? options.filteredMetrics.filter((item) => {
+        const cycles = options.serviceCyclesByConversationId.get(item.conversationId) ?? [];
+        return cycles.length <= 1 || cycles.every((cycle) => options.eligibleCycleKeys.has(reportCycleKey(item.conversationId, cycle.cycleId)));
+      })
+    : options.filteredMetrics;
+  const firstResponseValues = timingMetrics
     .map((item) => item.firstResponseTimeSec)
     .filter((value): value is number => typeof value === "number");
-  const resolutionValues = options.filteredMetrics
+  const resolutionValues = timingMetrics
     .map((item) => item.resolutionTimeSec)
     .filter((value): value is number => typeof value === "number");
   const avgFirstResponseTimeSec =
@@ -29279,7 +29402,7 @@ function buildConversationReportSummary(options: {
     options.slaConfig && options.slaConfig.resolutionTimeLimitSec > 0
       ? options.slaConfig.resolutionTimeLimitSec
       : null;
-  const slaBreaches = options.filteredMetrics.reduce((count, item) => {
+  const slaBreaches = timingMetrics.reduce((count, item) => {
     const firstResponseBreached =
       firstResponseLimitSec !== null &&
       item.firstResponseTimeSec !== null &&
@@ -29290,10 +29413,11 @@ function buildConversationReportSummary(options: {
       item.resolutionTimeSec > resolutionTimeLimitSec;
     return count + (firstResponseBreached || resolutionBreached ? 1 : 0);
   }, 0);
-  const currentRuntimeStates: ConversationSlaRuntimeState[] = Array.from(options.currentStateByWaId.values())
-    .filter((state) => !options.requestedUserId || state.assignedUserId === options.requestedUserId);
+  const currentRuntimeStates: ConversationSlaRuntimeState[] = cycleScopedFilterActive
+    ? []
+    : Array.from(options.currentStateByWaId.values());
   const slaOperational = buildConversationSlaOperationalSummary(
-    options.filteredMetrics.map((item) => ({
+    timingMetrics.map((item) => ({
       firstResponseTimeSec: item.firstResponseTimeSec,
       resolutionTimeSec: item.resolutionTimeSec,
     })),
@@ -29303,8 +29427,14 @@ function buildConversationReportSummary(options: {
     string,
     { userId: string; conversations: number; totalResponseTimeSec: number; responseCount: number }
   >();
+  const timingMetricConversationIds = new Set(timingMetrics.map((item) => item.conversationId));
   for (const item of options.filteredMetrics) {
-    const assignedUserIds = options.stateByWaId.get(item.conversation.waId)?.assignedUserIds ?? [];
+    const cycles = options.serviceCyclesByConversationId.get(item.conversationId) ?? [];
+    const assignedUserIds = cycles.length
+      ? Array.from(new Set(cycles.flatMap((cycle) => options.eligibleCycleKeys.has(reportCycleKey(item.conversationId, cycle.cycleId))
+          ? Array.from(options.cycleAuthorities.get(reportCycleKey(item.conversationId, cycle.cycleId))?.humanUserIds ?? [])
+          : [])))
+      : options.stateByWaId.get(item.conversation.waId)?.assignedUserIds ?? [];
     for (const assignedUserId of assignedUserIds) {
       const current = assignedConversationsByAgentMap.get(assignedUserId) ?? {
         userId: assignedUserId,
@@ -29313,8 +29443,10 @@ function buildConversationReportSummary(options: {
         responseCount: 0,
       };
       current.conversations += 1;
-      current.totalResponseTimeSec += item.totalResponseTimeSec ?? 0;
-      current.responseCount += item.responseCount ?? 0;
+      if (timingMetricConversationIds.has(item.conversationId)) {
+        current.totalResponseTimeSec += item.totalResponseTimeSec ?? 0;
+        current.responseCount += item.responseCount ?? 0;
+      }
       assignedConversationsByAgentMap.set(assignedUserId, current);
     }
   }
@@ -29339,14 +29471,18 @@ function buildConversationReportSummary(options: {
       responseCount: 0,
     };
     current.conversations += 1;
-    current.totalResponseTimeSec += item.totalResponseTimeSec ?? 0;
-    current.responseCount += item.responseCount ?? 0;
+    if (timingMetricConversationIds.has(item.conversationId)) {
+      current.totalResponseTimeSec += item.totalResponseTimeSec ?? 0;
+      current.responseCount += item.responseCount ?? 0;
+    }
     byDepartmentMap.set(key, current);
   }
   let humanAssignmentCount = 0;
   let humanTransferCount = 0;
   const automationClassification = { automationOnly: 0, mixed: 0, humanOnly: 0, insufficient: 0 };
-  const initialChoiceDistribution = new Map<string, { optionIdentity: string; optionLabel: string; cycles: number }>();
+  let automationProvenCycles = 0;
+  let humanProvenCycles = 0;
+  const initialChoiceDistribution = new Map<string, { optionIdentity: string; optionLabel: string; optionIdentityAuthority: "explicit_stable_id" | "legacy_definition" | "historical_unknown"; cycles: number }>();
   const conversations = options.filteredMetrics.flatMap((item) => {
     const runtimeState = options.stateByWaId.get(item.conversation.waId);
     const departmentBucket = getReportDepartmentBucket(item, options.stateByWaId, options.departmentNameById);
@@ -29355,22 +29491,22 @@ function buildConversationReportSummary(options: {
     return rows.flatMap((cycle) => {
       const displayedCycleId = cycle?.cycleId ?? getServiceCycleForDisplay(runtimeState)?.cycleId ?? null;
       const authority = displayedCycleId ? options.cycleAuthorities.get(reportCycleKey(item.conversationId, displayedCycleId)) : undefined;
+      if (cycle && !options.eligibleCycleKeys.has(reportCycleKey(item.conversationId, cycle.cycleId))) return [];
       if (options.requestedUserId && cycle && !authority?.humanUserIds.has(options.requestedUserId)) return [];
       if (options.participantFilter && authority?.automationProven !== true) return [];
       if (options.initialChoiceFilter && authority?.operationalChoice?.optionIdentity !== options.initialChoiceFilter) return [];
-      const classification = authority?.automationProven
-        ? authority.humanUserIds.size > 0 ? "mixed" : "automation_only"
-        : authority && authority.humanUserIds.size > 0 ? "human_only" : "insufficient";
+      const classification: "mixed" | "insufficient" = authority?.automationProven && authority.humanUserIds.size > 0 ? "mixed" : "insufficient";
       if (classification === "mixed") automationClassification.mixed += 1;
-      else if (classification === "automation_only") automationClassification.automationOnly += 1;
-      else if (classification === "human_only") automationClassification.humanOnly += 1;
       else automationClassification.insufficient += 1;
+      if (authority?.automationProven) automationProvenCycles += 1;
+      if ((authority?.humanUserIds.size ?? 0) > 0) humanProvenCycles += 1;
       humanAssignmentCount += authority?.assignmentCount ?? 0;
       humanTransferCount += authority?.transferCount ?? 0;
       if (authority?.operationalChoice) {
         const current = initialChoiceDistribution.get(authority.operationalChoice.optionIdentity) ?? {
           optionIdentity: authority.operationalChoice.optionIdentity,
           optionLabel: authority.operationalChoice.optionLabel,
+          optionIdentityAuthority: authority.operationalChoice.optionIdentityAuthority,
           cycles: 0,
         };
         current.cycles += 1;
@@ -29404,7 +29540,7 @@ function buildConversationReportSummary(options: {
       }];
     });
   });
-  const automatedConversations = automationClassification.automationOnly + automationClassification.mixed;
+  const automatedConversations = automationProvenCycles;
   const assignedConversationsByAgent = Array.from(assignedConversationsByAgentMap.values()).map((item) => ({
     userId: item.userId,
     conversations: item.conversations,
@@ -29430,11 +29566,17 @@ function buildConversationReportSummary(options: {
     totalCycles: conversations.length,
     automatedConversations,
     automationClassification,
+    participationEvidence: {
+      automationProven: automationProvenCycles,
+      humanProven: humanProvenCycles,
+      bothProven: automationClassification.mixed,
+    },
     initialChoiceDistribution: Array.from(initialChoiceDistribution.values()).sort((left, right) => right.cycles - left.cycles || left.optionLabel.localeCompare(right.optionLabel, "pt-BR")),
     humanAssignmentCount,
     humanTransferCount,
     avgFirstResponseTimeSec,
     avgResolutionTimeSec,
+    timingMetricConversationCount: timingMetrics.length,
     slaOperational,
     slaBreaches,
     agentMessageActivity: options.agentMessageActivity,
@@ -29452,6 +29594,12 @@ function buildConversationReportSummary(options: {
     notes: [
       "Mensagens por atendente utiliza autoria persistida no momento do envio; mensagens historicas anteriores a captura de autoria podem nao ser atribuiveis.",
       "A escolha inicial da automacao e exibida somente quando foi persistida prospectivamente; historico ausente permanece indisponivel.",
+      cycleScopedFilterActive && timingMetrics.length !== options.filteredMetrics.length
+        ? "Medias e SLA excluem conversas multiciclo parcialmente selecionadas, pois seus tempos historicos possuem unidade por conversa e nao podem ser atribuidos a um ciclo isolado."
+        : "Medias e SLA preservam a unidade historica por conversa.",
+      cycleScopedFilterActive
+        ? "O SLA operacional fotografico nao e combinado com filtros historicos por ciclo; somente autoridades historicas compoem este recorte."
+        : "O SLA operacional fotografico representa o estado atual no instante da consulta.",
     ],
   };
 }
@@ -29545,6 +29693,7 @@ function buildConversationReportCsv(options: {
   departmentNameById: Map<string, string>;
   automationChoices: Map<string, ConversationReportAutomationChoice>;
   cycleAuthorities: Map<string, ConversationReportCycleAuthority>;
+  eligibleCycleKeys: Set<string>;
   requestedUserId: string | null;
   participantFilter: "automation" | null;
   initialChoiceFilter: string | null;
@@ -29572,6 +29721,7 @@ function buildConversationReportCsv(options: {
       "closedAt",
       "automationFirstChoice",
       "automationFirstChoiceIdentity",
+      "automationFirstChoiceIdentityAuthority",
       "automationChoiceAt",
       "initialChoiceEvidence",
       "departmentChoice",
@@ -29583,14 +29733,13 @@ function buildConversationReportCsv(options: {
       return (cycles.length > 0 ? cycles : [null]).flatMap((cycle) => {
         const displayedCycleId = cycle?.cycleId ?? getServiceCycleForDisplay(runtimeState)?.cycleId ?? null;
         const authority = displayedCycleId ? options.cycleAuthorities.get(reportCycleKey(item.conversationId, displayedCycleId)) : undefined;
+        if (cycle && !options.eligibleCycleKeys.has(reportCycleKey(item.conversationId, cycle.cycleId))) return [];
         if (options.requestedUserId && cycle && !authority?.humanUserIds.has(options.requestedUserId)) return [];
         if (options.participantFilter && authority?.automationProven !== true) return [];
         if (options.initialChoiceFilter && authority?.operationalChoice?.optionIdentity !== options.initialChoiceFilter) return [];
         const automationChoice = authority?.operationalChoice ?? null;
         const departmentChoice = displayedCycleId ? options.automationChoices.get(`${item.conversationId}:${displayedCycleId}`) ?? null : null;
-        const classification = authority?.automationProven
-          ? authority.humanUserIds.size > 0 ? "mixed" : "automation_only"
-          : authority && authority.humanUserIds.size > 0 ? "human_only" : "insufficient";
+        const classification = authority?.automationProven && authority.humanUserIds.size > 0 ? "mixed" : "insufficient";
         return [[
           csvCell(item.conversationId),
           csvCell(displayedCycleId),
@@ -29615,6 +29764,7 @@ function buildConversationReportCsv(options: {
           csvCell(cycle?.closedAt?.toISOString() ?? (item.closedAt ? item.closedAt.toISOString() : null)),
           csvCell(automationChoice?.optionLabel ?? null),
           csvCell("optionIdentity" in (automationChoice ?? {}) ? (automationChoice as { optionIdentity?: string }).optionIdentity ?? null : null),
+          csvCell("optionIdentityAuthority" in (automationChoice ?? {}) ? (automationChoice as { optionIdentityAuthority?: string }).optionIdentityAuthority ?? null : null),
           csvCell(automationChoice?.selectedAt ?? null),
           csvCell(automationChoice ? "proven" : "unavailable"),
           csvCell(departmentChoice?.optionLabel ?? null),
@@ -29640,6 +29790,7 @@ type ConversationReportCycleAuthority = {
     optionIdentity: string;
     optionLabel: string;
     selectedAt: string;
+    optionIdentityAuthority: "explicit_stable_id" | "legacy_definition" | "historical_unknown";
   } | null;
 };
 
@@ -29743,6 +29894,9 @@ async function loadConversationReportCycleAuthorities(
           optionIdentity,
           optionLabel,
           selectedAt: typeof payload.selectedAt === "string" ? payload.selectedAt : event.createdAt.toISOString(),
+          optionIdentityAuthority: payload.optionIdentityAuthority === "explicit_stable_id" || payload.optionIdentityAuthority === "legacy_definition"
+            ? payload.optionIdentityAuthority
+            : "historical_unknown",
         };
         authority.automationProven = true;
       }
