@@ -9605,7 +9605,8 @@ test("conversation reports separate human message activity from assignment metri
     notes: string[];
     totalCycles: number;
     automationClassification: { automationOnly: number; mixed: number; humanOnly: number; insufficient: number };
-    initialChoiceDistribution: Array<{ optionIdentity: string; optionLabel: string; cycles: number }>;
+    participationEvidence: { automationProven: number; humanProven: number; bothProven: number };
+    initialChoiceDistribution: Array<{ optionIdentity: string; optionLabel: string; optionIdentityAuthority: string; cycles: number }>;
     conversations: Array<{ conversationId: string; contactPhone: string | null; automationParticipation: string; humanAssignmentCount: number; humanTransferCount: number; automationChoice: { optionIdentity?: string; optionLabel: string; selectedAt: string } | null }>;
   }>(
     "GET",
