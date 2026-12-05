@@ -465,6 +465,8 @@ type ReportOutputContext = {
   dataReference: string;
   generatedAt: string;
   total: number;
+  totalLabel: string;
+  subtotals?: Array<{ label: string; value: ReportOutputCell }>;
   limitations?: string[];
 };
 
@@ -483,7 +485,8 @@ function outputContextRows(context: ReportOutputContext): ReportOutputCell[][] {
     ["Filtros aplicados", context.filters.length ? context.filters.join("; ") : "Nenhum filtro adicional"],
     ["Referência dos dados", context.dataReference],
     ["Gerado em", context.generatedAt],
-    ["Total", context.total],
+    [`Total — ${context.totalLabel}`, context.total],
+    ...(context.subtotals ?? []).map((item) => [`Subtotal — ${item.label}`, item.value]),
     ["Limitações", context.limitations?.length ? context.limitations.join("; ") : "Nenhuma limitação adicional declarada"],
   ];
 }
@@ -543,11 +546,11 @@ function printReportRows(title: string, subtitle: string, headers: string[], row
   return true;
 }
 
-function SectionOutputActions({ onCsv, onPrint, disabled = false }: { onCsv: () => void; onPrint: () => void | boolean; disabled?: boolean }) {
+function SectionOutputActions({ onCsv, onPrint, disabled = false, context }: { onCsv: () => void; onPrint: () => void | boolean; disabled?: boolean; context?: ReportOutputContext }) {
   const outputAuthority = useContext(ReportOutputValidityContext);
   const outputDisabled = disabled || !outputAuthority.valid;
   const invoke = (callback: () => void | boolean) => {
-    currentEventOutputContext = outputAuthority.context;
+    currentEventOutputContext = context ?? outputAuthority.context;
     try { return callback(); } finally { currentEventOutputContext = undefined; }
   };
   return (
@@ -1471,6 +1474,21 @@ export default function AppReportsPage() {
       6,
       "Não há atendimentos concluídos detalhados no período selecionado."
     );
+    const completedDailyRows = printTableRows(
+      (completeCompletedServiceReport?.daily ?? []).map((item) => [item.date.split("-").reverse().join("/"), item.completedCount]),
+      2,
+      "Não há atendimentos concluídos por dia no período selecionado."
+    );
+    const completedByAgentRows = printTableRows(
+      (completeCompletedServiceReport?.byAgent ?? []).map((item) => [item.name, item.completedCount]),
+      2,
+      "Não há atendimentos concluídos por atendente no período selecionado."
+    );
+    const completedByDepartmentAgentRows = printTableRows(
+      (completeCompletedServiceReport?.byDepartmentAgent ?? []).map((item) => [item.departmentName, item.agentName, item.completedCount]),
+      3,
+      "Não há atendimentos concluídos por setor e atendente no período selecionado."
+    );
     const satisfactionRows = printTableRows(
       (completeSatisfactionReport?.rows ?? []).map((item) => [
         formatDateTime(item.answeredAt ?? item.sentAt),
@@ -1598,7 +1616,7 @@ export default function AppReportsPage() {
             body[data-print-scope="completed"] .print-scope-completed,
             body[data-print-scope="satisfaction"] .print-scope-satisfaction,
             body[data-print-scope="sessions"] .print-scope-sessions,
-            body[data-print-scope="measurement"] .print-scope-measurement { display: block; }
+            body[data-print-scope="measurement"] .print-scope-measurement { display: block !important; }
             @media print {
               html, body { background: #fff; }
               .page { max-width: none; padding: 0; }
@@ -1650,6 +1668,8 @@ export default function AppReportsPage() {
                 <p class="section-description">KPIs principais do recorte selecionado, usando as metricas operacionais ja existentes.</p>
               </div>
               <div class="metrics">${executiveCards}</div>
+              <h3 class="label" style="margin-top:14px;">Atendimentos concluídos por dia</h3>
+              <table><thead><tr><th>Dia</th><th>Atendimentos concluídos</th></tr></thead><tbody>${completedDailyRows}</tbody></table>
             </section>
 
             <section class="section print-scope print-scope-conversations">
@@ -1702,6 +1722,10 @@ export default function AppReportsPage() {
               <div class="note">Mensagens anteriores à captura de autoria podem não ser atribuíveis a um atendente.</div>
               <h3 class="label" style="margin-top: 14px;">Conversas atribuídas por atendente</h3>
               <table><thead><tr><th>Atendente</th><th>Conversas atribuídas</th><th>Tempo médio de resposta</th></tr></thead><tbody>${assignedRows}</tbody></table>
+              <h3 class="label" style="margin-top: 14px;">Atendimentos concluídos por atendente</h3>
+              <table><thead><tr><th>Atendente</th><th>Atendimentos concluídos</th></tr></thead><tbody>${completedByAgentRows}</tbody></table>
+              <h3 class="label" style="margin-top: 14px;">Atendimentos concluídos por setor e atendente</h3>
+              <table><thead><tr><th>Setor</th><th>Atendente</th><th>Atendimentos concluídos</th></tr></thead><tbody>${completedByDepartmentAgentRows}</tbody></table>
             </section>
 
             <section class="section print-scope print-scope-completed print-scope-agents">
@@ -1772,42 +1796,49 @@ export default function AppReportsPage() {
     if (activeTab === "satisfaction") return handleExportSatisfaction();
     if (activeTab === "measurement") {
       const rows: ReportOutputCell[][] = [
-        ...(receptiveSessionReport?.rows ?? []).map((item) => ["Sessão receptiva", formatDateTime(item.sessionStartedAt), formatDateTime(item.sessionEndsAt), item.channelName, item.maskedContact ?? "Anonimizado", "", ""]),
-        ...(activeMessageReport?.rows ?? []).map((item) => ["Mensagem ativa", item.campaignName, item.template, item.category ?? "Não classificada", item.processed, item.delivered + item.read, item.billableDelivered]),
+        ["Indicador consolidado", "Conversas operacionais", report?.totalConversations ?? "Indisponível", "Autoridade operacional do período", "", "", "", ""],
+        ["Indicador consolidado", "Sessões receptivas", receptiveSessionReport?.summary.sessionCount ?? "Indisponível", receptiveSessionReport?.contractualAuthority.contractualEquivalence ?? "Indisponível", "", "", receptiveSessionReport?.total ?? "Não configurado", receptiveSessionReport?.contractualAuthority.priceAuthority ?? "Indisponível"],
+        ["Indicador consolidado", "Mensagens ativas", activeMessageReport?.summary.billableDelivered ?? "Indisponível", activeMessageReport?.contractualAuthority.contractualEquivalence ?? "Indisponível", "", "", activeMessageReport?.summary.total ?? "Não configurado", activeMessageReport?.contractualAuthority.priceAuthority ?? "Indisponível"],
+        ...(receptiveSessionReport?.rows ?? []).map((item) => ["Sessão receptiva", formatDateTime(item.sessionStartedAt), formatDateTime(item.sessionEndsAt), item.channelName, item.maskedContact ?? "Anonimizado", "", receptiveSessionReport?.total ?? "Não configurado", receptiveSessionReport?.contractualAuthority.priceAuthority ?? "Indisponível"]),
+        ...(activeMessageReport?.rows ?? []).map((item) => ["Mensagem ativa", item.campaignName, item.template, item.category ?? "Não classificada", item.processed, item.delivered + item.read, item.total ?? "Não configurado", activeMessageReport?.contractualAuthority.priceAuthority ?? "Indisponível"]),
       ];
-      return exportReportRows("medicao-completa.csv", ["Autoridade", "Referência 1", "Referência 2", "Classificação", "Processadas/contato", "Entregues", "Evidências técnicas"], rows,
-        outputContext("Medição — sessões receptivas e mensagens ativas", rows.length, { period: `Competência ${billingMonth}`, dataReference: [receptiveSessionReport?.generatedAt, activeMessageReport?.generatedAt].filter(Boolean).map(formatDateTime).join(" / ") || "Indisponível", independent: true, limitations: ["Equivalência contratual e preço somente quando comprovados pela autoridade de origem."] }));
+      return exportReportRows("medicao-completa.csv", ["Autoridade", "Referência 1", "Referência 2", "Classificação / equivalência", "Processadas / contato", "Entregues / evidências", "Valor contratual", "Autoridade de preço"], rows,
+        outputContext("Medição — sessões receptivas e mensagens ativas", rows.length, { period: `Competência ${billingMonth}`, dataReference: [receptiveSessionReport?.generatedAt, activeMessageReport?.generatedAt].filter(Boolean).map(formatDateTime).join(" / ") || "Indisponível", independent: true, totalLabel: "linhas gerenciais", subtotals: [{ label: "indicadores consolidados", value: 3 }, { label: "sessões receptivas", value: receptiveSessionReport?.rows.length ?? 0 }, { label: "campanhas/mensagens ativas", value: activeMessageReport?.rows.length ?? 0 }], limitations: ["Equivalência contratual e preço somente quando comprovados pela autoridade de origem."] }));
     }
     if (!report) return;
     if (activeTab === "conversations") return handleExport();
-    if (activeTab === "overview") return exportReportRows("visao-geral.csv", ["Indicador", "Valor"], [
-      ["Conversas", report.totalConversations], ["Ciclos", report.totalCycles ?? 0],
-      ["Atendimentos concluídos", completedServiceReport?.totalCompleted ?? 0],
-      ["Tempo médio de primeira resposta", formatSeconds(report.avgFirstResponseTimeSec)],
-      ["Tempo médio de resolução", formatSeconds(report.avgResolutionTimeSec)], ["Pontos fora do SLA", report.slaBreaches],
-    ], outputContext("Visão geral", 6));
+    if (activeTab === "overview") return exportReportRows("visao-geral.csv", ["Seção", "Indicador / dia", "Valor"], [
+      ["Resumo", "Conversas", report.totalConversations], ["Resumo", "Ciclos", report.totalCycles ?? 0],
+      ["Resumo", "Atendimentos concluídos", completedServiceReport?.totalCompleted ?? 0],
+      ["Resumo", "Tempo médio de primeira resposta", formatSeconds(report.avgFirstResponseTimeSec)],
+      ["Resumo", "Tempo médio de resolução", formatSeconds(report.avgResolutionTimeSec)], ["Resumo", "Pontos fora do SLA", report.slaBreaches],
+      ...(completedServiceReport?.daily ?? []).map((item) => ["Concluídos por dia", item.date, item.completedCount]),
+    ], outputContext("Visão geral", 6 + (completedServiceReport?.daily.length ?? 0), { totalLabel: "linhas gerenciais", subtotals: [{ label: "indicadores", value: 6 }, { label: "dias com conclusão", value: completedServiceReport?.daily.length ?? 0 }] }));
     if (activeTab === "automation") {
       const rows: ReportOutputCell[][] = [
-        ["Resumo", "Automação comprovada", report.participationEvidence?.automationProven ?? 0, "", "", ""],
-        ["Resumo", "Humano comprovado", report.participationEvidence?.humanProven ?? 0, "", "", ""],
-        ["Resumo", "Automação e humano comprovados", report.participationEvidence?.bothProven ?? 0, "", "", ""],
-        ["Resumo", "Evidência insuficiente", report.participationEvidence?.neitherProven ?? 0, "", "", ""],
-        ...(report.initialChoiceDistribution ?? []).map((item) => ["Escolha inicial", item.optionLabel, item.cycles, item.optionIdentityAuthority, "", ""]),
-        ...(report.conversations ?? []).map((item) => ["Ciclo", item.protocol, item.contactPhone ?? "Indisponível", item.automationChoice?.optionLabel ?? "Indisponível", participationLabel(item), formatDateTime(item.startedAt)]),
+        ["Resumo", "Automação comprovada", report.participationEvidence?.automationProven ?? 0, "", "", "", ""],
+        ["Resumo", "Humano comprovado", report.participationEvidence?.humanProven ?? 0, "", "", "", ""],
+        ["Resumo", "Automação e humano comprovados", report.participationEvidence?.bothProven ?? 0, "", "", "", ""],
+        ["Resumo", "Evidência insuficiente", report.participationEvidence?.neitherProven ?? 0, "", "", "", ""],
+        ...(report.initialChoiceDistribution ?? []).map((item) => ["Escolha inicial", item.optionLabel, item.cycles, item.optionIdentityAuthority, "", "", ""]),
+        ...(report.conversations ?? []).map((item) => ["Ciclo", item.protocol, item.contactPhone ?? "Indisponível", item.automationChoice?.optionLabel ?? "Indisponível", item.departmentChoice?.optionLabel ?? "Indisponível", participationLabel(item), formatDateTime(item.startedAt)]),
       ];
-      return exportReportRows("automacao-completa.csv", ["Seção", "Identificação", "Quantidade / contato", "Escolha / autoridade", "Participação comprovada", "Início"], rows, outputContext("Automação", report.conversations?.length ?? 0));
+      return exportReportRows("automacao-completa.csv", ["Seção", "Identificação", "Quantidade / contato", "Escolha operacional / autoridade", "Escolha de departamento", "Participação comprovada", "Início"], rows, outputContext("Automação", rows.length, { totalLabel: "linhas gerenciais", subtotals: [{ label: "ciclos", value: report.conversations?.length ?? 0 }, { label: "escolhas iniciais", value: report.initialChoiceDistribution?.length ?? 0 }] }));
     }
     if (activeTab === "sla") return exportReportRows("sla.csv", ["Indicador", "Valor"], [
       ["Aguardando primeira resposta", getSlaOperational(report).waitingFirstResponse], ["Em atendimento", getSlaOperational(report).inProgress],
       ["Aguardando cliente", getSlaOperational(report).waitingUser], ["Fechados", getSlaOperational(report).closed],
       ["Primeira resposta média", formatSeconds(report.avgFirstResponseTimeSec)], ["Resolução média", formatSeconds(report.avgResolutionTimeSec)],
       ["Pontos fora do SLA", report.slaBreaches],
-    ]);
-    if (activeTab === "agents") return exportReportRows("atendentes.csv", ["Seção", "Atendente", "Quantidade", "Tempo médio"], [
-      ...(report.agentMessageActivity ?? []).map((item) => ["Atividade humana", item.userName ?? userNameById.get(item.userId) ?? "Atendente sem nome", item.outboundMessages, ""]),
-      ...(report.assignedConversationsByAgent ?? report.byAgent).map((item) => ["Conversas atribuídas", userNameById.get(item.userId) ?? "Atendente sem nome", item.conversations, formatSeconds(item.avgResponseTimeSec)]),
-      ...(completedServiceReport?.byAgent ?? []).map((item) => ["Atendimentos concluídos", item.name, item.completedCount, ""]),
-    ], outputContext("Atendentes", (report.agentMessageActivity?.length ?? 0) + (report.assignedConversationsByAgent ?? report.byAgent).length + (completedServiceReport?.byAgent.length ?? 0)));
+    ], outputContext("SLA de atendimento", 7, { totalLabel: "indicadores" }));
+    if (activeTab === "agents") return exportReportRows("atendentes.csv", ["Seção", "Atendente / protocolo", "Setor / contato", "Quantidade / canal", "Tempo / fechamento"], [
+      ...(report.agentMessageActivity ?? []).map((item) => ["Atividade humana", item.userName ?? userNameById.get(item.userId) ?? "Atendente sem nome", "", item.outboundMessages, ""]),
+      ...(report.assignedConversationsByAgent ?? report.byAgent).map((item) => ["Conversas atribuídas", userNameById.get(item.userId) ?? "Atendente sem nome", "", item.conversations, formatSeconds(item.avgResponseTimeSec)]),
+      ...(completedServiceReport?.byAgent ?? []).map((item) => ["Atendimentos concluídos", item.name, "", item.completedCount, ""]),
+      ...(completedServiceReport?.byDepartmentAgent ?? []).map((item) => ["Concluídos por setor/atendente", item.agentName, item.departmentName, item.completedCount, ""]),
+      ...(report.conversations ?? []).filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId))).map((item) => ["Conversa atribuída — detalhe", item.protocol, item.contactPhone ?? "Indisponível", item.channelName, formatDateTime(item.startedAt)]),
+      ...(completedServiceReport?.details ?? []).map((item) => ["Atendimento concluído — detalhe", item.protocol, `${item.departmentName} / ${item.contactName ?? "Indisponível"}`, item.agentName, formatDateTime(item.closedAt)]),
+    ], outputContext("Atendentes", (report.agentMessageActivity?.length ?? 0) + (report.assignedConversationsByAgent ?? report.byAgent).length + (completedServiceReport?.byAgent.length ?? 0) + (completedServiceReport?.byDepartmentAgent.length ?? 0) + (report.conversations?.filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId))).length ?? 0) + (completedServiceReport?.details.length ?? 0), { totalLabel: "linhas gerenciais", subtotals: [{ label: "atendimentos concluídos", value: completedServiceReport?.totalCompleted ?? 0 }] }));
   };
 
   if (!session) {
@@ -1848,7 +1879,7 @@ export default function AppReportsPage() {
   const conversationAuthorityFiltersNotApplicable = Boolean(participantFilter || initialChoiceId) &&
     (activeTab === "sessions" || activeTab === "measurement");
   const completedServiceHistoryNote = completedServiceHistoryMessage(completedServiceReport);
-  const outputContext = (reportName: string, total: number, options?: { dataReference?: string; period?: string; limitations?: string[]; independent?: boolean }): ReportOutputContext => ({
+  const outputContext = (reportName: string, total: number, options?: { dataReference?: string; period?: string; limitations?: string[]; independent?: boolean; totalLabel?: string; subtotals?: Array<{ label: string; value: ReportOutputCell }> }): ReportOutputContext => ({
     organization: tenant?.name || "Organização autenticada",
     report: reportName,
     period: options?.period ?? periodLabel,
@@ -1864,6 +1895,8 @@ export default function AppReportsPage() {
     dataReference: options?.dataReference ?? (report?.dataAsOf ? formatDateTime(report.dataAsOf) : "Indisponível"),
     generatedAt: formatDateTime(new Date().toISOString()),
     total,
+    totalLabel: options?.totalLabel ?? "linhas",
+    subtotals: options?.subtotals,
     limitations: options?.limitations,
   });
   const activeOutputContext = outputContext(
@@ -1874,16 +1907,47 @@ export default function AppReportsPage() {
           : activeTab === "agents" ? (report?.conversations?.length ?? 0) + (completedServiceReport?.totalCompleted ?? 0)
             : report?.conversations?.length ?? 0,
     activeTab === "sessions"
-      ? { period: `${formatDateTime(sessionReport?.periodFrom)} a ${formatDateTime(sessionReport?.periodTo)}`, dataReference: `${formatDateTime(sessionReport?.periodFrom)} a ${formatDateTime(sessionReport?.periodTo)}`, independent: true, limitations: [SESSION_AUDIT_DISCLAIMER_COPY] }
+      ? { period: `${formatDateTime(sessionReport?.periodFrom)} a ${formatDateTime(sessionReport?.periodTo)}`, dataReference: `${formatDateTime(sessionReport?.periodFrom)} a ${formatDateTime(sessionReport?.periodTo)}`, independent: true, totalLabel: "sessões", limitations: [SESSION_AUDIT_DISCLAIMER_COPY] }
       : activeTab === "satisfaction"
-        ? { period: `${formatDateTime(satisfactionReport?.filters.from)} a ${formatDateTime(satisfactionReport?.filters.to)}`, dataReference: `${formatDateTime(satisfactionReport?.filters.from)} a ${formatDateTime(satisfactionReport?.filters.to)}` }
+        ? { period: `${formatDateTime(satisfactionReport?.filters.from)} a ${formatDateTime(satisfactionReport?.filters.to)}`, dataReference: `${formatDateTime(satisfactionReport?.filters.from)} a ${formatDateTime(satisfactionReport?.filters.to)}`, totalLabel: "respostas" }
         : activeTab === "measurement"
-          ? { period: `Competência ${billingMonth}`, dataReference: [receptiveSessionReport?.generatedAt, activeMessageReport?.generatedAt].filter(Boolean).map(formatDateTime).join(" / ") || "Indisponível", independent: true }
-          : undefined
+          ? { period: `Competência ${billingMonth}`, dataReference: [receptiveSessionReport?.generatedAt, activeMessageReport?.generatedAt].filter(Boolean).map(formatDateTime).join(" / ") || "Indisponível", independent: true, totalLabel: "linhas de evidência", subtotals: [{ label: "sessões receptivas", value: receptiveSessionReport?.rows.length ?? 0 }, { label: "campanhas/mensagens ativas", value: activeMessageReport?.rows.length ?? 0 }] }
+          : activeTab === "automation"
+            ? { totalLabel: "ciclos" }
+            : activeTab === "agents"
+              ? { totalLabel: "registros gerenciais" }
+              : activeTab === "conversations"
+                ? { totalLabel: "ciclos", subtotals: [{ label: "conversas", value: report?.totalConversations ?? 0 }] }
+                : activeTab === "sla"
+                  ? { totalLabel: "indicadores" }
+                  : { totalLabel: "conversas" }
   );
   const invokeWithOutputContext = <T,>(context: ReportOutputContext, callback: () => T) => {
     currentEventOutputContext = context;
     try { return callback(); } finally { currentEventOutputContext = undefined; }
+  };
+  const measurementAuthorityContext = (kind: "receptive" | "active") => {
+    const authority = kind === "receptive" ? receptiveSessionReport : activeMessageReport;
+    const title = kind === "receptive" ? "Sessões receptivas" : "Campanhas e mensagens ativas";
+    const total = authority?.rows.length ?? 0;
+    return outputContext(title, total, {
+      period: `Competência ${billingMonth}`,
+      dataReference: authority?.generatedAt ? formatDateTime(authority.generatedAt) : "Indisponível",
+      independent: true,
+      totalLabel: kind === "receptive" ? "sessões receptivas" : "linhas de campanha/template",
+      limitations: ["Equivalência contratual e preço somente quando comprovados pela autoridade de origem."],
+    });
+  };
+  const handleMeasurementPrint = (kind: "receptive" | "active") => {
+    const context = measurementAuthorityContext(kind);
+    if (kind === "receptive") {
+      return printReportRows("Sessões receptivas", `Competência ${billingMonth}`,
+        ["Início", "Fim", "Canal", "Contato"],
+        (receptiveSessionReport?.rows ?? []).map((item) => [formatDateTime(item.sessionStartedAt), formatDateTime(item.sessionEndsAt), item.channelName, item.maskedContact ?? "Anonimizado"]), context);
+    }
+    return printReportRows("Campanhas e mensagens ativas", `Competência ${billingMonth}`,
+      ["Campanha", "Template", "Categoria", "Processadas", "Entregues", "Evidências técnicas", "Valor contratual"],
+      (activeMessageReport?.rows ?? []).map((item) => [item.campaignName, item.template, item.category ?? "Não classificada", item.processed, item.delivered + item.read, item.billableDelivered, item.total ?? "Não configurado"]), context);
   };
   const handleActiveCsvExportWithContext = () => invokeWithOutputContext(activeOutputContext, handleActiveCsvExport);
 
@@ -2123,13 +2187,14 @@ export default function AppReportsPage() {
             <div className="flex flex-wrap gap-2">
               {activeTab === "measurement" ? (
                 <>
-                  <button type="button" onClick={() => handleMeasurementExport("receptive")} disabled={Boolean(measurementExporting)} className="rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-xs font-semibold hover:bg-re7-sky/20 disabled:opacity-50">CSV receptivo</button>
-                  <button type="button" onClick={() => handleMeasurementExport("active")} disabled={Boolean(measurementExporting)} className="rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-xs font-semibold hover:bg-re7-sky/20 disabled:opacity-50">CSV ativo</button>
+                  <button type="button" onClick={handleActiveCsvExportWithContext} disabled={!contextualOutputsValid || Boolean(measurementExporting)} className="rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-xs font-semibold hover:bg-re7-sky/20 disabled:opacity-50">CSV completo</button>
+                  <button type="button" onClick={() => invokeWithOutputContext(measurementAuthorityContext("receptive"), () => void handleMeasurementExport("receptive"))} disabled={measurementLoading || !receptiveSessionReport || Boolean(measurementExporting)} className="rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-xs font-semibold hover:bg-re7-sky/20 disabled:opacity-50">CSV receptivo</button>
+                  <button type="button" onClick={() => invokeWithOutputContext(measurementAuthorityContext("active"), () => void handleMeasurementExport("active"))} disabled={measurementLoading || !activeMessageReport || Boolean(measurementExporting)} className="rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-xs font-semibold hover:bg-re7-sky/20 disabled:opacity-50">CSV ativo</button>
                 </>
               ) : (
                 <button type="button" onClick={handleActiveCsvExportWithContext} disabled={!contextualOutputsValid || exporting || exportingSessions || exportingSatisfaction || Boolean(exportingCompletedServices)} className="rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-xs font-semibold hover:bg-re7-sky/20 disabled:opacity-50">Exportar CSV</button>
               )}
-              <button type="button" onClick={() => void handleGeneratePdf(activeTab)} disabled={!report || activeScopeLoading} className="rounded-md border border-emerald-300/30 bg-emerald-500/15 px-3 py-2 text-xs font-semibold hover:bg-emerald-500/25 disabled:opacity-50">Imprimir / Salvar PDF</button>
+              <button type="button" onClick={() => void handleGeneratePdf(activeTab)} disabled={!contextualOutputsValid} className="rounded-md border border-emerald-300/30 bg-emerald-500/15 px-3 py-2 text-xs font-semibold hover:bg-emerald-500/25 disabled:opacity-50">Imprimir / Salvar PDF</button>
             </div>
           </section>
         ) : null}
@@ -2162,7 +2227,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Atendimentos concluídos por dia"
               description="Cada atendimento concluído corresponde a um ciclo/protocolo encerrado, contabilizado no momento do fechamento."
-              actions={<SectionOutputActions onCsv={() => exportReportRows("atendimentos-concluidos-por-dia.csv", ["Dia", "Atendimentos concluídos"], (completedServiceReport?.daily ?? []).map((item) => [item.date, item.completedCount]))} onPrint={() => void printReportRows("Atendimentos concluídos por dia", periodLabel, ["Dia", "Atendimentos concluídos"], (completedServiceReport?.daily ?? []).map((item) => [item.date.split("-").reverse().join("/"), item.completedCount]))} />}
+              actions={<SectionOutputActions context={outputContext("Atendimentos concluídos por dia", completedServiceReport?.daily.length ?? 0, { totalLabel: "dias", subtotals: [{ label: "atendimentos concluídos", value: completedServiceReport?.totalCompleted ?? 0 }] })} onCsv={() => exportReportRows("atendimentos-concluidos-por-dia.csv", ["Dia", "Atendimentos concluídos"], (completedServiceReport?.daily ?? []).map((item) => [item.date, item.completedCount]))} onPrint={() => void printReportRows("Atendimentos concluídos por dia", periodLabel, ["Dia", "Atendimentos concluídos"], (completedServiceReport?.daily ?? []).map((item) => [item.date.split("-").reverse().join("/"), item.completedCount]))} />}
             >
               {completedServiceLoading ? <p className="px-4 pt-3 text-sm text-white/70">Carregando atendimentos concluídos...</p> : null}
               {completedServiceReport?.daily.length ? (
@@ -2203,7 +2268,7 @@ export default function AppReportsPage() {
               <KpiCard label="Setores" value={report?.byDepartment.length ?? 0} tone="neutral" />
             </section>
             <div className="grid gap-4 xl:grid-cols-2">
-              <ReportSection title="Por canal" description="Distribuição de conversas por canal no período." actions={<SectionOutputActions onCsv={() => exportReportRows("conversas-por-canal.csv", ["Canal", "Conversas"], (report?.byChannel ?? []).map((item) => [item.channelName, item.conversations]))} onPrint={() => void printReportRows("Conversas por canal", periodLabel, ["Canal", "Conversas"], (report?.byChannel ?? []).map((item) => [item.channelName, item.conversations]))} />}>
+              <ReportSection title="Por canal" description="Distribuição de conversas por canal no período." actions={<SectionOutputActions context={outputContext("Conversas por canal", report?.byChannel?.length ?? 0, { totalLabel: "canais", subtotals: [{ label: "conversas", value: (report?.byChannel ?? []).reduce((sum, item) => sum + item.conversations, 0) }] })} onCsv={() => exportReportRows("conversas-por-canal.csv", ["Canal", "Conversas"], (report?.byChannel ?? []).map((item) => [item.channelName, item.conversations]))} onPrint={() => void printReportRows("Conversas por canal", periodLabel, ["Canal", "Conversas"], (report?.byChannel ?? []).map((item) => [item.channelName, item.conversations]))} />}>
                 {report?.byChannel?.length ? (
                   <table className="w-full text-sm">
                     <thead className="bg-white/10 text-left">
@@ -2225,7 +2290,7 @@ export default function AppReportsPage() {
                   <EmptyState>Não há dados por canal no período selecionado.</EmptyState>
                 )}
               </ReportSection>
-              <ReportSection title="Por setor" description="Distribuição operacional por setor." actions={<SectionOutputActions onCsv={() => exportReportRows("conversas-por-setor.csv", ["Setor", "Conversas", "Tempo médio"], (report?.byDepartment ?? []).map((item) => [item.departmentName ?? "Sem setor / legado", item.conversations, formatSeconds(item.avgResponseTimeSec)]))} onPrint={() => void printReportRows("Conversas por setor", periodLabel, ["Setor", "Conversas", "Tempo médio"], (report?.byDepartment ?? []).map((item) => [item.departmentName ?? "Sem setor / legado", item.conversations, formatSeconds(item.avgResponseTimeSec)]))} />}>
+              <ReportSection title="Por setor" description="Distribuição operacional por setor." actions={<SectionOutputActions context={outputContext("Conversas por setor", report?.byDepartment.length ?? 0, { totalLabel: "setores", subtotals: [{ label: "conversas", value: (report?.byDepartment ?? []).reduce((sum, item) => sum + item.conversations, 0) }] })} onCsv={() => exportReportRows("conversas-por-setor.csv", ["Setor", "Conversas", "Tempo médio"], (report?.byDepartment ?? []).map((item) => [item.departmentName ?? "Sem setor / legado", item.conversations, formatSeconds(item.avgResponseTimeSec)]))} onPrint={() => void printReportRows("Conversas por setor", periodLabel, ["Setor", "Conversas", "Tempo médio"], (report?.byDepartment ?? []).map((item) => [item.departmentName ?? "Sem setor / legado", item.conversations, formatSeconds(item.avgResponseTimeSec)]))} />}>
                 {report?.byDepartment.length ? (
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[560px] text-sm">
@@ -2254,7 +2319,7 @@ export default function AppReportsPage() {
               <ReportSection
                 title="Atendimentos concluídos por setor"
                 description="Usa o setor registrado no fechamento do ciclo/protocolo."
-                actions={<SectionOutputActions onCsv={() => exportReportRows("atendimentos-concluidos-por-setor.csv", ["Setor", "Atendimentos concluídos"], (completedServiceReport?.byDepartment ?? []).map((item) => [item.name, item.completedCount]))} onPrint={() => void printReportRows("Atendimentos concluídos por setor", periodLabel, ["Setor", "Atendimentos concluídos"], (completedServiceReport?.byDepartment ?? []).map((item) => [item.name, item.completedCount]))} />}
+                actions={<SectionOutputActions context={outputContext("Atendimentos concluídos por setor", completedServiceReport?.byDepartment.length ?? 0, { totalLabel: "setores", subtotals: [{ label: "atendimentos concluídos", value: completedServiceReport?.totalCompleted ?? 0 }] })} onCsv={() => exportReportRows("atendimentos-concluidos-por-setor.csv", ["Setor", "Atendimentos concluídos"], (completedServiceReport?.byDepartment ?? []).map((item) => [item.name, item.completedCount]))} onPrint={() => void printReportRows("Atendimentos concluídos por setor", periodLabel, ["Setor", "Atendimentos concluídos"], (completedServiceReport?.byDepartment ?? []).map((item) => [item.name, item.completedCount]))} />}
               >
                 <CompletedServiceBucketTable
                   titleColumn="Setor"
@@ -2263,7 +2328,7 @@ export default function AppReportsPage() {
                 />
               </ReportSection>
             </div>
-            <ReportSection title="Protocolos" description="Detalhamento integral do recorte atual, sem truncamento silencioso." actions={<SectionOutputActions onCsv={handleExport} onPrint={() => void handleGeneratePdf("conversations")} />}>
+            <ReportSection title="Protocolos" description="Detalhamento integral do recorte atual, sem truncamento silencioso." actions={<SectionOutputActions context={outputContext("Protocolos", report?.conversations?.length ?? 0, { totalLabel: "ciclos", subtotals: [{ label: "conversas", value: report?.totalConversations ?? 0 }] })} onCsv={handleExport} onPrint={() => void handleGeneratePdf("conversations")} />}>
               <p className="px-4 pt-3 text-xs text-white/55">Total filtrado: {report?.totalCycles ?? report?.conversations?.length ?? 0} ciclos. Exibidos: {report?.conversations?.length ?? 0}.</p>
               {report?.conversations?.length ? (
                 <div className="overflow-x-auto">
@@ -2315,12 +2380,12 @@ export default function AppReportsPage() {
               <KpiCard label="Automação e humano comprovados" value={report?.participationEvidence?.bothProven ?? 0} tone="warn" />
               <KpiCard label="Evidência insuficiente" value={report?.participationEvidence?.neitherProven ?? 0} tone="neutral" />
             </section>
-            <ReportSection title="Escolhas iniciais comprovadas" description="Primeira escolha operacional explícita aceita em cada ciclo; identidades legadas permanecem declaradas como tal e não provam equivalência após renomeação." actions={<SectionOutputActions onCsv={() => exportReportRows("escolhas-iniciais.csv", ["Escolha histórica", "Autoridade da identidade", "Ciclos"], (report?.initialChoiceDistribution ?? []).map((item) => [item.optionLabel, item.optionIdentityAuthority === "explicit_stable_id" ? "ID estável" : item.optionIdentityAuthority === "legacy_definition" ? "Definição legada" : "Histórica não comprovada", item.cycles]))} onPrint={() => void printReportRows("Escolhas iniciais comprovadas", periodLabel, ["Escolha histórica", "Autoridade da identidade", "Ciclos"], (report?.initialChoiceDistribution ?? []).map((item) => [item.optionLabel, item.optionIdentityAuthority === "explicit_stable_id" ? "ID estável" : item.optionIdentityAuthority === "legacy_definition" ? "Definição legada" : "Histórica não comprovada", item.cycles]))} />}>
+            <ReportSection title="Escolhas iniciais comprovadas" description="Primeira escolha operacional explícita aceita em cada ciclo; identidades legadas permanecem declaradas como tal e não provam equivalência após renomeação." actions={<SectionOutputActions context={outputContext("Escolhas iniciais comprovadas", report?.initialChoiceDistribution?.length ?? 0, { totalLabel: "opções históricas", subtotals: [{ label: "ciclos representados", value: (report?.initialChoiceDistribution ?? []).reduce((sum, item) => sum + item.cycles, 0) }] })} onCsv={() => exportReportRows("escolhas-iniciais.csv", ["Escolha histórica", "Autoridade da identidade", "Ciclos"], (report?.initialChoiceDistribution ?? []).map((item) => [item.optionLabel, item.optionIdentityAuthority === "explicit_stable_id" ? "ID estável" : item.optionIdentityAuthority === "legacy_definition" ? "Definição legada" : "Histórica não comprovada", item.cycles]))} onPrint={() => void printReportRows("Escolhas iniciais comprovadas", periodLabel, ["Escolha histórica", "Autoridade da identidade", "Ciclos"], (report?.initialChoiceDistribution ?? []).map((item) => [item.optionLabel, item.optionIdentityAuthority === "explicit_stable_id" ? "ID estável" : item.optionIdentityAuthority === "legacy_definition" ? "Definição legada" : "Histórica não comprovada", item.cycles]))} />}>
               {report?.initialChoiceDistribution?.length ? (
                 <table className="w-full text-sm"><thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Escolha histórica</th><th className="px-3 py-2">Autoridade</th><th className="px-3 py-2 text-right">Ciclos</th></tr></thead><tbody>{report.initialChoiceDistribution.map((item) => <tr key={item.optionIdentity} className="border-t border-white/10"><td className="px-3 py-2">{item.optionLabel}</td><td className="px-3 py-2">{item.optionIdentityAuthority === "explicit_stable_id" ? "ID estável" : item.optionIdentityAuthority === "legacy_definition" ? "Definição legada" : "Histórica não comprovada"}</td><td className="px-3 py-2 text-right">{item.cycles}</td></tr>)}</tbody></table>
               ) : <EmptyState>Nenhuma escolha inicial prospectiva comprovada neste recorte.</EmptyState>}
             </ReportSection>
-            <ReportSection title="Ciclos e participação" description="Participação comprovada por ciclo; ausência de evento não é tratada como exclusividade." actions={<SectionOutputActions onCsv={() => { const rows = (report?.conversations ?? []).map((item) => [item.protocol, item.contactPhone ?? "Indisponível", item.automationChoice?.optionLabel ?? "Indisponível", item.departmentChoice?.optionLabel ?? "Indisponível", participationLabel(item), formatDateTime(item.startedAt)]); exportReportRows("automacao-ciclos.csv", ["Protocolo", "Contato", "Escolha operacional", "Escolha de departamento", "Participação comprovada", "Início"], rows, outputContext("Ciclos e participação", rows.length, { limitations: ["Ausência de evento não comprova exclusividade."] })); }} onPrint={() => { const rows = (report?.conversations ?? []).map((item) => [item.protocol, item.contactPhone ?? "Indisponível", item.automationChoice?.optionLabel ?? "Indisponível", item.departmentChoice?.optionLabel ?? "Indisponível", participationLabel(item), formatDateTime(item.startedAt)]); return printReportRows("Ciclos e participação", periodLabel, ["Protocolo", "Contato", "Escolha operacional", "Escolha de departamento", "Participação comprovada", "Início"], rows, outputContext("Ciclos e participação", rows.length, { limitations: ["Ausência de evento não comprova exclusividade."] })); }} />}>
+            <ReportSection title="Ciclos e participação" description="Participação comprovada por ciclo; ausência de evento não é tratada como exclusividade." actions={<SectionOutputActions onCsv={() => { const rows = (report?.conversations ?? []).map((item) => [item.protocol, item.contactPhone ?? "Indisponível", item.automationChoice?.optionLabel ?? "Indisponível", item.departmentChoice?.optionLabel ?? "Indisponível", participationLabel(item), formatDateTime(item.startedAt)]); exportReportRows("automacao-ciclos.csv", ["Protocolo", "Contato", "Escolha operacional", "Escolha de departamento", "Participação comprovada", "Início"], rows, outputContext("Ciclos e participação", rows.length, { totalLabel: "ciclos", subtotals: [{ label: "conversas", value: report?.totalConversations ?? 0 }], limitations: ["Ausência de evento não comprova exclusividade."] })); }} onPrint={() => { const rows = (report?.conversations ?? []).map((item) => [item.protocol, item.contactPhone ?? "Indisponível", item.automationChoice?.optionLabel ?? "Indisponível", item.departmentChoice?.optionLabel ?? "Indisponível", participationLabel(item), formatDateTime(item.startedAt)]); return printReportRows("Ciclos e participação", periodLabel, ["Protocolo", "Contato", "Escolha operacional", "Escolha de departamento", "Participação comprovada", "Início"], rows, outputContext("Ciclos e participação", rows.length, { totalLabel: "ciclos", subtotals: [{ label: "conversas", value: report?.totalConversations ?? 0 }], limitations: ["Ausência de evento não comprova exclusividade."] })); }} />}>
               <p className="px-4 pt-3 text-xs text-white/55">Total filtrado: {report?.totalCycles ?? 0} ciclos. Exibidos: {report?.conversations?.length ?? 0}.</p>
               {report?.conversations?.length ? <div className="overflow-x-auto"><table className="w-full min-w-[980px] text-sm"><thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Protocolo</th><th className="px-3 py-2">Contato comprovado</th><th className="px-3 py-2">Escolha operacional</th><th className="px-3 py-2">Escolha de departamento</th><th className="px-3 py-2">Participação</th><th className="px-3 py-2">Início</th></tr></thead><tbody>{report.conversations.map((item) => <tr key={`automation:${item.conversationId}:${item.cycleId ?? item.startedAt}`} className="border-t border-white/10"><td className="px-3 py-2 font-mono text-xs">{item.protocol}</td><td className="px-3 py-2">{item.contactPhone ?? "Indisponível"}</td><td className="px-3 py-2">{item.automationChoice?.optionLabel ?? "Indisponível"}</td><td className="px-3 py-2">{item.departmentChoice?.optionLabel ?? "Indisponível"}</td><td className="px-3 py-2">{participationLabel(item)}</td><td className="px-3 py-2">{formatDateTime(item.startedAt)}</td></tr>)}</tbody></table></div> : <EmptyState>Nenhum ciclo no recorte.</EmptyState>}
             </ReportSection>
@@ -2354,7 +2419,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Atividade dos atendentes"
               description="Mensagens enviadas por atendente. Considera apenas mensagens humanas com autoria persistida no envio."
-              actions={<SectionOutputActions onCsv={() => exportReportRows("atividade-dos-atendentes.csv", ["Atendente", "Mensagens enviadas"], (report?.agentMessageActivity ?? []).map((item) => [formatUserDisplayName(item.userName, userNameById.get(item.userId) ?? "-"), item.outboundMessages]))} onPrint={() => void printReportRows("Atividade dos atendentes", periodLabel, ["Atendente", "Mensagens enviadas"], (report?.agentMessageActivity ?? []).map((item) => [formatUserDisplayName(item.userName, userNameById.get(item.userId) ?? "-"), item.outboundMessages]))} />}
+              actions={<SectionOutputActions context={outputContext("Atividade dos atendentes", report?.agentMessageActivity?.length ?? 0, { totalLabel: "atendentes", subtotals: [{ label: "mensagens enviadas", value: report?.agentMessageActivity?.reduce((sum, item) => sum + item.outboundMessages, 0) ?? 0 }] })} onCsv={() => exportReportRows("atividade-dos-atendentes.csv", ["Atendente", "Mensagens enviadas"], (report?.agentMessageActivity ?? []).map((item) => [formatUserDisplayName(item.userName, userNameById.get(item.userId) ?? "-"), item.outboundMessages]))} onPrint={() => void printReportRows("Atividade dos atendentes", periodLabel, ["Atendente", "Mensagens enviadas"], (report?.agentMessageActivity ?? []).map((item) => [formatUserDisplayName(item.userName, userNameById.get(item.userId) ?? "-"), item.outboundMessages]))} />}
             >
               {report?.agentMessageActivity?.length ? (
                 <div className="overflow-x-auto">
@@ -2385,7 +2450,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Conversas atribuídas por atendente"
               description="Reflete a distribuição operacional de conversas, não a quantidade de mensagens enviadas."
-              actions={<SectionOutputActions onCsv={() => exportReportRows("conversas-atribuidas-por-atendente.csv", ["Atendente", "Conversas", "Tempo médio"], assignedConversations.map((item) => [userNameById.get(item.userId) ?? "Atendente sem nome", item.conversations, formatSeconds(item.avgResponseTimeSec)]))} onPrint={() => void printReportRows("Conversas atribuídas por atendente", periodLabel, ["Atendente", "Conversas", "Tempo médio"], assignedConversations.map((item) => [userNameById.get(item.userId) ?? "Atendente sem nome", item.conversations, formatSeconds(item.avgResponseTimeSec)]))} />}
+              actions={<SectionOutputActions context={outputContext("Conversas atribuídas por atendente", assignedConversations.length, { totalLabel: "atendentes", subtotals: [{ label: "conversas atribuídas", value: assignedConversations.reduce((sum, item) => sum + item.conversations, 0) }] })} onCsv={() => exportReportRows("conversas-atribuidas-por-atendente.csv", ["Atendente", "Conversas", "Tempo médio"], assignedConversations.map((item) => [userNameById.get(item.userId) ?? "Atendente sem nome", item.conversations, formatSeconds(item.avgResponseTimeSec)]))} onPrint={() => void printReportRows("Conversas atribuídas por atendente", periodLabel, ["Atendente", "Conversas", "Tempo médio"], assignedConversations.map((item) => [userNameById.get(item.userId) ?? "Atendente sem nome", item.conversations, formatSeconds(item.avgResponseTimeSec)]))} />}
             >
               {assignedConversations.length ? (
                 <div className="overflow-x-auto">
@@ -2415,7 +2480,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Atendimentos concluídos por atendente"
               description="Cada atendimento concluído corresponde a um ciclo/protocolo encerrado, contabilizado no momento do fechamento."
-              actions={<SectionOutputActions onCsv={() => void handleExportCompletedServices("by-agent")} onPrint={() => void printReportRows("Atendimentos concluídos por atendente", periodLabel, ["Atendente", "Atendimentos concluídos"], (completedServiceReport?.byAgent ?? []).map((item) => [item.name, item.completedCount]))} />}
+              actions={<SectionOutputActions context={outputContext("Atendimentos concluídos por atendente", completedServiceReport?.byAgent.length ?? 0, { totalLabel: "atendentes", subtotals: [{ label: "atendimentos concluídos", value: completedServiceReport?.totalCompleted ?? 0 }] })} onCsv={() => void handleExportCompletedServices("by-agent")} onPrint={() => void printReportRows("Atendimentos concluídos por atendente", periodLabel, ["Atendente", "Atendimentos concluídos"], (completedServiceReport?.byAgent ?? []).map((item) => [item.name, item.completedCount]))} />}
             >
               <CompletedServiceBucketTable
                 titleColumn="Atendente"
@@ -2426,7 +2491,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Conversas atribuídas — detalhamento"
               description="Protocolos e contatos vinculados aos atendentes no recorte atual; contatos sem identidade telefônica comprovada permanecem indisponíveis."
-              actions={<SectionOutputActions onCsv={() => exportReportRows("conversas-atribuidas-detalhe.csv", ["Protocolo", "Contato", "Atendentes", "Canal", "Início"], (report?.conversations ?? []).filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId))).map((item) => [item.protocol, item.contactPhone ?? "Indisponível", item.assignedUserIds.map((id) => userNameById.get(id) ?? "Usuário removido").join(", "), item.channelName, formatDateTime(item.startedAt)]))} onPrint={() => void printReportRows("Conversas atribuídas — detalhamento", periodLabel, ["Protocolo", "Contato", "Atendentes", "Canal", "Início"], (report?.conversations ?? []).filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId))).map((item) => [item.protocol, item.contactPhone ?? "Indisponível", item.assignedUserIds.map((id) => userNameById.get(id) ?? "Usuário removido").join(", "), item.channelName, formatDateTime(item.startedAt)]))} />}
+              actions={<SectionOutputActions context={outputContext("Conversas atribuídas — detalhamento", (report?.conversations ?? []).filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId))).length, { totalLabel: "ciclos atribuídos" })} onCsv={() => exportReportRows("conversas-atribuidas-detalhe.csv", ["Protocolo", "Contato", "Atendentes", "Canal", "Início"], (report?.conversations ?? []).filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId))).map((item) => [item.protocol, item.contactPhone ?? "Indisponível", item.assignedUserIds.map((id) => userNameById.get(id) ?? "Usuário removido").join(", "), item.channelName, formatDateTime(item.startedAt)]))} onPrint={() => void printReportRows("Conversas atribuídas — detalhamento", periodLabel, ["Protocolo", "Contato", "Atendentes", "Canal", "Início"], (report?.conversations ?? []).filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId))).map((item) => [item.protocol, item.contactPhone ?? "Indisponível", item.assignedUserIds.map((id) => userNameById.get(id) ?? "Usuário removido").join(", "), item.channelName, formatDateTime(item.startedAt)]))} />}
             >
               {report?.conversations?.some((item) => item.assignedUserIds.length > 0) ? (
                 <div className="overflow-x-auto">
@@ -2450,7 +2515,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Atendimentos concluídos por setor e atendente"
               description="Usa setor e atendente registrados no snapshot de fechamento; mudanças posteriores da conversa não alteram esta leitura."
-              actions={<SectionOutputActions onCsv={() => void handleExportCompletedServices("department-agent")} onPrint={() => void printReportRows("Atendimentos concluídos por setor e atendente", periodLabel, ["Setor", "Atendente", "Atendimentos concluídos"], (completedServiceReport?.byDepartmentAgent ?? []).map((item) => [item.departmentName, item.agentName, item.completedCount]))} />}
+              actions={<SectionOutputActions context={outputContext("Atendimentos concluídos por setor e atendente", completedServiceReport?.byDepartmentAgent.length ?? 0, { totalLabel: "combinações setor/atendente", subtotals: [{ label: "atendimentos concluídos", value: completedServiceReport?.totalCompleted ?? 0 }] })} onCsv={() => void handleExportCompletedServices("department-agent")} onPrint={() => void printReportRows("Atendimentos concluídos por setor e atendente", periodLabel, ["Setor", "Atendente", "Atendimentos concluídos"], (completedServiceReport?.byDepartmentAgent ?? []).map((item) => [item.departmentName, item.agentName, item.completedCount]))} />}
             >
               {completedServiceReport?.byDepartmentAgent.length ? (
                 <div className="overflow-x-auto">
@@ -2483,7 +2548,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Detalhamento dos atendimentos concluídos"
               description="Identidade do contato somente quando comprovada e ativa; anonimizações e dados históricos ausentes permanecem indisponíveis."
-              actions={<SectionOutputActions onCsv={() => void handleExportCompletedServices("detail")} onPrint={() => void handleGeneratePdf("completed")} />}
+              actions={<SectionOutputActions context={outputContext("Detalhamento dos atendimentos concluídos", completedServiceReport?.details.length ?? 0, { totalLabel: "atendimentos concluídos" })} onCsv={() => void handleExportCompletedServices("detail")} onPrint={() => void handleGeneratePdf("completed")} />}
             >
               {completedServiceReport?.details.length ? (
                 <div className="overflow-x-auto">
@@ -2523,7 +2588,7 @@ export default function AppReportsPage() {
                 {exportingSatisfaction ? "Exportando..." : "Exportar CSV"}
               </button>
             </div>
-            <ReportSection title="Distribuição" description="Percentuais calculados sobre as respostas recebidas." actions={<SectionOutputActions onCsv={() => exportReportRows("satisfacao-distribuicao.csv", ["Nota", "Classificação", "Respostas", "Percentual"], SATISFACTION_SCORE_LABELS.map((item) => { const count = satisfactionReport?.summary.distribution[String(item.score)] ?? 0; const total = satisfactionReport?.summary.responded ?? 0; return [item.score, item.label, count, formatPercent(total ? count / total : 0)]; }))} onPrint={() => void printReportRows("Distribuição de satisfação", periodLabel, ["Nota", "Classificação", "Respostas", "Percentual"], SATISFACTION_SCORE_LABELS.map((item) => { const count = satisfactionReport?.summary.distribution[String(item.score)] ?? 0; const total = satisfactionReport?.summary.responded ?? 0; return [item.score, item.label, count, formatPercent(total ? count / total : 0)]; }))} />}>
+            <ReportSection title="Distribuição" description="Percentuais calculados sobre as respostas recebidas." actions={<SectionOutputActions context={outputContext("Distribuição de satisfação", SATISFACTION_SCORE_LABELS.length, { totalLabel: "faixas de nota", subtotals: [{ label: "respostas", value: satisfactionReport?.summary.responded ?? 0 }] })} onCsv={() => exportReportRows("satisfacao-distribuicao.csv", ["Nota", "Classificação", "Respostas", "Percentual"], SATISFACTION_SCORE_LABELS.map((item) => { const count = satisfactionReport?.summary.distribution[String(item.score)] ?? 0; const total = satisfactionReport?.summary.responded ?? 0; return [item.score, item.label, count, formatPercent(total ? count / total : 0)]; }))} onPrint={() => void printReportRows("Distribuição de satisfação", periodLabel, ["Nota", "Classificação", "Respostas", "Percentual"], SATISFACTION_SCORE_LABELS.map((item) => { const count = satisfactionReport?.summary.distribution[String(item.score)] ?? 0; const total = satisfactionReport?.summary.responded ?? 0; return [item.score, item.label, count, formatPercent(total ? count / total : 0)]; }))} />}>
               {satisfactionLoading ? <p className="px-4 pt-3 text-sm text-white/70">Carregando satisfação...</p> : null}
               {(satisfactionReport?.summary.responded ?? 0) > 0 ? (
                 <div className="grid gap-2 p-4">
@@ -2556,7 +2621,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Satisfação por atendente"
               description="Usa o atendente registrado na pesquisa enviada; transferências posteriores não alteram a atribuição histórica."
-              actions={<SectionOutputActions onCsv={() => exportReportRows("satisfacao-por-atendente.csv", ["Atendente", "Enviadas", "Respostas", "Taxa", "Média"], (satisfactionReport?.summary.byAgent ?? []).map((item) => [item.name ?? "Atendente sem nome", item.sent, item.responded, formatPercent(item.responseRate), formatScore(item.averageScore)]))} onPrint={() => void printReportRows("Satisfação por atendente", periodLabel, ["Atendente", "Enviadas", "Respostas", "Taxa", "Média"], (satisfactionReport?.summary.byAgent ?? []).map((item) => [item.name ?? "Atendente sem nome", item.sent, item.responded, formatPercent(item.responseRate), formatScore(item.averageScore)]))} />}
+              actions={<SectionOutputActions context={outputContext("Satisfação por atendente", satisfactionReport?.summary.byAgent.length ?? 0, { totalLabel: "atendentes", subtotals: [{ label: "respostas", value: satisfactionReport?.summary.responded ?? 0 }] })} onCsv={() => exportReportRows("satisfacao-por-atendente.csv", ["Atendente", "Enviadas", "Respostas", "Taxa", "Média"], (satisfactionReport?.summary.byAgent ?? []).map((item) => [item.name ?? "Atendente sem nome", item.sent, item.responded, formatPercent(item.responseRate), formatScore(item.averageScore)]))} onPrint={() => void printReportRows("Satisfação por atendente", periodLabel, ["Atendente", "Enviadas", "Respostas", "Taxa", "Média"], (satisfactionReport?.summary.byAgent ?? []).map((item) => [item.name ?? "Atendente sem nome", item.sent, item.responded, formatPercent(item.responseRate), formatScore(item.averageScore)]))} />}
             >
               <SatisfactionAggregateTable
                 titleColumn="Atendente"
@@ -2568,7 +2633,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Satisfação por setor"
               description="Usa o setor registrado na pesquisa enviada; mudanças posteriores da conversa não alteram a atribuição histórica."
-              actions={<SectionOutputActions onCsv={() => exportReportRows("satisfacao-por-setor.csv", ["Setor", "Enviadas", "Respostas", "Taxa", "Média"], (satisfactionReport?.summary.byDepartment ?? []).map((item) => [item.name ?? "Setor sem nome", item.sent, item.responded, formatPercent(item.responseRate), formatScore(item.averageScore)]))} onPrint={() => void printReportRows("Satisfação por setor", periodLabel, ["Setor", "Enviadas", "Respostas", "Taxa", "Média"], (satisfactionReport?.summary.byDepartment ?? []).map((item) => [item.name ?? "Setor sem nome", item.sent, item.responded, formatPercent(item.responseRate), formatScore(item.averageScore)]))} />}
+              actions={<SectionOutputActions context={outputContext("Satisfação por setor", satisfactionReport?.summary.byDepartment.length ?? 0, { totalLabel: "setores", subtotals: [{ label: "respostas", value: satisfactionReport?.summary.responded ?? 0 }] })} onCsv={() => exportReportRows("satisfacao-por-setor.csv", ["Setor", "Enviadas", "Respostas", "Taxa", "Média"], (satisfactionReport?.summary.byDepartment ?? []).map((item) => [item.name ?? "Setor sem nome", item.sent, item.responded, formatPercent(item.responseRate), formatScore(item.averageScore)]))} onPrint={() => void printReportRows("Satisfação por setor", periodLabel, ["Setor", "Enviadas", "Respostas", "Taxa", "Média"], (satisfactionReport?.summary.byDepartment ?? []).map((item) => [item.name ?? "Setor sem nome", item.sent, item.responded, formatPercent(item.responseRate), formatScore(item.averageScore)]))} />}
             >
               <SatisfactionAggregateTable
                 titleColumn="Setor"
@@ -2577,7 +2642,7 @@ export default function AppReportsPage() {
                 fallbackName="Setor sem nome"
               />
             </ReportSection>
-            <ReportSection title="Respostas" description="Tabela analítica das avaliações recebidas." actions={<SectionOutputActions onCsv={handleExportSatisfaction} onPrint={() => void handleGeneratePdf("satisfaction")} />}>
+            <ReportSection title="Respostas" description="Tabela analítica das avaliações recebidas." actions={<SectionOutputActions context={outputContext("Respostas de satisfação", satisfactionReport?.total ?? 0, { totalLabel: "respostas", dataReference: `${formatDateTime(satisfactionReport?.filters.from)} a ${formatDateTime(satisfactionReport?.filters.to)}` })} onCsv={handleExportSatisfaction} onPrint={() => void handleGeneratePdf("satisfaction")} />}>
               <div className="overflow-x-auto">
                 {satisfactionReport?.rows.length ? (
                   <table className="w-full min-w-[920px] text-sm">
@@ -2645,7 +2710,7 @@ export default function AppReportsPage() {
           <ReportSection
             title="Acessos/Sessões"
             description={SESSION_AUDIT_DISCLAIMER_COPY}
-            actions={<SectionOutputActions onCsv={handleExportSessions} onPrint={() => void handleGeneratePdf("sessions")} />}
+            actions={<SectionOutputActions context={outputContext("Acessos/Sessões", sessionReport?.total ?? 0, { totalLabel: "sessões", period: `${formatDateTime(sessionReport?.periodFrom)} a ${formatDateTime(sessionReport?.periodTo)}`, dataReference: `${formatDateTime(sessionReport?.periodFrom)} a ${formatDateTime(sessionReport?.periodTo)}`, independent: true, limitations: [SESSION_AUDIT_DISCLAIMER_COPY] })} onCsv={handleExportSessions} onPrint={() => void handleGeneratePdf("sessions")} />}
           >
             <div className="border-b border-white/10 px-4 py-3">
               <div className="rounded-lg border border-sky-300/25 bg-sky-500/10 p-3 text-sm text-sky-50">
@@ -2847,18 +2912,28 @@ export default function AppReportsPage() {
                 <section key={item.kind} className="report-section rounded-xl border border-white/10 bg-white/5 p-4">
                   <h2 className="text-sm font-semibold">{item.title}</h2>
                   <p className="mt-2 text-xs leading-relaxed text-white/60">{item.detail}</p>
-                  <button
-                    type="button"
-                    onClick={() => invokeWithOutputContext(outputContext(item.title, item.report?.rows.length ?? 0, { period: `Competência ${billingMonth}`, dataReference: item.report?.generatedAt ? formatDateTime(item.report.generatedAt) : "Indisponível", independent: true }), () => void handleMeasurementExport(item.kind))}
-                    disabled={!item.report || Boolean(measurementExporting)}
-                    className="mt-4 w-full rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-sm text-white hover:bg-re7-sky/20 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {measurementExporting === item.kind ? "Exportando..." : "Exportar CSV"}
-                  </button>
+                  <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => invokeWithOutputContext(measurementAuthorityContext(item.kind), () => void handleMeasurementExport(item.kind))}
+                      disabled={measurementLoading || !item.report || Boolean(measurementExporting)}
+                      className="w-full rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-sm text-white hover:bg-re7-sky/20 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {measurementExporting === item.kind ? "Exportando..." : "Exportar CSV"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleMeasurementPrint(item.kind)}
+                      disabled={measurementLoading || !item.report}
+                      className="w-full rounded-md border border-emerald-300/30 bg-emerald-500/15 px-3 py-2 text-sm text-white hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Imprimir / Salvar PDF
+                    </button>
+                  </div>
                 </section>
               ))}
             </div>
-            <ReportSection title="Campanhas e mensagens ativas" description="Detalhamento pelas autoridades de campanha e entrega, sem expor identificadores ou custos internos de provedor." actions={<SectionOutputActions onCsv={() => void handleMeasurementExport("active")} onPrint={() => void printReportRows("Campanhas e mensagens ativas", `Competência ${billingMonth}`, ["Campanha", "Template", "Categoria", "Processadas", "Entregues", "Evidências técnicas", "Valor contratual"], (activeMessageReport?.rows ?? []).map((item) => [item.campaignName, item.template, item.category ?? "Não classificada", item.processed, item.delivered + item.read, item.billableDelivered, item.total ?? "Não configurado"]))} />}>
+            <ReportSection title="Campanhas e mensagens ativas" description="Detalhamento pelas autoridades de campanha e entrega, sem expor identificadores ou custos internos de provedor." actions={<SectionOutputActions context={measurementAuthorityContext("active")} disabled={measurementLoading || !activeMessageReport} onCsv={() => void handleMeasurementExport("active")} onPrint={() => void handleMeasurementPrint("active")} />}>
               {activeMessageReport?.rows.length ? (
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[900px] text-sm">
@@ -2885,8 +2960,8 @@ export default function AppReportsPage() {
               </p>
               <button
                 type="button"
-                onClick={handleExport}
-                disabled={exporting}
+                onClick={() => invokeWithOutputContext(outputContext("Protocolos", report?.conversations?.length ?? 0, { totalLabel: "ciclos", subtotals: [{ label: "conversas", value: report?.totalConversations ?? 0 }] }), handleExport)}
+                disabled={loading || !report || exporting}
                 className="mt-4 w-full rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-sm text-white hover:bg-re7-sky/20 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {exporting ? "Exportando..." : "Exportar CSV de conversas"}
@@ -2899,8 +2974,8 @@ export default function AppReportsPage() {
               </p>
               <button
                 type="button"
-                onClick={handleExportSessions}
-                disabled={exportingSessions}
+                onClick={() => invokeWithOutputContext(outputContext("Acessos/Sessões", sessionReport?.total ?? 0, { totalLabel: "sessões", period: `${formatDateTime(sessionReport?.periodFrom)} a ${formatDateTime(sessionReport?.periodTo)}`, dataReference: `${formatDateTime(sessionReport?.periodFrom)} a ${formatDateTime(sessionReport?.periodTo)}`, independent: true, limitations: [SESSION_AUDIT_DISCLAIMER_COPY] }), handleExportSessions)}
+                disabled={sessionsLoading || !sessionReport || exportingSessions}
                 className="mt-4 w-full rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-sm text-white hover:bg-re7-sky/20 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {exportingSessions ? "Exportando..." : "Exportar CSV de sessões"}
@@ -2914,24 +2989,24 @@ export default function AppReportsPage() {
               <div className="mt-4 grid gap-2">
                 <button
                   type="button"
-                  onClick={() => handleExportCompletedServices("by-agent")}
-                  disabled={Boolean(exportingCompletedServices)}
+                  onClick={() => invokeWithOutputContext(outputContext("Atendimentos concluídos por atendente", completedServiceReport?.byAgent.length ?? 0, { totalLabel: "atendentes", subtotals: [{ label: "atendimentos concluídos", value: completedServiceReport?.totalCompleted ?? 0 }] }), () => void handleExportCompletedServices("by-agent"))}
+                  disabled={completedServiceLoading || !completedServiceReport || Boolean(exportingCompletedServices)}
                   className="w-full rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-sm text-white hover:bg-re7-sky/20 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {exportingCompletedServices === "by-agent" ? "Exportando..." : "Exportar por atendente"}
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleExportCompletedServices("department-agent")}
-                  disabled={Boolean(exportingCompletedServices)}
+                  onClick={() => invokeWithOutputContext(outputContext("Atendimentos concluídos por setor e atendente", completedServiceReport?.byDepartmentAgent.length ?? 0, { totalLabel: "combinações setor/atendente", subtotals: [{ label: "atendimentos concluídos", value: completedServiceReport?.totalCompleted ?? 0 }] }), () => void handleExportCompletedServices("department-agent"))}
+                  disabled={completedServiceLoading || !completedServiceReport || Boolean(exportingCompletedServices)}
                   className="w-full rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-sm text-white hover:bg-re7-sky/20 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {exportingCompletedServices === "department-agent" ? "Exportando..." : "Exportar setor e atendente"}
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleExportCompletedServices("detail")}
-                  disabled={Boolean(exportingCompletedServices)}
+                  onClick={() => invokeWithOutputContext(outputContext("Detalhamento dos atendimentos concluídos", completedServiceReport?.details.length ?? 0, { totalLabel: "atendimentos concluídos" }), () => void handleExportCompletedServices("detail"))}
+                  disabled={completedServiceLoading || !completedServiceReport || Boolean(exportingCompletedServices)}
                   className="w-full rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-sm text-white hover:bg-re7-sky/20 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {exportingCompletedServices === "detail" ? "Exportando..." : "Exportar detalhado por atendimento"}
@@ -2946,7 +3021,7 @@ export default function AppReportsPage() {
               <button
                 type="button"
                 onClick={() => void handleGeneratePdf("consolidated")}
-                disabled={!report || loading}
+                disabled={!report || loading || satisfactionLoading || sessionsLoading || completedServiceLoading || measurementLoading}
                 className="mt-4 w-full rounded-md border border-emerald-300/30 bg-emerald-500/15 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 Imprimir / Salvar PDF

@@ -41,6 +41,12 @@ test("report tabs and second-level results expose CSV and native print parity", 
   assert.ok(pageSource.includes('["Atendimentos concluídos", item.name'));
   assert.ok(pageSource.includes("receptiveMeasurementRows"));
   assert.ok(pageSource.includes("activeMeasurementRows"));
+  assert.ok(pageSource.includes(">CSV completo</button>"));
+  assert.ok(pageSource.includes("measurementAuthorityContext"));
+  assert.ok(pageSource.includes("handleMeasurementPrint"));
+  assert.ok(pageSource.includes("completedDailyRows"));
+  assert.ok(pageSource.includes("completedByDepartmentAgentRows"));
+  assert.ok(pageSource.includes("Escolha de departamento"));
 });
 
 test("report outputs bind authority, managerial context and conservative participation labels", () => {
@@ -48,6 +54,8 @@ test("report outputs bind authority, managerial context and conservative partici
   assert.ok(pageSource.includes("contextualOutputsValid"));
   assert.ok(pageSource.includes("activeScopeValid"));
   assert.ok(pageSource.includes("Referência dos dados"));
+  assert.ok(pageSource.includes("Total — ${context.totalLabel}"));
+  assert.ok(pageSource.includes("Subtotal — ${item.label}"));
   assert.ok(pageSource.includes("Filtros aplicados"));
   assert.ok(pageSource.includes("Filtros de conversa não aplicáveis"));
   assert.ok(pageSource.includes("Automação comprovada; exclusividade indeterminada"));
