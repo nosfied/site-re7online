@@ -3,14 +3,17 @@
 Data de corte: 03/12/2026 (Fortaleza).
 
 Estado: `RELEASE_ACTIVE_3_OF_3 / OPERATIONAL_ACCEPTANCE_MATERIALIZED /
-REPORTING_ACCEPTANCE_PARTIAL / DEPLOYED_RETENTION_INCOMPLETE / SAVECOUNT_1 /
+REPORTING_ACCEPTANCE_PARTIAL / ADMINISTRATIVE_RETENTION_CLOSED / SAVECOUNT_1 /
 MARKER_DEPLOYED / LOCK_ABSENT / PRODUCTION_PRESERVED`.
 
 Em 04/12/2026, a continuação V3 ordinal 02 foi consumida exatamente uma vez e
 encerrou o finalize: journal `303822bf…228b`, dump `8ba6bd7d…152`, marker
 `fa73c4f9…635`, retirement zero-action receipt/review `d6486e10…8914` /
-`aa41ef95…173d` e lock ausente. A retenção incompleta é exclusivamente a dívida
-do builder externo. O aceite funcional parcial e seu backlog não foram ampliados.
+`aa41ef95…173d` e lock ausente. O journal produtivo histórico permanece
+`DEPLOYED_RETENTION_INCOMPLETE`, sem reescrita. Em 04/12/2026, a closure
+administrativa complementar quitou a dívida externa: builder e dois control planes
+terminaram `SANITIZED/CLOSURE_RECORDED`, com custódias preservadas. O aceite
+funcional parcial e seu backlog não foram ampliados.
 
 Este registro consolida a rodada documental e funcional dos PRs #476–#479, a
 geração bloqueada `195d4157` e sua sucessora `95fd82b9`. Ele não autoriza build,
@@ -229,13 +232,22 @@ driver sucessor e driver original consumido mantêm autoridades distintas.
   `124ed2ad…ed72` presente, marker ausente e retirement não executado. CRA-PR,
   SECULT-PE, Demo e Syer reconectaram naturalmente; o laboratório
   histórico permaneceu `QR_REQUIRED`.
-- closure produtiva concluída e retenção administrativa preparada: builder 95FD
-  `EXPORTED/AUTHORITY_EXPORTED`, contrato `38d2f7e1…6e90`, lifecycle
-  `271eb573…fe3`, export receipt `9b536ac0…47d5`, 3.394.093.056 bytes e 92.186
-  entradas; control plane `95fd82b9ad28` preservado como dependência do driver
-  consumido; control plane sucessor `f78f5bc4201e` preservado como evidência;
-  retirement VPS zero-action concluído; #481 integrado e resíduos Git encerrados,
-  PR #480 ainda ativo.
+- closure produtiva concluída e retenção administrativa quitada: helper V4
+  `49c5f6f0…dd74`, instalação `14dc951b…ac8a`, sucessão `6f262d3b…6b09` e
+  intent `55312545…65ea`; builder 95FD `SANITIZED/CLOSURE_RECORDED`, terminal
+  receipt `029d5042…a182`, journal `00d56d6b…5c4a`, lifecycle
+  `660d6190…687`, dois comandos concluídos, 3.394.101.248 bytes e 92.186
+  inodes recuperados, raiz e registro Git ausentes; custódia e export receipt
+  `9b536ac0…47d5` preservados;
+- control plane original `95fd82b9ad28` encerrado com operation/terminal receipts
+  `e2189eaa…7d1c` / `78e66a92…beac` e lifecycle terminal `95346f26…e0d6`;
+  control plane sucessor `f78f5bc4201e` encerrado com operation/terminal
+  receipts `c452cd69…4ce0` / `fa4038c6…841b` e lifecycle terminal
+  `5eff9183…002f`; controles privados copiados e driver consumido preservado;
+- worktrees exclusivas do #480 removidas sem força e branch
+  `docs/reports-round-retrospective-20261203` removida localmente por CAS e
+  remotamente por lease explícito no SHA `0e3617c0…bb33`; retirement VPS
+  zero-action e journal produtivo histórico permaneceram inalterados.
   A geração 195D permanece `EXPORTED/INSTALLED_INACTIVE_PROTECTED` e não herda
   elegibilidade da 95FD.
 
@@ -279,21 +291,10 @@ continuam sendo as autoridades byte-exatas. A autorização de retirement tem
 
 ## Próxima fronteira
 
-O primeiro `prepare` canônico do builder 95FD revelou antes de qualquer efeito a
-incompatibilidade `DURABLE_DISPOSABLE_CONTRACT`: o lifecycle/contrato são V2,
-mas o helper V3 instalado aceita apenas V1 e o próprio lifecycle fixa helper,
-instalador e executor. A autenticação sudo não resolveria essa composição. O
-PR #480 corrige conjuntamente helper, instalador, lifecycle e sucessão do
-executor, preservando bytes e autoridades 95FD. A prova terminal V2 é isolada;
-não instalou sucessor nem publicou intent na máquina real.
-
-Ativação, acceptance e finalize estão concluídos. A autoridade V3/request ordinal
-02 foi consumida exatamente uma vez e não admite replay. A menor fronteira
-seguinte é a closure administrativa: selar a intenção do builder pelo lifecycle
-canônico; depois obter `AUTHORIZE_ONCE` para seus dois comandos; normalizar apenas
-os três modos privados identificados nos control planes e consumir cada lifecycle
-com request/output exclusivos. Os requests publicados, mas não consumidos, são
-`a87943a1…ccdf` (original) e `59343fbe…2286` (sucessor). A 195D permanece instalada e candidata no release
-graph, portanto sua retirada exige primeiro uma autoridade nominal que altere essa
-classificação. Nenhuma dessas etapas autoriza retirar release ativa, retorno,
-cache vivo, driver custodiado ou evidência.
+Ativação, acceptance, finalize e closure administrativa 95FD estão concluídos.
+Não repetir builder execute, consumes, normalizações ou encerramento Git. O
+backlog funcional incremental dos relatórios permanece a próxima frente de
+produto, sujeito a nova decisão. A 195D continua instalada, inativa e protegida;
+sua disposição futura exige qualificação e autoridade nominais próprias. Nenhuma
+dessas pendências autoriza retirar release ativa, retorno, cache vivo, driver
+custodiado ou evidência.

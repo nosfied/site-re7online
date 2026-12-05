@@ -2,7 +2,7 @@
 
 ## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
 
-**`PRIORIDADE FUNCIONAL 1 / RELEASE 95FD DEPLOYED_RETENTION_INCOMPLETE /
+**`PRIORIDADE FUNCIONAL 1 / RELEASE 95FD ADMINISTRATIVE_RETENTION_CLOSED /
 REPORTING_ACCEPTANCE_PARTIAL / OPERATIONAL_ACCEPTANCE_MATERIALIZED /
 SAVECOUNT 1 / LOCK ABSENT / CORREÇÃO INCREMENTAL PENDENTE`.**
 
@@ -22,8 +22,11 @@ o escopo `NEXT_IMAGE_CACHE_V1` (onze chaves/arquivos sob
 `f78f5bc4` com CI `47379950541` 4/4. A materialização produtiva selou manifesto
 V3 `14f6a249…3a4d` e request ordinal 02 `1e887178…0fd`. A continuação foi
 executada uma única vez e encerrou com journal `303822bf…228b`, `saveCount=1`,
-marker, retirement zero-action e lock ausente. Resta a closure administrativa do
-builder/control planes, sem repetir wrapper ou save. O aceite funcional dos
+marker, retirement zero-action e lock ausente. A closure administrativa
+complementar terminou em 04/12/2026: builder e dois control planes estão
+`SANITIZED/CLOSURE_RECORDED`, 3.394.101.248 bytes e 92.186 inodes foram
+recuperados, e custódias e journal produtivo histórico permanecem preservados.
+Não repetir wrapper, save, builder execute ou consumes. O aceite funcional dos
 relatórios permanece parcial, sem rollback. Registro:
 [retrospectiva 95FD](saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
 
@@ -104,7 +107,7 @@ pacote/promoção 3/3 porque
 `apps/whatsapp-web-worker/src/whatsappWebSessionWorker.ts` importa a superfície
 compartilhada `apps/whatsapp-agent/src/web-session/webSessionInbound.ts`
 alterada; a release 95FD correspondente está ativa, com acceptance materializado,
-sem finalize terminal ou save.
+finalize terminal, save único e closure administrativa complementar concluída.
 
 ## Fechamento administrativo 7f8870f4 — concluído em 02/12/2026
 

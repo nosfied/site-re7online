@@ -2,14 +2,20 @@
 
 ## Snapshot 95FD — 04/12/2026
 
-A transação 95FD encerrou em `DEPLOYED_RETENTION_INCOMPLETE`, com
-`saveCount=1`, marker, retirement zero-action e lock ausente. A dívida restante é
-externa: builder `EXPORTED/AUTHORITY_EXPORTED`, 3.394.093.056 bytes e 92.186
-inodes, custódia preservada. Os control planes `95fd82b9ad28` e `f78f5bc4201e`
-permanecem `OPEN` para consume administrativo; seus bytes correspondem ao Git e
-somente três modos privados precisam de normalização nominal autorizada. A
-release inativa 195D ainda é candidata no release graph final e não é elegível
-para retirada apenas por ter sido superada em produção.
+A transação 95FD encerrou com journal histórico
+`DEPLOYED_RETENTION_INCOMPLETE`, `saveCount=1`, marker, retirement zero-action e
+lock ausente. Sem reescrever esse journal, a closure administrativa complementar
+encerrou o builder no lifecycle
+`660d6190550f7d50cc5afe497073980d46197365b62a8cb2d0ebd982ee551687`,
+receipt `029d5042df972c7a7be47f205a2a542347665028e63b9a4abba454a182`
+e journal `00d56d6b79339959af69fdf82a0b9970d3312ec60add99f334da584481075c4a`.
+Foram recuperados 3.394.101.248 bytes e 92.186 inodes; raiz e registro Git estão
+ausentes e a custódia exportada permanece preservada. O control plane original
+`95fd82b9ad28` encerrou no lifecycle `95346f26…e0d6`, receipt `78e66a92…beac`;
+o sucessor `f78f5bc4201e`, no lifecycle `5eff9183…002f`, receipt
+`fa4038c6…841b`. Ambos estão `SANITIZED/CLOSURE_RECORDED`, com controles e driver
+consumido custodiados. A release inativa 195D continua protegida sob autoridade
+independente; não é dívida de retenção da 95FD nem bloqueia a próxima frente.
 
 ## Snapshot vigente — reconciliado em 02/12/2026
 
@@ -2027,7 +2033,7 @@ qualifica exclusivamente a recuperação durável e registra a evidência agrega
 autentica a transação e preserva a evolução atômica legítima do read-state vivo, sem
 reescrever evidência histórica.
 
-## Gerações 195D e 95FD — fronteira de admission
+## Gerações 195D e 95FD — fronteira de admission e closure terminal
 
 A geração `195d4157` provou que pacote instalado não supera um `OPEN` sem binding
 de admission/capacidade: ela permanece preservada, inativa e não reutilizável
@@ -2037,24 +2043,23 @@ publicou intenção zero-action. O `check-external-retirement` passou; retiremen
 não foi executado. A primeira tentativa de preflight foi negada antes de journal
 por argv incompatível e permanece preservada. A chamada sucessora autenticada
 alcançou `PREFLIGHT_PASS`; a ativação única 3/3 chegou a `AWAITING_ACCEPTANCE`,
-com `saveCount=0`, dump anterior preservado e lock canônico presente. O lifecycle
-do builder e a custódia continuam abertos/protegidos até acceptance/finalize e
-autoridade própria de closure; o estado atual não autoriza retirement.
+com `saveCount=0`, dump anterior preservado e lock canônico presente. Naquela
+fase, lifecycle e custódia do builder permaneceram abertos/protegidos até
+acceptance/finalize e autoridade própria de closure; essa fotografia não é o
+estado vigente.
 
-Readback de 04/12: o builder 95FD segue `EXPORTED/AUTHORITY_EXPORTED`, contrato
-`38d2f7e1…6e90`, lifecycle `271eb573…fe3` e export receipt
-`9b536ac0…47d5`; a raiz ocupa 3.394.101.248 bytes e 92.188 entradas. O control
-plane `/opt/re7online/deploy-control/95fd82b9ad28` tem consume terminal
-`8e2ac21c…f27b`, porém conserva o driver original consumido pela transação
-`FAILED/recoveryAction=finalize` e permanece `ACTIVE_DEPENDENCY`, não resíduo.
-O lifecycle finalizador original `2097610f…3d9` permanece `OPEN`; o sucessor
-`f78f5bc4201e`, lifecycle `75ad0596…ee69`, também permanece `OPEN` e vinculado
-ao request ordinal 02. Retirement VPS zero-action, builder e esses control planes
-só se tornam candidatos depois do journal terminal e de classificação nominal;
-closure de um não autoriza os demais. Os resíduos Git do #481 foram encerrados;
-#480 permanece em revisão. A geração 195D continua
-`EXPORTED/INSTALLED_INACTIVE_PROTECTED` e exige qualificação/autoridade próprias.
-Nenhum temporário foi classificado como descartável por aproximação.
+O readback pré-closure de 04/12 preservou contrato `38d2f7e1…6e90`, lifecycle
+inicial `271eb573…fe3`, export receipt `9b536ac0…47d5`, raiz e custódia. Também
+preservou o driver original consumido no control plane `95fd82b9ad28` e os
+lifecycles `OPEN` `2097610f…3d9` e `75ad0596…ee69`. Sob autorizações posteriores,
+V4 foi instalado, a sucessão do executor e a intent foram consumidas uma única
+vez, e o builder encerrou em `SANITIZED/CLOSURE_RECORDED`. Os dois control planes
+também foram consumidos uma única vez e encerrados nos lifecycles terminais
+`95346f26…e0d6` e `5eff9183…002f`; controles privados e driver consumido seguem
+custodiados. A geração 195D continua
+`EXPORTED/INSTALLED_INACTIVE_PROTECTED` e exige qualificação/autoridade próprias,
+sem bloquear a closure 95FD. Nenhum temporário foi classificado como descartável
+por aproximação.
 
 O cache vivo de 95FD não é dívida de retenção. A negativa
 `runtime_cache_reconciliation_binding` já possui precedente nominal em
@@ -2070,10 +2075,11 @@ autoridade da tentativa ordinal 02, não autorização de limpeza do cache.
 
 ### Closure V2 e fronteira privilegiada
 
-O primeiro `prepare` administrativo do builder 95FD foi negado pelo helper V3
+Historicamente, o primeiro `prepare` administrativo do builder 95FD foi negado pelo helper V3
 com `DURABLE_DISPOSABLE_CONTRACT`. A negativa ocorreu antes de intent, journal de
 disposition ou comando; contrato V2, lifecycle `EXPORTED/AUTHORITY_EXPORTED`,
-export receipt, raiz, worktree e custódia permanecem preservados. O PR #479
+export receipt, raiz, worktree e custódia permaneceram preservados naquele
+checkpoint. O PR #479
 confrontou admission, `OPEN`, build e export, mas não rastreou o schema V2 até os
 dois callsites privilegiados da closure nem até a identidade fixa do helper no
 lifecycle.
@@ -2084,9 +2090,12 @@ binding de release/target/generation. O instalador admite somente V3 como
 predecessor, não altera sudoers e publica V4 root:root `0500`. Como os comandos
 da intent devem apontar ao executor efetivo, uma autoridade de sucessão separada
 vincula o executor histórico exportado ao sucessor antes de `prepare`; não há
-substituição automática. A instalação e a prova terminal são qualificadas em
-ambiente isolado. Nenhum desses artefatos autoriza instalar V4, preparar intent
-ou retirar o builder 95FD sem decisão SHA-bound posterior.
+substituição automática. A instalação e a prova terminal foram qualificadas em
+ambiente isolado. Esses artefatos não autorizavam instalar V4, preparar intent ou
+retirar o builder 95FD sem decisão SHA-bound posterior. A decisão foi
+posteriormente emitida e consumida uma única vez; V4 ficou autenticado, a intent
+foi executada e a closure terminal foi registrada pelos hashes do snapshot acima.
+Isso não concede replay.
 O perfil administrativo reconhece exclusivamente as quatro autoridades sudo
 históricas ou essas mesmas autoridades acrescidas de `SUDO_HOME`; no segundo
 caso, o valor deve coincidir com o cadastro do chamador. O suporte à variável

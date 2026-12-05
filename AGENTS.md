@@ -157,16 +157,20 @@ Precedentes orientam a solução; não são comandos para repetição:
   cache, V2 3/3 com cache e V3 excepcional após negativa autenticada. Na 95FD, a
   autoridade V3 `14f6a249…3a4d` e o request ordinal 02 `1e887178…0fd` foram
   consumidos uma única vez: journal `303822bf…228b`, save único, marker, retirement
-  zero-action e lock ausente. O terminal `DEPLOYED_RETENTION_INCOMPLETE` preserva
-  somente a dívida externa do builder; V3 continua recuperação excepcional,
-  nunca etapa esperada da primeira execução.
+  zero-action e lock ausente. O journal histórico
+  `DEPLOYED_RETENTION_INCOMPLETE` permanece byte-exato, mas a closure
+  administrativa complementar encerrou builder e control planes em
+  `SANITIZED/CLOSURE_RECORDED`; V3 continua recuperação excepcional, nunca etapa
+  esperada da primeira execução.
 - PR #480 / closure builder V2: a negativa 95FD
   `DURABLE_DISPOSABLE_CONTRACT` ocorreu antes de intent/disposition porque o
   helper V3 instalado aceitava somente V1, embora o lifecycle já admitisse V2.
   O sucessor qualificado preserva V1, autentica V2/admission física, sucede
   nominalmente V3 sem alterar sudoers e vincula o executor sucessor antes de
-  selar a intent. Enquanto não houver integração, instalação e autorização
-  SHA-bound, V3, builder, worktree e custódia 95FD permanecem intactos.
+  selar a intent. O PR foi integrado; V4 foi instalado e autenticado; sucessão,
+  intent e autorização foram consumidas uma única vez; o builder terminou no
+  lifecycle `660d6190…1687`, com raiz e registro Git ausentes e custódia
+  exportada preservada. Não repetir instalação, prepare ou execute.
 
 Os registros estão indexados em `docs/saas/DOCUMENTATION_INDEX.md`. Ao reutilizar
 um precedente, compare target, produtor, consumidor, schema, modos, paths, ambiente,

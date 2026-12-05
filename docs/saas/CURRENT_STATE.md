@@ -2,7 +2,8 @@
 
 ## Release de relatórios 95FD82B9 — implantação encerrada, aceite funcional com ressalvas — 04/12/2026
 
-**`DEPLOYED_RETENTION_INCOMPLETE / SAVECOUNT 1 / MARKER DEPLOYED /
+**`DEPLOYED_RETENTION_INCOMPLETE_HISTORICAL_JOURNAL /
+ADMINISTRATIVE_RETENTION_CLOSED / SAVECOUNT 1 / MARKER DEPLOYED /
 LOCK ABSENT / PRODUCTION PRESERVED / REPORTING_ACCEPTANCE_PARTIAL`.**
 A geração integral `immutable-95fd82b9-external-20261203T094652Z`, merge
 `95fd82b9ad2856b969384708329687775a83b93c`, está instalada e ativa 3/3. A
@@ -15,11 +16,26 @@ o marker `DEPLOYED` é
 `saveCount=1` e o lock está ausente. Retirement foi estritamente zero-action:
 receipt `d6486e10c20af4ed5e382d321db46170d184d88b83ae9f637c7b3ee76d4f8914`
 e review `aa41ef95e4221128cd8ac8c76b86e096b52b294c8157d4b68d8cf1a0ebc173d2`;
-o terminal permanece `DEPLOYED_RETENTION_INCOMPLETE` exclusivamente pela
-custódia externa do builder. API, frontend e worker permanecem em 95FD, health e
+o journal terminal histórico permanece `DEPLOYED_RETENTION_INCOMPLETE`, sem
+reescrita. A dívida externa foi posteriormente quitada pela closure administrativa
+complementar. API, frontend e worker permanecem em 95FD, health e
 banco passaram, quatro Web Sessions produtivas estão `CONNECTED` e o laboratório
 histórico continua `QR_REQUIRED`. Os parágrafos seguintes preservam a cronologia
 pré-terminal e não substituem essas autoridades terminais.
+
+Em 04/12/2026, a closure administrativa complementar terminou sem efeito
+produtivo. O builder 95FD alcançou `SANITIZED/CLOSURE_RECORDED`, terminal receipt
+`029d5042df972c7a7c970a7be47f205a2a542347665028e63b9a4abba454a182`,
+journal `00d56d6b79339959af69fdf82a0b9970d3312ec60add99f334da584481075c4a`
+e lifecycle `660d6190550f7d50cc5afe497073980d46197365b62a8cb2d0ebd982ee551687`.
+Os dois comandos selados concluíram; raiz e registro Git estão ausentes;
+3.394.101.248 bytes e 92.186 inodes foram recuperados; custódia e export receipt
+permanecem preservados. O control plane original encerrou com receipts
+`e2189eaa…7d1c` / `78e66a92…beac` e lifecycle `95346f26…e0d6`; o sucessor,
+com `c452cd69…4ce0` / `fa4038c6…841b` e lifecycle `5eff9183…002f`. As duas
+worktrees exclusivas e a branch documental do #480 foram retiradas por
+CAS/lease; controles privados e driver consumido seguem custodiados. A geração
+195D permanece instalada, inativa e protegida sob autoridade separada.
 
 A
 intenção zero-action `5eb6058f…97f3` foi autorizada por
@@ -118,27 +134,23 @@ publicados pelo único wrapper autorizado; exit 0 e stdout autenticado encerrara
 a transação. O acceptance permaneceu byte-exato, `saveCount=1`, marker presente,
 retirement zero-action concluído e lock ausente.
 
-O builder 95FD permanece `EXPORTED/AUTHORITY_EXPORTED` e agora constitui a dívida
-administrativa terminal: contrato
-`38d2f7e1…6e90`, lifecycle `271eb573…fe3`, export receipt
-`9b536ac0…47d5`, raiz presente com 3.394.093.056 bytes e 92.186 inodes,
-custódia preservada. O control plane original `95fd82b9ad28` conserva o driver
-consumido como evidência. Seu lifecycle de finalização `2097610f…3d9` permanece
-`OPEN`; os lifecycles anteriores já encerrados não
-autorizam retirar a worktree. O sucessor `f78f5bc4201e` também permanece `OPEN`
-e já não é necessário à execução produtiva. Ambos são elegíveis somente após
-normalização nominal dos três modos privados, readback físico e consume
-administrativo próprio. Os requests preparados, ainda não consumidos, são
-`a87943a1…ccdf` (original) e `59343fbe…2286` (sucessor), cada um com outputRoot
-exclusivo `deploy:deploy 0700`. A
-geração 195D continua `EXPORTED`, instalada inativa e protegida; sua disposição
+Antes da closure administrativa, o builder 95FD estava
+`EXPORTED/AUTHORITY_EXPORTED`: contrato `38d2f7e1…6e90`, lifecycle inicial
+`271eb573…fe3`, export receipt `9b536ac0…47d5`, raiz presente e custódia
+preservada. Os control planes `95fd82b9ad28` e `f78f5bc4201e` mantinham
+lifecycles `OPEN`, e os requests `a87943a1…ccdf` e `59343fbe…2286` ainda não
+haviam sido consumidos. Essa fotografia é cronologia histórica e não descreve
+o estado vigente: o builder encerrou no lifecycle `660d6190…1687`, e os control
+planes nos lifecycles `95346f26…e0d6` e `5eff9183…002f`, todos
+`SANITIZED/CLOSURE_RECORDED`, com custódias e controles privados preservados.
+A geração 195D continua `EXPORTED`, instalada inativa e protegida; sua disposição
 exige qualificação e autoridade próprias, pois ainda aparece como candidata no
-release graph final e não herda a closure 95FD.
+release graph final e não herda nem bloqueia a closure 95FD.
 
 A retrospectiva, causas, gates permanentes e cadeia #476–#479 estão no
 [registro consolidado](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
 
-### Closure privilegiada do builder V2 — correção versionada em qualificação
+### Closure privilegiada do builder V2 — precedente histórico encerrado
 
 O `prepare` real do builder 95FD foi negado por
 `DURABLE_DISPOSABLE_CONTRACT` antes da publicação de intent e antes de qualquer
@@ -148,7 +160,8 @@ contrato V1; além disso, o lifecycle exportado fixa nominalmente helper,
 instalador e executor. Portanto, autenticação sudo disponível não era a única
 precondição e atualizar somente um desses consumidores seria incompatível.
 
-O PR #480 passa a qualificar a composição completa sem tocar a geração real:
+O PR #480 qualificou a composição completa sem tocar a geração real durante sua
+revisão:
 helper V4 preserva V1 e admite somente V2 fechado com
 `admissionRequired=true`; admission/capacidade físicas são recapturadas em
 `PREPARE` e `EXECUTE`; o instalador autentica exclusivamente o predecessor V3 e
@@ -161,11 +174,14 @@ O ambiente sudo permanece fechado: aceita o formato histórico de quatro
 autoridades e o formato atual que acrescenta somente `SUDO_HOME`, autenticado
 contra o home cadastrado do chamador; qualquer outra variável `SUDO_*` é negada.
 
-Na produção, contrato `38d2f7e1…6e90`, lifecycle `271eb573…fe3`, export receipt
-`9b536ac0…47d5`, raiz, worktree e custódia 95FD permanecem byte-exatos. Helper
-V3 continua instalado; não existe intent real e nenhuma instalação, prepare ou
-retirada foi executada nesta correção. Os requests administrativos dos control
-planes permanecem elegíveis e não foram consumidos.
+Naquele checkpoint, contrato `38d2f7e1…6e90`, lifecycle `271eb573…fe3`, export
+receipt `9b536ac0…47d5`, raiz, worktree e custódia 95FD permaneciam byte-exatos;
+helper V3 ainda estava instalado, não existia intent real e nenhuma retirada
+havia sido executada. Posteriormente, V4 foi instalado e autenticado, a sucessão
+do executor foi consumida, a intent real `55312545…65ea` foi executada uma única
+vez e o builder encerrou em `SANITIZED/CLOSURE_RECORDED`. Os dois requests de
+control plane também foram consumidos uma única vez e encerraram seus lifecycles.
+Esses efeitos são terminais e não devem ser repetidos.
 
 ## Prioridade funcional CRA-PR — relatórios, automação e medição contratual — 02/12/2026
 
