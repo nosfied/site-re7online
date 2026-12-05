@@ -15,9 +15,26 @@ test("reports print action keeps the existing browser HTML/PDF path and loads co
   assert.ok(pageSource.includes("REPORT_PRINT_SAFE_ROW_LIMIT"));
   assert.ok(pageSource.includes("session_print_snapshot_changed"));
   assert.ok(pageSource.includes("satisfaction_print_snapshot_changed"));
+  assert.ok(pageSource.includes("session_print_snapshot_content_changed"));
+  assert.ok(pageSource.includes("satisfaction_print_snapshot_content_changed"));
   assert.ok(pageSource.includes("report.conversations.map((item)"));
   assert.ok(!pageSource.includes("report.conversations.slice(0, 12)"));
   assert.ok(!pageSource.includes("report.conversations.slice(0, 100)"));
+});
+
+test("report tabs and second-level results expose CSV and native print parity", () => {
+  assert.ok(pageSource.includes('id: "automation"'));
+  assert.ok(pageSource.includes("SectionOutputActions"));
+  assert.ok(pageSource.includes("Escolhas iniciais comprovadas"));
+  assert.ok(pageSource.includes("Ciclos e participação"));
+  assert.ok(pageSource.includes("Saídas deste recorte"));
+  assert.ok(pageSource.includes('handleGeneratePdf(activeTab)'));
+  assert.ok(pageSource.includes('handleGeneratePdf("consolidated")'));
+  assert.ok(pageSource.includes("exportReportRows"));
+  assert.ok(pageSource.includes("printReportRows"));
+  assert.ok(pageSource.includes("Total filtrado:"));
+  assert.ok(pageSource.includes("Fotografia capturada em"));
+  assert.ok(pageSource.includes("abrangem todos os registros, não apenas a página visível"));
 });
 
 test("tenant management surface is transport neutral and hides provider internals", () => {

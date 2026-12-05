@@ -834,4 +834,9 @@ test("Meta inbound confirms a department choice only after the committed runtime
   assert.equal(accepted.length, 1);
   assert.equal((accepted[0]?.payloadJson as Record<string, unknown>).departmentId, department.id);
   assert.equal(typeof (accepted[0]?.payloadJson as Record<string, unknown>).cycleId, "string");
+  const operationalChoices = await prisma.event.findMany({ where: { clientId: f.client.id, eventName: "chatbot.operational_choice.accepted.v1" } });
+  const automationParticipation = await prisma.event.findMany({ where: { clientId: f.client.id, eventName: "chatbot.automation_participated.v1" } });
+  assert.equal(operationalChoices.length, 1);
+  assert.equal(automationParticipation.length, 1);
+  assert.equal((operationalChoices[0]?.payloadJson as Record<string, unknown>).cycleId, (accepted[0]?.payloadJson as Record<string, unknown>).cycleId);
 });

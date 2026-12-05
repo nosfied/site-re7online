@@ -138,6 +138,14 @@ const DEFAULT_HANDOFF_FEEDBACK_TEXT = "Vou te transferir para um atendente human
 
 export type ChatbotExecutionEvent =
   | {
+      event: "flow.operational_option.accepted";
+      flowId: string;
+      nodeId: string;
+      optionIdentity: string;
+      optionLabel: string;
+      selectedAt: string;
+    }
+  | {
       event: "flow.department_option.accepted";
       flowId: string;
       nodeId: string;
@@ -2116,6 +2124,33 @@ export function executeChatbotFlow(params: {
 
   const selectedOption = visibleOptions[selectedOptionIndex]!;
   const events: ChatbotExecutionEvent[] = [];
+  const explicitOptionId =
+    typeof selectedOption.optionId === "string" && selectedOption.optionId.trim()
+      ? selectedOption.optionId.trim()
+      : typeof selectedOption.id === "string" && selectedOption.id.trim()
+        ? selectedOption.id.trim()
+        : null;
+  events.push({
+    event: "flow.operational_option.accepted",
+    flowId: params.flowId,
+    nodeId: params.state.chatbotNodeId,
+    optionIdentity: createHash("sha256")
+      .update(JSON.stringify({
+        schemaVersion: 1,
+        flowId: params.flowId,
+        nodeId: params.state.chatbotNodeId,
+        ...(explicitOptionId
+          ? { explicitOptionId }
+          : {
+              next: selectedOption.next,
+              departmentId: selectedOption.departmentId ?? null,
+              queueId: selectedOption.queueId ?? null,
+            }),
+      }))
+      .digest("hex"),
+    optionLabel: selectedOption.label,
+    selectedAt: params.nowIso,
+  });
   const initialDepartmentMenuNodeIds = getInitialDepartmentMenuNodeIds(params.definition);
   if (initialDepartmentMenuNodeIds.has(params.state.chatbotNodeId) && selectedOption.departmentId) {
     events.push({

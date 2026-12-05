@@ -166,6 +166,9 @@ jobs:
           CHROME_BIN="$(command -v google-chrome)" \
             INBOX_BROWSER_EVIDENCE_DIR="$RUNNER_TEMP/inbox-browser-evidence" \
             node tests/browser/inboxUnreadIndicator.mjs http://127.0.0.1:3078
+          CHROME_BIN="$(command -v google-chrome)" \
+            REPORTING_BROWSER_EVIDENCE_DIR="$RUNNER_TEMP/reporting-browser-evidence" \
+            node tests/browser/reportingIncremental.mjs http://127.0.0.1:3078
 
   backend:
     name: Backend build
@@ -286,6 +289,20 @@ jobs:
           node --import tsx --test src/inbox/messageVisibility.test.ts
           node --import tsx --test --test-name-pattern "management-only consent" \
             src/http/automationConversations.test.ts
+      - name: Reporting automation authority and cross-transport parity
+        env:
+          APP_AUTH_SECRET: synthetic-reporting-ci-secret
+        run: |
+          node --import tsx --test \
+            src/chatbot/chatbotFlow.test.ts \
+            src/chatbot/chatbotDepartmentChoiceLedger.test.ts \
+            src/events/eventRetentionPolicy.test.ts
+          node --import tsx --test --test-name-pattern "Meta inbound confirms a department choice" \
+            src/whatsapp/webhookApiWebWindow.test.ts
+          node --import tsx --test --test-name-pattern "chatbot handoff opens a new human service cycle" \
+            src/web-session/webSessionInbound.test.ts
+          node --import tsx --test --test-name-pattern "conversation reports separate human message activity" \
+            src/http/campaignsFeatureRoutes.test.ts
       - name: Backend durable-operation and multi-tenant tests
         run: |
           node --import tsx --test \

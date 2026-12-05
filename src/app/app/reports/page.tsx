@@ -75,11 +75,12 @@ const SESSION_AUDIT_DISCLAIMER_COPY =
   "Sessões refletem autenticação e atividade observada. Não representam controle de jornada.";
 const REPORT_PRINT_SAFE_ROW_LIMIT = 5_000;
 
-type ReportsTab = "overview" | "conversations" | "sla" | "agents" | "satisfaction" | "sessions" | "measurement" | "exports";
+type ReportsTab = "overview" | "conversations" | "automation" | "sla" | "agents" | "satisfaction" | "sessions" | "measurement" | "exports";
 
 const REPORT_TABS: Array<{ id: ReportsTab; label: string; description: string }> = [
   { id: "overview", label: "Visão geral", description: "Resumo executivo do período" },
   { id: "conversations", label: "Conversas", description: "Volume, canais, setores e protocolos" },
+  { id: "automation", label: "Automação", description: "Participação e escolhas comprovadas" },
   { id: "sla", label: "SLA de atendimento", description: "Tempos e pontos de atenção" },
   { id: "agents", label: "Atendentes", description: "Atividade humana e atribuição" },
   { id: "satisfaction", label: "Satisfação", description: "CSAT, distribuição e comentários" },
@@ -287,17 +288,22 @@ function KpiCard({
 function ReportSection({
   title,
   description,
+  actions,
   children,
 }: {
   title: string;
   description?: string;
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <section className="report-section rounded-xl border border-white/10 bg-white/5">
-      <div className="report-section-header border-b border-white/10 px-4 py-3">
-        <h2 className="text-sm font-semibold text-white">{title}</h2>
-        {description ? <p className="mt-1 max-w-3xl text-xs leading-relaxed text-white/55">{description}</p> : null}
+      <div className="report-section-header flex flex-col gap-3 border-b border-white/10 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="text-sm font-semibold text-white">{title}</h2>
+          {description ? <p className="mt-1 max-w-3xl text-xs leading-relaxed text-white/55">{description}</p> : null}
+        </div>
+        {actions ? <div className="flex shrink-0 flex-wrap gap-2">{actions}</div> : null}
       </div>
       {children}
     </section>
@@ -447,6 +453,44 @@ function escapeHtml(value: string | number | null | undefined) {
     .replace(/'/g, "&#39;");
 }
 
+type ReportOutputCell = string | number | null | undefined;
+
+function exportReportRows(fileName: string, headers: string[], rows: ReportOutputCell[][]) {
+  const quote = (value: ReportOutputCell) => `"${String(value ?? "").replaceAll('"', '""')}"`;
+  const csv = `\uFEFF${[headers, ...rows].map((row) => row.map(quote).join(",")).join("\r\n")}`;
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
+
+function printReportRows(title: string, subtitle: string, headers: string[], rows: ReportOutputCell[][]) {
+  const popup = window.open("", "_blank", "width=960,height=720");
+  if (!popup) {
+    window.dispatchEvent(new CustomEvent("converta:report-print-blocked"));
+    return false;
+  }
+  const body = printTableRows(rows, headers.length, "Nenhum registro neste recorte.");
+  popup.document.open();
+  popup.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"/><title>${escapeHtml(title)}</title><style>@page{size:A4;margin:14mm}body{font-family:Arial,sans-serif;color:#102033}h1{font-size:20px;margin:0 0 6px}p{color:#64748b;font-size:11px;margin:0 0 16px}table{width:100%;border-collapse:collapse;font-size:10px}thead{display:table-header-group}tr{break-inside:avoid}th{background:#eef6fc;text-align:left}th,td{padding:6px;border-bottom:1px solid #dbe4ef;vertical-align:top}.actions{margin-bottom:14px}.actions button{background:#0f2742;color:white;border:0;border-radius:6px;padding:8px 12px}@media print{.actions{display:none}}</style></head><body><div class="actions"><button onclick="window.print()">Imprimir / Salvar PDF</button></div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(subtitle)}</p><table><thead><tr>${headers.map((header) => `<th>${escapeHtml(header)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></body></html>`);
+  popup.document.close();
+  popup.focus();
+  return true;
+}
+
+function SectionOutputActions({ onCsv, onPrint }: { onCsv: () => void; onPrint: () => void | boolean }) {
+  return (
+    <>
+      <button type="button" onClick={onCsv} className="rounded-md border border-re7-sky/30 bg-re7-sky/10 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-re7-sky/20">Exportar CSV</button>
+      <button type="button" onClick={onPrint} className="rounded-md border border-emerald-300/30 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500/25">Imprimir / Salvar PDF</button>
+    </>
+  );
+}
+
 export default function AppReportsPage() {
   const router = useRouter();
   const [session, setSession] = useState<AppSession | null>(null);
@@ -459,6 +503,8 @@ export default function AppReportsPage() {
   const [dedupe, setDedupe] = useState(false);
   const [channel, setChannel] = useState("");
   const [userId, setUserId] = useState("");
+  const [participantFilter, setParticipantFilter] = useState<"" | "automation">("");
+  const [initialChoiceId, setInitialChoiceId] = useState("");
   const [departmentId, setDepartmentId] = useState("");
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
@@ -495,6 +541,12 @@ export default function AppReportsPage() {
     clearAppSession();
     router.replace("/app/login");
   }, [router]);
+
+  useEffect(() => {
+    const reportPrintBlocked = () => setError("Não foi possível abrir a janela de impressão. Verifique o bloqueador de pop-ups.");
+    window.addEventListener("converta:report-print-blocked", reportPrintBlocked);
+    return () => window.removeEventListener("converta:report-print-blocked", reportPrintBlocked);
+  }, []);
 
   useEffect(() => {
     const stored = loadAppSession();
@@ -611,6 +663,8 @@ export default function AppReportsPage() {
       dedupe,
       channel: channel || null,
       userId: userId || null,
+      participant: participantFilter || null,
+      initialChoiceId: initialChoiceId || null,
       departmentId: isAdminRole(session.user.role) || isSupervisorRole(session.user.role) ? departmentId || null : null,
     })
       .then((response) => {
@@ -640,7 +694,7 @@ export default function AppReportsPage() {
     return () => {
       cancelled = true;
     };
-  }, [channel, customFrom, customTo, dedupe, departmentId, handleUnauthorized, periodMode, range, router, session, userId]);
+  }, [channel, customFrom, customTo, dedupe, departmentId, handleUnauthorized, initialChoiceId, participantFilter, periodMode, range, router, session, userId]);
 
   useEffect(() => {
     if (!session) return;
@@ -823,6 +877,8 @@ export default function AppReportsPage() {
         dedupe,
         channel: channel || null,
         userId: userId || null,
+        participant: participantFilter || null,
+        initialChoiceId: initialChoiceId || null,
         departmentId: isAdminRole(session.user.role) || isSupervisorRole(session.user.role) ? departmentId || null : null,
       });
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
@@ -1014,7 +1070,7 @@ export default function AppReportsPage() {
     }
   };
 
-  const handleGeneratePdf = async () => {
+  const handleGeneratePdf = async (scope: ReportsTab | "consolidated" = "consolidated") => {
     if (!session || !report) {
       setError("Carregue um relatório antes de gerar o PDF.");
       return;
@@ -1070,6 +1126,20 @@ export default function AppReportsPage() {
         if (sessionRows.length !== first.total || new Set(sessionRows.map((item) => item.id)).size !== sessionRows.length) {
           throw new Error("session_print_incomplete");
         }
+        const sessionReadbackIds: string[] = [];
+        for (let page = 1; page <= first.totalPages; page += 1) {
+          const readback = await fetchAppSessionAuditReport(session, {
+            from: sessionFromIso, to: sessionToIso, userId: sessionUserId || null, role: sessionRole || null,
+            status: sessionOpenNowMode ? "OPEN" : sessionStatus || null,
+            departmentId: isAdminRole(session.user.role) || isSupervisorRole(session.user.role) ? departmentId || null : null,
+            page, limit: 100,
+          });
+          if (readback.total !== first.total) throw new Error("session_print_snapshot_changed");
+          sessionReadbackIds.push(...readback.items.map((item) => item.id));
+        }
+        if (JSON.stringify(sessionReadbackIds) !== JSON.stringify(sessionRows.map((item) => item.id))) {
+          throw new Error("session_print_snapshot_content_changed");
+        }
         completeSessionReport = { ...first, page: 1, limit: Math.max(first.total, 1), totalPages: 1, items: sessionRows };
       }
       if (reportFrom && reportTo) {
@@ -1105,6 +1175,19 @@ export default function AppReportsPage() {
           new Set(satisfactionRows.map((item) => item.surveyId)).size !== satisfactionRows.length
         ) {
           throw new Error("satisfaction_print_incomplete");
+        }
+        const satisfactionReadbackIds: string[] = [];
+        for (let page = 1; page <= firstSatisfaction.totalPages; page += 1) {
+          const readback = await fetchAppSatisfactionReport(session, {
+            from: reportFrom, to: reportTo, channel: channel || null, assignedUserId: userId || null,
+            departmentId: isAdminRole(session.user.role) || isSupervisorRole(session.user.role) ? departmentId || null : null,
+            page, limit: 100,
+          });
+          if (readback.total !== firstSatisfaction.total) throw new Error("satisfaction_print_snapshot_changed");
+          satisfactionReadbackIds.push(...readback.rows.map((item) => item.surveyId));
+        }
+        if (JSON.stringify(satisfactionReadbackIds) !== JSON.stringify(satisfactionRows.map((item) => item.surveyId))) {
+          throw new Error("satisfaction_print_snapshot_content_changed");
         }
         completeSatisfactionReport = { ...firstSatisfaction, page: 1, limit: Math.max(firstSatisfaction.total, 1), totalPages: 1, rows: satisfactionRows };
         completeCompletedServiceReport = await fetchAppCompletedServiceReport(session, {
@@ -1213,14 +1296,29 @@ export default function AppReportsPage() {
     const protocolRows = printTableRows(
       (report.conversations ?? []).map((item) => [
         item.protocol,
+        item.contactPhone ?? "Indisponível",
         item.channelName,
         item.departmentName ?? "-",
         item.automationChoice?.optionLabel ?? "Indisponível",
         getConversationStatusUxLabel(item.status as Parameters<typeof getConversationStatusUxLabel>[0]),
         formatDateTime(item.startedAt),
       ]),
-      6,
+      7,
       "Não há protocolos no período selecionado."
+    );
+    const automationClassificationRows = printTableRows(
+      [
+        ["Somente automação", report.automationClassification?.automationOnly ?? 0],
+        ["Misto (automação e humano)", report.automationClassification?.mixed ?? 0],
+        ["Somente humano", report.automationClassification?.humanOnly ?? 0],
+        ["Evidência insuficiente", report.automationClassification?.insufficient ?? 0],
+      ],
+      2
+    );
+    const initialChoiceRows = printTableRows(
+      (report.initialChoiceDistribution ?? []).map((item) => [item.optionLabel, item.cycles]),
+      2,
+      "Nenhuma primeira escolha operacional foi comprovada no recorte."
     );
     const sessionDetailRows = printTableRows(
       sessionItems.map((item) => [
@@ -1287,6 +1385,9 @@ export default function AppReportsPage() {
       { label: "Revogadas carregadas", value: sessionRevokedCount, tone: "neutral" },
       { label: "Duração observada média", value: formatSeconds(sessionAverageDuration), tone: "neutral" },
     ]);
+    const printTitle = scope === "consolidated"
+      ? "Relatório Operacional"
+      : REPORT_TABS.find((item) => item.id === scope)?.label ?? "Relatório Operacional";
     const html = `<!doctype html>
       <html lang="pt-BR">
         <head>
@@ -1338,6 +1439,16 @@ export default function AppReportsPage() {
             .print-actions { position: sticky; top: 0; z-index: 10; display: flex; justify-content: flex-end; margin: 0 0 16px; padding: 10px 0; background: rgba(255, 255, 255, .94); backdrop-filter: blur(8px); }
             .print-actions button { border: 0; border-radius: 8px; background: #0f2742; color: #fff; cursor: pointer; font-size: 13px; font-weight: 700; padding: 10px 14px; }
             .print-actions button:hover { background: #123a62; }
+            body[data-print-scope]:not([data-print-scope="consolidated"]) .print-scope { display: none; }
+            body[data-print-scope="overview"] .print-scope-overview,
+            body[data-print-scope="conversations"] .print-scope-conversations,
+            body[data-print-scope="automation"] .print-scope-automation,
+            body[data-print-scope="sla"] .print-scope-sla,
+            body[data-print-scope="agents"] .print-scope-agents,
+            body[data-print-scope="completed"] .print-scope-completed,
+            body[data-print-scope="satisfaction"] .print-scope-satisfaction,
+            body[data-print-scope="sessions"] .print-scope-sessions,
+            body[data-print-scope="measurement"] .print-scope-measurement { display: block; }
             @media print {
               html, body { background: #fff; }
               .page { max-width: none; padding: 0; }
@@ -1351,7 +1462,7 @@ export default function AppReportsPage() {
             }
           </style>
         </head>
-        <body>
+        <body data-print-scope="${escapeHtml(scope)}">
           <main class="page">
             <div class="print-actions">
               <button type="button" onclick="window.print()">Imprimir / Salvar PDF</button>
@@ -1361,7 +1472,7 @@ export default function AppReportsPage() {
                 <img src="${window.location.origin}/images/converta-logo-dark.png" alt="Converta" />
                 <div>
                   <p class="eyebrow">Converta</p>
-                  <h1>Relatório Operacional</h1>
+                  <h1>${escapeHtml(printTitle)}</h1>
                   <p class="subtitle">Resumo gerencial para acompanhamento interno de atendimento.</p>
                 </div>
               </div>
@@ -1379,7 +1490,7 @@ export default function AppReportsPage() {
               </div>
             </section>
 
-            <section class="section">
+            <section class="section print-scope print-scope-overview">
               <div class="section-header">
                 <h2>Resumo executivo</h2>
                 <p class="section-description">KPIs principais do recorte selecionado, usando as metricas operacionais ja existentes.</p>
@@ -1387,7 +1498,7 @@ export default function AppReportsPage() {
               <div class="metrics">${executiveCards}</div>
             </section>
 
-            <section class="section">
+            <section class="section print-scope print-scope-conversations print-scope-automation">
               <div class="section-header">
                 <h2>Conversas</h2>
                 <p class="section-description">Volume por situação do atendimento, canal e setor, seguido do detalhamento completo do recorte.</p>
@@ -1404,10 +1515,21 @@ export default function AppReportsPage() {
                 <table><thead><tr><th>Setor</th><th>Conversas</th><th>Tempo medio de resposta</th></tr></thead><tbody>${byDepartmentRows}</tbody></table>
               </div>
               <div class="note">A escolha inicial da automação aparece somente quando registrada prospectivamente; histórico ausente permanece indisponível.</div>
-              <table style="margin-top: 8px;"><thead><tr><th>Protocolo</th><th>Canal</th><th>Setor</th><th>Escolha inicial</th><th>Situação</th><th>Início</th></tr></thead><tbody>${protocolRows}</tbody></table>
+              <table style="margin-top: 8px;"><thead><tr><th>Protocolo</th><th>Contato comprovado</th><th>Canal</th><th>Setor</th><th>Escolha inicial</th><th>Situação</th><th>Início</th></tr></thead><tbody>${protocolRows}</tbody></table>
             </section>
 
-            <section class="section">
+            <section class="section print-scope print-scope-automation">
+              <div class="section-header">
+                <h2>Automação</h2>
+                <p class="section-description">Participação por ciclo e primeira escolha operacional comprovada; ausência de atendente não é inferida como automação.</p>
+              </div>
+              <div class="two-col">
+                <table><thead><tr><th>Classificação</th><th>Ciclos</th></tr></thead><tbody>${automationClassificationRows}</tbody></table>
+                <table><thead><tr><th>Escolha inicial</th><th>Ciclos</th></tr></thead><tbody>${initialChoiceRows}</tbody></table>
+              </div>
+            </section>
+
+            <section class="section print-scope print-scope-sla">
               <div class="section-header">
                 <h2>SLA</h2>
                 <p class="section-description">Indicadores de primeira resposta, resolução e pontos de atenção observados no período.</p>
@@ -1415,7 +1537,7 @@ export default function AppReportsPage() {
               <table><thead><tr><th>Indicador</th><th>Valor</th><th>Leitura</th></tr></thead><tbody>${slaRows}</tbody></table>
             </section>
 
-            <section class="section section-break">
+            <section class="section section-break print-scope print-scope-agents">
               <div class="section-header">
                 <h2>Atendentes</h2>
                 <p class="section-description">Atividade humana e distribuicao operacional sao leituras separadas.</p>
@@ -1427,7 +1549,7 @@ export default function AppReportsPage() {
               <table><thead><tr><th>Atendente</th><th>Conversas atribuídas</th><th>Tempo médio de resposta</th></tr></thead><tbody>${assignedRows}</tbody></table>
             </section>
 
-            <section class="section">
+            <section class="section print-scope print-scope-completed">
               <div class="section-header">
                 <h2>Atendimentos concluídos</h2>
                 <p class="section-description">Detalhamento integral por protocolo, atendente e contato comprovado. Dados anonimizados permanecem indisponíveis.</p>
@@ -1435,7 +1557,7 @@ export default function AppReportsPage() {
               <table><thead><tr><th>Protocolo</th><th>Fechamento</th><th>Atendente</th><th>Contato</th><th>Telefone</th><th>Setor</th></tr></thead><tbody>${completedServiceRows}</tbody></table>
             </section>
 
-            <section class="section section-break">
+            <section class="section section-break print-scope print-scope-satisfaction">
               <div class="section-header">
                 <h2>Satisfação</h2>
                 <p class="section-description">Respostas completas do recorte selecionado, respeitando os mesmos filtros e o escopo de acesso.</p>
@@ -1443,7 +1565,7 @@ export default function AppReportsPage() {
               <table><thead><tr><th>Data</th><th>Protocolo</th><th>Setor</th><th>Atendente</th><th>Nota</th><th>Comentário</th></tr></thead><tbody>${satisfactionRows}</tbody></table>
             </section>
 
-            <section class="section">
+            <section class="section print-scope print-scope-measurement">
               <div class="section-header">
                 <h2>Medição</h2>
                 <p class="section-description">Autoridades independentes de operação, sessões receptivas e mensagens ativas para ${escapeHtml(billingMonth)}.</p>
@@ -1452,7 +1574,7 @@ export default function AppReportsPage() {
               <div class="note">As quantidades exibidas são evidências técnicas dos ledgers. Equivalência contratual não comprovada e preços não configurados não são inferidos.</div>
             </section>
 
-            <section class="section">
+            <section class="section print-scope print-scope-sessions">
               <div class="section-header">
                 <h2>Acessos/Sessões</h2>
                 <p class="section-description">Resumo da auditoria de autenticação no período filtrado para sessões.</p>
@@ -1486,6 +1608,13 @@ export default function AppReportsPage() {
     popup.focus();
   };
 
+  const handleActiveCsvExport = () => {
+    if (activeTab === "sessions") return handleExportSessions();
+    if (activeTab === "satisfaction") return handleExportSatisfaction();
+    if (activeTab === "measurement") return handleMeasurementExport("active");
+    return handleExport();
+  };
+
   if (!session) {
     return (
       <main className="min-h-screen bg-re7-navy px-4 py-8 text-white md:px-8">
@@ -1504,8 +1633,11 @@ export default function AppReportsPage() {
       : RANGE_LABELS[range];
   const channelLabel = REPORT_CHANNELS.find((item) => item.value === channel)?.label ?? "Todos";
   const departmentLabel = departmentId ? departments.find((item) => item.id === departmentId)?.name ?? "Setor selecionado" : "Todos";
-  const userLabel = userId ? userNameById.get(userId) ?? "Atendente selecionado" : "Todos";
-  const hasGlobalFilters = channel || userId || departmentId || dedupe || periodMode === "custom";
+  const userLabel = participantFilter === "automation" ? "Automação" : userId ? userNameById.get(userId) ?? "Atendente selecionado" : "Todos";
+  const initialChoiceLabel = initialChoiceId
+    ? report?.initialChoiceDistribution?.find((item) => item.optionIdentity === initialChoiceId)?.optionLabel ?? "Escolha selecionada"
+    : "Todas";
+  const hasGlobalFilters = channel || userId || participantFilter || initialChoiceId || departmentId || dedupe || periodMode === "custom";
   const assignedConversations = report?.assignedConversationsByAgent ?? report?.byAgent ?? [];
   const completedServiceHistoryNote = completedServiceHistoryMessage(completedServiceReport);
 
@@ -1535,6 +1667,7 @@ export default function AppReportsPage() {
               <ReportBadge tone="info">Canal: {channelLabel}</ReportBadge>
               <ReportBadge tone="neutral">Setor: {departmentLabel}</ReportBadge>
               <ReportBadge tone="neutral">Atendente: {userLabel}</ReportBadge>
+              <ReportBadge tone="neutral">Escolha inicial: {initialChoiceLabel}</ReportBadge>
               {dedupe ? <ReportBadge tone="warn">Duplicados desconsiderados</ReportBadge> : null}
             </div>
           </div>
@@ -1546,6 +1679,8 @@ export default function AppReportsPage() {
                 setRange("7d");
                 setChannel("");
                 setUserId("");
+                setParticipantFilter("");
+                setInitialChoiceId("");
                 setDepartmentId("");
                 setDedupe(false);
               }}
@@ -1623,14 +1758,36 @@ export default function AppReportsPage() {
             <span className="text-white/70">Atendente</span>
             <select
               className="w-full min-w-0 rounded-md border border-white/20 bg-re7-navy/80 px-3 py-2 text-white outline-none focus:border-re7-sky"
-              value={userId}
-              onChange={(event) => setUserId(event.target.value)}
+              value={participantFilter === "automation" ? "__automation__" : userId}
+              onChange={(event) => {
+                if (event.target.value === "__automation__") {
+                  setParticipantFilter("automation");
+                  setUserId("");
+                } else {
+                  setParticipantFilter("");
+                  setUserId(event.target.value);
+                }
+              }}
             >
               <option value="">Todos</option>
+              <option value="__automation__">Automação</option>
               {visibleReportUsers.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name} ({getUserRoleUxLabel(item.role)})
                 </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm">
+            <span className="text-white/70">Escolha inicial</span>
+            <select
+              className="w-full min-w-0 rounded-md border border-white/20 bg-re7-navy/80 px-3 py-2 text-white outline-none focus:border-re7-sky"
+              value={initialChoiceId}
+              onChange={(event) => setInitialChoiceId(event.target.value)}
+            >
+              <option value="">Todas</option>
+              {(report?.initialChoiceDistribution ?? []).map((item) => (
+                <option key={item.optionIdentity} value={item.optionIdentity}>{item.optionLabel} ({item.cycles})</option>
               ))}
             </select>
           </label>
@@ -1706,6 +1863,28 @@ export default function AppReportsPage() {
         aria-labelledby={`reports-tab-${activeTab}`}
         className="grid gap-4"
       >
+        <section className="report-info-panel rounded-lg border border-sky-300/20 bg-sky-500/10 p-3 text-xs text-sky-50">
+          Fotografia capturada em {formatDateTime(report?.dataAsOf ?? report?.generatedAt ?? null)}. Os valores não são atualizados continuamente; altere um filtro ou recarregue a página para obter nova fotografia.
+        </section>
+        {activeTab !== "exports" ? (
+          <section className="report-section flex flex-col gap-3 rounded-lg border border-white/10 bg-white/5 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-white">Saídas deste recorte</p>
+              <p className="mt-1 text-xs text-white/55">CSV e impressão usam os filtros desta aba e abrangem todos os registros, não apenas a página visível.</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {activeTab === "measurement" ? (
+                <>
+                  <button type="button" onClick={() => handleMeasurementExport("receptive")} disabled={Boolean(measurementExporting)} className="rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-xs font-semibold hover:bg-re7-sky/20 disabled:opacity-50">CSV receptivo</button>
+                  <button type="button" onClick={() => handleMeasurementExport("active")} disabled={Boolean(measurementExporting)} className="rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-xs font-semibold hover:bg-re7-sky/20 disabled:opacity-50">CSV ativo</button>
+                </>
+              ) : (
+                <button type="button" onClick={handleActiveCsvExport} disabled={exporting || exportingSessions || exportingSatisfaction || Boolean(exportingCompletedServices)} className="rounded-md border border-re7-sky/30 bg-re7-sky/10 px-3 py-2 text-xs font-semibold hover:bg-re7-sky/20 disabled:opacity-50">Exportar CSV</button>
+              )}
+              <button type="button" onClick={() => void handleGeneratePdf(activeTab)} disabled={!report} className="rounded-md border border-emerald-300/30 bg-emerald-500/15 px-3 py-2 text-xs font-semibold hover:bg-emerald-500/25 disabled:opacity-50">Imprimir / Salvar PDF</button>
+            </div>
+          </section>
+        ) : null}
         {activeTab === "overview" ? (
           <>
             <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -1727,7 +1906,7 @@ export default function AppReportsPage() {
                 tone={(report?.slaBreaches ?? 0) > 0 ? "risk" : "ok"}
                 detail="Usa a fórmula atual do relatório."
               />
-              <KpiCard label="Transferências humano" value={report?.humanTransferCount ?? "-"} tone="neutral" />
+              <KpiCard label="Atribuições humanas registradas" value={report?.humanAssignmentCount ?? report?.humanTransferCount ?? "-"} tone="neutral" detail="Transferências comprovadas são apresentadas separadamente quando há evento específico." />
             </section>
             <section className="report-info-panel rounded-lg border border-sky-300/20 bg-sky-500/10 p-3 text-sm text-sky-50">
               A visão geral resume o período selecionado. As abas detalham conversas, SLA de atendimento, atendentes, sessões e exportações sem alterar as métricas originais.
@@ -1735,6 +1914,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Atendimentos concluídos por dia"
               description="Cada atendimento concluído corresponde a um ciclo/protocolo encerrado, contabilizado no momento do fechamento."
+              actions={<SectionOutputActions onCsv={() => exportReportRows("atendimentos-concluidos-por-dia.csv", ["Dia", "Atendimentos concluídos"], (completedServiceReport?.daily ?? []).map((item) => [item.date, item.completedCount]))} onPrint={() => void printReportRows("Atendimentos concluídos por dia", periodLabel, ["Dia", "Atendimentos concluídos"], (completedServiceReport?.daily ?? []).map((item) => [item.date.split("-").reverse().join("/"), item.completedCount]))} />}
             >
               {completedServiceLoading ? <p className="px-4 pt-3 text-sm text-white/70">Carregando atendimentos concluídos...</p> : null}
               {completedServiceReport?.daily.length ? (
@@ -1775,7 +1955,7 @@ export default function AppReportsPage() {
               <KpiCard label="Setores" value={report?.byDepartment.length ?? 0} tone="neutral" />
             </section>
             <div className="grid gap-4 xl:grid-cols-2">
-              <ReportSection title="Por canal" description="Distribuição de conversas por canal no período.">
+              <ReportSection title="Por canal" description="Distribuição de conversas por canal no período." actions={<SectionOutputActions onCsv={() => exportReportRows("conversas-por-canal.csv", ["Canal", "Conversas"], (report?.byChannel ?? []).map((item) => [item.channelName, item.conversations]))} onPrint={() => void printReportRows("Conversas por canal", periodLabel, ["Canal", "Conversas"], (report?.byChannel ?? []).map((item) => [item.channelName, item.conversations]))} />}>
                 {report?.byChannel?.length ? (
                   <table className="w-full text-sm">
                     <thead className="bg-white/10 text-left">
@@ -1797,7 +1977,7 @@ export default function AppReportsPage() {
                   <EmptyState>Não há dados por canal no período selecionado.</EmptyState>
                 )}
               </ReportSection>
-              <ReportSection title="Por setor" description="Distribuição operacional por setor.">
+              <ReportSection title="Por setor" description="Distribuição operacional por setor." actions={<SectionOutputActions onCsv={() => exportReportRows("conversas-por-setor.csv", ["Setor", "Conversas", "Tempo médio"], (report?.byDepartment ?? []).map((item) => [item.departmentName ?? "Sem setor / legado", item.conversations, formatSeconds(item.avgResponseTimeSec)]))} onPrint={() => void printReportRows("Conversas por setor", periodLabel, ["Setor", "Conversas", "Tempo médio"], (report?.byDepartment ?? []).map((item) => [item.departmentName ?? "Sem setor / legado", item.conversations, formatSeconds(item.avgResponseTimeSec)]))} />}>
                 {report?.byDepartment.length ? (
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[560px] text-sm">
@@ -1826,6 +2006,7 @@ export default function AppReportsPage() {
               <ReportSection
                 title="Atendimentos concluídos por setor"
                 description="Usa o setor registrado no fechamento do ciclo/protocolo."
+                actions={<SectionOutputActions onCsv={() => exportReportRows("atendimentos-concluidos-por-setor.csv", ["Setor", "Atendimentos concluídos"], (completedServiceReport?.byDepartment ?? []).map((item) => [item.name, item.completedCount]))} onPrint={() => void printReportRows("Atendimentos concluídos por setor", periodLabel, ["Setor", "Atendimentos concluídos"], (completedServiceReport?.byDepartment ?? []).map((item) => [item.name, item.completedCount]))} />}
               >
                 <CompletedServiceBucketTable
                   titleColumn="Setor"
@@ -1834,13 +2015,15 @@ export default function AppReportsPage() {
                 />
               </ReportSection>
             </div>
-            <ReportSection title="Protocolos" description="Detalhamento integral do recorte atual, sem truncamento silencioso.">
+            <ReportSection title="Protocolos" description="Detalhamento integral do recorte atual, sem truncamento silencioso." actions={<SectionOutputActions onCsv={handleExport} onPrint={() => void handleGeneratePdf("conversations")} />}>
+              <p className="px-4 pt-3 text-xs text-white/55">Total filtrado: {report?.totalCycles ?? report?.conversations?.length ?? 0} ciclos. Exibidos: {report?.conversations?.length ?? 0}.</p>
               {report?.conversations?.length ? (
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[760px] text-sm">
                     <thead className="bg-white/10 text-left">
                       <tr>
                         <th className="px-3 py-2">Protocolo</th>
+                        <th className="px-3 py-2">Contato comprovado</th>
                         <th className="px-3 py-2">Canal</th>
                         <th className="px-3 py-2">Setor</th>
                         <th className="px-3 py-2">Escolha inicial</th>
@@ -1852,6 +2035,7 @@ export default function AppReportsPage() {
                       {report.conversations.map((item) => (
                         <tr key={`${item.conversationId}:${item.cycleId ?? item.startedAt}`} className="border-t border-white/10">
                           <td className="px-3 py-2 font-mono text-xs">{item.protocol}</td>
+                          <td className="px-3 py-2">{item.contactPhone ?? "Indisponível"}</td>
                           <td className="px-3 py-2">{item.channelName}</td>
                           <td className="px-3 py-2">{item.departmentName ?? "-"}</td>
                           <td className="px-3 py-2">{item.automationChoice?.optionLabel ?? "Indisponível"}</td>
@@ -1869,6 +2053,26 @@ export default function AppReportsPage() {
               ) : (
                 <EmptyState>Nenhum protocolo no período selecionado.</EmptyState>
               )}
+            </ReportSection>
+          </>
+        ) : null}
+
+        {activeTab === "automation" ? (
+          <>
+            <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <KpiCard label="Com participação da automação" value={(report?.automationClassification?.automationOnly ?? 0) + (report?.automationClassification?.mixed ?? 0)} tone="info" />
+              <KpiCard label="Somente automação" value={report?.automationClassification?.automationOnly ?? 0} tone="neutral" />
+              <KpiCard label="Misto" value={report?.automationClassification?.mixed ?? 0} tone="warn" detail="Pode aparecer também no filtro do atendente humano comprovado." />
+              <KpiCard label="Evidência insuficiente" value={report?.automationClassification?.insufficient ?? 0} tone="neutral" />
+            </section>
+            <ReportSection title="Escolhas iniciais comprovadas" description="Primeira escolha operacional explícita aceita em cada ciclo; consentimento, decisão interna e handoff automático não são inferidos." actions={<SectionOutputActions onCsv={() => exportReportRows("escolhas-iniciais.csv", ["Escolha histórica", "Ciclos"], (report?.initialChoiceDistribution ?? []).map((item) => [item.optionLabel, item.cycles]))} onPrint={() => void printReportRows("Escolhas iniciais comprovadas", periodLabel, ["Escolha histórica", "Ciclos"], (report?.initialChoiceDistribution ?? []).map((item) => [item.optionLabel, item.cycles]))} />}>
+              {report?.initialChoiceDistribution?.length ? (
+                <table className="w-full text-sm"><thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Escolha histórica</th><th className="px-3 py-2 text-right">Ciclos</th></tr></thead><tbody>{report.initialChoiceDistribution.map((item) => <tr key={item.optionIdentity} className="border-t border-white/10"><td className="px-3 py-2">{item.optionLabel}</td><td className="px-3 py-2 text-right">{item.cycles}</td></tr>)}</tbody></table>
+              ) : <EmptyState>Nenhuma escolha inicial prospectiva comprovada neste recorte.</EmptyState>}
+            </ReportSection>
+            <ReportSection title="Ciclos e participação" description="Classificação por autoridade comprovada, sem usar ausência de atendente como sinônimo de automação." actions={<SectionOutputActions onCsv={handleExport} onPrint={() => void handleGeneratePdf("automation")} />}>
+              <p className="px-4 pt-3 text-xs text-white/55">Total filtrado: {report?.totalCycles ?? 0} ciclos. Exibidos: {report?.conversations?.length ?? 0}.</p>
+              {report?.conversations?.length ? <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-sm"><thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Protocolo</th><th className="px-3 py-2">Contato comprovado</th><th className="px-3 py-2">Escolha inicial</th><th className="px-3 py-2">Participação</th><th className="px-3 py-2">Início</th></tr></thead><tbody>{report.conversations.map((item) => <tr key={`automation:${item.conversationId}:${item.cycleId ?? item.startedAt}`} className="border-t border-white/10"><td className="px-3 py-2 font-mono text-xs">{item.protocol}</td><td className="px-3 py-2">{item.contactPhone ?? "Indisponível"}</td><td className="px-3 py-2">{item.automationChoice?.optionLabel ?? (item.initialChoiceEvidence === "not_applicable" ? "Não aplicável" : "Indisponível")}</td><td className="px-3 py-2">{item.automationParticipation === "automation_only" ? "Somente automação" : item.automationParticipation === "mixed" ? "Misto" : item.automationParticipation === "human_only" ? "Somente humano" : "Evidência insuficiente"}</td><td className="px-3 py-2">{formatDateTime(item.startedAt)}</td></tr>)}</tbody></table></div> : <EmptyState>Nenhum ciclo no recorte.</EmptyState>}
             </ReportSection>
           </>
         ) : null}
@@ -1900,6 +2104,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Atividade dos atendentes"
               description="Mensagens enviadas por atendente. Considera apenas mensagens humanas com autoria persistida no envio."
+              actions={<SectionOutputActions onCsv={() => exportReportRows("atividade-dos-atendentes.csv", ["Atendente", "Mensagens enviadas"], (report?.agentMessageActivity ?? []).map((item) => [formatUserDisplayName(item.userName, userNameById.get(item.userId) ?? "-"), item.outboundMessages]))} onPrint={() => void printReportRows("Atividade dos atendentes", periodLabel, ["Atendente", "Mensagens enviadas"], (report?.agentMessageActivity ?? []).map((item) => [formatUserDisplayName(item.userName, userNameById.get(item.userId) ?? "-"), item.outboundMessages]))} />}
             >
               {report?.agentMessageActivity?.length ? (
                 <div className="overflow-x-auto">
@@ -1930,6 +2135,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Conversas atribuídas por atendente"
               description="Reflete a distribuição operacional de conversas, não a quantidade de mensagens enviadas."
+              actions={<SectionOutputActions onCsv={() => exportReportRows("conversas-atribuidas-por-atendente.csv", ["Atendente", "Conversas", "Tempo médio"], assignedConversations.map((item) => [userNameById.get(item.userId) ?? "Atendente sem nome", item.conversations, formatSeconds(item.avgResponseTimeSec)]))} onPrint={() => void printReportRows("Conversas atribuídas por atendente", periodLabel, ["Atendente", "Conversas", "Tempo médio"], assignedConversations.map((item) => [userNameById.get(item.userId) ?? "Atendente sem nome", item.conversations, formatSeconds(item.avgResponseTimeSec)]))} />}
             >
               {assignedConversations.length ? (
                 <div className="overflow-x-auto">
@@ -1959,6 +2165,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Atendimentos concluídos por atendente"
               description="Cada atendimento concluído corresponde a um ciclo/protocolo encerrado, contabilizado no momento do fechamento."
+              actions={<SectionOutputActions onCsv={() => void handleExportCompletedServices("by-agent")} onPrint={() => void printReportRows("Atendimentos concluídos por atendente", periodLabel, ["Atendente", "Atendimentos concluídos"], (completedServiceReport?.byAgent ?? []).map((item) => [item.name, item.completedCount]))} />}
             >
               <CompletedServiceBucketTable
                 titleColumn="Atendente"
@@ -1969,6 +2176,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Conversas atribuídas — detalhamento"
               description="Protocolos e contatos vinculados aos atendentes no recorte atual; contatos sem identidade telefônica comprovada permanecem indisponíveis."
+              actions={<SectionOutputActions onCsv={handleExport} onPrint={() => void printReportRows("Conversas atribuídas — detalhamento", periodLabel, ["Protocolo", "Contato", "Atendentes", "Canal", "Início"], (report?.conversations ?? []).filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId))).map((item) => [item.protocol, item.contactPhone ?? "Indisponível", item.assignedUserIds.map((id) => userNameById.get(id) ?? "Usuário removido").join(", "), item.channelName, formatDateTime(item.startedAt)]))} />}
             >
               {report?.conversations?.some((item) => item.assignedUserIds.length > 0) ? (
                 <div className="overflow-x-auto">
@@ -1992,6 +2200,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Atendimentos concluídos por setor e atendente"
               description="Usa setor e atendente registrados no snapshot de fechamento; mudanças posteriores da conversa não alteram esta leitura."
+              actions={<SectionOutputActions onCsv={() => void handleExportCompletedServices("department-agent")} onPrint={() => void printReportRows("Atendimentos concluídos por setor e atendente", periodLabel, ["Setor", "Atendente", "Atendimentos concluídos"], (completedServiceReport?.byDepartmentAgent ?? []).map((item) => [item.departmentName, item.agentName, item.completedCount]))} />}
             >
               {completedServiceReport?.byDepartmentAgent.length ? (
                 <div className="overflow-x-auto">
@@ -2024,6 +2233,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Detalhamento dos atendimentos concluídos"
               description="Identidade do contato somente quando comprovada e ativa; anonimizações e dados históricos ausentes permanecem indisponíveis."
+              actions={<SectionOutputActions onCsv={() => void handleExportCompletedServices("detail")} onPrint={() => void handleGeneratePdf("agents")} />}
             >
               {completedServiceReport?.details.length ? (
                 <div className="overflow-x-auto">
@@ -2063,7 +2273,7 @@ export default function AppReportsPage() {
                 {exportingSatisfaction ? "Exportando..." : "Exportar CSV"}
               </button>
             </div>
-            <ReportSection title="Distribuição" description="Percentuais calculados sobre as respostas recebidas.">
+            <ReportSection title="Distribuição" description="Percentuais calculados sobre as respostas recebidas." actions={<SectionOutputActions onCsv={() => exportReportRows("satisfacao-distribuicao.csv", ["Nota", "Classificação", "Respostas", "Percentual"], SATISFACTION_SCORE_LABELS.map((item) => { const count = satisfactionReport?.summary.distribution[String(item.score)] ?? 0; const total = satisfactionReport?.summary.responded ?? 0; return [item.score, item.label, count, formatPercent(total ? count / total : 0)]; }))} onPrint={() => void printReportRows("Distribuição de satisfação", periodLabel, ["Nota", "Classificação", "Respostas", "Percentual"], SATISFACTION_SCORE_LABELS.map((item) => { const count = satisfactionReport?.summary.distribution[String(item.score)] ?? 0; const total = satisfactionReport?.summary.responded ?? 0; return [item.score, item.label, count, formatPercent(total ? count / total : 0)]; }))} />}>
               {satisfactionLoading ? <p className="px-4 pt-3 text-sm text-white/70">Carregando satisfação...</p> : null}
               {(satisfactionReport?.summary.responded ?? 0) > 0 ? (
                 <div className="grid gap-2 p-4">
@@ -2096,6 +2306,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Satisfação por atendente"
               description="Usa o atendente registrado na pesquisa enviada; transferências posteriores não alteram a atribuição histórica."
+              actions={<SectionOutputActions onCsv={() => exportReportRows("satisfacao-por-atendente.csv", ["Atendente", "Enviadas", "Respostas", "Taxa", "Média"], (satisfactionReport?.summary.byAgent ?? []).map((item) => [item.name ?? "Atendente sem nome", item.sent, item.responded, formatPercent(item.responseRate), formatScore(item.averageScore)]))} onPrint={() => void printReportRows("Satisfação por atendente", periodLabel, ["Atendente", "Enviadas", "Respostas", "Taxa", "Média"], (satisfactionReport?.summary.byAgent ?? []).map((item) => [item.name ?? "Atendente sem nome", item.sent, item.responded, formatPercent(item.responseRate), formatScore(item.averageScore)]))} />}
             >
               <SatisfactionAggregateTable
                 titleColumn="Atendente"
@@ -2107,6 +2318,7 @@ export default function AppReportsPage() {
             <ReportSection
               title="Satisfação por setor"
               description="Usa o setor registrado na pesquisa enviada; mudanças posteriores da conversa não alteram a atribuição histórica."
+              actions={<SectionOutputActions onCsv={() => exportReportRows("satisfacao-por-setor.csv", ["Setor", "Enviadas", "Respostas", "Taxa", "Média"], (satisfactionReport?.summary.byDepartment ?? []).map((item) => [item.name ?? "Setor sem nome", item.sent, item.responded, formatPercent(item.responseRate), formatScore(item.averageScore)]))} onPrint={() => void printReportRows("Satisfação por setor", periodLabel, ["Setor", "Enviadas", "Respostas", "Taxa", "Média"], (satisfactionReport?.summary.byDepartment ?? []).map((item) => [item.name ?? "Setor sem nome", item.sent, item.responded, formatPercent(item.responseRate), formatScore(item.averageScore)]))} />}
             >
               <SatisfactionAggregateTable
                 titleColumn="Setor"
@@ -2115,7 +2327,7 @@ export default function AppReportsPage() {
                 fallbackName="Setor sem nome"
               />
             </ReportSection>
-            <ReportSection title="Respostas" description="Tabela analítica das avaliações recebidas.">
+            <ReportSection title="Respostas" description="Tabela analítica das avaliações recebidas." actions={<SectionOutputActions onCsv={handleExportSatisfaction} onPrint={() => void handleGeneratePdf("satisfaction")} />}>
               <div className="overflow-x-auto">
                 {satisfactionReport?.rows.length ? (
                   <table className="w-full min-w-[920px] text-sm">
@@ -2183,6 +2395,7 @@ export default function AppReportsPage() {
           <ReportSection
             title="Acessos/Sessões"
             description={SESSION_AUDIT_DISCLAIMER_COPY}
+            actions={<SectionOutputActions onCsv={handleExportSessions} onPrint={() => void handleGeneratePdf("sessions")} />}
           >
             <div className="border-b border-white/10 px-4 py-3">
               <div className="rounded-lg border border-sky-300/25 bg-sky-500/10 p-3 text-sm text-sky-50">
@@ -2395,7 +2608,7 @@ export default function AppReportsPage() {
                 </section>
               ))}
             </div>
-            <ReportSection title="Campanhas e mensagens ativas" description="Detalhamento pelas autoridades de campanha e entrega, sem expor identificadores ou custos internos de provedor.">
+            <ReportSection title="Campanhas e mensagens ativas" description="Detalhamento pelas autoridades de campanha e entrega, sem expor identificadores ou custos internos de provedor." actions={<SectionOutputActions onCsv={() => void handleMeasurementExport("active")} onPrint={() => void printReportRows("Campanhas e mensagens ativas", `Competência ${billingMonth}`, ["Campanha", "Template", "Categoria", "Processadas", "Entregues", "Evidências técnicas", "Valor contratual"], (activeMessageReport?.rows ?? []).map((item) => [item.campaignName, item.template, item.category ?? "Não classificada", item.processed, item.delivered + item.read, item.billableDelivered, item.total ?? "Não configurado"]))} />}>
               {activeMessageReport?.rows.length ? (
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[900px] text-sm">
@@ -2482,7 +2695,7 @@ export default function AppReportsPage() {
               </p>
               <button
                 type="button"
-                onClick={handleGeneratePdf}
+                onClick={() => void handleGeneratePdf("consolidated")}
                 disabled={!report}
                 className="mt-4 w-full rounded-md border border-emerald-300/30 bg-emerald-500/15 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-60"
               >

@@ -328,6 +328,41 @@ dos respectivos ledgers. Sem autoridade contratual específica, sua equivalênci
 ao faturamento permanece `not_proven`, e preço permanece `not_configured`; isso
 não bloqueia os relatórios gerenciais independentes nem altera billing.
 
+### Candidata incremental de relatórios — 05/12/2026
+
+**`IMPLEMENTED_IN_BRANCH / ISOLATED_QUALIFICATION_PENDING_FINAL_READBACK /
+NOT_MERGED / NOT_DEPLOYED / PRODUCTION_PRESERVED`.** A branch
+`feat/reporting-incremental-20261205`, derivada da baseline canônica
+`f8653dc7f92de3cf1916105efcd96eac98815db7`, implementa o backlog incremental
+sem migration. Esta fotografia descreve somente código candidato; não altera o
+aceite funcional parcial nem a composição produtiva 95FD.
+
+O ledger prospectivo agora distingue a primeira opção operacional explícita da
+escolha de departamento e registra participação da automação por
+tenant/conversa/ciclo. Identidade estável, CAS, idempotência concorrente,
+retenção `CRITICAL` e consumidores Meta Cloud/Web Session preservam ciclos
+sucessores e negam seleção inválida ou rota automática. História sem autoridade
+permanece `Indisponível`; `Não se aplica` só pode ser emitido quando houver prova
+positiva dessa condição.
+
+Os relatórios classificam ciclos como `automation_only`, `mixed`, `human_only`
+ou `insufficient`, incluem filtro de Escolha inicial e participante Automação,
+totalizam os recortes e distinguem contagens comprovadas de atribuição e
+transferência. A UI identifica `generatedAt` e `dataAsOf` como fotografia, e
+nega exportação paginada quando total, identidade ou conteúdo mudam durante a
+leitura. CSV e **Imprimir / Salvar PDF** reutilizam os consumidores existentes,
+com saídas consolidadas e individuais por aba, tabela e detalhe, abrangendo o
+recorte filtrado além da paginação até o limite seguro. Não foi criada
+infraestrutura própria de PDF.
+
+A qualificação desta candidata deve incluir PostgreSQL isolado, os consumidores
+reais dos dois transportes, concorrência do ledger, retenção, HTTP/CSV e Chrome
+real para filtro, detalhe de segundo nível, CSV e impressão nativa. A dependência
+compartilhada do inbound Web Session mantém impacto transitivo 3/3
+(`api,frontend,worker`). Integração, build de release, deploy e aceite humano
+continuam sujeitos às autoridades posteriores; nenhum desses efeitos é
+concedido por este registro.
+
 ## Resiliência Web Session implantada — 01/12/2026
 
 **`API_WORKER_DEPLOYED / FRONTEND_PRESERVED / SAVECOUNT_1 /

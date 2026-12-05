@@ -405,11 +405,22 @@ export type ConversationReportConversationItem = {
   startedAt: string;
   closedAt: string | null;
   automationChoice: {
+    optionIdentity?: string;
+    optionLabel: string;
+    selectedAt: string;
+    departmentId?: string;
+    queueId?: string | null;
+  } | null;
+  departmentChoice?: {
     optionLabel: string;
     selectedAt: string;
     departmentId: string;
     queueId: string | null;
   } | null;
+  initialChoiceEvidence?: "proven" | "not_applicable" | "unavailable";
+  automationParticipation?: "automation_only" | "mixed" | "human_only" | "insufficient";
+  humanAssignmentCount?: number;
+  humanTransferCount?: number;
 };
 
 export type ConversationReportResponse = {
@@ -422,8 +433,21 @@ export type ConversationReportResponse = {
   userId: string | null;
   departmentId: string | null;
   queueId?: string | null;
+  participant?: "automation" | null;
+  initialChoiceId?: string | null;
+  generatedAt?: string;
+  dataAsOf?: string;
   totalConversations: number;
+  totalCycles?: number;
   automatedConversations?: number;
+  automationClassification?: {
+    automationOnly: number;
+    mixed: number;
+    humanOnly: number;
+    insufficient: number;
+  };
+  initialChoiceDistribution?: Array<{ optionIdentity: string; optionLabel: string; cycles: number }>;
+  humanAssignmentCount?: number;
   humanTransferCount?: number;
   avgFirstResponseTimeSec: number | null;
   avgResolutionTimeSec: number | null;

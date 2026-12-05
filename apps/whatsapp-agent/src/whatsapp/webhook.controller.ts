@@ -140,7 +140,11 @@ import {
   type ChatbotExecutionResult,
   type ChatbotPendingHandoff,
 } from "../chatbot/chatbotFlow.js";
-import { persistAcceptedDepartmentChoice } from "../chatbot/chatbotDepartmentChoiceLedger.js";
+import {
+  persistAcceptedDepartmentChoice,
+  persistAutomationParticipation,
+  persistFirstOperationalChoice,
+} from "../chatbot/chatbotDepartmentChoiceLedger.js";
 import { executeChatbotFlowWithConsent } from "../chatbot/chatbotConsentRuntime.js";
 import { resolveDepartmentAwareHandoff } from "../chatbot/departmentAwareHandoff.js";
 import {
@@ -5578,13 +5582,43 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
     let departmentChoicesPersisted = false;
     const persistCommittedDepartmentChoices = async () => {
       if (departmentChoicesPersisted || !tenantClientId) return;
-      const choices = (chatbotFlowResult.events ?? []).filter(
+      const departmentChoices = (chatbotFlowResult.events ?? []).filter(
         (event): event is Extract<ChatbotExecutionEvent, { event: "flow.department_option.accepted" }> =>
           event.event === "flow.department_option.accepted"
       );
-      if (!choices.length) return;
+      const operationalChoices = (chatbotFlowResult.events ?? []).filter(
+        (event): event is Extract<ChatbotExecutionEvent, { event: "flow.operational_option.accepted" }> =>
+          event.event === "flow.operational_option.accepted"
+      );
+      if (!chatbotFlowResult.handled && !departmentChoices.length && !operationalChoices.length) return;
       departmentChoicesPersisted = true;
-      for (const choice of choices) {
+      if (chatbotFlowResult.handled) {
+        try {
+          await persistAutomationParticipation({
+            eventDelegate: prisma.event,
+            clientId: tenantClientId,
+            conversationId: directConversationForInbound?.id ?? null,
+            waId: normalizedFrom,
+            waIdCanonical: canonicalizeBrazilWaId(normalizedFrom),
+            messageId: message.messageId,
+            inboundRequestId: meta?.requestId ?? `meta-inbound:${message.messageId}`,
+            cycle: activeCycleResult.cycle,
+            flowId: chatbotFlowResult.flowId,
+            observedAt: message.timestamp,
+          });
+        } catch (error) {
+          logger.error({ event: "chatbot.automation_participation.persistence_failed", message: (error as Error).message, clientId: tenantClientId, clientKey: tenantClientKey, conversationId: directConversationForInbound?.id ?? null, cycleId: activeCycleResult.cycle.cycleId, requestId: meta?.requestId });
+        }
+      }
+      for (const choice of operationalChoices) {
+        try {
+          const persistedChoice = await persistFirstOperationalChoice({ eventDelegate: prisma.event, clientId: tenantClientId, conversationId: directConversationForInbound?.id ?? null, waId: normalizedFrom, waIdCanonical: canonicalizeBrazilWaId(normalizedFrom), messageId: message.messageId, inboundRequestId: meta?.requestId ?? `meta-inbound:${message.messageId}`, cycle: activeCycleResult.cycle, choice });
+          logger.info({ event: persistedChoice.created ? "chatbot.operational_choice.persisted" : "chatbot.operational_choice.preserved", eventId: persistedChoice.id, clientId: tenantClientId, clientKey: tenantClientKey, conversationId: directConversationForInbound?.id ?? null, requestId: meta?.requestId });
+        } catch (error) {
+          logger.error({ event: "chatbot.operational_choice.persistence_failed", message: (error as Error).message, clientId: tenantClientId, clientKey: tenantClientKey, conversationId: directConversationForInbound?.id ?? null, cycleId: activeCycleResult.cycle.cycleId, requestId: meta?.requestId });
+        }
+      }
+      for (const choice of departmentChoices) {
         try {
           const persistedChoice = await persistAcceptedDepartmentChoice({
             eventDelegate: prisma.event,

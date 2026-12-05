@@ -4405,6 +4405,8 @@ export async function fetchAppConversationReport(
     userId?: string | null;
     departmentId?: string | null;
     queueId?: string | null;
+    participant?: "automation" | null;
+    initialChoiceId?: string | null;
   }
 ): Promise<ConversationReportResponse> {
   const query = new URLSearchParams({
@@ -4417,6 +4419,8 @@ export async function fetchAppConversationReport(
   if (params.dedupe) query.set("dedupe", "true");
   if (params.channel) query.set("channel", params.channel);
   if (params.queueId) query.set("queueId", params.queueId);
+  if (params.participant) query.set("participant", params.participant);
+  if (params.initialChoiceId) query.set("initialChoiceId", params.initialChoiceId);
   return requestAppJson(session, `/app/reports/conversations?${query.toString()}`);
 }
 
@@ -4550,6 +4554,8 @@ export async function exportAppConversationReportCsv(
     channel?: string | null;
     userId?: string | null;
     departmentId?: string | null;
+    participant?: "automation" | null;
+    initialChoiceId?: string | null;
     queueId?: string | null;
   }
 ) {
@@ -4558,6 +4564,8 @@ export async function exportAppConversationReportCsv(
   });
   if (params.userId) query.set("userId", params.userId);
   if (params.departmentId) query.set("departmentId", params.departmentId);
+  if (params.participant) query.set("participant", params.participant);
+  if (params.initialChoiceId) query.set("initialChoiceId", params.initialChoiceId);
   if (params.from) query.set("from", params.from);
   if (params.to) query.set("to", params.to);
   if (params.dedupe) query.set("dedupe", "true");
