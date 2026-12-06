@@ -1,5 +1,16 @@
 # Ciclo de vida dos artefatos de implantação
 
+## Snapshot 9B1B — 06/12/2026
+
+A release `immutable-9b1b0fa7-external-20261205T213545Z` está selecionada 3/3.
+O finalize normal V2 concluiu com `saveCount=1`, marker, retirement zero-action e
+lock ausente; o journal histórico `bf677818…e3ab` conserva literalmente
+`DEPLOYED_RETENTION_INCOMPLETE`. O builder terminou no lifecycle
+`5c7d08e7…528a`, receipt `aeba7f9c…c42e`, com raiz e registro Git ausentes e
+custódia preservada. O control plane sucessor 84FD terminou no lifecycle
+`325970e7…1278`, receipt `227e8d99…bc2a`, e sua worktree está ausente. A closure
+administrativa complementar não reescreve o journal produtivo.
+
 ## Snapshot 95FD — 04/12/2026
 
 A transação 95FD encerrou com journal histórico

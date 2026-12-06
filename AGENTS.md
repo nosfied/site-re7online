@@ -171,6 +171,12 @@ Precedentes orientam a solução; não são comandos para repetição:
   intent e autorização foram consumidas uma única vez; o builder terminou no
   lifecycle `660d6190…1687`, com raiz e registro Git ausentes e custódia
   exportada preservada. Não repetir instalação, prepare ou execute.
+- `9b1b0fa7`: primeira conclusão produtiva da rota normal V2 com control plane
+  consumido, sucessor 84FD autenticado separadamente, request derivado
+  `667edba5…18a3`, cache V2 recapturado `f42f656a…d10b`, save único, marker,
+  retirement zero-action e lock ausente. O journal produtivo histórico conserva
+  `DEPLOYED_RETENTION_INCOMPLETE`; builder e control plane terminaram depois em
+  `SANITIZED/CLOSURE_RECORDED`, sem reescrita. V3 não é rota nominal.
 
 Os registros estão indexados em `docs/saas/DOCUMENTATION_INDEX.md`. Ao reutilizar
 um precedente, compare target, produtor, consumidor, schema, modos, paths, ambiente,

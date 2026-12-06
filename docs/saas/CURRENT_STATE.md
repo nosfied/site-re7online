@@ -1,54 +1,57 @@
 # Estado canônico do Converta
 
-## Release de relatórios 9B1B0FA7 — ativa 3/3, acceptance materializado e finalize pendente — 06/12/2026
+## Release de relatórios 9B1B0FA7 — implantação e retenção administrativa encerradas — 06/12/2026
 
-**`ACTIVE_3_OF_3 / AWAITING_ACCEPTANCE / ACCEPTANCE_SCHEMA_2_MATERIALIZED /
-SAVECOUNT_0 / MARKER_ABSENT / FINALIZE_NOT_EXECUTED / PRODUCTION_PRESERVED`.**
+**`DEPLOYED / ADMINISTRATIVE_RETENTION_CLOSED / SAVECOUNT_1 /
+MARKER_DEPLOYED / LOCK_ABSENT / PRODUCTION_PRESERVED`.**
 A geração integral `immutable-9b1b0fa7-external-20261205T213545Z`, target e
 control plane original `9b1b0fa757015d81b88f1ae6ef2917cd79d6be66`, tree
 `91023b3c447b9a6c684abd2b559317973f52391a`, está instalada e selecionada em
 API, frontend e worker. O PR #483 foi integrado e a CI pós-merge
 `47569021315` passou 4/4. A 95FD é retorno imediato protegido, não a composição
-ativa; #444 continua rollback durável.
+ativa; #444 continua rollback durável. O HEAD canônico do control plane após a
+continuação normal V2 é `84fd138e6ee8ce674e3c411c24cebcb4dfcfc4c6`.
 
-O journal permanece `AWAITING_ACCEPTANCE`, SHA-256
-`f66a337218878434bcabdc80b420b46c7de0992b19592978a199891ec877d3ec`,
-vinculado ao lock canônico SHA-256
-`3b7609d79574bf94cd384bcff300fcc4428371e8d9c3ab1326d1cfe163293477`.
-O acceptance schema 2 foi materializado uma única vez, SHA-256
-`476484ec3f4d2879c9856132d8afdb8608a1a3dd99bc545928be76a1a61f0446`,
-com request `b2f22512ae60083ca354ece21e1683b04df16534dd10f5e2260d1ee62865b5d4`,
-prova técnica 14/14 `f404f42dbbff56d2b3e4052775f2611aa73146d361022eab14ac8825d777244a`
-e resultados físicos `e03a6dab1e86e85ffad551d33643052a54f17d38acd148c113c8d48c10850eec`.
+O journal produtivo terminal possui SHA-256
+`bf677818d391a75e2abe76e83cd39d45807d0308e86a39939d3b2dc443c1e3ab`
+e conserva literalmente o estado histórico `DEPLOYED_RETENTION_INCOMPLETE`;
+ele não foi reescrito pela closure administrativa posterior. O dump PM2 é
+`fc33849846d2cc368e738d9b042a67c79777e8c8ed4ce7e1d1e6535891cce4f1`,
+o marker `DEPLOYED` é
+`8dec9d9fdce59130e2c94562388ea59e1dc2bbea48ed2ff11aca19d144661336`,
+o receipt de retirement zero-action é
+`7fa1697a7c1188e97c9e51407abe61161bb703d74099c1df06e7bb6d8b3ba6ab`,
+`saveCount=1` e o lock está ausente. O acceptance schema 2 anteriormente
+materializado permanece autenticado, sem republicação.
 A homologação humana registrada é 14 PASS, 0 FAIL e 2 NOT_TESTED; o aceite
-contratual CRA-PR permanece pendente. `saveCount=0`, marker `DEPLOYED` ausente,
-retirement e closure pendentes. Não republicar acceptance nem repetir fases
-anteriores.
+contratual CRA-PR permanece pendente. Os dois itens não exercitados foram a
+impressão/PDF individual e a ausência de repetição do valor contratual agregado
+em cada sessão. Não fabricar PASS nem interpretar essa manifestação como aceite
+contratual do CRA-PR.
 
-O control plane original foi consumido e encerrado; seu driver original e a
-consumed execution permanecem custodiados. A primeira finalização normal V2
-exige identidade Git sucessora diferente do target, sem alteração funcional dos
-executáveis. O inventariador canônico `next_image_cache_inventory()` autenticou
-o cache vivo como `NEXT_IMAGE_CACHE_V1`: manifest
-`64636708f6c0e9504b174f8b45068ec656b54e9b2b17572527687af0d146b63d`,
-index `ae99af77604e674516d7e65b6c91dac1d82266a4a9bf89ab4d104b25945543c1`,
-três arquivos regulares `0644`, 34.352 bytes, somente sob
-`frontend-runtime/.next/cache/images`, com diretórios `0755`, sem symlinks ou
-extras. Essa fotografia prova elegibilidade, mas não é manifesto V2 definitivo:
-o inventário deve ser recapturado na futura fronteira de publicação.
+O finalize normal V2 foi concluído pelo control plane sucessor `84fd138e…c4c6`,
+com request final `667edba5ead3c9e0332b3cbb614ae4ef5c5fb23c044e3509cd78a8cf4d6d18a3`
+e autoridade de cache V2 efetivamente consumida
+`f42f656a0d4045c715bb174a37e022b0f5b323d79c5e595574190565c206d10b`.
+O request inicial `5c394198…fb70` permanece evidência distinta e não substitui
+o derivado consumido. Driver original, consumed execution, controles e custódias
+permanecem protegidos.
 
-O builder permanece `EXPORTED/AUTHORITY_EXPORTED`, contrato
-`139656feec32c8a337be39cd4e1c93a3b1168c089f2df2cdadc4d32d92611fc3`,
-lifecycle `c737445556bfed3b60b73265da9b6a0e4d99f61ee8970e023a6c56af46243b60`
-e export receipt `a058fff77ed5c45fb1b671706c892ff52337a56d0704a80416564420a05d2dc8`.
-Custódia, release, Inbox, sessões, dados e retornos permanecem protegidos.
+O builder terminou `SANITIZED/CLOSURE_RECORDED`: lifecycle
+`5c7d08e7b60d19a7fab94c7441d730f139ee68a53eef90a7ab1fdd307f1528a0`,
+receipt `aeba7f9c65bc03c519ec0e5a1ef6a5adf7294663f245daaa7bb34bc2cf40c42e`
+e journal `793d7c4021e2fa4b4dda59f4c1abfa83bd01beef7f539433ca43015a6bd3b545`.
+Foram retirados 3.394.752.512 bytes e 92.201 inodes; raiz, worktree e registro
+Git estão ausentes, com custódia exportada preservada. O control plane 84FD
+encerrou com receipt operacional `c6db0c1f…2149`, receipt terminal
+`227e8d99…bc2a` e lifecycle `325970e7…1278`; a worktree auxiliar de closure foi
+retirada sem força e não possuía referência própria.
 
 A homologação determinou refinamento posterior: um CSV e uma ação
-**Imprimir / Salvar PDF** para cada aba ativa, preservando a saída consolidada.
-Esse refinamento não está implementado e não pertence ao finalize vigente.
-Lição permanente: quando o HEAD canônico coincide com o target funcional, a
-qualification precisa assegurar antes de `activate` uma identidade sucessora Git
-legítima para a rota V2; fixture ou alteração artificial de executável não serve.
+**Imprimir / Salvar PDF** para cada aba ativa, ambos integrais sobre os resultados
+filtrados e independentes da paginação. Controles redundantes por tabela, card,
+distribuição, detalhe ou seção devem ser removidos; a saída consolidada final deve
+ser preservada. Esse refinamento não está implementado e não pertence à closure.
 
 ## Release de relatórios 95FD82B9 — implantação encerrada, aceite funcional com ressalvas — 04/12/2026
 
