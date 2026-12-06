@@ -22,12 +22,14 @@ test("reports print action keeps the existing browser HTML/PDF path and loads co
   assert.ok(!pageSource.includes("report.conversations.slice(0, 100)"));
 });
 
-test("report tabs and second-level results expose CSV and native print parity", () => {
+test("each active report tab exposes one integral CSV/native print pair while consolidated exports remain", () => {
   assert.ok(pageSource.includes('id: "automation"'));
   assert.ok(pageSource.includes("SectionOutputActions"));
+  assert.ok(pageSource.includes("return null;"));
   assert.ok(pageSource.includes("Escolhas iniciais comprovadas"));
   assert.ok(pageSource.includes("Ciclos e participação"));
   assert.ok(pageSource.includes("Saídas deste recorte"));
+  assert.ok(pageSource.includes('data-report-output-actions="active-tab"'));
   assert.ok(pageSource.includes('handleGeneratePdf(activeTab)'));
   assert.ok(pageSource.includes('handleGeneratePdf("consolidated")'));
   assert.ok(pageSource.includes("exportReportRows"));
@@ -35,24 +37,27 @@ test("report tabs and second-level results expose CSV and native print parity", 
   assert.ok(pageSource.includes("Total filtrado:"));
   assert.ok(pageSource.includes("Fotografia capturada em"));
   assert.ok(pageSource.includes("abrangem todos os registros, não apenas a página visível"));
-  assert.ok(pageSource.includes('printReportRows("Ciclos e participação"'));
   assert.ok(pageSource.includes('exportReportRows("automacao-completa.csv"'));
+  assert.ok(pageSource.includes('"conversas-completo.csv"'));
   assert.ok(pageSource.includes('exportReportRows("medicao-completa.csv"'));
   assert.ok(pageSource.includes('["Atendimentos concluídos", item.name'));
   assert.ok(pageSource.includes("receptiveMeasurementRows"));
   assert.ok(pageSource.includes("activeMeasurementRows"));
   assert.ok(pageSource.includes('"Indisponível por sessão"'));
   assert.ok(!pageSource.includes('item.maskedContact ?? "Anonimizado", "", receptiveSessionReport?.total'));
-  assert.ok(pageSource.includes(">CSV completo</button>"));
-  assert.ok(pageSource.includes("measurementAuthorityContext"));
-  assert.ok(pageSource.includes("handleMeasurementPrint"));
+  assert.ok(!pageSource.includes(">CSV completo</button>"));
+  assert.ok(!pageSource.includes(">CSV receptivo</button>"));
+  assert.ok(!pageSource.includes(">CSV ativo</button>"));
+  assert.ok(pageSource.includes("assignedConversationDetailRows"));
+  assert.ok(pageSource.includes("satisfactionDistributionRows"));
+  assert.ok(pageSource.includes("satisfactionByAgentRows"));
+  assert.ok(pageSource.includes("satisfactionByDepartmentRows"));
   assert.ok(pageSource.includes("completedDailyRows"));
   assert.ok(pageSource.includes("completedByDepartmentAgentRows"));
   assert.ok(pageSource.includes("Escolha de departamento"));
 });
 
 test("report outputs bind authority, managerial context and conservative participation labels", () => {
-  assert.ok(pageSource.includes("ReportOutputValidityContext"));
   assert.ok(pageSource.includes("contextualOutputsValid"));
   assert.ok(pageSource.includes("activeScopeValid"));
   assert.ok(pageSource.includes("Referência dos dados"));

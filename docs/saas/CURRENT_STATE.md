@@ -51,7 +51,15 @@ A homologação determinou refinamento posterior: um CSV e uma ação
 **Imprimir / Salvar PDF** para cada aba ativa, ambos integrais sobre os resultados
 filtrados e independentes da paginação. Controles redundantes por tabela, card,
 distribuição, detalhe ou seção devem ser removidos; a saída consolidada final deve
-ser preservada. Esse refinamento não está implementado e não pertence à closure.
+ser preservada. Em 06/12/2026, a implementação frontend-only foi concluída na
+branch candidata `feat/reporting-output-simplification-20261206`: a página real
+Next passou 17 cenários Chrome/CDP com 137 registros, incluindo completude,
+readback, guardas e uma única ação por saída. Conversas, Atendentes e Satisfação
+tiveram suas projeções granulares incorporadas às saídas integrais; Medição
+preserva autoridades separadas e não duplica valor agregado por sessão. A aba
+consolidada permanece inalterada. Esse delta ainda **não está integrado nem
+implantado**; a homologação humana continua 14 PASS / 0 FAIL / 2 NOT_TESTED e o
+aceite contratual CRA-PR permanece pendente.
 
 ## Release de relatórios 95FD82B9 — implantação encerrada, aceite funcional com ressalvas — 04/12/2026
 
