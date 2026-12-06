@@ -1,5 +1,55 @@
 # Estado canônico do Converta
 
+## Release de relatórios 9B1B0FA7 — ativa 3/3, acceptance materializado e finalize pendente — 06/12/2026
+
+**`ACTIVE_3_OF_3 / AWAITING_ACCEPTANCE / ACCEPTANCE_SCHEMA_2_MATERIALIZED /
+SAVECOUNT_0 / MARKER_ABSENT / FINALIZE_NOT_EXECUTED / PRODUCTION_PRESERVED`.**
+A geração integral `immutable-9b1b0fa7-external-20261205T213545Z`, target e
+control plane original `9b1b0fa757015d81b88f1ae6ef2917cd79d6be66`, tree
+`91023b3c447b9a6c684abd2b559317973f52391a`, está instalada e selecionada em
+API, frontend e worker. O PR #483 foi integrado e a CI pós-merge
+`47569021315` passou 4/4. A 95FD é retorno imediato protegido, não a composição
+ativa; #444 continua rollback durável.
+
+O journal permanece `AWAITING_ACCEPTANCE`, SHA-256
+`f66a337218878434bcabdc80b420b46c7de0992b19592978a199891ec877d3ec`,
+vinculado ao lock canônico SHA-256
+`3b7609d79574bf94cd384bcff300fcc4428371e8d9c3ab1326d1cfe163293477`.
+O acceptance schema 2 foi materializado uma única vez, SHA-256
+`476484ec3f4d2879c9856132d8afdb8608a1a3dd99bc545928be76a1a61f0446`,
+com request `b2f22512ae60083ca354ece21e1683b04df16534dd10f5e2260d1ee62865b5d4`,
+prova técnica 14/14 `f404f42dbbff56d2b3e4052775f2611aa73146d361022eab14ac8825d777244a`
+e resultados físicos `e03a6dab1e86e85ffad551d33643052a54f17d38acd148c113c8d48c10850eec`.
+A homologação humana registrada é 14 PASS, 0 FAIL e 2 NOT_TESTED; o aceite
+contratual CRA-PR permanece pendente. `saveCount=0`, marker `DEPLOYED` ausente,
+retirement e closure pendentes. Não republicar acceptance nem repetir fases
+anteriores.
+
+O control plane original foi consumido e encerrado; seu driver original e a
+consumed execution permanecem custodiados. A primeira finalização normal V2
+exige identidade Git sucessora diferente do target, sem alteração funcional dos
+executáveis. O inventariador canônico `next_image_cache_inventory()` autenticou
+o cache vivo como `NEXT_IMAGE_CACHE_V1`: manifest
+`64636708f6c0e9504b174f8b45068ec656b54e9b2b17572527687af0d146b63d`,
+index `ae99af77604e674516d7e65b6c91dac1d82266a4a9bf89ab4d104b25945543c1`,
+três arquivos regulares `0644`, 34.352 bytes, somente sob
+`frontend-runtime/.next/cache/images`, com diretórios `0755`, sem symlinks ou
+extras. Essa fotografia prova elegibilidade, mas não é manifesto V2 definitivo:
+o inventário deve ser recapturado na futura fronteira de publicação.
+
+O builder permanece `EXPORTED/AUTHORITY_EXPORTED`, contrato
+`139656feec32c8a337be39cd4e1c93a3b1168c089f2df2cdadc4d32d92611fc3`,
+lifecycle `c737445556bfed3b60b73265da9b6a0e4d99f61ee8970e023a6c56af46243b60`
+e export receipt `a058fff77ed5c45fb1b671706c892ff52337a56d0704a80416564420a05d2dc8`.
+Custódia, release, Inbox, sessões, dados e retornos permanecem protegidos.
+
+A homologação determinou refinamento posterior: um CSV e uma ação
+**Imprimir / Salvar PDF** para cada aba ativa, preservando a saída consolidada.
+Esse refinamento não está implementado e não pertence ao finalize vigente.
+Lição permanente: quando o HEAD canônico coincide com o target funcional, a
+qualification precisa assegurar antes de `activate` uma identidade sucessora Git
+legítima para a rota V2; fixture ou alteração artificial de executável não serve.
+
 ## Release de relatórios 95FD82B9 — implantação encerrada, aceite funcional com ressalvas — 04/12/2026
 
 **`DEPLOYED_RETENTION_INCOMPLETE_HISTORICAL_JOURNAL /
@@ -328,14 +378,14 @@ dos respectivos ledgers. Sem autoridade contratual específica, sua equivalênci
 ao faturamento permanece `not_proven`, e preço permanece `not_configured`; isso
 não bloqueia os relatórios gerenciais independentes nem altera billing.
 
-### Candidata incremental de relatórios — 05/12/2026
+### Evolução incremental de relatórios integrada na 9B1B — 05/12/2026
 
-**`PR483_R1_IMPLEMENTED / MATERIAL_FINDINGS_RESOLVED / PR_REVIEW_READY /
-NOT_MERGED / NOT_DEPLOYED / PRODUCTION_PRESERVED`.** A branch
+**`PR483_MERGED / RELEASE_9B1B_ACTIVE_3_OF_3 /
+FUNCTIONAL_ACCEPTANCE_PARTIAL / FINALIZE_PENDING / PRODUCTION_PRESERVED`.** A branch
 `feat/reporting-incremental-20261205`, derivada da baseline canônica
 `f8653dc7f92de3cf1916105efcd96eac98815db7`, implementa o backlog incremental
-sem migration. Esta fotografia descreve somente código candidato; não altera o
-aceite funcional parcial nem a composição produtiva 95FD.
+sem migration. O PR #483 foi integrado no target `9b1b0fa7…be66` e compõe a
+release ativa 9B1B; o aceite funcional permanece parcial e a 95FD é retorno.
 
 O ledger prospectivo agora distingue a primeira opção operacional explícita da
 escolha de departamento e registra participação da automação por
@@ -366,9 +416,9 @@ múltiplas páginas físicas. Não foi criada infraestrutura própria de PDF.
 A qualificação R1 executou PostgreSQL isolado, consumidores HTTP reais e Chrome
 real para filtros, CSV integral, detalhe e impressão nativa. A dependência
 compartilhada do inbound Web Session mantém impacto transitivo 3/3
-(`api,frontend,worker`). Integração, build de release, deploy e aceite humano
-continuam sujeitos às autoridades posteriores; nenhum desses efeitos é
-concedido por este registro.
+(`api,frontend,worker`). Integração e ativação foram concluídas pelas autoridades
+posteriores; este registro não fabrica aceite humano/contratual nem autoriza o
+finalize pendente.
 
 ## Resiliência Web Session implantada — 01/12/2026
 

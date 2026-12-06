@@ -2,9 +2,26 @@
 
 ## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
 
-**`PRIORIDADE FUNCIONAL 1 / RELEASE 95FD ADMINISTRATIVE_RETENTION_CLOSED /
-REPORTING_ACCEPTANCE_PARTIAL / OPERATIONAL_ACCEPTANCE_MATERIALIZED /
-SAVECOUNT 1 / LOCK ABSENT / CORREÇÃO INCREMENTAL PENDENTE`.**
+**`PRIORIDADE FUNCIONAL 1 / RELEASE 9B1B ACTIVE 3/3 /
+REPORTING_ACCEPTANCE_PARTIAL / OPERATIONAL_ACCEPTANCE_SCHEMA2_MATERIALIZED /
+SAVECOUNT 0 / MARKER ABSENT / FINALIZE PENDING / REFINAMENTO PENDENTE`.**
+
+O PR #483 foi integrado no target
+`9b1b0fa757015d81b88f1ae6ef2917cd79d6be66`, tree
+`91023b3c447b9a6c684abd2b559317973f52391a`, e a release integral 9B1B está
+ativa 3/3. A 95FD permanece retorno imediato protegido e sua closure histórica
+não deve ser repetida. O acceptance operacional 9B1B foi materializado; o
+aceite humano permanece 14 PASS / 0 FAIL / 2 NOT_TESTED e o aceite contratual
+CRA-PR continua pendente. A transação está `AWAITING_ACCEPTANCE`, com
+`saveCount=0`, marker ausente e finalize não executado. O fechamento depende de
+control plane sucessor legítimo e recaptura V2 do cache vivo; isso não autoriza
+alterar a funcionalidade nem iniciar outra release.
+
+O próximo refinamento funcional, somente depois do encerramento transacional,
+é disponibilizar um CSV e uma ação **Imprimir / Salvar PDF** por aba ativa,
+preservando a saída consolidada. Esse delta ainda não está implementado.
+
+### Precedente 95FD encerrado
 
 A geração sucessora `immutable-95fd82b9-external-20261203T094652Z` alcançou
 `PREFLIGHT_PASS` e foi ativada uma vez nos três componentes. O acceptance schema

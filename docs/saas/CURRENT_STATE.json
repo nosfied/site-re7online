@@ -1,7 +1,63 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-05T10:32:46Z",
+  "updatedAtUtc": "2026-12-06T13:45:00Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
+  "reportsRelease9b1b0fa7Active20261206": {
+    "state": "ACTIVE_3_OF_3_AWAITING_ACCEPTANCE_ACCEPTANCE_SCHEMA2_MATERIALIZED_SAVECOUNT_0_MARKER_ABSENT_FINALIZE_NOT_EXECUTED",
+    "record": "docs/saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md",
+    "releaseId": "immutable-9b1b0fa7-external-20261205T213545Z",
+    "targetCommit": "9b1b0fa757015d81b88f1ae6ef2917cd79d6be66",
+    "targetTree": "91023b3c447b9a6c684abd2b559317973f52391a",
+    "pullRequest": 483,
+    "postMergeCiRun": 47569021315,
+    "components": ["api", "frontend", "worker"],
+    "immediateReturnRelease": "immutable-95fd82b9-external-20261203T094652Z",
+    "durableRollback": "immutable-c2829640-rollback-external-20261125T124933Z",
+    "journalState": "AWAITING_ACCEPTANCE",
+    "journalSha256": "f66a337218878434bcabdc80b420b46c7de0992b19592978a199891ec877d3ec",
+    "lockSha256": "3b7609d79574bf94cd384bcff300fcc4428371e8d9c3ab1326d1cfe163293477",
+    "acceptance": {
+      "schemaVersion": 2,
+      "sha256": "476484ec3f4d2879c9856132d8afdb8608a1a3dd99bc545928be76a1a61f0446",
+      "requestSha256": "b2f22512ae60083ca354ece21e1683b04df16534dd10f5e2260d1ee62865b5d4",
+      "technicalEvidenceSha256": "f404f42dbbff56d2b3e4052775f2611aa73146d361022eab14ac8825d777244a",
+      "physicalResultsSha256": "e03a6dab1e86e85ffad551d33643052a54f17d38acd148c113c8d48c10850eec",
+      "human": {"pass": 14, "fail": 0, "notTested": 2},
+      "craPrContractualAcceptance": "PENDING"
+    },
+    "runtimeCacheEligibility": {
+      "policy": "NEXT_IMAGE_CACHE_V1",
+      "producer": "next_image_cache_inventory",
+      "manifestSha256": "64636708f6c0e9504b174f8b45068ec656b54e9b2b17572527687af0d146b63d",
+      "indexSha256": "ae99af77604e674516d7e65b6c91dac1d82266a4a9bf89ab4d104b25945543c1",
+      "regularFiles": 3,
+      "regularFileBytes": 34352,
+      "eligible": true,
+      "definitiveFinalizeAuthority": false,
+      "recaptureRequiredAtPublication": true
+    },
+    "controlPlane": {
+      "original": "CONSUMED_AND_CLOSED_DRIVER_AND_EXECUTION_CUSTODIED",
+      "successorRequirement": "DISTINCT_INTEGRATED_GIT_IDENTITY_SAME_EXECUTABLE_BYTES",
+      "productiveSuccessorMaterialized": false
+    },
+    "structuralActiveDeploymentRecord": {
+      "state": "LEGACY_TERMINAL_RECORD_POINTER_PRESERVED_FOR_SCHEMA9_VALIDATOR",
+      "currentSelectionAuthority": "THIS_REPORTS_RELEASE_9B1B0FA7_ACTIVE_RECORD"
+    },
+    "builder": {
+      "state": "EXPORTED_AUTHORITY_EXPORTED",
+      "contractSha256": "139656feec32c8a337be39cd4e1c93a3b1168c089f2df2cdadc4d32d92611fc3",
+      "lifecycleSha256": "c737445556bfed3b60b73265da9b6a0e4d99f61ee8970e023a6c56af46243b60",
+      "exportReceiptSha256": "a058fff77ed5c45fb1b671706c892ff52337a56d0704a80416564420a05d2dc8"
+    },
+    "saveCount": 0,
+    "deploymentMarkerCreated": false,
+    "finalizeExecuted": false,
+    "retirementExecuted": false,
+    "closureRecorded": false,
+    "productionPreserved": true
+  },
   "reportsRelease95fd82b9Preparation20261203": {
     "state": "DEPLOYED_HISTORICAL_JOURNAL_RETENTION_INCOMPLETE_ADMINISTRATIVE_RETENTION_CLOSED_SAVECOUNT_1_LOCK_ABSENT_REPORTING_ACCEPTANCE_PARTIAL",
     "record": "docs/saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md",
@@ -3145,10 +3201,13 @@
     "nextAction": "AUTHORIZE_SEPARATE_EMBEDDED_DATA_MIGRATION_AND_WHOLE_RELEASE_CUSTODY_PLAN_FOR_NINE_LITERAL_RELEASES"
   },
   "reportingIncrementalCandidate20261205": {
-    "state": "PR483_R1_IMPLEMENTED_MATERIAL_FINDINGS_RESOLVED_PR_REVIEW_READY_NOT_MERGED_NOT_DEPLOYED",
+    "state": "PR483_INTEGRATED_RELEASE_9B1B_ACTIVE_3_OF_3_FUNCTIONAL_ACCEPTANCE_PARTIAL_FINALIZE_PENDING",
     "branch": "feat/reporting-incremental-20261205",
     "base": "f8653dc7f92de3cf1916105efcd96eac98815db7",
-    "productionSelectionUnchanged": "95FD_3_OF_3",
+    "merge": "9b1b0fa757015d81b88f1ae6ef2917cd79d6be66",
+    "tree": "91023b3c447b9a6c684abd2b559317973f52391a",
+    "productionSelection": "9B1B_3_OF_3",
+    "immediateReturnSelection": "95FD_3_OF_3",
     "cycleAuthority": "SAME_CYCLE_FILTER_COMPOSITION_MESSAGES_ASSIGNMENTS_CHOICES_AND_PARTICIPATION",
     "conversationMetricBoundary": "PARTIAL_MULTI_CYCLE_SELECTION_EXCLUDES_UNATTRIBUTABLE_CONVERSATION_TIMES",
     "automationExclusivity": "NOT_INFERRED_FROM_ABSENT_EVENTS",
@@ -3159,11 +3218,13 @@
     "safeOutputLimit": 5000,
     "realBrowserRecordCount": 137,
     "migration": false,
-    "merged": false,
-    "deployed": false
+    "ownerUsabilityRefinementSha256": "ec450ae8d2523af86d5efea1e873ad32416b14025840c668fe4cf19b256647ac",
+    "nextRefinement": "ONE_CSV_AND_ONE_NATIVE_BROWSER_PRINT_PER_ACTIVE_TAB_CONSOLIDATED_OUTPUT_PRESERVED_NOT_IMPLEMENTED",
+    "merged": true,
+    "deployed": true
   },
-  "updatedAtDate": "2026-12-05",
-  "updatedAtUtcScope": "REPORTS_95FD_DOCUMENTARY_RECONCILIATION_AFTER_ADMINISTRATIVE_RETENTION_CLOSURE",
+  "updatedAtDate": "2026-12-06",
+  "updatedAtUtcScope": "REPORTS_9B1B_DOCUMENTARY_SUCCESSOR_PREPARATION_WITH_STRUCTURAL_ACTIVE_RECORD_UNCHANGED",
   "lastOperationalChange": {
     "state": "RETENTION_CLOSURE_DOCUMENTED",
     "front": "REPORTS_95FD_ADMINISTRATIVE_RETENTION_CLOSURE",
