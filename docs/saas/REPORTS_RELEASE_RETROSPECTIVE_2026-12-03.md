@@ -1,4 +1,67 @@
-# Relatórios gerenciais — retrospectiva da geração 95FD82B9
+# Relatórios gerenciais — retrospectiva da geração 95FD82B9 e continuidade 9B1B0FA7
+
+## Release 9B1B0FA7 — estado produtivo e fronteira de finalize V2 — 06/12/2026
+
+A evolução incremental do PR #483 foi integrada no target
+`9b1b0fa757015d81b88f1ae6ef2917cd79d6be66`, tree
+`91023b3c447b9a6c684abd2b559317973f52391a`, e a release
+`immutable-9b1b0fa7-external-20261205T213545Z` está ativa 3/3. A CI pós-merge
+`47569021315` passou 4/4. A 95FD passou a retorno imediato protegido; este
+complemento não reabre sua closure administrativa.
+
+O acceptance schema 2 `476484ec…0446` foi materializado com evidência técnica
+14/14 e manifestação humana limitada a 14 PASS, 0 FAIL e 2 NOT_TESTED. O aceite
+contratual CRA-PR permanece pendente. O journal `f66a3372…d3ec` continua
+`AWAITING_ACCEPTANCE`, o lock `3b7609d7…477` permanece vinculado,
+`saveCount=0`, marker ausente e finalize não executado. O control plane original
+já foi consumido e encerrado, com driver e consumed execution preservados em
+custódia; o builder permanece `EXPORTED/AUTHORITY_EXPORTED`.
+
+O inventariador real `next_image_cache_inventory()` autenticou o cache vivo:
+manifest `64636708…b63d`, index `ae99af77…43c1`, três arquivos regulares
+`0644`, 34.352 bytes, diretórios `0755`, sem symlinks nem extras fora de
+`NEXT_IMAGE_CACHE_V1`. Essa fotografia comprova elegibilidade, não substitui a
+recaptura na futura publicação do manifesto V2.
+
+A rota normal V2 exige um checkout sucessor com commit distinto do target,
+driver e wrapper byte-exatos e autoridade separada do control plane original.
+Uma atualização documental necessária fornece identidade sucessora legítima sem
+alterar executáveis; ela não autoriza merge, materialização produtiva, finalize,
+save, retirement ou closure. Na futura materialização, driver e wrapper partem
+do modo Git `0644`, exigem `0600` na publicação V2 e devem retornar
+nominalmente a `0644` antes do consume administrativo, com bytes e árvore
+integral reautenticados. Não usar `core.fileMode`, chmod genérico ou
+`resolve-failed-consume` como fluxo esperado.
+
+Lição permanente: a qualification anterior a `activate` precisa garantir a
+existência de uma identidade sucessora Git legítima quando o HEAD canônico é o
+próprio target funcional. A fixture que muda comentário não é procedimento
+produtivo. O refinamento solicitado — CSV e impressão individual por aba ativa,
+com a consolidação preservada — permanece backlog funcional posterior e não
+deve ser misturado ao fechamento desta transação.
+
+### Matriz terminal qualificada
+
+| Fronteira | Autoridade/consumidor confrontado | Resultado e limite atual |
+| --- | --- | --- |
+| identidade sucessora | `deploy-control-worktree-materialize.py`, `canonical()`, `stable_contract()` e `binding()` | commit sucessor integrado e destino literal ainda são futuros; nenhum checkout produtivo foi materializado |
+| executáveis | blobs Git de `converta-deploy.py`, `fixed-current-finalization-continuation.py` e `fixed-current-finalize-request-materialize.py` | delta documental preserva bytes e modos Git `0644`; driver `6eff4c6f…a5b10`, wrapper `cc3b68c5…391101`, produtor `64a1ca69…e215` |
+| modos transitórios | `load_request()` V2 e lifecycle de consume do control plane | somente driver e wrapper: `0644 → 0600` para materialização/execução e `0600 → 0644` antes do consume; bytes imutáveis, normalização nominal autorizada, readback integral e sem `core.fileMode` |
+| cache | `next_image_cache_inventory()` real | `NEXT_IMAGE_CACHE_V1` elegível: 3 arquivos/34.352 bytes; recaptura obrigatória antes da publicação V2 |
+| materialização V2 | `fixed-current-finalize-request-materialize.py` | entrada inicial fechada com `optionalAuthorities={}`; produtor deve publicar journal copiado, manifesto V2 e request derivado em destinos exclusivos `0600` sob parent `0700` |
+| wrapper e driver | wrapper sucessor + driver sucessor; consumed execution original reaberta separadamente | `wrapperControlPlane` não entra na entrada inicial; argv derivado conserva control plane/tree originais e `consumedControlPlaneExecution`; `load_request()` real deve passar antes de executar |
+| save/marker | driver `converta-deploy.py` e PM2 real | precedentes compostos #481 comprovam no máximo um save, dump, marker, terminal, unlock e replay negado; 9B1B permanece `saveCount=0` |
+| retirement VPS | `generation-retirement.py` real | zero-action exige contrato/intention/authorization reais e produz journal/receipt/review canônicos; nenhum retirement foi executado nesta rodada |
+| closure do builder | contract V2 9B1B + lifecycle/export receipt + helper V4 | helper V4 source `49c5f6f0…dd74`, instalador `e51d7cfb…44b4` e report de instalação `14dc951b…ac8a` preservam V1 e admitem V2; 9B1B está `EXPORTED`, portanto `prepare`, intent, autorização e `execute` ainda são futuros |
+| closure do sucessor | `preparation_artifact_lifecycle.py` + receipt de materialização | somente após finalize, restauração nominal de modos e autenticação da árvore física; o consume original deve ser usado uma vez, sem fabricar negativa/resolve |
+
+O report privado da instalação V4 autentica o helper instalado como
+`root:root 0500`, device/inode fechados e SHA-256 `49c5f6f0…dd74`, com
+`sudoersChanged=false`. O acesso não privilegiado atual confirmou caminho regular
+e modo `0500`, mas não pôde reabrir os bytes root-only; a futura fronteira de
+`prepare` deve reautenticar o arquivo pelo observador privilegiado. Isso não
+justifica reinstalação ou sucessão: contrato 9B1B schema 2 e source V4 possuem
+as identidades esperadas, e nenhuma divergência nominal foi encontrada.
 
 Data de corte: 03/12/2026 (Fortaleza).
 

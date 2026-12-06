@@ -10,6 +10,15 @@
 
 ## Snapshot vigente e política de não retrabalho
 
+- [Release de relatórios 9B1B ativa e fronteira do finalize V2](CURRENT_STATE.md#release-de-relatórios-9b1b0fa7--ativa-33-acceptance-materializado-e-finalize-pendente--06122026)
+  — PR #483 integrado, release `9b1b0fa7` ativa 3/3, 95FD como retorno,
+  acceptance schema 2 materializado, homologação humana 14 PASS / 0 FAIL / 2
+  NOT_TESTED, aceite contratual CRA-PR pendente, `saveCount=0`, marker ausente e
+  finalize ainda não executado. O inventário canônico confirmou três arquivos
+  e 34.352 bytes elegíveis para `NEXT_IMAGE_CACHE_V1`; a fotografia não é
+  autoridade definitiva. O control plane original está encerrado e a rota V2
+  exige identidade sucessora Git legítima, com executáveis byte-exatos.
+
 - [Prioridade CRA-PR no estado canônico](CURRENT_STATE.md#prioridade-funcional-cra-pr--relatórios-automação-e-medição-contratual--02122026)
   — implementação multitenant do PR #477 implantada na release 95FD, para
   medição contratual, automação, detalhe por atendente/contato e apresentação
@@ -19,13 +28,14 @@
   obrigatória 3/3 pela dependência compartilhada do worker. PDF continua sendo
   HTML + impressão do navegador, sem nova infraestrutura, e separa uso CRA-PR
   confirmado pelo Owner de aceite contratual/evidência operacional granular.
-  A subseção [Candidata incremental de relatórios — 05/12/2026](CURRENT_STATE.md#candidata-incremental-de-relatórios--05122026)
-  registra, sem confundir com produção, o ledger prospectivo de primeira escolha,
+  A subseção [Evolução incremental integrada na 9B1B](CURRENT_STATE.md#evolução-incremental-de-relatórios-integrada-na-9b1b--05122026)
+  registra o ledger prospectivo de primeira escolha,
   composição dos filtros no mesmo ciclo, separação das métricas por ciclo e por
   conversa, preservação da escolha histórica de departamento, identidade legada
   não equivalente, readback de conteúdo integral, proteção CSV e paridade
   CSV/impressão em cada recorte gerencial. A prova R1 usa PostgreSQL isolado e
-  Chrome real com 137 registros; integração e implantação permanecem pendentes.
+  Chrome real com 137 registros. O PR #483 foi integrado e a 9B1B está ativa;
+  aceite funcional/contratual e finalize permanecem autoridades independentes.
 
 - [Retrospectiva da release de relatórios 95FD82B9](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md)
   — consolida #476–#481, a geração bloqueada 195D, a sucessora 95FD instalada,
@@ -104,7 +114,7 @@
 - [Registro histórico 41D Meta DB-first](releases/META_DBFIRST_41D70B53_2026-11-20_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente produtivo durável; não é o rollback imediato vigente depois da promoção A+B.
 - [Registro histórico ED74](releases/INBOX_ED74C483_2026-11-17_DEPLOYED_RETENTION_INCOMPLETE.json) — fotografia anterior 3/3 que hoje autentica somente o worker ED74 preservado; o rollback imediato de API/frontend é #444.
 - [Registro terminal de fa10f4f5: deploy + closure do builder](releases/INBOX_FA10F4F5_2026-11-13_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente histórico de closure canônica; não substitui os receipts privados.
-- [Estado canônico atualizado](CURRENT_STATE.md) e [snapshot verificável](CURRENT_STATE.json) — API/frontend/worker 95FD ativos; acceptance 14/14 materializado; recuperação V3 concluída com save único, marker e lock ausente; closure administrativa complementar concluída sem reescrever o journal produtivo; aceite funcional parcial, 195D protegida, retornos 7f8870f4/A+B/ED74, rollback durável #444 e custódias preservados.
+- [Estado canônico atualizado](CURRENT_STATE.md) e [snapshot verificável](CURRENT_STATE.json) — API/frontend/worker 9B1B ativos; acceptance schema 2 materializado, finalize pendente, `saveCount=0`, marker ausente e lock presente; 95FD é retorno imediato e permanece encerrada administrativamente. Inbox, #444, 195D, custódias e histórico 95FD estão preservados.
 - [Inventário VPS de 24/10](VPS_CAPACITY_AUDIT_2026-10-24.md), [inventário de 26/10](VPS_CAPACITY_AUDIT_2026-10-26.md) e [política com receipts P00](CAPACITY_RECOVERY_POLICY.md) — **históricos reaproveitáveis**, lotes terminais irrepetíveis. Não reiniciar coleta massiva; qualificar apenas delta de candidatos pendentes.
 
 ## Estado ativo
