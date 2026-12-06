@@ -1,6 +1,13 @@
 # Modelo operacional canônico de implantação do Converta
 
-**Status: CANÔNICO / API+FRONTEND+WORKER 95FD82B9 / SAVE ÚNICO / LOCK AUSENTE / RETENÇÃO ADMINISTRATIVA ENCERRADA**
+**Status: CANÔNICO / API+FRONTEND+WORKER 9B1B0FA7 / SAVE ÚNICO / LOCK AUSENTE / RETENÇÃO ADMINISTRATIVA ENCERRADA**
+
+A seleção vigente é `immutable-9b1b0fa7-external-20261205T213545Z` nos três
+componentes, com 95FD como retorno imediato e #444 como rollback durável. A rota
+normal V2 terminou pelo sucessor 84FD, com cache recapturado na fronteira de
+consumo, `saveCount=1`, marker autenticado e lock ausente. O journal produtivo
+histórico permanece literalmente `DEPLOYED_RETENTION_INCOMPLETE`; a closure
+administrativa posterior de builder e control plane não o reescreve.
 
 **Fotografia vigente em 04/12/2026:** API, frontend e worker usam
 `immutable-95fd82b9-external-20261203T094652Z`. A continuação V3 ordinal 02

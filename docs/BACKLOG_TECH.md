@@ -2,9 +2,9 @@
 
 ## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
 
-**`PRIORIDADE FUNCIONAL 1 / RELEASE 9B1B ACTIVE 3/3 /
-REPORTING_ACCEPTANCE_PARTIAL / OPERATIONAL_ACCEPTANCE_SCHEMA2_MATERIALIZED /
-SAVECOUNT 0 / MARKER ABSENT / FINALIZE PENDING / REFINAMENTO PENDENTE`.**
+**`PRIORIDADE FUNCIONAL 1 / RELEASE 9B1B DEPLOYED 3/3 /
+REPORTING_ACCEPTANCE_PARTIAL / ADMINISTRATIVE_RETENTION_CLOSED /
+SAVECOUNT 1 / MARKER DEPLOYED / LOCK ABSENT / REFINAMENTO PENDENTE`.**
 
 O PR #483 foi integrado no target
 `9b1b0fa757015d81b88f1ae6ef2917cd79d6be66`, tree
@@ -12,14 +12,17 @@ O PR #483 foi integrado no target
 ativa 3/3. A 95FD permanece retorno imediato protegido e sua closure histórica
 não deve ser repetida. O acceptance operacional 9B1B foi materializado; o
 aceite humano permanece 14 PASS / 0 FAIL / 2 NOT_TESTED e o aceite contratual
-CRA-PR continua pendente. A transação está `AWAITING_ACCEPTANCE`, com
-`saveCount=0`, marker ausente e finalize não executado. O fechamento depende de
-control plane sucessor legítimo e recaptura V2 do cache vivo; isso não autoriza
-alterar a funcionalidade nem iniciar outra release.
+CRA-PR continua pendente. O finalize normal V2 foi concluído pelo sucessor 84FD
+com a autoridade de cache recapturada na fronteira de consumo: `saveCount=1`,
+marker autenticado, lock ausente e retirement zero-action. O journal produtivo
+histórico conserva literalmente `DEPLOYED_RETENTION_INCOMPLETE`, enquanto a
+closure administrativa posterior encerrou builder e control plane sem reescrevê-lo.
 
-O próximo refinamento funcional, somente depois do encerramento transacional,
-é disponibilizar um CSV e uma ação **Imprimir / Salvar PDF** por aba ativa,
-preservando a saída consolidada. Esse delta ainda não está implementado.
+O próximo refinamento funcional é simplificar cada aba ativa para exatamente uma
+ação **Exportar CSV** e uma **Imprimir / Salvar PDF**, ambas integrais sobre o
+recorte filtrado e independentes da paginação, preservando a saída consolidada.
+Devem ser removidos controles redundantes por tabela, card, distribuição, detalhe
+ou seção. Esse delta ainda não está implementado.
 
 ### Precedente 95FD encerrado
 
