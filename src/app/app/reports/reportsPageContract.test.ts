@@ -69,11 +69,18 @@ test("report outputs bind authority, managerial context and conservative partici
   assert.ok(pageSource.includes("Evidência insuficiente"));
   assert.ok(pageSource.includes("stableConversationSnapshot"));
   assert.ok(pageSource.includes("stableSatisfactionSnapshot"));
+  assert.ok(pageSource.includes("conversationMatchesRequest"));
+  assert.ok(pageSource.includes('range: "custom" as const'));
+  assert.ok(pageSource.includes('totalLabel: "ciclos/protocolos"'));
+  assert.ok(pageSource.includes('totalLabel: "respostas"'));
+  assert.ok(pageSource.includes("readback completo antes e depois do CSV HTTP"));
+  assert.ok(pageSource.includes("não constitui atomicidade transacional"));
   assert.ok(pageSource.includes("completedServiceSnapshotKey === currentCompletedServiceKey"));
   assert.ok(pageSource.includes("satisfactionSnapshotKey === currentSatisfactionKey"));
   assert.ok(pageSource.includes("protocolCsv.replace"));
   assert.ok(pageSource.includes("conversation_export_snapshot_changed"));
   assert.ok(pageSource.includes("satisfaction_export_snapshot_changed"));
+  assert.ok(pageSource.includes("prependCsvContext(csv, exportedContext)"));
   assert.ok(pageSource.includes("Atendimentos concluídos por setor"));
   assert.ok(pageSource.includes("Autoridade independente de atendimentos concluídos"));
   assert.ok(!pageSource.includes("Participação comprovada; exclusividade indeterminada"));

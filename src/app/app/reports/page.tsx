@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { dateTimeLocalToIso, getReportPeriodIsoBounds } from "./reportPeriod";
 import AppShell from "@/components/app/AppShell";
 import { FeedbackToast, usePausableFeedbackAutoDismiss } from "@/components/ui/FeedbackToast";
 import {
@@ -140,44 +141,6 @@ const SESSION_STATUS_FILTERS: Array<{ value: "" | AppSessionAuditStatus; label: 
 function toDateTimeLocalValue(date: Date) {
   const offsetMs = date.getTimezoneOffset() * 60 * 1000;
   return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
-}
-
-function dateTimeLocalToIso(value: string) {
-  if (!value.trim()) return null;
-  const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? date.toISOString() : null;
-}
-
-function reportRangeToIsoBounds(range: ConversationReportRange) {
-  const now = new Date();
-  if (range === "month") {
-    const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-    const previousMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    return {
-      from: previousMonthStart.toISOString(),
-      to: new Date(currentMonthStart.getTime() - 1).toISOString(),
-    };
-  }
-  const days = range === "1d" ? 1 : range === "7d" ? 7 : 30;
-  return {
-    from: new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString(),
-    to: now.toISOString(),
-  };
-}
-
-function getReportPeriodIsoBounds(params: {
-  periodMode: "preset" | "custom";
-  range: ConversationReportRange;
-  customFrom: string;
-  customTo: string;
-}) {
-  if (params.periodMode === "custom") {
-    return {
-      from: dateTimeLocalToIso(params.customFrom),
-      to: dateTimeLocalToIso(params.customTo),
-    };
-  }
-  return reportRangeToIsoBounds(params.range);
 }
 
 function formatDateTime(value?: string | null) {
@@ -522,6 +485,31 @@ function reportAuthorityKey(values: {
 
 function stableConversationSnapshot(report: ConversationReportResponse) {
   return JSON.stringify({ ...report, generatedAt: undefined, dataAsOf: undefined });
+}
+
+function conversationMatchesRequest(
+  report: ConversationReportResponse,
+  expected: {
+    from: string;
+    to: string;
+    channel: string | null;
+    departmentId: string | null;
+    userId: string | null;
+    participant: "automation" | null;
+    initialChoiceId: string | null;
+  }
+) {
+  return (
+    report.periodFrom != null &&
+    report.periodTo != null &&
+    Date.parse(report.periodFrom) === Date.parse(expected.from) &&
+    Date.parse(report.periodTo) === Date.parse(expected.to) &&
+    (report.channel ?? null) === expected.channel &&
+    report.departmentId === expected.departmentId &&
+    report.userId === expected.userId &&
+    (report.participant ?? null) === expected.participant &&
+    (report.initialChoiceId ?? null) === expected.initialChoiceId
+  );
 }
 
 function stableSatisfactionSnapshot(report: AppSatisfactionReport) {
@@ -1138,7 +1126,6 @@ export default function AppReportsPage() {
 
   const handleExportSatisfaction = async () => {
     if (!session) return;
-    const outputContextAtInvocation = currentEventOutputContext;
     const { from, to } = getReportPeriodIsoBounds({ periodMode, range, customFrom, customTo });
     if (!from || !to || Date.parse(from) > Date.parse(to)) {
       setError("Informe um período válido para exportar satisfação.");
@@ -1162,6 +1149,21 @@ export default function AppReportsPage() {
       if (stableSatisfactionSnapshot(before) !== stableSatisfactionSnapshot(after)) {
         throw new Error("satisfaction_export_snapshot_changed");
       }
+      const exportedContext = outputContext("Satisfação", before.total, {
+        period: `${formatDateTime(before.filters.from)} a ${formatDateTime(before.filters.to)}`,
+        dataReference: `${formatDateTime(before.filters.from)} a ${formatDateTime(before.filters.to)}`,
+        totalLabel: "respostas",
+        subtotals: [
+          { label: "pesquisas enviadas", value: before.summary.sent },
+          { label: "respostas recebidas", value: before.summary.responded },
+          { label: "respostas pendentes", value: before.summary.pending },
+          { label: "pesquisas expiradas", value: before.summary.expired },
+        ],
+        limitations: [
+          ...before.notes,
+          "A API de satisfação não declara timestamp transacional; a coerência é comprovada por readback completo antes e depois do CSV HTTP.",
+        ],
+      });
       const totalResponses = before.summary.responded;
       const managementRows: ReportOutputCell[][] = [
         ["Resumo", "Pesquisas enviadas", before.summary.sent, "", "", "", ""],
@@ -1180,7 +1182,7 @@ export default function AppReportsPage() {
         ...managementRows,
       ]);
       const csv = `${managementCsv}\r\n\r\n${responseCsv.replace(/^\uFEFF/, "")}`;
-      const blob = new Blob([prependCsvContext(csv, outputContextAtInvocation)], { type: "text/csv;charset=utf-8" });
+      const blob = new Blob([prependCsvContext(csv, exportedContext)], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -1909,7 +1911,6 @@ export default function AppReportsPage() {
 
   const handleExportConversations = async () => {
     if (!session) return;
-    const outputContextAtInvocation = currentEventOutputContext;
     const { from, to } = getReportPeriodIsoBounds({ periodMode, range, customFrom, customTo });
     if (!from || !to || Date.parse(from) > Date.parse(to)) {
       setError("Informe um período válido para exportar conversas.");
@@ -1917,9 +1918,9 @@ export default function AppReportsPage() {
     }
     const departmentFilter = isAdminRole(session.user.role) || isSupervisorRole(session.user.role) ? departmentId || null : null;
     const conversationParams = {
-      range: periodMode === "custom" ? "custom" as const : range,
-      from: periodMode === "custom" ? from : null,
-      to: periodMode === "custom" ? to : null,
+      range: "custom" as const,
+      from,
+      to,
       dedupe,
       channel: channel || null,
       userId: userId || null,
@@ -1937,11 +1938,23 @@ export default function AppReportsPage() {
       details: true,
     };
     const expectedCompleted = { from, to, departmentId: departmentFilter, userId: userId || null };
+    const expectedConversation = {
+      from,
+      to,
+      channel: channel || null,
+      departmentId: departmentFilter,
+      userId: userId || null,
+      participant: participantFilter || null,
+      initialChoiceId: initialChoiceId || null,
+    };
     const readSnapshot = async () => {
       const [conversation, completed] = await Promise.all([
         fetchAppConversationReport(session, conversationParams),
         fetchAppCompletedServiceReport(session, completedParams),
       ]);
+      if (!conversationMatchesRequest(conversation, expectedConversation)) {
+        throw new Error("conversation_snapshot_mismatch");
+      }
       if (!completedServiceMatchesRequest(completed, expectedCompleted)) {
         throw new Error("completed_service_snapshot_mismatch");
       }
@@ -1963,6 +1976,28 @@ export default function AppReportsPage() {
       ) {
         throw new Error("conversation_export_snapshot_changed");
       }
+      const beforeReference = before.conversation.dataAsOf ?? before.conversation.generatedAt ?? null;
+      const afterReference = after.conversation.dataAsOf ?? after.conversation.generatedAt ?? null;
+      const exportedContext = outputContext(
+        "Conversas",
+        before.conversation.totalCycles ?? before.conversation.conversations?.length ?? 0,
+        {
+          period: `${formatDateTime(before.conversation.periodFrom)} a ${formatDateTime(before.conversation.periodTo)}`,
+          dataReference: beforeReference === afterReference
+            ? formatDateTime(beforeReference)
+            : `Readbacks consistentes de ${formatDateTime(beforeReference)} a ${formatDateTime(afterReference)}`,
+          totalLabel: "ciclos/protocolos",
+          subtotals: [
+            { label: "conversas", value: before.conversation.totalConversations },
+            { label: "atendimentos concluídos — autoridade independente", value: before.completed.totalCompleted },
+          ],
+          limitations: [
+            ...(before.conversation.notes ?? []),
+            ...before.completed.notes,
+            "Fotografia comprovada por readback antes e depois do CSV HTTP; não constitui atomicidade transacional entre requisições independentes.",
+          ],
+        }
+      );
       const operational = getSlaOperational(before.conversation);
       const managementRows: ReportOutputCell[][] = [
         ["Situação", "Aguardando primeira resposta", operational.waitingFirstResponse, ""],
@@ -1977,7 +2012,7 @@ export default function AppReportsPage() {
         ["SEÇÃO", "IDENTIFICAÇÃO", "QUANTIDADE", "TEMPO / AUTORIDADE"],
         ...managementRows,
       ]);
-      const csv = prependCsvContext(`${managementCsv}\r\n\r\n${protocolCsv.replace(/^\uFEFF/, "")}`, outputContextAtInvocation);
+      const csv = prependCsvContext(`${managementCsv}\r\n\r\n${protocolCsv.replace(/^\uFEFF/, "")}`, exportedContext);
       const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       const anchor = document.createElement("a");
       anchor.href = url;

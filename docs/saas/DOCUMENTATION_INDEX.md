@@ -16,7 +16,9 @@
   administrativa encerrada. A homologação humana permanece 14 PASS / 0 FAIL /
   2 NOT_TESTED, sem fabricar aceite contratual CRA-PR. O refinamento frontend-only
   de uma saída CSV e uma impressão integral por aba está implementado e provado em
-  branch candidata separada com 19 cenários Next/Chrome: o CSV original de
+  branch candidata separada com 22 cenários Next/Chrome: períodos relativos e
+  personalizados são congelados em limites exatos compatíveis com o parser real,
+  e os metadados derivam dos snapshots efetivamente exportados. O CSV original de
   Conversas e suas autoridades são preservados, a impressão inclui concluídos por
   setor e Conversas/Satisfação negam publicação diante de snapshots divergentes.
   O delta ainda não está integrado nem implantado; a saída consolidada existente

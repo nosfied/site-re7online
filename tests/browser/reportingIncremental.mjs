@@ -56,8 +56,9 @@ const satisfactionReport = {
   ok: true, periodFrom: conversationReport.periodFrom, periodTo: conversationReport.periodTo,
   filters: { from: conversationReport.periodFrom, to: conversationReport.periodTo, departmentId: null, assignedUserId: null, channel: null },
   page: 1, limit: 25, total: 1, totalPages: 1, rows: [satisfactionRow],
+  notes: [],
   summary: {
-    sent: 1, responded: 1, responseRate: 1, averageScore: 5, distribution: { '5': 1 },
+    sent: 1, responded: 1, pending: 0, expired: 0, responseRate: 1, averageScore: 5, distribution: { '5': 1 },
     byAgent: [{ id: user.id, name: user.name, sent: 1, responded: 1, responseRate: 1, averageScore: 5, distribution: { '5': 1 } }],
     byDepartment: [{ id: 'department-a', name: 'Atendimento', sent: 1, responded: 1, responseRate: 1, averageScore: 5, distribution: { '5': 1 } }],
   },
@@ -75,6 +76,26 @@ let completedSnapshotMismatch = false;
 let slowMeasurementRead = false;
 let mutateSatisfactionReadback = false;
 let satisfactionReadCount = 0;
+let mutateConversationReadback = false;
+let conversationExactReadCount = 0;
+let evolvedConversationSnapshot = false;
+let evolvedSatisfactionSnapshot = false;
+let syntheticRelativeNowMs = Date.parse('2026-12-05T11:00:00.000Z');
+const resolveSyntheticConversationPeriod = searchParams => {
+  const from = searchParams.get('from');
+  const to = searchParams.get('to');
+  if (from || to) return { range: 'custom', from, to };
+  syntheticRelativeNowMs += 1000;
+  const now = new Date(syntheticRelativeNowMs);
+  const range = searchParams.get('range') || '7d';
+  if (range === 'month') {
+    const currentMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const previousMonthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+    return { range, from: previousMonthStart.toISOString(), to: new Date(currentMonthStart.getTime() - 1).toISOString() };
+  }
+  const days = range === '1d' ? 1 : range === '30d' ? 30 : 7;
+  return { range, from: new Date(now.getTime() - days * 86_400_000).toISOString(), to: now.toISOString() };
+};
 const report = { scope: 'REAL_BROWSER_CHROME_CDP_SYNTHETIC_LOOPBACK_API', cases: [], requests: [], exceptions: [] };
 const profile = fs.mkdtempSync('/tmp/re7-reporting-browser-');
 const chromeLog = fs.openSync(path.join(evidenceDir, 'chrome.log'), 'w');
@@ -113,10 +134,35 @@ try {
       if (route === '/app/users') return await fulfill(requestId, { ok: true, items: [user] });
       if (route === '/app/departments') return await fulfill(requestId, { ok: true, items: [{ id: 'department-a', name: 'Atendimento', isActive: true }] });
       if (route === '/app/privacy/retention') return await fulfill(requestId, { ok: true, retentionDays: 365 });
-      if (route === '/app/reports/conversations') { if (slowConversationRead) await sleep(500); return await fulfill(requestId, oversizedOutput ? {
-        ...conversationReport,
-        initialChoiceDistribution: Array.from({ length: 5001 }, (_, index) => ({ optionIdentity: `oversized-${index}`, optionLabel: `Opção ${index + 1}`, optionIdentityAuthority: 'explicit_stable_id', cycles: 1 })),
-      } : conversationReport); }
+      if (route === '/app/reports/conversations') {
+        if (slowConversationRead) await sleep(500);
+        const period = resolveSyntheticConversationPeriod(url.searchParams);
+        const exact = period.range === 'custom';
+        if (exact) conversationExactReadCount += 1;
+        const evolvedRows = evolvedConversationSnapshot
+          ? [...fixtureConversations, { ...fixtureConversations[0], conversationId: 'conversation-138', cycleId: 'cycle-138', protocol: 'CVT-FRESH0138' }]
+          : fixtureConversations;
+        const changed = mutateConversationReadback && exact && conversationExactReadCount >= 2;
+        const current = {
+          ...conversationReport,
+          range: period.range,
+          periodFrom: period.from,
+          periodTo: period.to,
+          channel: url.searchParams.get('channel'),
+          userId: url.searchParams.get('userId'),
+          departmentId: url.searchParams.get('departmentId'),
+          participant: url.searchParams.get('participant'),
+          initialChoiceId: url.searchParams.get('initialChoiceId'),
+          dataAsOf: new Date(syntheticRelativeNowMs += 1000).toISOString(),
+          totalConversations: evolvedRows.length,
+          totalCycles: evolvedRows.length,
+          conversations: evolvedRows,
+        };
+        return await fulfill(requestId, oversizedOutput ? {
+          ...current,
+          initialChoiceDistribution: Array.from({ length: 5001 }, (_, index) => ({ optionIdentity: `oversized-${index}`, optionLabel: `Opção ${index + 1}`, optionIdentityAuthority: 'explicit_stable_id', cycles: 1 })),
+        } : changed ? { ...current, totalCycles: current.totalCycles + 1 } : current);
+      }
       if (route === '/app/reports/completed-services') {
         if (slowCompletedRead) await sleep(500);
         const current = {
@@ -131,6 +177,9 @@ try {
       if (route === '/app/reports/satisfaction') {
         satisfactionReadCount += 1;
         const changed = mutateSatisfactionReadback && satisfactionReadCount >= 2;
+        const evolvedRows = evolvedSatisfactionSnapshot
+          ? [satisfactionRow, { ...satisfactionRow, surveyId: 'survey-2', protocol: 'CVT-SAT2', comment: 'Fotografia nova coerente' }]
+          : [satisfactionRow];
         const current = {
           ...satisfactionReport,
           filters: {
@@ -140,6 +189,11 @@ try {
             assignedUserId: url.searchParams.get('assignedUserId'),
             channel: url.searchParams.get('channel'),
           },
+          total: evolvedRows.length,
+          rows: evolvedRows,
+          summary: evolvedSatisfactionSnapshot
+            ? { ...satisfactionReport.summary, sent: 2, responded: 2, pending: 0, expired: 0, distribution: { '5': 2 } }
+            : satisfactionReport.summary,
         };
         return await fulfill(requestId, changed
           ? { ...current, summary: { ...current.summary, responded: 2 }, rows: [{ ...satisfactionRow, comment: 'Fotografia posterior incompatível' }] }
@@ -161,7 +215,9 @@ try {
         'conversationId,cycleId,protocol,contactPhone,channel,departmentId,departmentName,queueId,assignedUserId,status,automated,automationParticipation,humanAssignmentCount,humanTransferCount,timingAuthority,firstResponseTimeSec,resolutionTimeSec,createdAt,closedAt,automationFirstChoice,automationFirstChoiceIdentity,automationFirstChoiceIdentityAuthority,automationChoiceAt,initialChoiceEvidence,departmentChoice',
         'conversation-1,cycle-1,CVT-FIXTURE0001,5511999999999,WhatsApp,department-a,Atendimento,,,CLOSED,true,mixed,1,1,single_cycle_conversation_metric,45,240,2026-12-01T10:00:00.000Z,2026-12-05T10:05:00.000Z,Solicitar atendimento,choice-operational,explicit_stable_id,2026-12-05T11:00:00.000Z,proven,Atendimento institucional',
       ].join('\n'), 'text/csv');
-      if (route === '/app/reports/satisfaction/export') return await fulfill(requestId, 'protocolo,nota,comentario\nCVT-SAT1,5,"Comentário, com ""aspas""\ne quebra de linha"', 'text/csv');
+      if (route === '/app/reports/satisfaction/export') return await fulfill(requestId, evolvedSatisfactionSnapshot
+        ? 'protocolo,nota,comentario\nCVT-SAT1,5,"Comentário, com ""aspas""\ne quebra de linha"\nCVT-SAT2,5,Fotografia nova coerente'
+        : 'protocolo,nota,comentario\nCVT-SAT1,5,"Comentário, com ""aspas""\ne quebra de linha"', 'text/csv');
       if (route === '/app/reports/sessions/export') return await fulfill(requestId, `sessao,usuario,situacao\n${sessionItems.map(item => `${item.id},${item.userName},${item.status}`).join('\n')}`, 'text/csv');
       return await fulfill(requestId, { ok: true, items: [] });
     } catch (error) { report.exceptions.push(`intercept:${pathname}:${error.message}`); await intercept('Fetch.failRequest', { requestId, errorReason: 'Failed' }); }
@@ -232,15 +288,45 @@ try {
   await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Conversas')).click();return true})()`);
   await until(() => evaluate(`document.body?.innerText.includes('Protocolos')`), 'conversations tab');
   await assertSingleActiveOutputPair('conversations exposes one CSV/print pair');
+  const conversationOperationRequestStart = report.requests.length;
   await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
   await until(() => fs.existsSync(path.join(downloadDir, 'conversas-completo.csv')), 'conversations csv');
   const conversationsCsv = fs.readFileSync(path.join(downloadDir, 'conversas-completo.csv'), 'utf8');
   assert.match(conversationsCsv, /Total — ciclos/); assert.match(conversationsCsv, /Subtotal — conversas/); assert.match(conversationsCsv, /Situação/); assert.match(conversationsCsv, /Canal/); assert.match(conversationsCsv, /Concluídos por setor/);
   assert.match(conversationsCsv, /automationFirstChoiceIdentityAuthority/); assert.match(conversationsCsv, /initialChoiceEvidence/); assert.match(conversationsCsv, /automationParticipation/);
   assert.match(conversationsCsv, /Solicitar atendimento/); assert.match(conversationsCsv, /Atendimento institucional/); assert.match(conversationsCsv, /explicit_stable_id/); assert.match(conversationsCsv, /5511999999999/); assert.match(conversationsCsv, /CVT-FIXTURE0001/); assert.doesNotMatch(conversationsCsv, /Campanha Fixture/);
+  const conversationOperationRequests = report.requests.slice(conversationOperationRequestStart).filter(item => item.startsWith('GET /app/reports/conversations'));
+  assert.equal(conversationOperationRequests.length, 3);
+  const frozenPeriods = conversationOperationRequests.map(item => {
+    const requestUrl = new URL(item.slice(4), 'http://fixture.invalid');
+    return { from: requestUrl.searchParams.get('from'), to: requestUrl.searchParams.get('to'), range: requestUrl.searchParams.get('range') };
+  });
+  assert(frozenPeriods.every(item => item.from && item.to && item.range === 'custom'), JSON.stringify(frozenPeriods));
+  assert.equal(new Set(frozenPeriods.map(item => `${item.from}|${item.to}`)).size, 1);
+  assert.match(conversationsCsv, /Readbacks consistentes/);
   const conversationsPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'conversations print');
   assert.match(conversationsPrint.text, /CVT-FIXTURE0001/); assert.match(conversationsPrint.text, /Atendimento institucional/); assert.match(conversationsPrint.text, /Atendimentos concluídos por setor/i); assert.match(conversationsPrint.text, /Autoridade independente de atendimentos concluídos/i); assert.doesNotMatch(conversationsPrint.text, /Campanhas e mensagens ativas/i);
-  pass('conversations integral CSV preserves the backend protocol authority and print includes completed services by department');
+  pass('conversation relative export freezes one exact period while the backend clock evolves and preserves the original CSV authority');
+
+  fs.rmSync(path.join(downloadDir, 'conversas-completo.csv'), { force: true });
+  mutateConversationReadback = true;
+  conversationExactReadCount = 0;
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
+  await until(() => conversationExactReadCount >= 2, 'conversation changed-content readback');
+  await until(() => evaluate(`document.querySelector('[data-report-output-actions="active-tab"]')?.querySelector('button')?.disabled===false`), 'conversation changed-content terminal');
+  assert.equal(fs.existsSync(path.join(downloadDir, 'conversas-completo.csv')), false);
+  mutateConversationReadback = false;
+  pass('conversation export rejects a real content change inside the frozen period');
+
+  evolvedConversationSnapshot = true;
+  conversationExactReadCount = 0;
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
+  await until(() => fs.existsSync(path.join(downloadDir, 'conversas-completo.csv')), 'conversation evolved coherent csv');
+  const evolvedConversationsCsv = fs.readFileSync(path.join(downloadDir, 'conversas-completo.csv'), 'utf8');
+  assert.match(evolvedConversationsCsv, /"Total — ciclos\/protocolos","138"/);
+  assert.match(evolvedConversationsCsv, /"Subtotal — conversas","138"/);
+  evolvedConversationSnapshot = false;
+  pass('conversation CSV derives totals and temporal reference from coherent export snapshots instead of the stale screen');
 
   slowCompletedRead = true;
   await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.querySelector('span')?.textContent.trim()==='Atendente');const select=label.querySelector('select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(select,'__automation__');select.dispatchEvent(new Event('change',{bubbles:true}));return select.value})()`);
@@ -312,6 +398,16 @@ try {
   assert.match(satisfactionPrint.text, /Por atendente/i); assert.match(satisfactionPrint.text, /Por setor/i); assert.match(satisfactionPrint.text, /CVT-SAT1/); assert.match(satisfactionPrint.text, /Atendimento objetivo/); assert.doesNotMatch(satisfactionPrint.text, /Sessões receptivas/i);
   pass('satisfaction primary CSV and print carry response authority and exclude unrelated sections');
   fs.rmSync(path.join(downloadDir, 'satisfaction-report.csv'), { force: true });
+  evolvedSatisfactionSnapshot = true;
+  satisfactionReadCount = 0;
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
+  await until(() => fs.existsSync(path.join(downloadDir, 'satisfaction-report.csv')), 'satisfaction evolved coherent csv');
+  const evolvedSatisfactionCsv = fs.readFileSync(path.join(downloadDir, 'satisfaction-report.csv'), 'utf8');
+  assert.match(evolvedSatisfactionCsv, /"Total — respostas","2"/);
+  assert.match(evolvedSatisfactionCsv, /CVT-SAT2/);
+  evolvedSatisfactionSnapshot = false;
+  fs.rmSync(path.join(downloadDir, 'satisfaction-report.csv'), { force: true });
+  pass('satisfaction CSV derives totals and subtotals from coherent export snapshots instead of the stale screen');
   mutateSatisfactionReadback = true;
   satisfactionReadCount = 0;
   const satisfactionRequestsBeforeMismatch = report.requests.filter(item => item.startsWith('GET /app/reports/satisfaction?')).length;

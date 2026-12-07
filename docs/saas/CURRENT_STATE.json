@@ -3249,7 +3249,7 @@
     "deployed": true
   },
   "reportingOutputSimplificationCandidate20261206": {
-    "state": "R1_MATERIAL_FINDINGS_RESOLVED_AWAITING_INDEPENDENT_REVIEW",
+    "state": "TERMINAL_TEMPORAL_CONSISTENCY_RESOLVED_AWAITING_INDEPENDENT_REVIEW",
     "branch": "feat/reporting-output-simplification-20261206",
     "baseMerge": "af9b0bcc086f7f2db9cac5b731f635e57845f9fb",
     "scope": "FRONTEND_ONLY_REPORT_OUTPUT_CONTROLS_AND_PROJECTIONS",
@@ -3260,7 +3260,7 @@
     },
     "consolidatedOutputPreserved": true,
     "realBrowserFixture": "NEXT_CHROME_CDP_LOOPBACK_API",
-    "realBrowserCases": 19,
+    "realBrowserCases": 22,
     "realBrowserRecords": 137,
     "conversationCsvAuthority": "ORIGINAL_HTTP_CSV_FIELDS_AND_AUTHORITIES_PRESERVED_WITH_MANAGEMENT_SUMMARY",
     "conversationPrintCompletedByDepartment": true,
@@ -3268,6 +3268,10 @@
     "satisfactionSnapshotReadback": "COMPLETE_BEFORE_AND_AFTER_RAW_HTTP_CSV",
     "rawCsvQuotingPreserved": true,
     "inertGranularOutputControls": 0,
+    "relativePeriodExport": "FROZEN_EXACT_FROM_TO_1D_7D_30D_PREVIOUS_UTC_MONTH",
+    "customPeriodExport": "FROZEN_EXACT_FROM_TO",
+    "outputMetadataAuthority": "DERIVED_FROM_COHERENT_EXPORT_SNAPSHOTS",
+    "httpReadbackGuarantee": "CONSISTENCY_CHECK_NOT_TRANSACTIONAL_ATOMICITY",
     "backendChanged": false,
     "schemaChanged": false,
     "billingPolicyChanged": false,
