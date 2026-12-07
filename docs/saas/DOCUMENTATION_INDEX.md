@@ -10,6 +10,17 @@
 
 ## Snapshot vigente e política de não retrabalho
 
+- [Frontend-only 71432FDD: rollback terminal e correção AF_UNIX](CURRENT_STATE.md#frontend-only-71432fdd--rollback-terminal-e-correção-af_unix-em-revisão--07122026)
+  — a ativação única passou readiness/smoke da candidata, foi negada no handoff
+  porque o pathname absoluto do socket possuía 157 bytes e retornou comprovadamente
+  à 9B1B com `saveCount=0`. A transação `ROLLED_BACK` e a release instalada são
+  preservadas; não repetir build/export/transfer/install. A correção em revisão usa
+  bind/connect relativo ao transaction root autenticado, prova o endpoint no
+  preflight e preserva diagnóstico privado. O lock terminal só pode ser quitado
+  depois da integração pela ação versionada `close-rolled-back-lock`, com SHA do
+  estado e autorização própria; uma nova tentativa exige transação e preflight
+  independentes.
+
 - [Release de relatórios 9B1B terminal](CURRENT_STATE.md#release-de-relatórios-9b1b0fa7--implantação-e-retenção-administrativa-encerradas--06122026)
   — release `9b1b0fa7` ativa 3/3, 95FD como retorno, finalize normal V2 pelo
   sucessor 84FD, `saveCount=1`, marker autenticado, lock ausente e retenção

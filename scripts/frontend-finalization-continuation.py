@@ -170,6 +170,38 @@ def _normalize_fd9(fd: int) -> int:
     return fd
 
 
+def _open_authenticated_transaction(tx: Path) -> tuple[int, os.stat_result]:
+    before = tx.lstat()
+    if stat.S_ISLNK(before.st_mode) or not stat.S_ISDIR(before.st_mode):
+        raise Denied("holder_transaction_root")
+    if (before.st_uid, before.st_gid, stat.S_IMODE(before.st_mode)) != (
+            os.geteuid(), os.getegid(), 0o700):
+        raise Denied("holder_transaction_root_identity")
+    fd = os.open(tx, os.O_RDONLY | os.O_DIRECTORY |
+                 getattr(os, "O_NOFOLLOW", 0))
+    opened = os.fstat(fd)
+    if (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):
+        os.close(fd)
+        raise Denied("holder_transaction_root_changed")
+    return fd, opened
+
+
+def _confined_endpoint_info(tx_fd: int, name: str) -> os.stat_result:
+    if "/" in name or name in {"", ".", ".."}:
+        raise Denied("holder_endpoint_basename")
+    return os.stat(name, dir_fd=tx_fd, follow_symlinks=False)
+
+
+def _connect_relative(connection: socket.socket, tx_fd: int, name: str) -> None:
+    cwd_fd = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fchdir(tx_fd)
+        connection.connect(name)
+    finally:
+        os.fchdir(cwd_fd)
+        os.close(cwd_fd)
+
+
 def acquire_from_holder(request: dict[str, Any], expected_binding_sha: str,
                         expected_binding: bytes) -> int | None:
     tx = Path(request["transactionRoot"])
@@ -178,7 +210,7 @@ def acquire_from_holder(request: dict[str, Any], expected_binding_sha: str,
         return None
     holder = json.loads(read_regular(holder_path, 0o600))
     required = {"schemaVersion", "pid", "startTicks", "lockPath", "controlPath",
-                "transferPath", "state", "lockBindingSha256", "deadline",
+                "transferPath", "diagnosticPath", "state", "lockBindingSha256", "deadline",
                 "releaseProtocol"}
     if (set(holder) != required or holder.get("schemaVersion") != 2 or
             holder.get("lockPath") != request["lockPath"] or
@@ -194,90 +226,119 @@ def acquire_from_holder(request: dict[str, Any], expected_binding_sha: str,
         return None
     control = Path(holder["controlPath"])
     transfer = Path(holder["transferPath"])
+    expected_control = tx / "lock-control.private.fifo"
+    expected_transfer = tx / "lock-transfer.private.sock"
+    diagnostic = Path(holder["diagnosticPath"])
+    diagnostic_id = diagnostic.name.removeprefix(
+        "lock-holder-diagnostic.").removesuffix(".private.txt")
+    if (control != expected_control or transfer != expected_transfer or
+            diagnostic.parent != tx or
+            not diagnostic.name.startswith("lock-holder-diagnostic.") or
+            not diagnostic.name.endswith(".private.txt") or
+            not diagnostic_id.isdigit()):
+        raise Denied("holder_endpoint_path")
+    diagnostic_info = diagnostic.lstat()
+    if (diagnostic_info.st_uid, diagnostic_info.st_gid) != (
+            os.geteuid(), os.getegid()):
+        raise Denied("holder_diagnostic_identity")
+    read_regular(diagnostic, 0o600)
     token_path = tx / "lock-control-token.private.txt"
-    control_info = control.lstat(); transfer_info = transfer.lstat()
-    if (not stat.S_ISFIFO(control_info.st_mode) or
-            stat.S_IMODE(control_info.st_mode) != 0o600 or
-            not stat.S_ISSOCK(transfer_info.st_mode) or
-            stat.S_IMODE(transfer_info.st_mode) != 0o600):
-        raise Denied("holder_control_identity")
-    token = read_regular(token_path, 0o600)
-    receipt = tx / f"lock-transfer.{pid}.private.json"
-    if receipt.exists() or receipt.is_symlink():
-        raise Denied("holder_transfer_already_recorded")
-    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    connection.settimeout(5)
-    transferred = -1
+    tx_fd, _ = _open_authenticated_transaction(tx)
     try:
-        connection.connect(str(transfer))
-        deadline = time.monotonic() + 5
-        while True:
-            try:
-                control_fd = os.open(control, os.O_WRONLY | os.O_NONBLOCK |
-                                     getattr(os, "O_NOFOLLOW", 0))
-                break
-            except OSError as error:
-                if error.errno != 6 or time.monotonic() >= deadline or not _process_is_running(pid):
-                    raise
-                time.sleep(.01)
+        control_info = _confined_endpoint_info(tx_fd, control.name)
+        transfer_info = _confined_endpoint_info(tx_fd, transfer.name)
+        absolute_control_info = control.lstat()
+        absolute_transfer_info = transfer.lstat()
+        endpoint_identity = lambda value: (value.st_dev, value.st_ino)
+        if (endpoint_identity(control_info) != endpoint_identity(absolute_control_info) or
+                endpoint_identity(transfer_info) != endpoint_identity(absolute_transfer_info) or
+                not stat.S_ISFIFO(control_info.st_mode) or
+                not stat.S_ISSOCK(transfer_info.st_mode) or
+                (control_info.st_uid, control_info.st_gid,
+                 stat.S_IMODE(control_info.st_mode)) !=
+                (os.geteuid(), os.getegid(), 0o600) or
+                (transfer_info.st_uid, transfer_info.st_gid,
+                 stat.S_IMODE(transfer_info.st_mode)) !=
+                (os.geteuid(), os.getegid(), 0o600)):
+            raise Denied("holder_control_identity")
+        token = read_regular(token_path, 0o600)
+        receipt = tx / f"lock-transfer.{pid}.private.json"
+        if receipt.exists() or receipt.is_symlink():
+            raise Denied("holder_transfer_already_recorded")
+        connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        connection.settimeout(5)
+        transferred = -1
         try:
-            if os.write(control_fd, token) != len(token):
-                raise Denied("holder_token_short_write")
+            _connect_relative(connection, tx_fd, transfer.name)
+            deadline = time.monotonic() + 5
+            while True:
+                try:
+                    control_fd = os.open(control.name, os.O_WRONLY | os.O_NONBLOCK |
+                                         getattr(os, "O_NOFOLLOW", 0), dir_fd=tx_fd)
+                    break
+                except OSError as error:
+                    if error.errno != 6 or time.monotonic() >= deadline or not _process_is_running(pid):
+                        raise
+                    time.sleep(.01)
+            try:
+                if os.write(control_fd, token) != len(token):
+                    raise Denied("holder_token_short_write")
+            finally:
+                os.close(control_fd)
+            message, ancillary, _, _ = connection.recvmsg(
+                64, socket.CMSG_SPACE(array.array("i").itemsize))
+            received: list[int] = []
+            for level, kind, data in ancillary:
+                if level == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS:
+                    rights = array.array("i")
+                    rights.frombytes(data[:len(data) - (len(data) % rights.itemsize)])
+                    received.extend(rights.tolist())
+            if message != b"LOCK_FD\n" or len(received) != 1:
+                for candidate in received:
+                    os.close(candidate)
+                raise Denied("holder_fd_transfer")
+            transferred = _normalize_fd9(received[0])
+            opened = os.fstat(transferred); current = Path(request["lockPath"]).lstat()
+            if ((opened.st_dev, opened.st_ino) != (current.st_dev, current.st_ino) or
+                    os.pread(transferred, len(expected_binding) + 1, 0) != expected_binding):
+                raise Denied("holder_transferred_lock_identity")
+            validate_external_protocol(Path(request["lockPath"]), transferred,
+                                       {"RE7_DEPLOYMENT_LOCK_HELD": "1"})
+            exclusive_bytes(receipt, (json.dumps({
+                "schemaVersion": 1, "state": "LOCK_TRANSFER_COMMITTED",
+                "holderPid": pid, "holderStartTicks": str(holder["startTicks"]),
+                "lockPath": request["lockPath"], "lockDevice": opened.st_dev,
+                "lockInode": opened.st_ino, "lockBindingSha256": expected_binding_sha,
+                "wrapperPid": os.getpid(), "wrapperStartTicks": _process_start_ticks(os.getpid()),
+            }, sort_keys=True, separators=(",", ":")) + "\n").encode())
+            os.fsync(tx_fd)
+            connection.sendall(b"TRANSFER_COMMITTED\n")
+        except Exception:
+            if transferred >= 0:
+                os.close(transferred)
+            raise
         finally:
-            os.close(control_fd)
-        message, ancillary, _, _ = connection.recvmsg(
-            64, socket.CMSG_SPACE(array.array("i").itemsize))
-        received: list[int] = []
-        for level, kind, data in ancillary:
-            if level == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS:
-                rights = array.array("i")
-                rights.frombytes(data[:len(data) - (len(data) % rights.itemsize)])
-                received.extend(rights.tolist())
-        if message != b"LOCK_FD\n" or len(received) != 1:
-            for candidate in received:
-                os.close(candidate)
-            raise Denied("holder_fd_transfer")
-        transferred = _normalize_fd9(received[0])
-        opened = os.fstat(transferred); current = Path(request["lockPath"]).lstat()
-        if ((opened.st_dev, opened.st_ino) != (current.st_dev, current.st_ino) or
-                os.pread(transferred, len(expected_binding) + 1, 0) != expected_binding):
-            raise Denied("holder_transferred_lock_identity")
-        validate_external_protocol(Path(request["lockPath"]), transferred,
-                                   {"RE7_DEPLOYMENT_LOCK_HELD": "1"})
-        exclusive_bytes(receipt, (json.dumps({
-            "schemaVersion": 1, "state": "LOCK_TRANSFER_COMMITTED",
-            "holderPid": pid, "holderStartTicks": str(holder["startTicks"]),
-            "lockPath": request["lockPath"], "lockDevice": opened.st_dev,
-            "lockInode": opened.st_ino, "lockBindingSha256": expected_binding_sha,
-            "wrapperPid": os.getpid(), "wrapperStartTicks": _process_start_ticks(os.getpid()),
-        }, sort_keys=True, separators=(",", ":")) + "\n").encode())
-        directory = os.open(tx, os.O_RDONLY | os.O_DIRECTORY)
-        try: os.fsync(directory)
-        finally: os.close(directory)
-        connection.sendall(b"TRANSFER_COMMITTED\n")
-    except Exception:
-        if transferred >= 0:
+            connection.close()
+        deadline = time.monotonic() + 5
+        while _process_is_running(pid) and time.monotonic() < deadline:
+            time.sleep(.05)
+        if _process_is_running(pid):
             os.close(transferred)
-        raise
+            raise Denied("holder_exit_timeout")
+        current_control = _confined_endpoint_info(tx_fd, control.name)
+        current_transfer = _confined_endpoint_info(tx_fd, transfer.name)
+        if ((current_control.st_dev, current_control.st_ino) !=
+                (control_info.st_dev, control_info.st_ino) or
+                (current_transfer.st_dev, current_transfer.st_ino) !=
+                (transfer_info.st_dev, transfer_info.st_ino)):
+            os.close(transferred)
+            raise Denied("holder_control_changed")
+        os.unlink(control.name, dir_fd=tx_fd)
+        os.unlink(transfer.name, dir_fd=tx_fd)
+        os.fsync(tx_fd)
+        return transferred
     finally:
-        connection.close()
-    deadline = time.monotonic() + 5
-    while _process_is_running(pid) and time.monotonic() < deadline:
-        time.sleep(.05)
-    if _process_is_running(pid):
-        os.close(transferred)
-        raise Denied("holder_exit_timeout")
-    if ((control.lstat().st_dev, control.lstat().st_ino) !=
-            (control_info.st_dev, control_info.st_ino) or
-            (transfer.lstat().st_dev, transfer.lstat().st_ino) !=
-            (transfer_info.st_dev, transfer_info.st_ino)):
-        os.close(transferred)
-        raise Denied("holder_control_changed")
-    control.unlink(); transfer.unlink()
-    directory = os.open(tx, os.O_RDONLY | os.O_DIRECTORY)
-    try: os.fsync(directory)
-    finally: os.close(directory)
-    return transferred
+        os.close(tx_fd)
 
 
 def validate_external_protocol(lock_path: Path, fd: int, environ: dict[str, str]) -> None:
