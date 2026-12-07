@@ -59,7 +59,7 @@ TERMINAL_RELEASE_JOURNAL = {
 }
 PRESERVE_CLASSES = {"PACKAGE_PRESERVE", "EVIDENCE_PRESERVE", "PRIVATE_DATA_NEVER_RETIRE"}
 RUNTIME_CACHE_POLICY = "NEXT_IMAGE_CACHE_V1"
-RUNTIME_CACHE_PATH = Path("frontend-runtime/.next/cache")
+RUNTIME_CACHE_PATH = Path("frontend-runtime/.next/cache/images")
 F160_CACHE_CLASS = "EPHEMERAL_RUNTIME_CACHE"
 DERIVED_CLASSES = {"DERIVED_WORKTREE", "DERIVED_OUTPUT_RUNTIME", "DERIVED_STAGING"}
 RETIRABLE_CLASSES = DERIVED_CLASSES | {"RELEASE_RUNTIME"}
@@ -1302,6 +1302,41 @@ def authenticate_failed_build_worktree_disposition(
     }
 
 
+def authenticate_next_image_cache(release_root: Path) -> None:
+    cache_parent = release_root / RUNTIME_CACHE_PATH.parent
+    cache_root = release_root / RUNTIME_CACHE_PATH
+    paths = [cache_parent, cache_root, *sorted(
+        cache_root.rglob("*"), key=lambda item: item.relative_to(release_root).as_posix())]
+    if not 2 <= len(paths) <= 256:
+        deny("runtime_cache_inventory")
+    for path in paths:
+        try:
+            info = path.lstat()
+        except OSError:
+            deny("runtime_cache_inventory")
+        relative = path.relative_to(release_root).as_posix()
+        parts = relative.split("/")
+        if stat.S_ISLNK(info.st_mode):
+            deny("runtime_cache_symlink")
+        if stat.S_ISDIR(info.st_mode):
+            if (stat.S_IMODE(info.st_mode) != 0o755 or relative not in {
+                    "frontend-runtime/.next/cache", "frontend-runtime/.next/cache/images"} and
+                    (len(parts) != 5 or parts[:4] !=
+                     ["frontend-runtime", ".next", "cache", "images"] or
+                     not re.fullmatch(r"[A-Za-z0-9_-]{20,96}", parts[4]))):
+                deny("runtime_cache_directory")
+        elif stat.S_ISREG(info.st_mode):
+            if (stat.S_IMODE(info.st_mode) != 0o644 or info.st_nlink != 1 or
+                    len(parts) != 6 or parts[:4] !=
+                    ["frontend-runtime", ".next", "cache", "images"] or
+                    not re.fullmatch(r"[A-Za-z0-9_-]{20,96}", parts[4]) or
+                    not re.fullmatch(r"[A-Za-z0-9._-]{20,240}\.(?:webp|png|jpeg)", parts[5]) or
+                    info.st_size > 10 * 1024 * 1024):
+                deny("runtime_cache_file")
+        else:
+            deny("runtime_cache_entry_type")
+
+
 def authenticate_artifact(artifact: dict[str, Any], runtime_cache_policy: str | None = None) -> None:
     path = Path(artifact["path"])
     if not path.exists() and not path.is_symlink():
@@ -1336,6 +1371,9 @@ def authenticate_artifact(artifact: dict[str, Any], runtime_cache_policy: str | 
                 "installedReleasePath",
                 "/opt/re7online/releases/immutable-f1602787-vps-20261026T174702Z"))
         )
+        if (runtime_cache_policy == RUNTIME_CACHE_POLICY and
+                artifact.get("class") == "RELEASE_RUNTIME"):
+            authenticate_next_image_cache(path)
         observed = (_legacy_structural_metrics(
             path, {Path(a959_binding["privateDataOverlay"]["path"])}
         ) if is_a959_installed_runtime else _legacy_structural_metrics(
@@ -4953,10 +4991,18 @@ def prepare(args: argparse.Namespace) -> None:
             args.lifecycle, args.lifecycle_sha256)
         failed_absent_paths = (set(failed_build_worktree["absentArtifactPaths"])
                                if failed_build_worktree is not None else set())
-        runtime_cache_enabled = any(
+        runtime_cache_candidates = [
+            Path(str(item.get("path", ""))) for item in contract["artifacts"]
+            if item.get("class") == "RELEASE_RUNTIME" and
+            (Path(str(item.get("path", ""))) / RUNTIME_CACHE_PATH).exists()
+        ]
+        runtime_cache_enabled = bool(runtime_cache_candidates) and any(
             item.get("class") == "DERIVED_OUTPUT_RUNTIME" and
             Path(str(item.get("path", ""))).name == "frontend-runtime"
             for item in contract["artifacts"])
+        if runtime_cache_enabled:
+            for release_root in runtime_cache_candidates:
+                authenticate_next_image_cache(release_root)
         classified = []
         commands = []
         for artifact in contract["artifacts"]:
@@ -5016,9 +5062,7 @@ def prepare(args: argparse.Namespace) -> None:
                                   "automaticRetry": False, "force": False, "prune": False,
                                   "globExpansion": False, "receiptFsync": True},
         }
-        if any(item.get("class") == "DERIVED_OUTPUT_RUNTIME" and
-               Path(str(item.get("path", ""))).name == "frontend-runtime"
-               for item in contract["artifacts"]):
+        if runtime_cache_enabled:
             intent["runtimeCachePolicy"] = RUNTIME_CACHE_POLICY
         if "worktreeResidueReconciliation" in contract:
             derived = [item for item in commands if item["class"] in
