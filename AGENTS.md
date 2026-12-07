@@ -177,6 +177,21 @@ Precedentes orientam a solução; não são comandos para repetição:
   retirement zero-action e lock ausente. O journal produtivo histórico conserva
   `DEPLOYED_RETENTION_INCOMPLETE`; builder e control plane terminaram depois em
   `SANITIZED/CLOSURE_RECORDED`, sem reescrita. V3 não é rota nominal.
+- `2cb1436a`: PR #486 integrado, ainda não implantado. A qualificação frontend-only
+  reutiliza pacote integral `api,frontend` com promoção apenas do frontend; mantém a
+  release anterior ativa para API/worker e retorno imediato, classifica somente
+  `tests/browser/**` como `no_runtime` adicional e publica preflight antes da
+  seleção. `activate` consome o SHA exato dessa autoridade e recaptura os
+  predicados temporais. A rota externa mantém o contrato do builder byte-exato:
+  cache Next ausente no `prepare` pode surgir legitimamente depois de `activate`,
+  mas somente `NEXT_IMAGE_CACHE_V1` o projeta no readback instalado, sem
+  rebaselinar métricas. Esse readback adicional é fechado ao perfil externo
+  `api,frontend`; ele não cruza para a rota normal V2 integral 3/3, cuja
+  persistência durável e cache vivo conservam seus consumidores já homologados.
+  O finalize exige acceptance permanente 14/14 rastreada a
+  relatórios reais, grava seu SHA e `ACEITE TÉCNICO PASS` no marker antes do save,
+  executa retirement zero-action real e só então remove o lock. Não confundir os
+  simuladores isolados de PM2/readiness com prova de build, deploy ou aceite humano.
 
 Os registros estão indexados em `docs/saas/DOCUMENTATION_INDEX.md`. Ao reutilizar
 um precedente, compare target, produtor, consumidor, schema, modos, paths, ambiente,

@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 umask 077
 ACTION=${1:-activate}
-case "$ACTION" in activate|finalize) ;; *) printf 'FRONTEND_ONLY_ACTION_DENY:%s\n' "$ACTION" >&2; exit 2;; esac
+case "$ACTION" in preflight|activate|finalize) ;; *) printf 'FRONTEND_ONLY_ACTION_DENY:%s\n' "$ACTION" >&2; exit 2;; esac
 
 BASELINE_V7_SHA256=931900e7fb7229ffd5983b5bbbf8223191108d3b09110655452a43e42f71e2d4
 CONTROL_PLANE=b1689394feb27bb92487896dbee21f34e70b53d5
@@ -36,6 +36,9 @@ RETIREMENT_OPERATIONAL_STATE=${RE7_RETIREMENT_OPERATIONAL_STATE:-}
 RETIREMENT_OPERATIONAL_STATE_SHA256=${RE7_RETIREMENT_OPERATIONAL_STATE_SHA256:-}
 RETIREMENT_RECEIPT_ROOT=${RE7_RETIREMENT_RECEIPT_ROOT:-}
 RETIREMENT_REVIEW_OUTPUT=${RE7_RETIREMENT_REVIEW_OUTPUT:-}
+PREFLIGHT_AUTHORITY_SHA256=${RE7_PREFLIGHT_AUTHORITY_SHA256:-}
+PERMANENT_ACCEPTANCE=${RE7_PERMANENT_ACCEPTANCE:-}
+PERMANENT_ACCEPTANCE_SHA256=${RE7_PERMANENT_ACCEPTANCE_SHA256:-}
 PRODUCER_SOURCE=$CONTROL_ROOT/scripts/converta-release.py
 CONTROL_SOURCE=$CONTROL_ROOT/scripts/pm2-definition-control.py
 API_LOCAL_HEALTH=${RE7_API_LOCAL_HEALTH:-http://127.0.0.1:3001/health}
@@ -441,7 +444,7 @@ finalize_frontend_only() {
   local dump_validation="$TX/pm2-dump-validation.private.json" marker="$FINAL/DEPLOYED"
   local retirement_stdout="$TX/generation-retirement.stdout.private.txt"
   local retirement_stderr="$TX/generation-retirement.stderr.private.txt"
-  local retirement_state retirement_receipt_sha dump_after_sha live_file final_state
+  local retirement_state retirement_receipt_sha dump_after_sha live_file final_state acceptance_sha
   test -d "$TX"; test ! -L "$TX"
   test -f "$state_file"; test ! -L "$state_file"
   /usr/bin/jq -e --arg target "$TARGET" --arg release "$RELEASE" \
@@ -451,6 +454,17 @@ finalize_frontend_only() {
   test -f "$acceptance"; test ! -L "$acceptance"; test "$(/usr/bin/stat -Lc '%a' "$acceptance")" = 600
   /usr/bin/jq -e --arg target "$TARGET" --arg release "$RELEASE" \
     '.accepted==true and .target==$target and .release==$release' "$acceptance" >/dev/null
+  test -n "$PERMANENT_ACCEPTANCE"; test -n "$PERMANENT_ACCEPTANCE_SHA256"
+  test "$PERMANENT_ACCEPTANCE" = "$TX/acceptance.private.txt"
+  test -f "$PERMANENT_ACCEPTANCE"; test ! -L "$PERMANENT_ACCEPTANCE"
+  test "$(/usr/bin/stat -Lc '%a' "$PERMANENT_ACCEPTANCE")" = 600
+  test "$(/usr/bin/sha256sum "$PERMANENT_ACCEPTANCE" | /usr/bin/awk '{print $1}')" = "$PERMANENT_ACCEPTANCE_SHA256"
+  /usr/bin/jq -e --arg target "$TARGET" --arg release "$RELEASE" --arg tx "$TX" \
+    '.schemaVersion==2 and .kind=="CONVERTA_FIXED_CURRENT_ACCEPTANCE_V2" and
+     .decision=="ACEITE TÉCNICO PASS" and .target==$target and .release==$release and
+     .transactionRoot==$tx and (.requirements|type)=="array" and (.requirements|length)==14' \
+    "$PERMANENT_ACCEPTANCE" >/dev/null
+  acceptance_sha="$PERMANENT_ACCEPTANCE_SHA256"
   for value in "$RETIREMENT_TOOL" "$RETIREMENT_TOOL_SHA256" "$RETIREMENT_AUTHORIZATION" \
     "$RETIREMENT_AUTHORIZATION_SHA256" "$RETIREMENT_OPERATIONAL_STATE" \
     "$RETIREMENT_OPERATIONAL_STATE_SHA256" "$RETIREMENT_RECEIPT_ROOT" "$RETIREMENT_REVIEW_OUTPUT"; do
@@ -473,8 +487,9 @@ for raw in sys.argv[1:]:
 PY
   if [ -e "$marker" ] || [ -L "$marker" ]; then
     test -f "$marker"; test ! -L "$marker"; test "$(/usr/bin/stat -Lc '%a' "$marker")" = 600
-    /usr/bin/jq -e --arg target "$TARGET" --arg release "$RELEASE" \
-      '.state=="DEPLOYED" and .target==$target and .release==$release and .saveCount==1' "$marker" >/dev/null
+    /usr/bin/jq -e --arg target "$TARGET" --arg release "$RELEASE" --arg acceptanceSha256 "$acceptance_sha" \
+      '.state=="DEPLOYED" and .target==$target and .release==$release and .saveCount==1 and
+       .accepted=="ACEITE TÉCNICO PASS" and .acceptanceSha256==$acceptanceSha256' "$marker" >/dev/null
   fi
   test "$(/usr/bin/readlink -f "$CURRENT/frontend")" = "$FINAL/frontend-runtime"
   test "$(/usr/bin/tr -d '\n' <"$FINAL/frontend-runtime/.next/BUILD_ID")" = "$EXPECTED_BUILD_ID"
@@ -585,11 +600,14 @@ PY
 
   if [ ! -e "$marker" ]; then
     json_write "$marker" --arg target "$TARGET" --arg release "$RELEASE" --arg dumpSha256 "$dump_after_sha" \
-      '{state:"DEPLOYED",target:$target,release:$release,dumpSha256:$dumpSha256,saveCount:1}'
+      --arg acceptanceSha256 "$acceptance_sha" \
+      '{state:"DEPLOYED",target:$target,release:$release,dumpSha256:$dumpSha256,saveCount:1,accepted:"ACEITE TÉCNICO PASS",acceptanceSha256:$acceptanceSha256}'
   else
     test -f "$marker"; test ! -L "$marker"
     /usr/bin/jq -e --arg target "$TARGET" --arg release "$RELEASE" --arg dumpSha256 "$dump_after_sha" \
-      '.state=="DEPLOYED" and .target==$target and .release==$release and .dumpSha256==$dumpSha256 and .saveCount==1' "$marker" >/dev/null
+      --arg acceptanceSha256 "$acceptance_sha" \
+      '.state=="DEPLOYED" and .target==$target and .release==$release and .dumpSha256==$dumpSha256 and
+       .saveCount==1 and .accepted=="ACEITE TÉCNICO PASS" and .acceptanceSha256==$acceptanceSha256' "$marker" >/dev/null
   fi
 
   final_operational="$TX/generation-operational.final.private.json"
@@ -620,7 +638,7 @@ for row in live:
     projected.append({key:row.get(key,env.get(key)) for key in
       ("name","pid","status","restart_time","pm_cwd","pm_exec_path","exec_mode","instances","args","node_args","namespace","out_file","error_file")})
 fingerprint=hashlib.sha256(canonical(sorted(projected,key=lambda item:str(item.get("name"))))).hexdigest()
-active=set(value["activeReleases"]);active.discard(previous);active.add(release)
+active=set(value["activeReleases"]);active.add(previous);active.add(release)
 rollback=set(value["rollbackReleases"]);rollback.add(previous)
 immediate=value.get("immediateRollbackReleases")
 if immediate is not None:
@@ -838,12 +856,21 @@ if [ "$ACTION" = finalize ]; then
   exit 0
 fi
 
-test ! -e "$TX"
-/usr/bin/install -d -m 700 "$TX"
+if [ "$ACTION" = preflight ]; then
+  test ! -e "$TX"
+  /usr/bin/install -d -m 700 "$TX"
+else
+  test -d "$TX"; test ! -L "$TX"
+  test -f "$TX/preflight-authority.private.json"; test ! -L "$TX/preflight-authority.private.json"
+  test -n "$PREFLIGHT_AUTHORITY_SHA256"
+  test "$(/usr/bin/sha256sum "$TX/preflight-authority.private.json" | /usr/bin/awk '{print $1}')" = "$PREFLIGHT_AUTHORITY_SHA256"
+fi
 test "$(/usr/bin/readlink /proc/$$/fd/9)" = "$LOCK"
-printf '%s\n' "$$" >"$TX/window-owner.private.txt"
-/usr/bin/chmod 600 "$TX/window-owner.private.txt"
-/usr/bin/sync -f "$TX/window-owner.private.txt"
+if [ "$ACTION" = preflight ]; then
+  printf '%s\n' "$$" >"$TX/window-owner.private.txt"
+  /usr/bin/chmod 600 "$TX/window-owner.private.txt"
+  /usr/bin/sync -f "$TX/window-owner.private.txt"
+fi
 /usr/bin/sync -f "$TX"
 trap 'on_error "$?" "$LINENO"' ERR
 
@@ -948,6 +975,39 @@ safe_health "$API_PUBLIC_HEALTH" "$TX/pre-api-public-health.private.json"
 /usr/bin/chmod 600 "$TX/pre-activation-jlist.private.json" "$TX/rollback.dump.pm2"
 /usr/bin/sha256sum "$DUMP" >"$TX/dump-before.sha256.private.txt"
 for evidence in "$TX/pre-activation-jlist.private.json" "$TX/rollback.dump.pm2" "$TX/dump-before.sha256.private.txt"; do /usr/bin/sync -f "$evidence"; done
+
+CURRENT_STEP=preflight_authority
+if [ "$ACTION" = preflight ]; then
+  json_write "$TX/preflight-authority.private.json" \
+  --arg target "$TARGET" --arg release "$RELEASE" --arg returnRelease "$RETURN_RELEASE" \
+  --arg packageSha256 "$EXPECTED_PACKAGE" --arg generationContractSha256 "$GENERATION_CONTRACT_SHA256" \
+  --arg retirementIntentSha256 "$RETIREMENT_INTENT_SHA256" --arg operationalStateSha256 "$RETIREMENT_OPERATIONAL_STATE_SHA256" \
+  --arg guardSha256 "$guard_sha" --arg dumpSha256 "$dump_sha" \
+  --argjson apiPid "$api_pid" --arg apiStartTicks "$api_ticks" --argjson apiRestartCount "$api_restarts" \
+  --argjson workerPid "$worker_pid" --arg workerStartTicks "$worker_ticks" --argjson workerRestartCount "$worker_restarts" \
+    '{schemaVersion:1,kind:"CONVERTA_FRONTEND_ONLY_PREFLIGHT_AUTHORITY_V1",promotionComponents:["frontend"],packageComponents:["api","frontend"],target:$target,release:$release,returnRelease:$returnRelease,packageSha256:$packageSha256,generationContractSha256:$generationContractSha256,retirementIntentSha256:$retirementIntentSha256,operationalStateSha256:$operationalStateSha256,guardSha256:$guardSha256,dumpSha256:$dumpSha256,preservedProcesses:{api:{pid:$apiPid,startTicks:$apiStartTicks,restartCount:$apiRestartCount},worker:{pid:$workerPid,startTicks:$workerStartTicks,restartCount:$workerRestartCount}}}'
+  PREFLIGHT_AUTHORITY_SHA256=$(/usr/bin/sha256sum "$TX/preflight-authority.private.json" | /usr/bin/awk '{print $1}')
+  /usr/bin/sync -f "$TX"
+  trap - ERR
+  printf 'PREFLIGHT_PASS\nAUTHORITY=%s\n' "$PREFLIGHT_AUTHORITY_SHA256"
+  exit 0
+fi
+/usr/bin/jq -e \
+  --arg target "$TARGET" --arg release "$RELEASE" --arg returnRelease "$RETURN_RELEASE" \
+  --arg packageSha256 "$EXPECTED_PACKAGE" --arg generationContractSha256 "$GENERATION_CONTRACT_SHA256" \
+  --arg retirementIntentSha256 "$RETIREMENT_INTENT_SHA256" --arg operationalStateSha256 "$RETIREMENT_OPERATIONAL_STATE_SHA256" \
+  --arg guardSha256 "$guard_sha" --arg dumpSha256 "$dump_sha" \
+  --argjson apiPid "$api_pid" --arg apiStartTicks "$api_ticks" --argjson apiRestartCount "$api_restarts" \
+  --argjson workerPid "$worker_pid" --arg workerStartTicks "$worker_ticks" --argjson workerRestartCount "$worker_restarts" \
+  '.schemaVersion==1 and .kind=="CONVERTA_FRONTEND_ONLY_PREFLIGHT_AUTHORITY_V1" and
+   .promotionComponents==["frontend"] and .packageComponents==["api","frontend"] and
+   .target==$target and .release==$release and .returnRelease==$returnRelease and
+   .packageSha256==$packageSha256 and .generationContractSha256==$generationContractSha256 and
+   .retirementIntentSha256==$retirementIntentSha256 and .operationalStateSha256==$operationalStateSha256 and
+   .guardSha256==$guardSha256 and .dumpSha256==$dumpSha256 and
+   .preservedProcesses.api=={pid:$apiPid,startTicks:$apiStartTicks,restartCount:$apiRestartCount} and
+   .preservedProcesses.worker=={pid:$workerPid,startTicks:$workerStartTicks,restartCount:$workerRestartCount}' \
+  "$TX/preflight-authority.private.json" >/dev/null
 
 CURRENT_STEP=frontend_selection_intent
 INTENT_FRONTEND=1

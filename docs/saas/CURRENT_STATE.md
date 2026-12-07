@@ -69,9 +69,29 @@ snapshots coerentes efetivamente exportados, sem reutilizar totais ou referênci
 temporais da tela anterior e sem prometer atomicidade entre requisições HTTP.
 Atendentes e Satisfação mantêm suas projeções integrais;
 Medição preserva autoridades separadas e não duplica valor agregado por sessão.
-A aba consolidada permanece inalterada. Esse delta ainda **não está integrado nem
-implantado**; a homologação humana continua 14 PASS / 0 FAIL / 2 NOT_TESTED e o
-aceite contratual CRA-PR permanece pendente.
+A aba consolidada permanece inalterada. Esse delta foi integrado pelo PR #486 no
+merge canônico `2cb1436a885729184a5ccd3d94d3c5215dd90fac`, tree
+`e9faa58727c49f62886b7234b67ceb88c63c51cb`, com CI pós-merge
+`47732719971` 4/4; permanece **não implantado**. A homologação humana continua
+14 PASS / 0 FAIL / 2 NOT_TESTED e o aceite contratual CRA-PR permanece pendente.
+
+A qualificação preventiva posterior da rota frontend-only corrige somente duas
+fronteiras materiais antes de qualquer build: `tests/browser/**` é superfície de
+prova sem runtime, mantendo caminhos desconhecidos em negativa conservadora; e a
+projeção do grafo mantém simultaneamente a release anterior em `activeReleases`
+quando ela continua servindo API/worker e como retorno imediato do frontend. A
+cadeia reutiliza o pacote integral `api,frontend`, promove somente `frontend`, sela
+preflight antes da seleção e faz `activate` consumir seu SHA exato. No contrato
+externo, o cache permanece ausente no `prepare`; se Next o criar depois da
+ativação, a projeção instalada o autentica exclusivamente por
+`NEXT_IMAGE_CACHE_V1`, sem alterar contrato, manifesto, índice ou métricas
+seladas. O finalize moderno exige acceptance permanente schema 2 derivada de
+relatórios reais, vincula seu SHA e `ACEITE TÉCNICO PASS` ao marker antes do save,
+executa retirement canônico zero-action e libera o lock apenas após terminal
+autenticado. PM2/readiness continuam simulados no ensaio isolado; materializador,
+wrapper, executor, verificador e retirement são os consumidores versionados reais.
+Essa qualificação está em PR separado para revisão; não é build, instalação,
+deploy nem aceite produtivo.
 
 ## Release de relatórios 95FD82B9 — implantação encerrada, aceite funcional com ressalvas — 04/12/2026
 

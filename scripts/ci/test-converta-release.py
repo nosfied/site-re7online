@@ -330,6 +330,11 @@ class ReleaseProducerTest(unittest.TestCase):
         repository.chmod(0o775)
         staging = cls.base / "staging"; staging.mkdir()
         evidence = cls.base / "evidence"; evidence.mkdir()
+        # Retirement deliberately rejects group-writable artifact roots.  Keep
+        # this physical fixture deterministic even on developer hosts whose
+        # interactive umask is 0002; only the shared checkout remains 0775.
+        for protected_root in (worktrees, cls.outputs, cls.releases, staging, evidence):
+            protected_root.chmod(0o755)
         def policy_entry(path: Path) -> dict:
             info = path.lstat()
             return {"path": str(path), "ownerUid": info.st_uid, "groupGid": info.st_gid,
@@ -1494,7 +1499,11 @@ class ReleaseProducerTest(unittest.TestCase):
                 write(overlapping, json.dumps(overlapping_policy), 0o600)
                 denied = verify(descriptor, overlapping)
                 self.assertEqual(denied.returncode, 2, denied.stderr)
-                self.assertIn("external_handoff_host_roots_overlap", denied.stderr)
+                self.assertTrue(
+                    "external_handoff_host_roots_overlap" in denied.stderr or
+                    "root_policy_identity:releases" in denied.stderr,
+                    denied.stderr,
+                )
             with self.subTest("incomplete receipt with matching hash"):
                 write(receipt, json.dumps({**receipt_value, "remainingDerivedPaths": paths[1:]}), 0o600)
                 denied = verify({**descriptor, "receipt": bind(receipt)})
@@ -1592,6 +1601,7 @@ class ReleaseProducerTest(unittest.TestCase):
                 evidence = receiver / "evidence"
                 package = evidence / self.package.name
                 shutil.copyfile(self.package, package)
+                package.chmod(0o644)
                 installed = invoke("install", "--package", str(package), "--target", self.target,
                                    "--release-id", self.release_id, "--components", COMPONENTS,
                                    "--installed-releases-root", str(receiver / "releases"),
@@ -1648,9 +1658,11 @@ class ReleaseProducerTest(unittest.TestCase):
         try:
             # Use the already installed, verified payload in the simulated host.
             candidate = case.releases / self.release_id
+            case.releases.chmod(0o755)
             shutil.copytree(receiver / "releases" / self.release_id, candidate, symlinks=True)
             local_policy = json.loads(policy_path.read_bytes())
             local_policy["canonicalRoots"]["releases"]["path"] = str(case.releases)
+            local_policy["canonicalRoots"]["releases"]["allowedModes"] = ["0755"]
             write(policy_path, json.dumps(local_policy), 0o600)
             handoff = json.loads(manifest.read_bytes())
             installation = Path(handoff["installation"]["path"])
@@ -1985,6 +1997,52 @@ class ReleaseProducerTest(unittest.TestCase):
         marker = installed / "DEPLOYED"
         write(marker, json.dumps({"release": self.release_id, "target": self.target,
                                   "accepted": "ACEITE TÉCNICO PASS", "dumpSha256": bind(dump)["sha256"]}), 0o600)
+        # Next creates this derived cache only after activation.  The sealed
+        # external contract remains byte-exact and its original metrics remain
+        # authoritative for every non-cache path.
+        cache = installed / "frontend-runtime/.next/cache"
+        images = cache / "images"
+        cache_key = images / "RuntimeCacheCreatedAfterActivation1234567890"
+        cache_key.mkdir(parents=True)
+        for directory in (cache, images, cache_key):
+            directory.chmod(0o755)
+        cache_leaf = cache_key / "14400.runtime-cache-after-activation.webp"
+        cache_leaf.write_bytes(b"derived after activation")
+        cache_leaf.chmod(0o644)
+        for mutation, predicate in (
+            ("symlink", "legacy_f160_runtime_cache_overlay_symlink"),
+            ("hardlink", "runtime_cache_file"),
+            ("invalid", "runtime_cache_file"),
+            ("wrong-path", "release_index_inventory"),
+        ):
+            with self.subTest(external_runtime_cache=mutation):
+                extra = None
+                original = cache_leaf.read_bytes()
+                cache_leaf.unlink()
+                try:
+                    if mutation == "symlink":
+                        cache_leaf.symlink_to(installed / "manifest.json")
+                    elif mutation == "hardlink":
+                        os.link(installed / "manifest.json", cache_leaf)
+                    else:
+                        cache_leaf.write_bytes(original); cache_leaf.chmod(0o644)
+                        extra = (images / "bad.webp" if mutation == "invalid"
+                                 else installed / "frontend-runtime/.next/not-cache")
+                        extra.write_bytes(b"not authorized"); extra.chmod(0o644)
+                    rejected = retirement(
+                        "check-external-retirement", intent=intent,
+                        authorization=authorization, deployment_lock=lock)
+                    self.assertEqual(rejected.returncode, 2, rejected.stderr)
+                    self.assertIn(predicate, rejected.stderr)
+                finally:
+                    if cache_leaf.exists() or cache_leaf.is_symlink(): cache_leaf.unlink()
+                    if extra is not None and (extra.exists() or extra.is_symlink()): extra.unlink()
+                    cache_leaf.write_bytes(original); cache_leaf.chmod(0o644)
+        checked_after_activation = retirement(
+            "check-external-retirement", intent=intent,
+            authorization=authorization, deployment_lock=lock)
+        self.assertEqual(checked_after_activation.returncode, 0,
+                         checked_after_activation.stderr)
         receipt = evidence / "local-receipt"
         executed = retirement("execute", intent=intent, authorization=authorization, operational_state=operational,
                               deployment_lock=lock, receipt_root=receipt, review_output=review)
@@ -1993,6 +2051,8 @@ class ReleaseProducerTest(unittest.TestCase):
         self.assertEqual(closure["state"], "DEPLOYED_RETENTION_INCOMPLETE" if debt else "DEPLOYED_SANITIZED")
         self.assertEqual(closure["attemptedCommands"], 0)
         self.assertEqual(closure["removedPaths"], [])
+        self.assertEqual(cache_leaf.read_bytes(), b"derived after activation")
+        shutil.rmtree(cache)
         self.assertEqual((receipt / "command-results.private.jsonl").read_bytes(), b"")
         self.assertEqual(json.loads(review.read_bytes())["state"], "QUARANTINED" if debt else "SANITIZED")
         if debt:

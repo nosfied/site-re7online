@@ -1623,7 +1623,8 @@ regressão protegidos. Não há migração de overlay neste delta.
 
 Os produtores de papéis passam a promover somente os componentes selecionados:
 API-only não retira o frontend anterior de `activeReleases`, e frontend-only não
-retira a API anterior. Rollbacks acumulados não desaparecem por omissão; somente
+retira a release anterior de `activeReleases` enquanto ela ainda serve API ou
+worker; ela permanece também retorno imediato do frontend. Rollbacks acumulados não desaparecem por omissão; somente
 uma reconciliação autenticada os fecha. O ensaio materializa o executor e sua
 dependência fora do checkout, reproduz formatos sanitizados do fixed-current
 `708f` e dos contratos legados `d436`/`f160`, percorre reconciliação → projeção →
@@ -2028,6 +2029,15 @@ acceptance materializada são privados `0600`, canônicos e publicados de modo
 exclusivo. O finalize reabre perfil, evidências e autoridades referenciadas. Esses
 documentos acompanham a custódia do control plane e não são substitutos de receipt,
 journal, lifecycle ou autorização administrativa.
+
+Na projeção externa frontend-only, `prepare` e a intent permanecem vinculados ao
+contrato original enquanto o cache ainda está ausente. A criação posterior do
+cache por Next não autoriza rebaseline de métricas: somente o subtree literal
+`frontend-runtime/.next/cache`, autenticado por `NEXT_IMAGE_CACHE_V1`, pode ser
+excluído da comparação estrutural do contrato; bytes imutáveis, owner/group,
+symlink, hardlink, modos e paths externos continuam fechados. O mesmo readback
+autentica marker/acceptance antes do retirement zero-action, que preserva o cache
+e produz receipt/review reais.
 
 O perfil aceito é fixado pelo SHA canônico e não pode ser substituído por um perfil
 fornecido pelo operador. Cada autoridade automatizada contém resultados individuais

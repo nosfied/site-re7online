@@ -12,6 +12,7 @@ import argparse
 import fcntl
 import grp
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -59,12 +60,17 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
     if sha256(raw) != expected_sha256:
         raise Denied("request_sha256")
     value = json.loads(raw)
-    required = {
+    base_required = {
         "schemaVersion", "action", "lockPath", "transactionRoot", "executor",
         "executorSha256", "target", "release", "acceptanceSha256", "dumpPath",
         "dumpSha256", "markerPath", "environment", "terminalStates",
     }
-    if set(value) != required or value["schemaVersion"] != 1 or value["action"] != "finalize":
+    version = value.get("schemaVersion")
+    required = (base_required if version == 1 else base_required | {
+        "permanentAcceptance", "permanentAcceptanceSha256",
+        "permanentAcceptanceValidator", "permanentAcceptanceValidatorSha256",
+    })
+    if set(value) != required or version not in {1, 2} or value["action"] != "finalize":
         raise Denied("request_schema")
     if not isinstance(value["environment"], dict) or not all(
             isinstance(key, str) and isinstance(item, str)
@@ -72,6 +78,17 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
         raise Denied("request_environment")
     if value["terminalStates"] != ["DEPLOYED_SANITIZED", "DEPLOYED_RETENTION_INCOMPLETE"]:
         raise Denied("request_terminal_states")
+    if version == 2:
+        tx = Path(value["transactionRoot"])
+        if Path(value["permanentAcceptance"]) != tx / "acceptance.private.txt":
+            raise Denied("permanent_acceptance_path")
+        for name in ("permanentAcceptance", "permanentAcceptanceValidator"):
+            if not Path(str(value.get(name, ""))).is_absolute():
+                raise Denied(f"request_path:{name}")
+        for name in ("permanentAcceptanceSha256", "permanentAcceptanceValidatorSha256"):
+            candidate = str(value.get(name, ""))
+            if len(candidate) != 64 or any(character not in "0123456789abcdef" for character in candidate):
+                raise Denied(f"request_sha256:{name}")
     return value
 
 
@@ -132,7 +149,38 @@ def _json(path: Path) -> dict[str, Any]:
     return json.loads(read_regular(path, 0o600))
 
 
-def validate_prefinal(request: dict[str, Any]) -> tuple[int, int, int, str]:
+def _file_identity(path: Path, mode: int = 0o600) -> tuple[int, int, int, str]:
+    raw = read_regular(path, mode)
+    info = path.stat()
+    return (info.st_dev, info.st_ino, info.st_mtime_ns, sha256(raw))
+
+
+def _validate_permanent_acceptance(request: dict[str, Any]) -> tuple[int, int, int, str] | None:
+    if request["schemaVersion"] == 1:
+        return None
+    acceptance = Path(request["permanentAcceptance"])
+    if sha256(read_regular(acceptance, 0o600)) != request["permanentAcceptanceSha256"]:
+        raise Denied("permanent_acceptance_sha256")
+    validator = Path(request["permanentAcceptanceValidator"])
+    if sha256(read_regular(validator)) != request["permanentAcceptanceValidatorSha256"]:
+        raise Denied("permanent_acceptance_validator_sha256")
+    spec = importlib.util.spec_from_file_location("bound_acceptance_validator", validator)
+    if spec is None or spec.loader is None:
+        raise Denied("permanent_acceptance_validator")
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+        module.validate_acceptance_output(
+            acceptance,
+            binding={"release": request["release"], "target": request["target"]},
+            transaction_root=Path(request["transactionRoot"]),
+        )
+    except Exception as error:
+        raise Denied("permanent_acceptance_invalid") from error
+    return _file_identity(acceptance)
+
+
+def validate_prefinal(request: dict[str, Any]) -> tuple[tuple[int, int, int, str], tuple[int, int, int, str] | None]:
     tx = Path(request["transactionRoot"])
     if tx.is_symlink() or not tx.is_dir():
         raise Denied("transaction_root")
@@ -157,9 +205,7 @@ def validate_prefinal(request: dict[str, Any]) -> tuple[int, int, int, str]:
     dump = Path(request["dumpPath"])
     if sha256(read_regular(dump)) != request["dumpSha256"]:
         raise Denied("dump_sha256")
-    acceptance_info = acceptance.stat()
-    return (acceptance_info.st_dev, acceptance_info.st_ino,
-            acceptance_info.st_mtime_ns, request["acceptanceSha256"])
+    return _file_identity(acceptance), _validate_permanent_acceptance(request)
 
 
 def exclusive_bytes(path: Path, raw: bytes) -> None:
@@ -187,7 +233,28 @@ def validate_terminal(request: dict[str, Any]) -> None:
         raise Denied("save_execution")
     for name in ("frontend-finalization-receipt.private.json", "pm2-dump-validation.private.json"):
         read_regular(tx / name, 0o600)
-    read_regular(Path(request["markerPath"]), 0o600)
+    marker = json.loads(read_regular(Path(request["markerPath"]), 0o600))
+    if request["schemaVersion"] == 2 and (
+            marker.get("accepted") != "ACEITE TÉCNICO PASS" or
+            marker.get("acceptanceSha256") != request["permanentAcceptanceSha256"]):
+        raise Denied("deployed_marker_acceptance")
+
+
+def release_terminal_lock(lock_path: Path, fd: int) -> None:
+    opened = os.fstat(fd)
+    current = lock_path.lstat()
+    if ((opened.st_dev, opened.st_ino) != (current.st_dev, current.st_ino) or
+            not stat.S_ISREG(current.st_mode)):
+        raise Denied("terminal_lock_identity")
+    lock_path.unlink()
+    parent = os.open(lock_path.parent, os.O_RDONLY | os.O_DIRECTORY |
+                     getattr(os, "O_NOFOLLOW", 0))
+    try:
+        os.fsync(parent)
+    finally:
+        os.close(parent)
+    if lock_path.exists() or lock_path.is_symlink():
+        raise Denied("terminal_lock_present")
 
 
 def run(request: dict[str, Any], fd: int) -> None:
@@ -204,6 +271,10 @@ def run(request: dict[str, Any], fd: int) -> None:
     environment = dict(os.environ)
     environment.update(request["environment"])
     environment["RE7_DEPLOYMENT_LOCK_HELD"] = "1"
+    if request["schemaVersion"] == 2:
+        environment["RE7_PERMANENT_ACCEPTANCE"] = request["permanentAcceptance"]
+        environment["RE7_PERMANENT_ACCEPTANCE_SHA256"] = \
+            request["permanentAcceptanceSha256"]
     completed = subprocess.run(
         ["/usr/bin/bash", "--noprofile", "--norc", str(executor), "finalize"],
         check=False, capture_output=True, env=environment, pass_fds=(fd,))
@@ -212,9 +283,8 @@ def run(request: dict[str, Any], fd: int) -> None:
     if completed.returncode != 0:
         raise Denied(f"finalize_exit:{completed.returncode}")
     acceptance = Path(request["transactionRoot"]) / "technical-acceptance.private.json"
-    acceptance_info = acceptance.stat()
-    acceptance_after = (acceptance_info.st_dev, acceptance_info.st_ino,
-                        acceptance_info.st_mtime_ns, sha256(read_regular(acceptance, 0o600)))
+    acceptance_after = (_file_identity(acceptance),
+                        _validate_permanent_acceptance(request))
     if acceptance_after != acceptance_before:
         raise Denied("acceptance_republished")
     validate_terminal(request)
@@ -223,6 +293,7 @@ def run(request: dict[str, Any], fd: int) -> None:
         os.fsync(directory)
     finally:
         os.close(directory)
+    release_terminal_lock(Path(request["lockPath"]), fd)
 
 
 def main() -> int:

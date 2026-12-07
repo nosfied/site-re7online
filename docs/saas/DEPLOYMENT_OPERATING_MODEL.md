@@ -137,6 +137,15 @@ geração.
 O mesmo limite vale ao frontend-only: o executor versionado possui `activate` e
 `finalize`; após o único save e o marker, ele executa a retenção uma vez e retoma por
 receipt autenticado, sem segundo save, restart ou retirada repetida.
+O pacote `api,frontend` não implica promoção da API: a seleção permanece apenas do
+frontend, enquanto a release anterior continua ativa se ainda serve API/worker e
+permanece o retorno imediato do frontend. A autoridade de preflight é selada antes
+da seleção e `activate` exige seu SHA literal; somente as observações temporais são
+recapturadas sob o lock. Em projeção externa, a ausência de cache durante
+`prepare` é preservada: cache criado após `activate` não altera o contrato e só é
+admitido pelo readback estrito `NEXT_IMAGE_CACHE_V1`. Acceptance permanente 14/14
+com procedência de execução, marker vinculado antes do save, retirement zero-action
+real e liberação terminal do lock reutilizam consumidores versionados existentes.
 Quando uma transferência encerra o holder anterior, a entrada permitida é somente
 o wrapper versionado do modo: `scripts/frontend-finalization-continuation.py` no
 frontend-only ou `scripts/fixed-current-finalization-continuation.py` no

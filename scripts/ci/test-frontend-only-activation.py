@@ -262,12 +262,32 @@ raise SystemExit(2 if os.environ.get('FAKE_RETIREMENT')=='fail' else 0)
         })
 
     def run(self):
-        return subprocess.run([str(self.script)], env=self.env, text=True, capture_output=True, timeout=12)
+        preflight = subprocess.run(
+            [str(self.script), "preflight"], env=self.env, text=True,
+            capture_output=True, timeout=12)
+        if preflight.returncode != 0:
+            return preflight
+        authority = self.tx / "preflight-authority.private.json"
+        self.env["RE7_PREFLIGHT_AUTHORITY_SHA256"] = digest(authority)
+        return subprocess.run(
+            [str(self.script), "activate"], env=self.env, text=True,
+            capture_output=True, timeout=12)
 
     def finalize(self, retirement="pass"):
         acceptance=self.tx/"technical-acceptance.private.json"
-        acceptance.write_text(json.dumps({"accepted":True,"target":"a"*40,"release":self.release.name})+"\n");acceptance.chmod(0o600)
-        environment={**self.env,"FAKE_RETIREMENT":retirement}
+        acceptance.write_text(json.dumps({"accepted":True,"target":"a"*40,
+                                          "release":self.release.name})+"\n")
+        acceptance.chmod(0o600)
+        permanent=self.tx/"acceptance.private.txt"
+        permanent.write_text(json.dumps({
+            "schemaVersion":2,"kind":"CONVERTA_FIXED_CURRENT_ACCEPTANCE_V2",
+            "decision":"ACEITE TÉCNICO PASS","target":"a"*40,
+            "release":self.release.name,"transactionRoot":str(self.tx),
+            "requirements":[f"requirement-{index}" for index in range(14)],
+        },sort_keys=True)+"\n");permanent.chmod(0o600)
+        environment={**self.env,"FAKE_RETIREMENT":retirement,
+                     "RE7_PERMANENT_ACCEPTANCE":str(permanent),
+                     "RE7_PERMANENT_ACCEPTANCE_SHA256":digest(permanent)}
         return subprocess.run([str(self.script),"finalize"],env=environment,text=True,capture_output=True,timeout=12)
 
     def release_holder(self):
@@ -387,8 +407,36 @@ class FrontendExecutorTest(unittest.TestCase):
                 self.assertEqual(r.returncode,0,(r.stdout,r.stderr));self.assertIn("AWAITING_ACCEPTANCE",r.stdout)
                 state=json.loads((f.tx/"window-state.private.json").read_text());self.assertEqual(state["saveCount"],0)
                 self.assertTrue(state["api"]["preserved"] and state["worker"]["preserved"] and state["guard"]["preserved"])
+                preflight=json.loads((f.tx/"preflight-authority.private.json").read_text())
+                self.assertEqual(preflight["promotionComponents"],["frontend"])
+                self.assertEqual(preflight["packageComponents"],["api","frontend"])
+                self.assertEqual(preflight["returnRelease"],f.rollback.name)
                 for suffix in ("report.private.json","stdout.private.txt","stderr.private.txt"): self.assertTrue((f.tx/f"candidate-readiness.{suffix}").is_file())
             finally:f.close()
+
+    def test_activate_requires_exact_preflight_authority_before_selection(self):
+        f=ExecutorFixture()
+        try:
+            denied=subprocess.run(
+                [str(f.script),"activate"],env=f.env,text=True,
+                capture_output=True,timeout=12)
+            self.assertNotEqual(denied.returncode,0)
+            self.assertFalse((f.tx/"selection-intent.private.json").exists())
+            prepared=subprocess.run(
+                [str(f.script),"preflight"],env=f.env,text=True,
+                capture_output=True,timeout=12)
+            self.assertEqual(prepared.returncode,0,(prepared.stdout,prepared.stderr))
+            authority=f.tx/"preflight-authority.private.json"
+            original=authority.read_bytes()
+            authorized_sha=digest(authority)
+            authority.write_bytes(original+b" ")
+            f.env["RE7_PREFLIGHT_AUTHORITY_SHA256"]=authorized_sha
+            denied=subprocess.run(
+                [str(f.script),"activate"],env=f.env,text=True,
+                capture_output=True,timeout=12)
+            self.assertNotEqual(denied.returncode,0)
+            self.assertFalse((f.tx/"selection-intent.private.json").exists())
+        finally:f.close()
 
     def test_pre_sample_predicate_mismatch_missing_and_timeout_all_rollback(self):
         expected={"deny":"readiness_pm2_lexical_identity","mismatch":"READINESS_OBSERVABILITY_DEFECT","missing":"READINESS_OBSERVABILITY_DEFECT","timeout":"READINESS_OBSERVABILITY_DEFECT","readiness-fsync-failure":"READINESS_OBSERVABILITY_DEFECT:candidate-readiness:stdout_fsync_failed","guard-drift":"final_preservation"}
@@ -473,9 +521,14 @@ class FrontendExecutorTest(unittest.TestCase):
             self.assertIn("DEPLOYED_SANITIZED",result.stdout)
             self.assertEqual(f.save_counter.read_text(),"1")
             self.assertEqual(f.retirement_counter.read_text(),"1")
+            marker=json.loads((f.release/"DEPLOYED").read_text())
+            self.assertEqual(marker["accepted"],"ACEITE TÉCNICO PASS")
+            self.assertEqual(marker["acceptanceSha256"],digest(f.tx/"acceptance.private.txt"))
             self.assertEqual(json.loads((f.tx/"window-state.private.json").read_text())["state"],"DEPLOYED_SANITIZED")
             operational=json.loads((f.tx/"generation-operational.final.private.json").read_text())
             self.assertIn("immutable-api-preserved",operational["activeReleases"])
+            self.assertIn(f.rollback.name,operational["activeReleases"])
+            self.assertIn(f.release.name,operational["activeReleases"])
             self.assertNotIn("immutable-api-preserved",operational["rollbackReleases"])
             self.assertEqual(int(f.counter.read_text()),8)
         finally:f.close()

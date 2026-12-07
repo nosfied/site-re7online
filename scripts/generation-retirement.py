@@ -58,6 +58,8 @@ TERMINAL_RELEASE_JOURNAL = {
     "COMPLETED", "SANITIZED", "RECONCILED",
 }
 PRESERVE_CLASSES = {"PACKAGE_PRESERVE", "EVIDENCE_PRESERVE", "PRIVATE_DATA_NEVER_RETIRE"}
+RUNTIME_CACHE_PATH = Path("frontend-runtime/.next/cache/images")
+EXTERNAL_FRONTEND_ONLY_COMPONENTS = ("api", "frontend")
 F160_CACHE_CLASS = "EPHEMERAL_RUNTIME_CACHE"
 DERIVED_CLASSES = {"DERIVED_WORKTREE", "DERIVED_OUTPUT_RUNTIME", "DERIVED_STAGING"}
 RETIRABLE_CLASSES = DERIVED_CLASSES | {"RELEASE_RUNTIME"}
@@ -224,7 +226,7 @@ LEGACY_123BA_BINDING = {
         "path": "/opt/re7online/build-output/immutable-123ba7bd-vps-20261026T200100Z-producer/immutable-123ba7bd-vps-20261026T200100Z/index.sha256",
         "sha256": "a91323272cdcd3a91c207a18a953f11f93e346cf3bde1f976e3229829fa0e69b",
     },
-    "canonicalVerifierSha256": "73fbef09b8fd2481b8f7b74c8be399e41baae45ea574f46b1b2e58fa82f7c501",
+    "canonicalVerifierSha256": "37ef0f7d9c0f620b38d37b3ee6096b3b2dc6cf826328001067a39e283b8490de",
     "contractOutput": "/opt/re7online/build-output/immutable-123ba7bd-vps-20261026T200100Z-producer/generation-artifacts.private.json",
     "reviewOutput": "/opt/re7online/build-output/immutable-123ba7bd-vps-20261026T200100Z-producer/generation-review.private.json",
     "receiptOutput": "/opt/re7online/backups/converta-persistent/preparations/immutable-123ba7bd-vps-20261026T200100Z-legacy-bootstrap/bootstrap-receipt.private.json",
@@ -290,7 +292,7 @@ LEGACY_A959_V1_PRESERVE_BINDING = {
             "5": "/opt/re7online/build-output/immutable-a959129e-vps-20261026T023100Z-producer/immutable-a959129e-vps-20261026T023100Z/frontend-runtime",
         },
     },
-    "canonicalVerifierSha256": "73fbef09b8fd2481b8f7b74c8be399e41baae45ea574f46b1b2e58fa82f7c501",
+    "canonicalVerifierSha256": "37ef0f7d9c0f620b38d37b3ee6096b3b2dc6cf826328001067a39e283b8490de",
     "contractOutput": "/opt/re7online/build-output/immutable-a959129e-vps-20261026T023100Z-producer/generation-artifacts.private.json",
     "receiptOutput": "/opt/re7online/backups/converta-persistent/preparations/immutable-a959129e-vps-20261026T023100Z-legacy-v1-bootstrap/bootstrap-receipt.private.json",
 }
@@ -350,7 +352,7 @@ LEGACY_D7_WORKTREE_BATCH = {
 LEGACY_P00_INSTALLED_BATCH = {
     "schemaVersion": 1,
     "batchId": "p00-legacy-installed-releases-20261107-v1",
-    "canonicalVerifierSha256": "73fbef09b8fd2481b8f7b74c8be399e41baae45ea574f46b1b2e58fa82f7c501",
+    "canonicalVerifierSha256": "37ef0f7d9c0f620b38d37b3ee6096b3b2dc6cf826328001067a39e283b8490de",
     "sourceGraph": {
         "path": "/opt/re7online/backups/converta-persistent/deploy-transactions/"
                 "immutable-17cc77a8-vps-20261104T141039Z-api-frontend-c206959c-v3-once/"
@@ -1300,7 +1302,46 @@ def authenticate_failed_build_worktree_disposition(
     }
 
 
-def authenticate_artifact(artifact: dict[str, Any]) -> None:
+def authenticate_next_image_cache(release_root: Path) -> None:
+    cache_parent = release_root / RUNTIME_CACHE_PATH.parent
+    cache_root = release_root / RUNTIME_CACHE_PATH
+    paths = [cache_parent, cache_root, *sorted(
+        cache_root.rglob("*"), key=lambda item: item.relative_to(release_root).as_posix())]
+    if not 2 <= len(paths) <= 256:
+        deny("runtime_cache_inventory")
+    release_info = release_root.lstat()
+    for path in paths:
+        try:
+            info = path.lstat()
+        except OSError:
+            deny("runtime_cache_inventory")
+        relative = path.relative_to(release_root).as_posix()
+        parts = relative.split("/")
+        if (info.st_uid, info.st_gid) != (release_info.st_uid, release_info.st_gid):
+            deny("runtime_cache_owner_group")
+        if stat.S_ISLNK(info.st_mode):
+            deny("runtime_cache_symlink")
+        if stat.S_ISDIR(info.st_mode):
+            if (stat.S_IMODE(info.st_mode) != 0o755 or relative not in {
+                    "frontend-runtime/.next/cache", "frontend-runtime/.next/cache/images"} and
+                    (len(parts) != 5 or parts[:4] !=
+                     ["frontend-runtime", ".next", "cache", "images"] or
+                     not re.fullmatch(r"[A-Za-z0-9_-]{20,96}", parts[4]))):
+                deny("runtime_cache_directory")
+        elif stat.S_ISREG(info.st_mode):
+            if (stat.S_IMODE(info.st_mode) != 0o644 or info.st_nlink != 1 or
+                    len(parts) != 6 or parts[:4] !=
+                    ["frontend-runtime", ".next", "cache", "images"] or
+                    not re.fullmatch(r"[A-Za-z0-9_-]{20,96}", parts[4]) or
+                    not re.fullmatch(r"[A-Za-z0-9._-]{20,240}\.(?:webp|png|jpeg)", parts[5]) or
+                    info.st_size > 10 * 1024 * 1024):
+                deny("runtime_cache_file")
+        else:
+            deny("runtime_cache_entry_type")
+
+
+def authenticate_artifact(artifact: dict[str, Any],
+                          ignored_paths: set[Path] | None = None) -> None:
     path = Path(artifact["path"])
     if not path.exists() and not path.is_symlink():
         if (artifact.get("removedAtProducerCompletion") is True or
@@ -1338,7 +1379,9 @@ def authenticate_artifact(artifact: dict[str, Any]) -> None:
             path, {Path(a959_binding["privateDataOverlay"]["path"])}
         ) if is_a959_installed_runtime else _legacy_structural_metrics(
             path, {Path(LEGACY_D436_F160_BINDINGS[artifact["releaseId"]]["overlayPath"])}
-        ) if is_f160_installed_runtime else structural_metrics(path))
+        ) if is_f160_installed_runtime else _legacy_structural_metrics(
+            path, ignored_paths
+        ) if ignored_paths else structural_metrics(path))
         for field in ("sizeBytes", "allocatedBytes", "inodes", "structuralSha256"):
             if observed[field] != artifact.get(field):
                 deny(f"artifact_drift:{path}:{field}")
@@ -2639,7 +2682,26 @@ def authenticate_disposable_builder_debt(bindings: dict[str, Any], producer_cont
             "disposableLifecycleSha256": bindings["disposableLifecycle"][1]}
 
 
-def authenticate_external_handoff(args: argparse.Namespace, *, verify_payload: bool) -> dict[str, Any]:
+def external_payload_verification_required(
+        verify_payload: bool, components: tuple[str, ...],
+        profile: tuple[str, ...] | None,
+) -> bool:
+    """Bind the new live-payload readback to the external frontend profile.
+
+    A profile-free caller is the established full handoff verifier. The
+    external retirement projection opts into the narrower frontend-only
+    profile so a normal fixed-current 3/3 V2 projection retains its previously
+    homologated authority boundary.
+    """
+    if profile is not None and profile != EXTERNAL_FRONTEND_ONLY_COMPONENTS:
+        deny("external_handoff_payload_profile")
+    return verify_payload and (profile is None or components == profile)
+
+
+def authenticate_external_handoff(
+        args: argparse.Namespace, *, verify_payload: bool,
+        payload_verification_profile: tuple[str, ...] | None = None,
+) -> dict[str, Any]:
     """Verify an inert installation plus completed retirement or explicit external debt."""
     submitted_raw, _ = stable_private(args.handoff, args.handoff_sha256)
     submitted = object_json(submitted_raw, "external-handoff")
@@ -2857,14 +2919,22 @@ def authenticate_external_handoff(args: argparse.Namespace, *, verify_payload: b
     stable_external_package(package, hashes["packageSha256"])
     if _path_has_symlink(installed, local_releases):
         deny("external_handoff_installation_path")
-    if verify_payload:
-        components = runtime_components[frozenset(runtimes)]
+    components = runtime_components[frozenset(runtimes)]
+    if external_payload_verification_required(
+            verify_payload, components, payload_verification_profile):
+        live_cache = (installed / RUNTIME_CACHE_PATH.parent).exists()
+        marker = installed / "DEPLOYED"
+        marker_sha = (digest_bytes(stable_private(marker)[0])
+                      if marker.exists() or marker.is_symlink() else None)
+        if live_cache and marker_sha is None:
+            deny("external_handoff_runtime_cache_marker")
         verification = _run_legacy_verifier(
             {"targetCommit": target, "releaseId": release,
              "canonicalVerifierSha256": handoff["canonicalVerifierSha256"],
              "manifest": {"sha256": hashes["manifestSha256"]}, "index": {"sha256": hashes["indexSha256"]}},
             ["--release-root", str(installed)], "external_handoff_installation_verification",
             components=components,
+            runtime_cache_overlay=live_cache, deployed_marker_sha256=marker_sha,
             durable_persistence=(Path(str(durable_binding["path"])),
                                  str(durable_binding["sha256"]))
             if durable_binding is not None else None)
@@ -3025,7 +3095,8 @@ def authenticate_external_projection(contract: dict[str, Any], lifecycle: dict[s
     evidence = authenticate_external_handoff(argparse.Namespace(
         handoff=Path(str(binding["path"])), handoff_sha256=binding["sha256"],
         root_policy=args.root_policy, root_policy_sha256=args.root_policy_sha256),
-        verify_payload=False)
+        verify_payload=True,
+        payload_verification_profile=EXTERNAL_FRONTEND_ONLY_COMPONENTS)
     release, target = evidence["releaseId"], evidence["targetCommit"]
     policy_raw, _ = stable_policy(args.root_policy, args.root_policy_sha256)
     policy = validate_root_policy(policy_raw, args.root_policy_sha256)
@@ -3041,8 +3112,26 @@ def authenticate_external_projection(contract: dict[str, Any], lifecycle: dict[s
     ]
     if [(item["path"], item["class"], item["digest"]) for item in contract["artifacts"]] != expected:
         deny("external_projection_scope")
+    installed = Path(evidence["installedPath"])
+    manifest = object_json(stable_regular_hash(
+        installed / "manifest.json", evidence["manifestSha256"],
+        "external_projection_manifest")[0], "external-projection-manifest")
+    components = manifest.get("components")
+    if (not isinstance(components, list) or
+            any(component not in {"api", "frontend", "worker"} for component in components)):
+        deny("external_projection_components")
+    ignored_paths: set[Path] = set()
+    cache = installed / RUNTIME_CACHE_PATH.parent
+    if cache.exists() or cache.is_symlink():
+        if "frontend" not in components:
+            deny("runtime_cache_component")
+        authenticate_next_image_cache(installed)
+        ignored_paths.add(cache)
     for artifact in contract["artifacts"]:
-        authenticate_artifact(artifact)
+        authenticate_artifact(
+            artifact,
+            ignored_paths if artifact.get("class") == "RELEASE_RUNTIME" else None,
+        )
     return evidence
 
 
@@ -4002,6 +4091,8 @@ def _run_legacy_verifier(
         descriptor: dict[str, Any], source: list[str], predicate: str, *,
         components: tuple[str, ...] = ("api", "frontend"),
         durable_persistence: tuple[Path, str] | None = None,
+        runtime_cache_overlay: bool = False,
+        deployed_marker_sha256: str | None = None,
 ) -> dict[str, Any]:
     if components not in (("api", "frontend"), ("api", "frontend", "worker")):
         deny(f"{predicate}:components")
@@ -4030,6 +4121,16 @@ def _run_legacy_verifier(
                "--target", descriptor["targetCommit"],
                "--release-id", descriptor["releaseId"],
                "--components", ",".join(components)]
+    if deployed_marker_sha256 is not None:
+        if not SHA256.fullmatch(str(deployed_marker_sha256)):
+            os.close(fd)
+            deny(f"{predicate}:deployed_marker")
+        command.extend(["--deployed-marker-sha256", str(deployed_marker_sha256)])
+    if runtime_cache_overlay:
+        if "frontend" not in components or deployed_marker_sha256 is None:
+            os.close(fd)
+            deny(f"{predicate}:runtime_cache_component")
+        command.extend(["--runtime-cache-policy", "NEXT_IMAGE_CACHE_V1"])
     if durable_persistence is not None:
         request, request_sha256 = durable_persistence
         command.extend(["--durable-persistence-request", str(request),
