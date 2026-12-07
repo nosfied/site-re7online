@@ -145,11 +145,7 @@ seguros. Ausência ou identidade divergente é `DENY`. As raízes de evidência 
 sempre autenticadas porque recebem intenção/recibo; a raiz persistente canônica
 admite `deploy:deploy` em `0700` ou `0750`, nunca escrita por grupo/outros.
 
-O fluxo frontend-only usa o mesmo executor release-bound nas fases `activate` e
-`finalize`. Depois do aceite, `finalize` revalida o trio, executa um único `pm2 save`,
-valida o dump, publica `DEPLOYED` e chama a retenção exatamente uma vez. Retomada usa
-as evidências duráveis: não repete save, restart nem comando de retirada. O estado
-terminal também é `DEPLOYED_SANITIZED` ou `DEPLOYED_RETENTION_INCOMPLETE`; `tests/browser/**` é `no_runtime`, desconhecidos negam, `api,frontend` promove só frontend, preflight precede a seleção, a anterior segue ativa para API/worker e retorno do frontend, e acceptance 14/14, cache V1 restrito e lock terminal reutilizam consumidores existentes.
+O fluxo frontend-only usa o mesmo executor release-bound nas fases `preflight`, `activate` e `finalize`. `preflight` não seleciona, reinicia nem salva; `activate` exige o SHA exato de `preflight-authority.private.json` e recaptura somente processo, guarda e dump temporais. Depois do aceite, `finalize` revalida o trio, executa um único `pm2 save`, valida o dump, publica `DEPLOYED` e chama a retenção exatamente uma vez. Retomada usa as evidências duráveis: não repete save, restart nem comando de retirada. O estado terminal também é `DEPLOYED_SANITIZED` ou `DEPLOYED_RETENTION_INCOMPLETE`; `tests/browser/**` é `no_runtime`, desconhecidos negam, `api,frontend` promove só frontend e a anterior segue ativa para API/worker e retorno do frontend. No perfil externo, o contrato e suas métricas não são reescritos quando `frontend-runtime/.next/cache` surge depois da ativação: o verificador instalado admite apenas `NEXT_IMAGE_CACHE_V1`. Antes do save, acceptance permanente do escopo `frontend` autentica paths, hashes, transação, target e relatórios; o marker vincula `accepted == "ACEITE TÉCNICO PASS"` e seu SHA. Só depois seguem save único, dump, retirement zero-action real, terminal e liberação do lock.
 
 Para uma ativação frontend-only, a ordem canônica é obrigatória: produzir uma
 única vez o artefato funcional; obter os hashes finais do pacote e o BUILD_ID;

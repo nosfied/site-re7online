@@ -110,7 +110,7 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
     for name in ("acceptancePayloadSha256", "driverSha256"):
         if not SHA256.fullmatch(str(value.get(name, ""))):
             raise Denied(f"request_sha256:{name}")
-    if version == 2:
+    if version in {2, 3}:
         for name in ("continuityProfile", "continuityEvidence"):
             candidate = value.get(name)
             if not isinstance(candidate, str) or not Path(candidate).is_absolute():

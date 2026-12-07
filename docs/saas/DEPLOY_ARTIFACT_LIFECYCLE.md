@@ -2030,6 +2030,15 @@ exclusivo. O finalize reabre perfil, evidências e autoridades referenciadas. Es
 documentos acompanham a custódia do control plane e não são substitutos de receipt,
 journal, lifecycle ou autorização administrativa.
 
+Na projeção externa frontend-only, `prepare` e a intent permanecem vinculados ao
+contrato original enquanto o cache ainda está ausente. A criação posterior do
+cache por Next não autoriza rebaseline de métricas: somente o subtree literal
+`frontend-runtime/.next/cache`, autenticado por `NEXT_IMAGE_CACHE_V1`, pode ser
+excluído da comparação estrutural do contrato; bytes imutáveis, owner/group,
+symlink, hardlink, modos e paths externos continuam fechados. O mesmo readback
+autentica marker/acceptance antes do retirement zero-action, que preserva o cache
+e produz receipt/review reais.
+
 O perfil aceito é fixado pelo SHA canônico e não pode ser substituído por um perfil
 fornecido pelo operador. Cada autoridade automatizada contém resultados individuais
 que vinculam requisito, classe, cenário, execução, release, target, escopo e

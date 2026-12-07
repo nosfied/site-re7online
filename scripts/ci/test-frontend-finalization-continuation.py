@@ -5,7 +5,10 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -75,7 +78,9 @@ put(tx/"pm2-save-execution.private.json",{"state":"PM2_SAVE_EXECUTED","exitCode"
 put(tx/"pm2-dump-validation.private.json",{"result":"PM2_DUMP_VALID"})
 put(tx/"frontend-finalization-receipt.private.json",{"state":"DEPLOYED_SANITIZED","saveCount":1})
 put(tx/"window-state.private.json",{"state":"DEPLOYED_SANITIZED","saveCount":1})
-put(marker,{"state":"DEPLOYED","saveCount":1})
+put(marker,{"state":"DEPLOYED","saveCount":1,
+ "accepted":"ACEITE TÉCNICO PASS",
+ "acceptanceSha256":__import__('os').environ.get('RE7_PERMANENT_ACCEPTANCE_SHA256')})
 PY
 """)
         self.executor.chmod(0o600)
@@ -105,13 +110,69 @@ PY
         profile = self.root / "inbox-operational-continuity-acceptance.v1.json"
         profile.write_bytes(source_profile.read_bytes())
         profile.chmod(0o600)
-        producer = self.root / "producer.py"
-        producer.write_text("# fixture evidence producer\n")
-        producer.chmod(0o600)
-        report = self.root / "continuity-report.json"
-        report.write_text("\n".join(ACCEPTANCE.CONTINUITY_REQUIREMENTS) + "\n")
-        report.chmod(0o600)
-        report_sha = digest(report)
+        tree = subprocess.run(
+            ["git", "-C", str(ROOT), "rev-parse", "HEAD^{tree}"], check=True,
+            capture_output=True, text=True).stdout.strip()
+        executions = [
+            ("gate", ROOT / "scripts/ci/test-durable-runtime-persistence-gate.py",
+             [sys.executable, "-B", "-m", "unittest", "-v",
+              "scripts.ci.test-durable-runtime-persistence-gate"]),
+            ("tree", ROOT / "scripts/ci/verify-converta-ab-effective-tree.py",
+             [sys.executable, "-B",
+              str(ROOT / "scripts/ci/verify-converta-ab-effective-tree.py")]),
+            ("driver", ROOT / "scripts/ci/test-converta-deploy.py",
+             [sys.executable, "-B", "-m", "unittest", "-v",
+              "scripts.ci.test-converta-deploy.DriverTests."
+              "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"]),
+        ]
+        reports = {}
+        sources = []
+        for label, producer, argv in executions:
+            completed = subprocess.run(
+                argv, cwd=ROOT, capture_output=True, text=True, timeout=120)
+            if completed.returncode != 0:
+                raise AssertionError(completed.stderr)
+            report = self.root / f"{label}-execution.private.txt"
+            report.write_text(completed.stdout + completed.stderr); report.chmod(0o600)
+            sealed_producer = self.root / f"{label}-producer.private{producer.suffix}"
+            shutil.copyfile(producer, sealed_producer); sealed_producer.chmod(0o600)
+            reports[label] = (report, completed.stdout + completed.stderr)
+            sources.append({
+                "path": str(report), "sha256": digest(report),
+                "producer": str(sealed_producer),
+                "producerSha256": digest(sealed_producer), "argv": argv,
+                "exitCode": 0, "target": self.request["target"], "tree": tree,
+            })
+        markers = {
+            "read_remains_read": ("driver", "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"),
+            "unread_remains_unread": ("driver", "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"),
+            "visual_dot_no_reappearance": ("tree", "CONVERTA_AB_EFFECTIVE_TREE_PASS"),
+            "manually_unread_preserved": ("driver", "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"),
+            "shared_and_assigned_scopes": ("gate", "test_cross_host_authorization_relocation_is_closed_and_physical"),
+            "new_message_activity": ("driver", "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"),
+            "legitimate_writer_concurrency": ("gate", "test_aggregate_reconciliation_requires_complete_individual_receipts"),
+            "reload_and_restart": ("driver", "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"),
+            "compatible_release_switch": ("gate", "test_v2_authority_is_bound_to_every_canonical_phase"),
+            "compatible_rollback": ("driver", "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"),
+            "tenant_isolation": ("gate", "test_cross_host_authorization_relocation_is_closed_and_physical"),
+            "anonymization_preserved": ("gate", "test_live_destination_denies_reintroduced_anonymized_key"),
+            "assignment_and_destination": ("tree", "CONVERTA_AB_EFFECTIVE_TREE_PASS"),
+            "deploy_does_not_mutate_conversation_state": ("driver", "test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot"),
+        }
+        evidence_classes = {"gate": "INTEGRATION", "tree": "AUTOMATED",
+                            "driver": "INTEGRATION"}
+        results = []
+        for requirement in ACCEPTANCE.CONTINUITY_REQUIREMENTS:
+            label, marker = markers[requirement]
+            if marker not in reports[label][1]:
+                raise AssertionError(f"missing real evidence marker: {marker}")
+            results.append({
+                "requirement": requirement,
+                "evidenceClass": evidence_classes[label],
+                "status": "PASS", "scenario": marker,
+                "sourceReportSha256": digest(reports[label][0]),
+                "evidenceMarker": marker,
+            })
         authority = self.root / "continuity-authority.json"
         private_json(authority, {
             "schemaVersion": 2,
@@ -119,20 +180,11 @@ PY
             "executionId": "frontend-only-isolated-fixture",
             "release": self.request["release"],
             "target": self.request["target"],
-            "tree": "c" * 40,
+            "tree": tree,
             "transactionRoot": str(self.tx),
             "scope": "isolated frontend-only continuation",
-            "sourceReports": [{
-                "path": str(report), "sha256": report_sha,
-                "producer": str(producer), "producerSha256": digest(producer),
-                "argv": [str(producer), "--isolated"], "exitCode": 0,
-                "target": self.request["target"], "tree": "c" * 40,
-            }],
-            "results": [{
-                "requirement": requirement, "evidenceClass": "AUTOMATED",
-                "status": "PASS", "scenario": f"isolated:{requirement}",
-                "sourceReportSha256": report_sha, "evidenceMarker": requirement,
-            } for requirement in ACCEPTANCE.CONTINUITY_REQUIREMENTS],
+            "sourceReports": sources,
+            "results": results,
         })
         evidence = self.root / "continuity-evidence.json"
         private_json(evidence, {
@@ -141,7 +193,8 @@ PY
             "transactionRoot": str(self.tx),
             "profileSha256": ACCEPTANCE.CONTINUITY_PROFILE_SHA256,
             "requirements": [{
-                "id": requirement, "status": "PASS", "evidenceClass": "AUTOMATED",
+                "id": requirement, "status": "PASS",
+                "evidenceClass": evidence_classes[markers[requirement][0]],
                 "authority": {"path": str(authority), "sha256": digest(authority)},
             } for requirement in ACCEPTANCE.CONTINUITY_REQUIREMENTS],
         })

@@ -19,8 +19,9 @@
   `2cb1436a…0fac`, mas não foi implantado. A qualificação frontend-only posterior
   reutiliza a rota existente, preserva o pacote `api,frontend` com promoção somente
   do frontend, mantém a release anterior ativa para API/worker e retorno do
-  frontend, e fecha preflight, acceptance 14/14, cache derivado e lock terminal sem
-  criar infraestrutura paralela. Os 22 cenários Next/Chrome provam que períodos relativos e
+  frontend, e fecha preflight separado, acceptance 14/14 rastreada, cache criado
+  após ativação pela política `NEXT_IMAGE_CACHE_V1` e lock terminal sem reescrever
+  o contrato externo nem criar infraestrutura paralela. Os 22 cenários Next/Chrome provam que períodos relativos e
   personalizados são congelados em limites exatos compatíveis com o parser real,
   e os metadados derivam dos snapshots efetivamente exportados. O CSV original de
   Conversas e suas autoridades são preservados, a impressão inclui concluídos por

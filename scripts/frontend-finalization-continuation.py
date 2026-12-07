@@ -233,7 +233,11 @@ def validate_terminal(request: dict[str, Any]) -> None:
         raise Denied("save_execution")
     for name in ("frontend-finalization-receipt.private.json", "pm2-dump-validation.private.json"):
         read_regular(tx / name, 0o600)
-    read_regular(Path(request["markerPath"]), 0o600)
+    marker = json.loads(read_regular(Path(request["markerPath"]), 0o600))
+    if request["schemaVersion"] == 2 and (
+            marker.get("accepted") != "ACEITE TÉCNICO PASS" or
+            marker.get("acceptanceSha256") != request["permanentAcceptanceSha256"]):
+        raise Denied("deployed_marker_acceptance")
 
 
 def release_terminal_lock(lock_path: Path, fd: int) -> None:
@@ -267,6 +271,10 @@ def run(request: dict[str, Any], fd: int) -> None:
     environment = dict(os.environ)
     environment.update(request["environment"])
     environment["RE7_DEPLOYMENT_LOCK_HELD"] = "1"
+    if request["schemaVersion"] == 2:
+        environment["RE7_PERMANENT_ACCEPTANCE"] = request["permanentAcceptance"]
+        environment["RE7_PERMANENT_ACCEPTANCE_SHA256"] = \
+            request["permanentAcceptanceSha256"]
     completed = subprocess.run(
         ["/usr/bin/bash", "--noprofile", "--norc", str(executor), "finalize"],
         check=False, capture_output=True, env=environment, pass_fds=(fd,))

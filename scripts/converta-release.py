@@ -2078,9 +2078,14 @@ def verify(args: argparse.Namespace) -> None:
         if (P00_LEGACY_RUNTIME_CACHE_RELEASES.get(args.release_id) != args.target or
                 args.deployed_marker_sha256 is None):
             deny("legacy_p00_runtime_cache_overlay_binding")
+    if args.runtime_cache_policy is not None:
+        if (args.package or args.runtime_cache_policy != "NEXT_IMAGE_CACHE_V1" or
+                args.deployed_marker_sha256 is None or "frontend" not in components):
+            deny("runtime_cache_policy_binding")
     if sum((contract_bound, args.legacy_a959_private_data_overlay,
             args.legacy_f160_runtime_cache_overlay,
-            args.legacy_p00_runtime_cache_overlay)) > 1:
+            args.legacy_p00_runtime_cache_overlay,
+            args.runtime_cache_policy is not None)) > 1:
         deny("legacy_overlay_conflict")
     if args.release_root:
         result = verify_root(
@@ -2091,7 +2096,8 @@ def verify(args: argparse.Namespace) -> None:
             allow_private_data_overlay=contract_bound,
             allow_a959_private_data_overlay=args.legacy_a959_private_data_overlay,
             allow_f160_runtime_cache_overlay=(args.legacy_f160_runtime_cache_overlay or
-                                               args.legacy_p00_runtime_cache_overlay),
+                                               args.legacy_p00_runtime_cache_overlay or
+                                               args.runtime_cache_policy == "NEXT_IMAGE_CACHE_V1"),
         )
     else:
         with tempfile.TemporaryDirectory(prefix="converta-release-verify-") as temporary:
@@ -2237,6 +2243,7 @@ def parser() -> argparse.ArgumentParser:
     verify_parser.add_argument("--legacy-a959-private-data-overlay", action="store_true")
     verify_parser.add_argument("--legacy-f160-runtime-cache-overlay", action="store_true")
     verify_parser.add_argument("--legacy-p00-runtime-cache-overlay", action="store_true")
+    verify_parser.add_argument("--runtime-cache-policy", choices=("NEXT_IMAGE_CACHE_V1",))
     verify_parser.set_defaults(handler=verify)
     install_parser = commands.add_parser("install")
     install_parser.add_argument("--package", type=Path, required=True)

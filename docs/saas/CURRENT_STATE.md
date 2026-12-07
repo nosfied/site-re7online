@@ -81,10 +81,17 @@ prova sem runtime, mantendo caminhos desconhecidos em negativa conservadora; e a
 projeção do grafo mantém simultaneamente a release anterior em `activeReleases`
 quando ela continua servindo API/worker e como retorno imediato do frontend. A
 cadeia reutiliza o pacote integral `api,frontend`, promove somente `frontend`, sela
-preflight antes da seleção, valida acceptance permanente 14/14, preserva
-`NEXT_IMAGE_CACHE_V1`, executa save/marker/retirement pelos consumidores existentes
-e libera o lock apenas após terminal autenticado. Essa qualificação está em PR
-separado para revisão; não é build, instalação, deploy nem aceite produtivo.
+preflight antes da seleção e faz `activate` consumir seu SHA exato. No contrato
+externo, o cache permanece ausente no `prepare`; se Next o criar depois da
+ativação, a projeção instalada o autentica exclusivamente por
+`NEXT_IMAGE_CACHE_V1`, sem alterar contrato, manifesto, índice ou métricas
+seladas. O finalize moderno exige acceptance permanente schema 2 derivada de
+relatórios reais, vincula seu SHA e `ACEITE TÉCNICO PASS` ao marker antes do save,
+executa retirement canônico zero-action e libera o lock apenas após terminal
+autenticado. PM2/readiness continuam simulados no ensaio isolado; materializador,
+wrapper, executor, verificador e retirement são os consumidores versionados reais.
+Essa qualificação está em PR separado para revisão; não é build, instalação,
+deploy nem aceite produtivo.
 
 ## Release de relatórios 95FD82B9 — implantação encerrada, aceite funcional com ressalvas — 04/12/2026
 

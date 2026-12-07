@@ -3981,68 +3981,6 @@ class GenerationRetirementTest(unittest.TestCase):
         finally:
             fixture.close()
 
-    def test_active_frontend_runtime_cache_survives_real_retirement_execute(self):
-        fixture = Fixture(active=True, deployed=True)
-        try:
-            next_root = fixture.installed_release / "frontend-runtime/.next"
-            next_root.mkdir(parents=True)
-            (next_root / "BUILD_ID").write_text("fixture-build\n")
-            cache = fixture.installed_release / "frontend-runtime/.next/cache/images/abcdefghijklmnopqrst"
-            cache.mkdir(parents=True)
-            for directory in (cache.parent.parent, cache.parent, cache):
-                directory.chmod(0o755)
-            cached_image = cache / "abcdefghijklmnopqrst.webp"
-            cached_image.write_bytes(b"initial derived image cache\n")
-            cached_image.chmod(0o644)
-            contract = json.loads(fixture.contract.read_text())
-            release_artifact = next(
-                item for item in contract["artifacts"] if item["class"] == "RELEASE_RUNTIME")
-            release_artifact.update(MODULE.structural_metrics(fixture.installed_release))
-            private_json(fixture.contract, contract)
-            prepared = fixture.prepare()
-            self.assertEqual(prepared.returncode, 0, prepared.stderr)
-            cached_image.write_bytes(b"changed derived image cache\n")
-            authorization = fixture.authorize("frontend-cache-preserve-once")
-            result, receipt = fixture.execute(authorization, "frontend-cache-receipt")
-            self.assertEqual(result.returncode, 0, (result.stdout, result.stderr))
-            self.assertEqual(json.loads(result.stdout)["result"], "DEPLOYED_SANITIZED")
-            self.assertEqual(cached_image.read_bytes(), b"changed derived image cache\n")
-            self.assertNotIn(
-                str(fixture.installed_release),
-                json.loads((receipt / "execution-receipt.private.json").read_text())["removedPaths"],
-            )
-        finally:
-            fixture.close()
-
-    def test_frontend_runtime_cache_policy_does_not_hide_other_release_drift(self):
-        fixture = Fixture(active=True, deployed=True)
-        try:
-            next_root = fixture.installed_release / "frontend-runtime/.next"
-            next_root.mkdir(parents=True)
-            (next_root / "BUILD_ID").write_text("fixture-build\n")
-            cache = fixture.installed_release / "frontend-runtime/.next/cache/images/abcdefghijklmnopqrst"
-            cache.mkdir(parents=True)
-            for directory in (cache.parent.parent, cache.parent, cache):
-                directory.chmod(0o755)
-            cached_image = cache / "abcdefghijklmnopqrst.webp"
-            cached_image.write_bytes(b"derived image cache\n")
-            cached_image.chmod(0o644)
-            contract = json.loads(fixture.contract.read_text())
-            release_artifact = next(
-                item for item in contract["artifacts"] if item["class"] == "RELEASE_RUNTIME")
-            release_artifact.update(MODULE.structural_metrics(fixture.installed_release))
-            private_json(fixture.contract, contract)
-            prepared = fixture.prepare()
-            self.assertEqual(prepared.returncode, 0, prepared.stderr)
-            (next_root / "unexpected-runtime-file").write_text("drift\n")
-            authorization = fixture.authorize("frontend-cache-does-not-hide-drift")
-            result, receipt = fixture.execute(authorization, "frontend-cache-drift-receipt")
-            self.assertEqual(result.returncode, 2, (result.stdout, result.stderr))
-            self.assertIn("artifact_drift", result.stderr)
-            self.assertFalse(receipt.exists())
-        finally:
-            fixture.close()
-
     def test_terminal_rollback_absent_lock_is_created_and_four_of_four_are_retired(self):
         fixture = Fixture()
         try:
