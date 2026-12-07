@@ -51,6 +51,7 @@ exec(compile(_operational_contract_raw, str(_operational_contract_path), "exec")
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
 FIXED_CURRENT_LOCK_PREFIX = b"CONVERTA_FIXED_CURRENT_V1:"
+FRONTEND_ONLY_LOCK_PREFIX = b"CONVERTA_FRONTEND_ONLY_V1:"
 TERMINAL_DEPLOYMENT = {"DEPLOYED", "ROLLED_BACK", "SUPERSEDED"}
 TERMINAL_RELEASE_JOURNAL = {
     "DEPLOYED", "DEPLOYED_SANITIZED",
@@ -707,9 +708,12 @@ def acquire_existing_lock(path: Path):
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         os.close(fd); deny(f"lock_busy:{path.name}")
-    if os.pread(fd, len(FIXED_CURRENT_LOCK_PREFIX), 0).startswith(
-            FIXED_CURRENT_LOCK_PREFIX):
+    prefix = os.pread(fd, max(len(FIXED_CURRENT_LOCK_PREFIX),
+                              len(FRONTEND_ONLY_LOCK_PREFIX)), 0)
+    if prefix.startswith(FIXED_CURRENT_LOCK_PREFIX):
         os.close(fd); deny(f"lock_bound_fixed_current:{path.name}")
+    if prefix.startswith(FRONTEND_ONLY_LOCK_PREFIX):
+        os.close(fd); deny(f"lock_bound_frontend_only:{path.name}")
     return fd
 
 

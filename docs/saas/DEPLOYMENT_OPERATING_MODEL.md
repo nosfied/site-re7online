@@ -146,11 +146,19 @@ recapturadas sob o lock. Em projeção externa, a ausência de cache durante
 admitido pelo readback estrito `NEXT_IMAGE_CACHE_V1`. Acceptance permanente 14/14
 com procedência de execução, marker vinculado antes do save, retirement zero-action
 real e liberação terminal do lock reutilizam consumidores versionados existentes.
-Quando uma transferência encerra o holder anterior, a entrada permitida é somente
+No perfil frontend-only, a primeira fronteira legítima cria o lock comum ausente
+com `O_CREAT|O_EXCL|O_NOFOLLOW`, autentica arquivo regular `deploy:deploy 0600`,
+`nlink=1`, persiste sob o mesmo `flock` o binding
+`CONVERTA_FRONTEND_ONLY_V1:<sha256>` e sincroniza arquivo e diretório. Reentradas
+autenticam esse conteúdo; binding fixed-current, desconhecido ou divergente nega
+mesmo sem holder. Quando uma transferência encerra o holder anterior, a entrada permitida é somente
 o wrapper versionado do modo: `scripts/frontend-finalization-continuation.py` no
 frontend-only ou `scripts/fixed-current-finalization-continuation.py` no
-fixed-current. O protocolo é único: lock existente regular `0600`, FD 9 herdável
-com `flock` exclusivo e `RE7_DEPLOYMENT_LOCK_HELD=1`. No fixed-current, o driver
+fixed-current. No frontend-only, o holder autentica PID/start ticks, inode, FD 9,
+FIFO/token e entrega a mesma open-file description ao wrapper por `SCM_RIGHTS`;
+o wrapper grava e sincroniza o receipt antes do ACK, sem intervalo livre. O protocolo
+terminal comum usa FD 9 herdável com `flock` exclusivo e
+`RE7_DEPLOYMENT_LOCK_HELD=1`. No fixed-current, o driver
 autentica o FD antes do save, preserva o inode e o repassa ao retirement; o wrapper
 retém o lock até o fsync integral e, somente após estado terminal autenticado, remove
 o nome canônico ainda sob o mesmo `flock` e sincroniza o diretório. Um lock terminal

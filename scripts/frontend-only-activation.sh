@@ -15,7 +15,7 @@ RETURN_RELEASE=immutable-9b1b0fa7-external-20261205T213545Z
 PACKAGE=${RE7_PACKAGE:-/opt/re7online/build-output/${RELEASE}-producer/${RELEASE}.tar.xz}
 FINAL=${RE7_RELEASE_ROOT:-/opt/re7online/releases/$RELEASE}
 RETURN=${RE7_RETURN_ROOT:-/opt/re7online/releases/$RETURN_RELEASE}
-LOCK=${RE7_DEPLOYMENT_LOCK:-/opt/re7online/backups/converta-persistent/.deployment-window.lock}
+LOCK=${RE7_DEPLOYMENT_LOCK:-/opt/re7online/backups/converta-persistent/deploy.lock}
 PM2=${RE7_PM2:-/home/deploy/.npm-global/bin/pm2}
 TX=${RE7_TRANSACTION_ROOT:?RE7_TRANSACTION_ROOT is required}
 CURRENT=${RE7_CURRENT_ROOT:-/opt/re7online/current}
@@ -50,53 +50,67 @@ FRONTEND_PUBLIC_BASE=${RE7_FRONTEND_PUBLIC_BASE:-https://admin.re7online.com}
 PRODUCER_AUTH=$TX/converta-release.authenticated.py
 CONTROL_AUTH=$TX/pm2-definition-control.authenticated.py
 
-# The canonical lock must already exist.  Python supplies O_NOFOLLOW and passes the
-# same authenticated open-file description as fd 9 to this script before any
-# package, process, guard or runtime revalidation.
+# The frontend-only transaction owns a durable binding in the common lock.  The
+# first preflight creates and binds it exclusively; later phases authenticate the
+# exact binding.  Python passes the same locked open-file description as fd 9
+# before any package, process, guard or runtime revalidation.
 if [ "${RE7_DEPLOYMENT_LOCK_HELD:-}" != 1 ]; then
-  exec /usr/bin/python3 - "$0" "$LOCK" "$ACTION" "$TX" <<'PY'
-import fcntl, json, os, pathlib, stat, sys, time
-script, lock, action, tx_raw = sys.argv[1:]
+  exec /usr/bin/python3 - "$0" "$LOCK" "$ACTION" "$TX" "$TARGET" "$RELEASE" <<'PY'
+import fcntl, hashlib, json, os, pathlib, stat, sys
+script, lock_raw, action, tx_raw, target, release = sys.argv[1:]
+lock = pathlib.Path(lock_raw)
 tx = pathlib.Path(tx_raw)
+if not lock.is_absolute() or not tx.is_absolute():
+    raise SystemExit("LOCK_PATH_NOT_ABSOLUTE")
+binding_payload = json.dumps({
+    "release": release, "schemaVersion": 1, "target": target,
+    "transactionRoot": str(tx),
+}, sort_keys=True, separators=(",", ":")).encode()
+binding_sha = hashlib.sha256(binding_payload).hexdigest()
+expected = b"CONVERTA_FRONTEND_ONLY_V1:" + binding_sha.encode() + b"\n"
+fixed_prefix = b"CONVERTA_FIXED_CURRENT_V1:"
 if action == "finalize":
     holder_path = tx / "lock-holder.private.json"
-    token_path = tx / "lock-control-token.private.txt"
-    for path in (holder_path, token_path):
-        info = path.lstat()
-        if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o600:
-            raise SystemExit("LOCK_HOLDER_EVIDENCE_IDENTITY")
-    holder = json.loads(holder_path.read_text())
-    pid = int(holder["pid"]); expected_ticks = str(holder["startTicks"])
-    stat_raw = pathlib.Path(f"/proc/{pid}/stat").read_text()
-    ticks = stat_raw.rsplit(") ", 1)[1].split()[19]
-    if ticks != expected_ticks or os.readlink(f"/proc/{pid}/fd/9") != lock:
-        raise SystemExit("LOCK_HOLDER_IDENTITY")
-    fifo = pathlib.Path(holder["controlPath"])
-    if not stat.S_ISFIFO(fifo.lstat().st_mode):
-        raise SystemExit("LOCK_HOLDER_CONTROL")
-    fd_control = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
-    try: os.write(fd_control, token_path.read_bytes())
-    finally: os.close(fd_control)
-    deadline = time.monotonic() + 5
-    while pathlib.Path(f"/proc/{pid}").exists() and time.monotonic() < deadline: time.sleep(.05)
-    if pathlib.Path(f"/proc/{pid}").exists():
-        raise SystemExit("LOCK_HOLDER_RELEASE_TIMEOUT")
-    # The authenticated holder is gone; retire only its private FIFO so a
-    # resumed finalization can publish a new authenticated holder if needed.
-    fifo.unlink()
-before = os.lstat(lock)
-if stat.S_ISLNK(before.st_mode) or not stat.S_ISREG(before.st_mode):
-    raise SystemExit("LOCK_NOT_REGULAR")
-if before.st_uid != os.getuid() or stat.S_IMODE(before.st_mode) != 0o600:
-    raise SystemExit("LOCK_OWNER_OR_MODE")
-fd = os.open(lock, os.O_RDWR | getattr(os, "O_NOFOLLOW", 0))
+    if holder_path.exists() or holder_path.is_symlink():
+        raise SystemExit("FINALIZE_REQUIRES_CONTINUATION_WRAPPER")
+created = False
+flags = os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | os.O_CLOEXEC
+try:
+    fd = os.open(lock, flags | os.O_CREAT | os.O_EXCL, 0o600)
+    created = True
+except FileExistsError:
+    before = lock.lstat()
+    if stat.S_ISLNK(before.st_mode) or not stat.S_ISREG(before.st_mode):
+        raise SystemExit("LOCK_NOT_REGULAR")
+    fd = os.open(lock, flags)
 opened = os.fstat(fd)
-if (before.st_dev, before.st_ino) != (opened.st_dev, opened.st_ino):
-    raise SystemExit("LOCK_IDENTITY_CHANGED")
 try:
     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
 except BlockingIOError:
+    os.close(fd)
     raise SystemExit("LOCK_BUSY")
+current = lock.lstat()
+identity = (os.geteuid(), os.getegid(), 0o600, 1)
+if (stat.S_ISLNK(current.st_mode) or not stat.S_ISREG(opened.st_mode) or
+        (opened.st_dev, opened.st_ino) != (current.st_dev, current.st_ino) or
+        (opened.st_uid, opened.st_gid, stat.S_IMODE(opened.st_mode), opened.st_nlink) != identity):
+    os.close(fd)
+    raise SystemExit("LOCK_IDENTITY_CHANGED")
+observed = os.pread(fd, max(len(expected), len(fixed_prefix)) + 1, 0)
+if created:
+    if observed:
+        os.close(fd); raise SystemExit("LOCK_CREATION_NOT_EMPTY")
+    if os.pwrite(fd, expected, 0) != len(expected):
+        os.close(fd); raise SystemExit("LOCK_BINDING_SHORT_WRITE")
+    os.ftruncate(fd, len(expected)); os.fsync(fd)
+    directory = os.open(lock.parent, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))
+    try: os.fsync(directory)
+    finally: os.close(directory)
+    observed = os.pread(fd, len(expected) + 1, 0)
+if observed.startswith(fixed_prefix):
+    os.close(fd); raise SystemExit("LOCK_BOUND_FIXED_CURRENT")
+if observed != expected:
+    os.close(fd); raise SystemExit("LOCK_BINDING_UNKNOWN_OR_DIVERGENT")
 if fd != 9:
     os.dup2(fd, 9, inheritable=True)
     os.close(fd)
@@ -104,6 +118,7 @@ else:
     os.set_inheritable(fd, True)
 environment = dict(os.environ)
 environment["RE7_DEPLOYMENT_LOCK_HELD"] = "1"
+environment["RE7_FRONTEND_LOCK_BINDING_SHA256"] = binding_sha
 os.execve("/usr/bin/bash", ["bash", "--noprofile", "--norc", script, action], environment)
 PY
 fi
@@ -408,23 +423,54 @@ PY
 }
 
 handoff_lock() {
-  local state=$1 control token holder holder_ticks fd_target
+  local state=$1 control transfer token holder holder_ticks fd_target deadline
   control="$TX/lock-control.private.fifo"
+  transfer="$TX/lock-transfer.private.sock"
   token="RELEASE_LOCK:$TARGET:$RELEASE:$state"
   test ! -e "$control" || return 1
+  test ! -e "$transfer" || return 1
   /usr/bin/mkfifo -m 600 "$control" || return 1
   printf '%s\n' "$token" >"$TX/lock-control-token.private.txt" || return 1
   /usr/bin/chmod 600 "$TX/lock-control-token.private.txt" || return 1
-  /usr/bin/bash --noprofile --norc -c 'while :; do if IFS= read -r observed <"$1"; then test "$observed" = "$2" && exit 0; fi; done' _ "$control" "$token" </dev/null >/dev/null 2>&1 9>&9 &
+  /usr/bin/python3 - "$control" "$transfer" "$token" 9>&9 >/dev/null 2>&1 <<'PY' &
+import array, os, socket, stat, sys
+control, transfer, expected = sys.argv[1:]
+server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+server.bind(transfer); os.chmod(transfer, 0o600); server.listen(1)
+connection, _ = server.accept()
+try:
+    fd_control = os.open(control, os.O_RDONLY | os.O_NOFOLLOW)
+    try:
+        observed = b""
+        while not observed.endswith(b"\n"):
+            chunk = os.read(fd_control, 4096)
+            if not chunk: raise SystemExit("LOCK_TRANSFER_TOKEN_EOF")
+            observed += chunk
+    finally:
+        os.close(fd_control)
+    if observed != (expected + "\n").encode():
+        raise SystemExit("LOCK_TRANSFER_TOKEN")
+    rights = array.array("i", [9])
+    connection.sendmsg([b"LOCK_FD\n"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, rights)])
+    if connection.recv(64) != b"TRANSFER_COMMITTED\n":
+        raise SystemExit("LOCK_TRANSFER_COMMIT")
+finally:
+    connection.close(); server.close()
+PY
   holder=$!
-  /usr/bin/sleep 0.1
+  deadline=$(( $(/usr/bin/date +%s) + 5 ))
+  while [ ! -S "$transfer" ] && (( $(/usr/bin/date +%s) < deadline )); do /usr/bin/sleep 0.05; done
+  test -S "$transfer" || return 1
   /usr/bin/kill -0 "$holder" || return 1
   fd_target=$(/usr/bin/readlink "/proc/$holder/fd/9") || return 1
   test "$fd_target" = "$LOCK" || return 1
   holder_ticks=$(start_ticks "$holder") || return 1
   LOCK_KEEPER=$holder
   LOCK_KEEPER_TICKS=$holder_ticks
-  json_write "$TX/lock-holder.private.json" --argjson pid "$holder" --arg startTicks "$holder_ticks" --arg lock "$LOCK" --arg control "$control" --arg state "$state" '{pid:$pid,startTicks:$startTicks,lockPath:$lock,controlPath:$control,state:$state,deadline:null,releaseProtocol:"write the exact private control token once"}' || return 1
+  json_write "$TX/lock-holder.private.json" --argjson pid "$holder" --arg startTicks "$holder_ticks" \
+    --arg lock "$LOCK" --arg control "$control" --arg transfer "$transfer" --arg state "$state" \
+    --arg binding "$RE7_FRONTEND_LOCK_BINDING_SHA256" \
+    '{schemaVersion:2,pid:$pid,startTicks:$startTicks,lockPath:$lock,controlPath:$control,transferPath:$transfer,state:$state,lockBindingSha256:$binding,deadline:null,releaseProtocol:"authenticated FIFO token plus SCM_RIGHTS fd 9 transfer"}' || return 1
 }
 
 lock_keeper_holds() {

@@ -467,8 +467,12 @@ do piso de build de 12 GiB (12.884.901.888 bytes): novo build fica bloqueado, ma
 auditorias e homologações sem build continuam permitidas. O fechamento por
 transferência de lock usa somente o wrapper versionado do modo:
 `scripts/frontend-finalization-continuation.py` ou
-`scripts/fixed-current-finalization-continuation.py`. O protocolo compartilhado
-autentica o lock existente no FD 9, mantém o `flock` até receipt/journal/fsync e
+`scripts/fixed-current-finalization-continuation.py`. Frontend-only cria
+exclusivamente o lock comum ausente, persiste/fsynca seu binding e rejeita binding
+fixed-current ou desconhecido mesmo livre. O holder entrega a mesma open-file
+description no FD 9 por FIFO/token e `SCM_RIGHTS`; o receipt é durável antes do ACK,
+sem janela release/reacquire. O protocolo terminal autentica o FD 9, mantém o
+`flock` até receipt/journal/fsync e
 proíbe pré-criação de stdout/stderr. No fixed-current, o mesmo FD é repassado ao
 retirement por `--deployment-lock-fd 9`; o driver não remove o inode enquanto o
 lock externo estiver ativo. Wrappers inline/improvisados não são evidência

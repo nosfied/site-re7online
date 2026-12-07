@@ -5,9 +5,11 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import signal
 import socketserver
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -138,7 +140,7 @@ pathlib.Path(a.report).write_text(json.dumps(value)+'\\n');print(json.dumps(valu
         self.package = self.root / "package.tar.xz"; self.package.write_bytes(b"authenticated fixture package")
         self.guard = self.root / "guard.json"; self.guard.write_text(json.dumps({"version":1,"open":guard_open,"generation":41,"tasks":{},"audit":[]})+"\n")
         self.dump = self.root / "dump.pm2"
-        self.lock = self.root / "deployment-window.lock"; self.lock.write_text(""); self.lock.chmod(0o600)
+        self.lock = self.root / "deploy.lock"
         self.counter = self.root / "restarts"; self.counter.write_text("7")
         self.save_counter = self.root / "saves"; self.save_counter.write_text("0")
         pid = os.getpid()
@@ -287,19 +289,245 @@ raise SystemExit(2 if os.environ.get('FAKE_RETIREMENT')=='fail' else 0)
             "requirements":[f"requirement-{index}" for index in range(14)],
         },sort_keys=True)+"\n");permanent.chmod(0o600)
         environment={**self.env,"FAKE_RETIREMENT":retirement,
+                     "RE7_ISOLATED_TEST_CURRENT_LOCK_IDS":"1",
                      "RE7_PERMANENT_ACCEPTANCE":str(permanent),
                      "RE7_PERMANENT_ACCEPTANCE_SHA256":digest(permanent)}
-        return subprocess.run([str(self.script),"finalize"],env=environment,text=True,capture_output=True,timeout=12)
+        request={"schemaVersion":1,"action":"finalize","lockPath":str(self.lock),
+                 "transactionRoot":str(self.tx),"executor":str(self.script),
+                 "executorSha256":digest(self.script),"target":"a"*40,
+                 "release":self.release.name,"acceptanceSha256":digest(acceptance),
+                 "dumpPath":str(self.dump),"dumpSha256":digest(self.dump),
+                 "markerPath":str(self.release/"DEPLOYED"),
+                 "environment":{key:str(value) for key,value in environment.items()
+                                if key.startswith("RE7_") or key=="FAKE_RETIREMENT"},
+                 "terminalStates":["DEPLOYED_SANITIZED","DEPLOYED_RETENTION_INCOMPLETE"]}
+        request_path=self.root/"frontend-finalization-request.private.json"
+        request_path.write_text(json.dumps(request,sort_keys=True,separators=(",",":"))+"\n")
+        request_path.chmod(0o600)
+        return subprocess.run([sys.executable,"-B",str(ROOT/"scripts/frontend-finalization-continuation.py"),
+                               "--request",str(request_path),"--request-sha256",digest(request_path)],
+                              env=environment,text=True,capture_output=True,timeout=20)
+
+    def use_real_zero_action_retirement(self):
+        """Bind finalize to the canonical retirement consumer with no commands."""
+        canonical = self.root / "canonical"
+        repository = canonical / "repository"
+        worktrees = canonical / "worktrees"
+        outputs = canonical / "outputs"
+        releases = canonical / "releases"
+        staging = canonical / "staging"
+        evidence = canonical / "evidence"
+        for path in (repository, worktrees, outputs, releases, staging, evidence):
+            path.mkdir(parents=True, mode=0o700)
+        canonical.chmod(0o700)
+        (repository / "tracked").write_text("fixture\n")
+        subprocess.run(["git", "init", "-q"], cwd=repository, check=True)
+        subprocess.run(["git", "config", "user.email", "fixture@example.invalid"], cwd=repository, check=True)
+        subprocess.run(["git", "config", "user.name", "Fixture"], cwd=repository, check=True)
+        subprocess.run(["git", "add", "."], cwd=repository, check=True)
+        subprocess.run(["git", "commit", "-qm", "fixture"], cwd=repository, check=True)
+
+        old_release, old_rollback = self.release, self.rollback
+        self.release = releases / old_release.name
+        self.rollback = releases / old_rollback.name
+        shutil.move(old_release, self.release)
+        shutil.move(old_rollback, self.rollback)
+        (self.current / "frontend").unlink()
+        (self.current / "frontend").symlink_to(self.rollback / "frontend-runtime")
+        self.env.update({"RE7_RELEASE_ROOT": str(self.release),
+                         "RE7_RETURN_ROOT": str(self.rollback)})
+
+        generation = outputs / "generation"
+        generation.mkdir(mode=0o700)
+        manifest = generation / "manifest.json"; manifest.write_text("{}\n")
+        index = generation / "index.sha256"; index.write_text("fixture\n")
+        lifecycle = generation / "generation-lifecycle.private.json"
+        lifecycle.write_text(json.dumps({"schemaVersion": 1,
+            "generationId": self.release.name, "targetCommit": "a" * 40,
+            "state": "COMPLETE"}, sort_keys=True, separators=(",", ":")) + "\n")
+        lifecycle.chmod(0o600)
+        writer_lock = outputs / ".generation-build.lock"
+        writer_lock.write_bytes(b""); writer_lock.chmod(0o600)
+
+        def policy_entry(path):
+            info = path.lstat()
+            return {"path": str(path), "ownerUid": info.st_uid,
+                    "groupGid": info.st_gid,
+                    "allowedModes": [f"0{info.st_mode & 0o777:03o}"]}
+
+        policy = evidence / "root-policy.private.json"
+        policy.write_text(json.dumps({"schemaVersion": 1, "canonicalRoots": {
+            "repository": policy_entry(repository),
+            "worktrees": policy_entry(worktrees), "outputs": policy_entry(outputs),
+            "releases": policy_entry(releases), "staging": policy_entry(staging),
+            "evidence": [{**policy_entry(evidence), "allowedModes": ["0700"]}],
+        }}, sort_keys=True, separators=(",", ":")) + "\n"); policy.chmod(0o600)
+
+        def metrics(path):
+            items = [path]
+            if path.is_dir():
+                items.extend(path.rglob("*"))
+            seen = set(); size = blocks = inodes = 0
+            structure = hashlib.sha256()
+            for item in sorted(items,
+                    key=lambda candidate: os.fsencode(str(candidate.relative_to(path.parent)))):
+                info = item.lstat(); identity = (info.st_dev, info.st_ino)
+                relative = "." if item == path else item.relative_to(path).as_posix()
+                kind = ("symlink" if item.is_symlink() else "directory" if item.is_dir()
+                        else "regular" if item.is_file() else "other")
+                link = os.readlink(item) if kind == "symlink" else None
+                encoded = json.dumps({"path": relative, "type": kind,
+                    "mode": info.st_mode & 0o777, "size": info.st_size,
+                    "mtimeNs": info.st_mtime_ns, "link": link},
+                    sort_keys=True, separators=(",", ":")) + "\n"
+                structure.update(encoded.encode())
+                if identity in seen:
+                    continue
+                seen.add(identity); size += info.st_size
+                blocks += info.st_blocks * 512; inodes += 1
+            return {"sizeBytes": size, "allocatedBytes": blocks, "inodes": inodes,
+                    "structuralSha256": structure.hexdigest()}
+
+        def artifact(path, kind, state):
+            info = path.lstat()
+            measured = metrics(path)
+            digest_value = ({"structural": "fixture"} if path.is_dir() else
+                            {"sha256": digest(path)})
+            return {"path": str(path), "releaseId": self.release.name,
+                "targetCommit": "a" * 40,
+                "expectedType": "directory" if path.is_dir() else "regular_file",
+                "initialIdentity": {"device": info.st_dev, "inode": info.st_ino},
+                "observedIdentity": {"device": info.st_dev, "inode": info.st_ino},
+                **measured, "digest": digest_value, "class": kind, "state": state,
+                "retirableOn": "fixture", "dependencies": []}
+
+        contract = generation / "generation-artifacts.private.json"
+        contract_value = {"schemaVersion": 1, "generationId": self.release.name,
+            "releaseId": self.release.name, "targetCommit": "a" * 40,
+            "state": "COMPLETE", "writerLockPath": str(writer_lock),
+            "classes": sorted(["DERIVED_OUTPUT_RUNTIME", "DERIVED_STAGING", "DERIVED_WORKTREE",
+                "EVIDENCE_PRESERVE", "PACKAGE_PRESERVE", "PRIVATE_DATA_NEVER_RETIRE",
+                "RELEASE_RUNTIME"]), "privateDataPolicy": "PRIVATE_DATA_NEVER_RETIRE",
+            "privateDataOverlay": {"path": "api-runtime/.data",
+                "classification": "PRIVATE_DATA_NEVER_RETIRE",
+                "state": "ACTIVE_DEPENDENCY", "retirableOn": "NEVER_AUTOMATIC"},
+            "artifacts": [
+                artifact(self.package, "PACKAGE_PRESERVE", "ACTIVE_DEPENDENCY"),
+                artifact(manifest, "PACKAGE_PRESERVE", "ACTIVE_DEPENDENCY"),
+                artifact(index, "PACKAGE_PRESERVE", "ACTIVE_DEPENDENCY"),
+                artifact(lifecycle, "EVIDENCE_PRESERVE", "ACTIVE_DEPENDENCY"),
+            ]}
+        contract.write_text(json.dumps(contract_value, sort_keys=True, separators=(",", ":")) + "\n")
+        contract.chmod(0o600)
+
+        rows = json.loads(subprocess.check_output([str(self.pm2), "jlist"], text=True))
+        keys = ("name", "pid", "status", "restart_time", "pm_cwd", "pm_exec_path",
+                "exec_mode", "instances", "args", "node_args", "namespace",
+                "out_file", "error_file")
+        projected = []
+        for row in rows:
+            env = row.get("pm2_env", {})
+            projected.append({key: row.get(key, env.get(key)) for key in keys})
+        fingerprint = hashlib.sha256((json.dumps(sorted(projected,
+            key=lambda item: str(item.get("name"))), sort_keys=True,
+            separators=(",", ":")) + "\n").encode()).hexdigest()
+        active = [self.rollback.name, "immutable-api-preserved"]
+        rollback = [self.rollback.name, "immutable-api-return", "immutable-worker-return"]
+        graph = evidence / "release-graph.private.json"
+        graph_value = {"activeReleases": active, "rollbackReleases": rollback,
+            "transitiveReturnReleases": [], "candidateReleases": [self.release.name],
+            "installedVerifiedReleases": [self.release.name], "supersededCandidates": [],
+            "immediateRollbackReleases": {"api": "immutable-api-return",
+                "frontend": self.rollback.name, "worker": "immutable-worker-return"}}
+        graph.write_text(json.dumps(graph_value, sort_keys=True, separators=(",", ":")) + "\n")
+        graph.chmod(0o600)
+        operational = evidence / "operational.private.json"
+        operational_value = {"schemaVersion": 2, "generationId": self.release.name,
+            "releaseId": self.release.name, "targetCommit": "a" * 40,
+            "gitRepository": str(repository),
+            "currentPaths": [str(self.rollback / "frontend-runtime")],
+            "pm2LivePaths": [], "pm2DumpPaths": [], "dependencies": [],
+            **graph_value,
+            "controlPlaneArtifacts": [{"path": str(self.script),
+                                         "sha256": digest(self.script), "copied": True}],
+            "deploymentState": {"state": "PENDING"},
+            "canonicalRoots": {"repository": str(repository), "worktrees": str(worktrees),
+                "outputs": str(outputs), "releases": str(releases), "staging": str(staging),
+                "evidence": [str(evidence)]},
+            "observations": {"currentLinks": [{"path": str(self.current / "frontend"),
+                "target": str(self.rollback / "frontend-runtime")}],
+                "pm2": {"path": str(self.pm2), "sha256": digest(self.pm2),
+                         "fingerprintSha256": fingerprint},
+                "dump": {"path": str(self.dump), "sha256": digest(self.dump)},
+                "releaseGraph": {"path": str(graph), "sha256": digest(graph)}}}
+        operational.write_text(json.dumps(operational_value, sort_keys=True,
+                                           separators=(",", ":")) + "\n")
+        operational.chmod(0o600)
+        intent = evidence / "retirement-intent.private.json"
+        commands = evidence / "retirement-commands.private.txt"
+        review = generation / "generation-review.private.json"
+        tool_root = evidence / "retirement-tool"
+        tool_root.mkdir(mode=0o700)
+        for name in ("generation-retirement.py", "preparation_artifact_lifecycle.py",
+                     "operational_state_contract.py"):
+            destination = tool_root / name
+            shutil.copyfile(ROOT / "scripts" / name, destination)
+            destination.chmod(0o600)
+        tool = tool_root / "generation-retirement.py"
+        prepared = subprocess.run([sys.executable, "-B", str(tool), "prepare",
+            "--contract", str(contract), "--contract-sha256", digest(contract),
+            "--lifecycle", str(lifecycle), "--lifecycle-sha256", digest(lifecycle),
+            "--operational-state", str(operational), "--operational-state-sha256", digest(operational),
+            "--root-policy", str(policy), "--root-policy-sha256", digest(policy),
+            "--deployment-lock", str(self.lock), "--intent-output", str(intent),
+            "--commands-output", str(commands), "--review-output", str(review),
+            "--reviewer", "fixture-owner", "--reason", "frontend composed zero action"],
+            text=True, capture_output=True, check=False)
+        if prepared.returncode != 0:
+            raise AssertionError((prepared.stdout, prepared.stderr))
+        if json.loads(intent.read_text())["commands"] != []:
+            raise AssertionError("retirement intent is not zero-action")
+        authorization = evidence / "retirement-authorization.private.json"
+        authorization.write_text(json.dumps({"schemaVersion": 1,
+            "authorizationId": "frontend-composed-zero-action", "decision": "AUTHORIZE_ONCE",
+            "intentSha256": digest(intent), "approvedPaths": [], "owner": "fixture-owner"},
+            sort_keys=True, separators=(",", ":")) + "\n"); authorization.chmod(0o600)
+        receipt = evidence / "retirement-receipt"
+        self.retirement_tool = tool
+        self.retirement_intent = intent; self.retirement_authorization = authorization
+        self.retirement_operational = operational; self.generation_contract = contract
+        self.root_policy = policy; self.retirement_receipt = receipt
+        self.retirement_review = review
+        self.env.update({
+            "RE7_GENERATION_CONTRACT": str(contract),
+            "RE7_GENERATION_CONTRACT_SHA256": digest(contract),
+            "RE7_RETIREMENT_INTENT": str(intent), "RE7_RETIREMENT_INTENT_SHA256": digest(intent),
+            "RE7_ROOT_POLICY": str(policy), "RE7_ROOT_POLICY_SHA256": digest(policy),
+            "RE7_RETIREMENT_TOOL": str(tool), "RE7_RETIREMENT_TOOL_SHA256": digest(tool),
+            "RE7_RETIREMENT_AUTHORIZATION": str(authorization),
+            "RE7_RETIREMENT_AUTHORIZATION_SHA256": digest(authorization),
+            "RE7_RETIREMENT_OPERATIONAL_STATE": str(operational),
+            "RE7_RETIREMENT_OPERATIONAL_STATE_SHA256": digest(operational),
+            "RE7_RETIREMENT_RECEIPT_ROOT": str(receipt),
+            "RE7_RETIREMENT_REVIEW_OUTPUT": str(review),
+        })
+        return {"contract": contract, "intent": intent, "authorization": authorization,
+                "operational": operational, "review": review, "receipt": receipt,
+                "tool": tool, "commands": commands}
 
     def release_holder(self):
         holder_file = self.tx / "lock-holder.private.json"
         if not holder_file.exists(): return
-        holder = json.loads(holder_file.read_text()); token=(self.tx/"lock-control-token.private.txt").read_text()
-        Path(holder["controlPath"]).write_text(token)
+        holder = json.loads(holder_file.read_text())
+        try: os.kill(holder["pid"], signal.SIGTERM)
+        except ProcessLookupError: pass
         for _ in range(100):
             try: os.kill(holder["pid"], 0)
-            except ProcessLookupError: return
+            except ProcessLookupError: break
             time.sleep(.01)
+        for key in ("controlPath","transferPath"):
+            path=Path(holder.get(key,""))
+            if path.exists() or path.is_symlink(): path.unlink()
 
     def close(self):
         self.release_holder(); self.server.shutdown(); self.server.server_close(); self.temp.cleanup()
@@ -489,13 +717,18 @@ class FrontendExecutorTest(unittest.TestCase):
             self.assertTrue((f.tx/"lock-holder.private.json").is_file())
         finally:f.close()
 
-    def test_absent_or_symlink_lock_denies_before_any_transaction(self):
-        for symlink in (False,True):
-            f=ExecutorFixture();f.lock.unlink()
-            if symlink: f.lock.symlink_to(f.dump)
-            try:
-                r=f.run();self.assertNotEqual(r.returncode,0);self.assertFalse(f.tx.exists())
-            finally:f.close()
+    def test_absent_lock_is_created_bound_and_symlink_denies(self):
+        f=ExecutorFixture()
+        try:
+            r=f.run();self.assertEqual(r.returncode,0,(r.stdout,r.stderr))
+            self.assertTrue(f.lock.is_file());self.assertFalse(f.lock.is_symlink())
+            self.assertEqual(f.lock.stat().st_mode & 0o777,0o600)
+            self.assertTrue(f.lock.read_bytes().startswith(b"CONVERTA_FRONTEND_ONLY_V1:"))
+        finally:f.close()
+        denied=ExecutorFixture();denied.lock.symlink_to(denied.dump)
+        try:
+            r=denied.run();self.assertNotEqual(r.returncode,0);self.assertFalse(denied.tx.exists())
+        finally:denied.close()
 
     def test_control_or_verifier_tamper_denies_before_selection(self):
         for name in ("pm2-definition-control.py","converta-release.py"):
@@ -519,7 +752,8 @@ class FrontendExecutorTest(unittest.TestCase):
             self.assertEqual(r.returncode,0,(r.stdout,r.stderr))
             result=f.finalize()
             self.assertEqual(result.returncode,0,(result.stdout,result.stderr))
-            self.assertIn("DEPLOYED_SANITIZED",result.stdout)
+            self.assertIn("FRONTEND_FINALIZATION_CONTINUATION_PASS",result.stdout)
+            self.assertEqual(json.loads((f.tx/"window-state.private.json").read_text())["state"],"DEPLOYED_SANITIZED")
             self.assertEqual(f.save_counter.read_text(),"1")
             self.assertEqual(f.retirement_counter.read_text(),"1")
             marker=json.loads((f.release/"DEPLOYED").read_text())
@@ -532,6 +766,37 @@ class FrontendExecutorTest(unittest.TestCase):
             self.assertIn(f.release.name,operational["activeReleases"])
             self.assertNotIn("immutable-api-preserved",operational["rollbackReleases"])
             self.assertEqual(int(f.counter.read_text()),8)
+        finally:f.close()
+
+    def test_composed_real_zero_action_retirement_uses_transferred_lock_and_closes(self):
+        f=ExecutorFixture()
+        try:
+            authority=f.use_real_zero_action_retirement()
+            launched=f.run()
+            self.assertEqual(launched.returncode,0,(launched.stdout,launched.stderr))
+            holder=json.loads((f.tx/"lock-holder.private.json").read_text())
+            self.assertEqual(holder["schemaVersion"],2)
+            self.assertTrue(Path(holder["transferPath"]).is_socket())
+            closed=f.finalize()
+            self.assertEqual(closed.returncode,0,(closed.stdout,closed.stderr))
+            terminal=json.loads((f.tx/"window-state.private.json").read_text())
+            self.assertEqual((terminal["state"],terminal["saveCount"]),
+                             ("DEPLOYED_SANITIZED",1))
+            receipt=json.loads((authority["receipt"]/"execution-receipt.private.json").read_text())
+            review=json.loads(authority["review"].read_text())
+            self.assertEqual(receipt["state"],"DEPLOYED_SANITIZED")
+            self.assertEqual(receipt["attemptedCommands"],0)
+            self.assertEqual(receipt["completedCommands"],0)
+            self.assertEqual(review["state"],"SANITIZED")
+            self.assertEqual(json.loads(authority["intent"].read_text())["commands"],[])
+            self.assertEqual(authority["commands"].read_bytes(),b"")
+            self.assertEqual(f.save_counter.read_text(),"1")
+            self.assertTrue((f.release/"DEPLOYED").is_file())
+            self.assertFalse(f.lock.exists())
+            transfers=list(f.tx.glob("lock-transfer.*.private.json"))
+            self.assertEqual(len(transfers),1)
+            self.assertEqual(json.loads(transfers[0].read_text())["state"],
+                             "LOCK_TRANSFER_COMMITTED")
         finally:f.close()
 
     def test_finalize_preserves_api_and_updates_frontend_immediate_rollback(self):
@@ -639,10 +904,16 @@ class FrontendExecutorTest(unittest.TestCase):
             self.assertEqual(r.returncode,0,(r.stdout,r.stderr))
             result=f.finalize("fail")
             self.assertEqual(result.returncode,0,(result.stdout,result.stderr))
-            self.assertIn("DEPLOYED_RETENTION_INCOMPLETE",result.stdout)
+            self.assertIn("FRONTEND_FINALIZATION_CONTINUATION_PASS",result.stdout)
+            self.assertEqual(json.loads((f.tx/"window-state.private.json").read_text())["state"],"DEPLOYED_RETENTION_INCOMPLETE")
             self.assertEqual(f.save_counter.read_text(),"1")
             self.assertEqual(f.retirement_counter.read_text(),"1")
             self.assertEqual(int(f.counter.read_text()),8)
+            self.assertFalse(f.lock.exists())
+            transfers=list(f.tx.glob("lock-transfer.*.private.json"))
+            self.assertEqual(len(transfers),1)
+            self.assertEqual(json.loads(transfers[0].read_text())["state"],"LOCK_TRANSFER_COMMITTED")
+            self.assertEqual((f.tx/"continuation-finalize-attempt-01.exit.private.txt").read_text(),"0\n")
         finally:f.close()
 
     def test_finalize_resume_does_not_repeat_save_restart_or_retirement(self):

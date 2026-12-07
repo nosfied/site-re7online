@@ -271,16 +271,17 @@ frontend_executor = (ROOT / "scripts/frontend-only-activation.sh").read_text()
 for marker in (
     "wait-existing-readiness", "--report", "READINESS_OBSERVABILITY_DEFECT",
     "AWAITING_ACCEPTANCE", "ROLLED_BACK", "handoff_lock", "finalize_frontend_only",
-    "DEPLOYED_RETENTION_INCOMPLETE",
+    "DEPLOYED_RETENTION_INCOMPLETE", "CONVERTA_FRONTEND_ONLY_V1:",
+    "os.O_CREAT | os.O_EXCL", "socket.SCM_RIGHTS",
 ):
     require(marker in frontend_executor, f"frontend-only executor marker {marker}")
 continuation = (ROOT / "scripts/frontend-finalization-continuation.py").read_text()
 for marker in (
-    "os.O_RDWR | getattr(os, \"O_NOFOLLOW\", 0)",
+    "CONVERTA_FRONTEND_ONLY_V1:", "socket.SCM_RIGHTS", "lock-transfer.",
     "fcntl.LOCK_EX | fcntl.LOCK_NB",
     "os.dup2(fd, 9, inheritable=True)",
     'environment["RE7_DEPLOYMENT_LOCK_HELD"] = "1"',
-    'if state.get("state") != "AWAITING_ACCEPTANCE" or state.get("saveCount") != 0',
+    'state.get("state") == "FINALIZATION_INCOMPLETE"',
     '["/usr/bin/bash", "--noprofile", "--norc", str(executor), "finalize"]',
 ):
     require(marker in continuation, f"frontend continuation marker {marker}")
