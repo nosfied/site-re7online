@@ -1,5 +1,38 @@
 # Estado canônico do Converta
 
+## Frontend-only 71432FDD — rollback terminal e correção AF_UNIX em revisão — 07/12/2026
+
+**`ROLLED_BACK / SAVECOUNT_0 / PRODUCTION_9B1B_RESTORED /
+RELEASE_71432FDD_INSTALLED_INACTIVE / LOCK_DISPOSITION_PENDING_AUTHORIZATION`.**
+A ativação única da release
+`immutable-71432fdd-external-20261207T133109Z`, target
+`71432fddf35df6549bf1f2a654312262b8895d58`, foi negada depois de readiness e
+smoke da candidata, no predicado `lock_handoff:line_1123:exit_1`. O executor
+restaurou o frontend 9B1B e publicou o estado terminal `ROLLED_BACK`, SHA-256
+`0b4b233817cf7d6cb3ee927ec3866186d6fae76c24560ab39347082ff69334f2`;
+API e worker permaneceram 9B1B, o dump continuou
+`fc33849846d2cc368e738d9b042a67c79777e8c8ed4ce7e1d1e6535891cce4f1`,
+`saveCount=0`, sem acceptance, marker ou retirement. Essa transação é terminal,
+byte-exata e não pode ser reaberta.
+
+A causa material é o endereço absoluto `AF_UNIX` de 157 bytes, derivado do
+transaction root real de 130 bytes. A correção candidata mantém os paths absolutos
+nas evidências, mas usa o basename `lock-transfer.private.sock` relativo ao
+transaction root aberto e autenticado por descritor, tanto no holder quanto no
+wrapper. O preflight schema 2 executa bind real efêmero antes da seleção e sela seu
+relatório; o holder preserva exceção/errno em diagnóstico privado. `SCM_RIGHTS`, FD
+9, token, receipt anterior ao ACK, binding e exclusão mútua permanecem inalterados.
+
+O lock comum anterior permanece no inode `64769:786812`, SHA-256
+`d56b552d3d5540eb4ac7d4c41140c6fd6bd09abdf952e5807c7db8f9b14266a7`,
+livre e vinculado à transação terminal. Ele não pode ser truncado, substituído ou
+reutilizado. Depois de revisão e integração da correção, sua quitação exige
+autorização própria para `close-rolled-back-lock`, vinculada ao SHA do estado; a
+ação autentica restauração/ausências/inode/binding sob `flock`, publica attempt e
+receipt sem reescrever o rollback e só então permite transaction root e preflight
+independentes. Build, export, transferência e instalação da 71432FDD permanecem
+válidos e não devem ser repetidos.
+
 ## Release de relatórios 9B1B0FA7 — implantação e retenção administrativa encerradas — 06/12/2026
 
 **`DEPLOYED / ADMINISTRATIVE_RETENTION_CLOSED / SAVECOUNT_1 /

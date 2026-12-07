@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 umask 077
 ACTION=${1:-activate}
-case "$ACTION" in preflight|activate|finalize) ;; *) printf 'FRONTEND_ONLY_ACTION_DENY:%s\n' "$ACTION" >&2; exit 2;; esac
+case "$ACTION" in preflight|activate|finalize|close-rolled-back-lock) ;; *) printf 'FRONTEND_ONLY_ACTION_DENY:%s\n' "$ACTION" >&2; exit 2;; esac
 
 BASELINE_V7_SHA256=931900e7fb7229ffd5983b5bbbf8223191108d3b09110655452a43e42f71e2d4
 CONTROL_PLANE=71432fddf35df6549bf1f2a654312262b8895d58
@@ -76,8 +76,11 @@ if action == "finalize":
 created = False
 flags = os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | os.O_CLOEXEC
 try:
-    fd = os.open(lock, flags | os.O_CREAT | os.O_EXCL, 0o600)
-    created = True
+    if action == "close-rolled-back-lock":
+        fd = os.open(lock, flags)
+    else:
+        fd = os.open(lock, flags | os.O_CREAT | os.O_EXCL, 0o600)
+        created = True
 except FileExistsError:
     before = lock.lstat()
     if stat.S_ISLNK(before.st_mode) or not stat.S_ISREG(before.st_mode):
@@ -218,6 +221,102 @@ for item in pathlib.Path(f"/proc/{pid}/environ").read_bytes().split(b"\0"):
     if key.decode(errors="ignore") in allowed: rows.append(key+b"="+value)
 print(hashlib.sha256(b"\0".join(sorted(rows))).hexdigest())
 PY
+}
+
+validate_handoff_endpoint() {
+  local report="$TX/lock-handoff-endpoint-preflight.private.json"
+  test ! -e "$report" || return 1
+  /usr/bin/python3 - "$TX" "$report" <<'PY'
+import hashlib, json, os, pathlib, socket, stat, sys
+
+tx = pathlib.Path(sys.argv[1])
+report = pathlib.Path(sys.argv[2])
+control_name = "lock-control.private.fifo"
+transfer_name = "lock-transfer.private.sock"
+probe_name = ".lock-transfer.preflight.sock"
+before = tx.lstat()
+if tx.is_symlink() or not stat.S_ISDIR(before.st_mode):
+    raise SystemExit("HANDOFF_TRANSACTION_ROOT_NOT_DIRECTORY")
+if (before.st_uid, before.st_gid, stat.S_IMODE(before.st_mode)) != (
+        os.geteuid(), os.getegid(), 0o700):
+    raise SystemExit("HANDOFF_TRANSACTION_ROOT_IDENTITY")
+tx_fd = os.open(tx, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))
+cwd_fd = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
+server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+try:
+    opened = os.fstat(tx_fd)
+    if (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):
+        raise SystemExit("HANDOFF_TRANSACTION_ROOT_CHANGED")
+    for name in (control_name, transfer_name, probe_name):
+        if "/" in name or name in {"", ".", ".."}:
+            raise SystemExit("HANDOFF_ENDPOINT_BASENAME")
+    try:
+        os.stat(probe_name, dir_fd=tx_fd, follow_symlinks=False)
+        raise SystemExit("HANDOFF_PROBE_EXISTS")
+    except FileNotFoundError:
+        pass
+    os.fchdir(tx_fd)
+    try:
+        server.bind(probe_name)
+        os.chmod(probe_name, 0o600, follow_symlinks=False)
+        probe = os.lstat(probe_name)
+        if (not stat.S_ISSOCK(probe.st_mode) or
+                (probe.st_uid, probe.st_gid, stat.S_IMODE(probe.st_mode)) !=
+                (os.geteuid(), os.getegid(), 0o600)):
+            raise SystemExit("HANDOFF_PROBE_IDENTITY")
+    finally:
+        os.fchdir(cwd_fd)
+    server.close()
+    os.unlink(probe_name, dir_fd=tx_fd)
+    os.fsync(tx_fd)
+    value = {
+        "absoluteEvidencePaths": {
+            "control": str(tx / control_name),
+            "transfer": str(tx / transfer_name),
+        },
+        "addressMode": "AUTHENTICATED_TRANSACTION_ROOT_RELATIVE",
+        "controlBasename": control_name,
+        "result": "PASS",
+        "schemaVersion": 1,
+        "transactionRoot": str(tx),
+        "transactionRootDevice": opened.st_dev,
+        "transactionRootInode": opened.st_ino,
+        "transactionRootMode": "0700",
+        "transferBasename": transfer_name,
+        "transferBasenameBytes": len(os.fsencode(transfer_name)),
+    }
+    raw = (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    report_fd = os.open(report.name, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                        getattr(os, "O_NOFOLLOW", 0), 0o600, dir_fd=tx_fd)
+    try:
+        if os.write(report_fd, raw) != len(raw):
+            raise SystemExit("HANDOFF_REPORT_SHORT_WRITE")
+        os.fsync(report_fd)
+    finally:
+        os.close(report_fd)
+    os.fsync(tx_fd)
+finally:
+    server.close()
+    try:
+        os.unlink(probe_name, dir_fd=tx_fd)
+    except FileNotFoundError:
+        pass
+    os.fchdir(cwd_fd)
+    os.close(cwd_fd)
+    os.close(tx_fd)
+PY
+  test -f "$report"; test ! -L "$report"
+  test "$((10#$(/usr/bin/stat -Lc '%a' "$report")))" -eq 600
+  /usr/bin/jq -e --arg tx "$TX" \
+    '.schemaVersion==1 and .result=="PASS" and
+     .addressMode=="AUTHENTICATED_TRANSACTION_ROOT_RELATIVE" and
+     .transactionRoot==$tx and .transactionRootMode=="0700" and
+     .controlBasename=="lock-control.private.fifo" and
+     .transferBasename=="lock-transfer.private.sock" and
+     .transferBasenameBytes==26 and
+     .absoluteEvidencePaths.control==($tx+"/lock-control.private.fifo") and
+     .absoluteEvidencePaths.transfer==($tx+"/lock-transfer.private.sock")' "$report" >/dev/null
+  /usr/bin/sync -f "$report"
 }
 
 capture_frontend_link() {
@@ -423,45 +522,95 @@ PY
 }
 
 handoff_lock() {
-  local state=$1 control transfer token holder holder_ticks fd_target deadline
+  local state=$1 control transfer token holder holder_ticks fd_target deadline diagnostic
   control="$TX/lock-control.private.fifo"
   transfer="$TX/lock-transfer.private.sock"
+  diagnostic="$TX/lock-holder-diagnostic.$CONTROLLER_PID.private.txt"
   token="RELEASE_LOCK:$TARGET:$RELEASE:$state"
   test ! -e "$control" || return 1
   test ! -e "$transfer" || return 1
+  test ! -e "$diagnostic" || return 1
   /usr/bin/mkfifo -m 600 "$control" || return 1
   printf '%s\n' "$token" >"$TX/lock-control-token.private.txt" || return 1
   /usr/bin/chmod 600 "$TX/lock-control-token.private.txt" || return 1
-  /usr/bin/python3 - "$control" "$transfer" "$token" 9>&9 >/dev/null 2>&1 <<'PY' &
-import array, os, socket, stat, sys
+  /usr/bin/python3 - "$control" "$transfer" "$token" 9>&9 >/dev/null 2>"$diagnostic" <<'PY' &
+import array, os, pathlib, socket, stat, sys
 control, transfer, expected = sys.argv[1:]
+control_path = pathlib.Path(control)
+transfer_path = pathlib.Path(transfer)
+tx = control_path.parent
+if transfer_path.parent != tx:
+    raise SystemExit("LOCK_ENDPOINT_PARENT")
+if control_path.name != "lock-control.private.fifo" or transfer_path.name != "lock-transfer.private.sock":
+    raise SystemExit("LOCK_ENDPOINT_BASENAME")
+before = tx.lstat()
+if tx.is_symlink() or not stat.S_ISDIR(before.st_mode):
+    raise SystemExit("LOCK_TRANSACTION_ROOT")
+if (before.st_uid, before.st_gid, stat.S_IMODE(before.st_mode)) != (
+        os.geteuid(), os.getegid(), 0o700):
+    raise SystemExit("LOCK_TRANSACTION_ROOT_IDENTITY")
+tx_fd = os.open(tx, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))
+cwd_fd = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
 server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-server.bind(transfer); os.chmod(transfer, 0o600); server.listen(1)
-connection, _ = server.accept()
 try:
-    fd_control = os.open(control, os.O_RDONLY | os.O_NOFOLLOW)
+    opened = os.fstat(tx_fd)
+    if (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):
+        raise SystemExit("LOCK_TRANSACTION_ROOT_CHANGED")
+    os.fchdir(tx_fd)
     try:
-        observed = b""
-        while not observed.endswith(b"\n"):
-            chunk = os.read(fd_control, 4096)
-            if not chunk: raise SystemExit("LOCK_TRANSFER_TOKEN_EOF")
-            observed += chunk
+        server.bind(transfer_path.name)
+        os.chmod(transfer_path.name, 0o600, follow_symlinks=False)
     finally:
-        os.close(fd_control)
-    if observed != (expected + "\n").encode():
-        raise SystemExit("LOCK_TRANSFER_TOKEN")
-    rights = array.array("i", [9])
-    connection.sendmsg([b"LOCK_FD\n"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, rights)])
-    if connection.recv(64) != b"TRANSFER_COMMITTED\n":
-        raise SystemExit("LOCK_TRANSFER_COMMIT")
+        os.fchdir(cwd_fd)
+    endpoint = os.stat(transfer_path.name, dir_fd=tx_fd, follow_symlinks=False)
+    if (not stat.S_ISSOCK(endpoint.st_mode) or
+            (endpoint.st_uid, endpoint.st_gid, stat.S_IMODE(endpoint.st_mode)) !=
+            (os.geteuid(), os.getegid(), 0o600)):
+        raise SystemExit("LOCK_TRANSFER_ENDPOINT_IDENTITY")
+    server.listen(1)
+    connection, _ = server.accept()
+    try:
+        fd_control = os.open(control_path.name, os.O_RDONLY | os.O_NOFOLLOW,
+                             dir_fd=tx_fd)
+        try:
+            observed = b""
+            while not observed.endswith(b"\n"):
+                chunk = os.read(fd_control, 4096)
+                if not chunk: raise SystemExit("LOCK_TRANSFER_TOKEN_EOF")
+                observed += chunk
+        finally:
+            os.close(fd_control)
+        if observed != (expected + "\n").encode():
+            raise SystemExit("LOCK_TRANSFER_TOKEN")
+        rights = array.array("i", [9])
+        connection.sendmsg([b"LOCK_FD\n"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, rights)])
+        if connection.recv(64) != b"TRANSFER_COMMITTED\n":
+            raise SystemExit("LOCK_TRANSFER_COMMIT")
+    finally:
+        connection.close()
+except BaseException as error:
+    errno = getattr(error, "errno", None)
+    print(f"LOCK_HOLDER_DENY:{type(error).__name__}:errno={errno}:{error}", file=sys.stderr, flush=True)
+    raise
 finally:
-    connection.close(); server.close()
+    server.close()
+    os.fchdir(cwd_fd)
+    os.close(cwd_fd)
+    os.close(tx_fd)
 PY
   holder=$!
+  /usr/bin/chmod 600 "$diagnostic" || return 1
   deadline=$(( $(/usr/bin/date +%s) + 5 ))
   while [ ! -S "$transfer" ] && (( $(/usr/bin/date +%s) < deadline )); do /usr/bin/sleep 0.05; done
-  test -S "$transfer" || return 1
-  /usr/bin/kill -0 "$holder" || return 1
+  if [ ! -S "$transfer" ] || ! /usr/bin/kill -0 "$holder" 2>/dev/null; then
+    wait "$holder" 2>/dev/null || true
+    /usr/bin/sync -f "$diagnostic" || true
+    /usr/bin/sync -f "$TX" || true
+    return 1
+  fi
+  test "$((10#$(/usr/bin/stat -Lc '%a' "$transfer")))" -eq 600 || return 1
+  test "$((10#$(/usr/bin/stat -Lc '%u' "$transfer")))" -eq "$EUID" || return 1
+  test "$((10#$(/usr/bin/stat -Lc '%g' "$transfer")))" -eq "$(/usr/bin/id -g)" || return 1
   fd_target=$(/usr/bin/readlink "/proc/$holder/fd/9") || return 1
   test "$fd_target" = "$LOCK" || return 1
   holder_ticks=$(start_ticks "$holder") || return 1
@@ -469,8 +618,9 @@ PY
   LOCK_KEEPER_TICKS=$holder_ticks
   json_write "$TX/lock-holder.private.json" --argjson pid "$holder" --arg startTicks "$holder_ticks" \
     --arg lock "$LOCK" --arg control "$control" --arg transfer "$transfer" --arg state "$state" \
-    --arg binding "$RE7_FRONTEND_LOCK_BINDING_SHA256" \
-    '{schemaVersion:2,pid:$pid,startTicks:$startTicks,lockPath:$lock,controlPath:$control,transferPath:$transfer,state:$state,lockBindingSha256:$binding,deadline:null,releaseProtocol:"authenticated FIFO token plus SCM_RIGHTS fd 9 transfer"}' || return 1
+    --arg binding "$RE7_FRONTEND_LOCK_BINDING_SHA256" --arg diagnostic "$diagnostic" \
+    '{schemaVersion:2,pid:$pid,startTicks:$startTicks,lockPath:$lock,controlPath:$control,transferPath:$transfer,diagnosticPath:$diagnostic,state:$state,lockBindingSha256:$binding,deadline:null,releaseProtocol:"authenticated FIFO token plus SCM_RIGHTS fd 9 transfer"}' || return 1
+  /usr/bin/sync -f "$diagnostic" || return 1
 }
 
 lock_keeper_holds() {
@@ -894,6 +1044,127 @@ on_finalize_error() {
   exit "$rc"
 }
 
+close_rolled_back_lock() {
+  local state_sha=${RE7_ROLLED_BACK_STATE_SHA256:?RE7_ROLLED_BACK_STATE_SHA256 is required}
+  test -d "$TX"; test ! -L "$TX"
+  test -f "$TX/window-state.private.json"; test ! -L "$TX/window-state.private.json"
+  test "$((10#$(/usr/bin/stat -Lc '%a' "$TX/window-state.private.json")))" -eq 600
+  test "$(/usr/bin/sha256sum "$TX/window-state.private.json" | /usr/bin/awk '{print $1}')" = "$state_sha"
+  /usr/bin/jq -e \
+    '.state=="ROLLED_BACK" and .restored==true and .saveCount==0 and .automaticRetry==false and
+     (.failurePredicate|type)=="string" and (.failurePredicate|length)>0' \
+    "$TX/window-state.private.json" >/dev/null
+  test ! -e "$TX/lock-holder.private.json"; test ! -L "$TX/lock-holder.private.json"
+  test ! -e "$TX/pm2-save-intent.private.json"; test ! -L "$TX/pm2-save-intent.private.json"
+  test ! -e "$TX/pm2-save-execution.private.json"; test ! -L "$TX/pm2-save-execution.private.json"
+  test ! -e "$FINAL/DEPLOYED"; test ! -L "$FINAL/DEPLOYED"
+  test "$(/usr/bin/readlink -f "$CURRENT/frontend")" = "$RETURN/frontend-runtime"
+  test "$(/usr/bin/readlink /proc/$$/fd/9)" = "$LOCK"
+  /usr/bin/python3 - "$TX" "$LOCK" "$state_sha" "$RE7_FRONTEND_LOCK_BINDING_SHA256" 9>&9 <<'PY'
+import hashlib, json, os, pathlib, stat, sys
+
+tx = pathlib.Path(sys.argv[1])
+lock = pathlib.Path(sys.argv[2])
+state_sha, binding_sha = sys.argv[3:]
+attempt = tx / "rolled-back-lock-release-attempt.private.json"
+receipt = tx / "rolled-back-lock-release-receipt.private.json"
+for destination in (attempt, receipt):
+    if destination.exists() or destination.is_symlink():
+        raise SystemExit("ROLLED_BACK_LOCK_RELEASE_ALREADY_CONSUMED")
+
+def read_regular(path: pathlib.Path, mode: int) -> bytes:
+    before = path.lstat()
+    if stat.S_ISLNK(before.st_mode) or not stat.S_ISREG(before.st_mode):
+        raise SystemExit("ROLLED_BACK_INPUT_NOT_REGULAR")
+    if stat.S_IMODE(before.st_mode) != mode:
+        raise SystemExit("ROLLED_BACK_INPUT_MODE")
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        opened = os.fstat(fd)
+        if (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):
+            raise SystemExit("ROLLED_BACK_INPUT_CHANGED")
+        chunks = []
+        while chunk := os.read(fd, 1024 * 1024):
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+def exclusive(path: pathlib.Path, value: dict) -> None:
+    raw = (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                 getattr(os, "O_NOFOLLOW", 0), 0o600)
+    try:
+        if os.write(fd, raw) != len(raw):
+            raise SystemExit("ROLLED_BACK_RECEIPT_SHORT_WRITE")
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+state_raw = read_regular(tx / "window-state.private.json", 0o600)
+if hashlib.sha256(state_raw).hexdigest() != state_sha:
+    raise SystemExit("ROLLED_BACK_STATE_SHA256")
+state = json.loads(state_raw)
+if (state.get("state"), state.get("restored"), state.get("saveCount"),
+        state.get("automaticRetry")) != ("ROLLED_BACK", True, 0, False):
+    raise SystemExit("ROLLED_BACK_STATE")
+tx_before = tx.lstat()
+if (stat.S_ISLNK(tx_before.st_mode) or not stat.S_ISDIR(tx_before.st_mode) or
+        (tx_before.st_uid, tx_before.st_gid, stat.S_IMODE(tx_before.st_mode)) !=
+        (os.geteuid(), os.getegid(), 0o700)):
+    raise SystemExit("ROLLED_BACK_TRANSACTION_ROOT")
+tx_fd = os.open(tx, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))
+try:
+    tx_opened = os.fstat(tx_fd)
+    if (tx_opened.st_dev, tx_opened.st_ino) != (tx_before.st_dev, tx_before.st_ino):
+        raise SystemExit("ROLLED_BACK_TRANSACTION_ROOT_CHANGED")
+    lock_before = lock.lstat()
+    opened = os.fstat(9)
+    if (stat.S_ISLNK(lock_before.st_mode) or not stat.S_ISREG(opened.st_mode) or
+            (opened.st_dev, opened.st_ino) != (lock_before.st_dev, lock_before.st_ino) or
+            (opened.st_uid, opened.st_gid, stat.S_IMODE(opened.st_mode), opened.st_nlink) !=
+            (os.geteuid(), os.getegid(), 0o600, 1)):
+        raise SystemExit("ROLLED_BACK_LOCK_IDENTITY")
+    expected = b"CONVERTA_FRONTEND_ONLY_V1:" + binding_sha.encode() + b"\n"
+    if os.pread(9, len(expected) + 1, 0) != expected:
+        raise SystemExit("ROLLED_BACK_LOCK_BINDING")
+    base = {
+        "automaticRetry": False,
+        "lockBindingSha256": binding_sha,
+        "lockDevice": opened.st_dev,
+        "lockInode": opened.st_ino,
+        "lockPath": str(lock),
+        "schemaVersion": 1,
+        "transactionRoot": str(tx),
+        "windowStateSha256": state_sha,
+    }
+    exclusive(attempt, {**base, "state": "ROLLED_BACK_LOCK_RELEASE_ATTEMPT"})
+    os.fsync(tx_fd)
+    current = lock.lstat()
+    if (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino):
+        raise SystemExit("ROLLED_BACK_LOCK_CHANGED_BEFORE_RELEASE")
+    lock.unlink()
+    lock_parent = os.open(lock.parent, os.O_RDONLY | os.O_DIRECTORY |
+                          getattr(os, "O_NOFOLLOW", 0))
+    try:
+        os.fsync(lock_parent)
+    finally:
+        os.close(lock_parent)
+    if lock.exists() or lock.is_symlink():
+        raise SystemExit("ROLLED_BACK_LOCK_STILL_PRESENT")
+    exclusive(receipt, {**base, "state": "ROLLED_BACK_LOCK_RELEASED"})
+    os.fsync(tx_fd)
+finally:
+    os.close(tx_fd)
+PY
+  printf 'ROLLED_BACK_LOCK_RELEASED\nRECEIPT=%s\n' "$TX/rolled-back-lock-release-receipt.private.json"
+}
+
+if [ "$ACTION" = close-rolled-back-lock ]; then
+  close_rolled_back_lock
+  exit 0
+fi
+
 if [ "$ACTION" = finalize ]; then
   EXPECTED_BUILD_ID=$(/usr/bin/tr -d '\n' <"$FINAL/frontend-runtime/.next/BUILD_ID")
   guard_generation=$(/usr/bin/jq -er '.generation|select(type=="number" and floor==.)' "$GUARD")
@@ -1024,16 +1295,26 @@ safe_health "$API_PUBLIC_HEALTH" "$TX/pre-api-public-health.private.json"
 /usr/bin/sha256sum "$DUMP" >"$TX/dump-before.sha256.private.txt"
 for evidence in "$TX/pre-activation-jlist.private.json" "$TX/rollback.dump.pm2" "$TX/dump-before.sha256.private.txt"; do /usr/bin/sync -f "$evidence"; done
 
+CURRENT_STEP=preflight_lock_handoff_endpoint
+if [ "$ACTION" = preflight ]; then
+  validate_handoff_endpoint
+else
+  test -f "$TX/lock-handoff-endpoint-preflight.private.json"
+  test ! -L "$TX/lock-handoff-endpoint-preflight.private.json"
+  test "$((10#$(/usr/bin/stat -Lc '%a' "$TX/lock-handoff-endpoint-preflight.private.json")))" -eq 600
+fi
+lock_handoff_endpoint_sha=$(/usr/bin/sha256sum "$TX/lock-handoff-endpoint-preflight.private.json" | /usr/bin/awk '{print $1}')
+
 CURRENT_STEP=preflight_authority
 if [ "$ACTION" = preflight ]; then
   json_write "$TX/preflight-authority.private.json" \
   --arg target "$TARGET" --arg release "$RELEASE" --arg returnRelease "$RETURN_RELEASE" \
   --arg packageSha256 "$EXPECTED_PACKAGE" --arg generationContractSha256 "$GENERATION_CONTRACT_SHA256" \
   --arg retirementIntentSha256 "$RETIREMENT_INTENT_SHA256" --arg operationalStateSha256 "$RETIREMENT_OPERATIONAL_STATE_SHA256" \
-  --arg guardSha256 "$guard_sha" --arg dumpSha256 "$dump_sha" \
+  --arg guardSha256 "$guard_sha" --arg dumpSha256 "$dump_sha" --arg lockHandoffEndpointSha256 "$lock_handoff_endpoint_sha" \
   --argjson apiPid "$api_pid" --arg apiStartTicks "$api_ticks" --argjson apiRestartCount "$api_restarts" \
   --argjson workerPid "$worker_pid" --arg workerStartTicks "$worker_ticks" --argjson workerRestartCount "$worker_restarts" \
-    '{schemaVersion:1,kind:"CONVERTA_FRONTEND_ONLY_PREFLIGHT_AUTHORITY_V1",promotionComponents:["frontend"],packageComponents:["api","frontend"],target:$target,release:$release,returnRelease:$returnRelease,packageSha256:$packageSha256,generationContractSha256:$generationContractSha256,retirementIntentSha256:$retirementIntentSha256,operationalStateSha256:$operationalStateSha256,guardSha256:$guardSha256,dumpSha256:$dumpSha256,preservedProcesses:{api:{pid:$apiPid,startTicks:$apiStartTicks,restartCount:$apiRestartCount},worker:{pid:$workerPid,startTicks:$workerStartTicks,restartCount:$workerRestartCount}}}'
+    '{schemaVersion:2,kind:"CONVERTA_FRONTEND_ONLY_PREFLIGHT_AUTHORITY_V2",promotionComponents:["frontend"],packageComponents:["api","frontend"],target:$target,release:$release,returnRelease:$returnRelease,packageSha256:$packageSha256,generationContractSha256:$generationContractSha256,retirementIntentSha256:$retirementIntentSha256,operationalStateSha256:$operationalStateSha256,guardSha256:$guardSha256,dumpSha256:$dumpSha256,lockHandoffEndpointSha256:$lockHandoffEndpointSha256,preservedProcesses:{api:{pid:$apiPid,startTicks:$apiStartTicks,restartCount:$apiRestartCount},worker:{pid:$workerPid,startTicks:$workerStartTicks,restartCount:$workerRestartCount}}}'
   PREFLIGHT_AUTHORITY_SHA256=$(/usr/bin/sha256sum "$TX/preflight-authority.private.json" | /usr/bin/awk '{print $1}')
   /usr/bin/sync -f "$TX"
   trap - ERR
@@ -1044,15 +1325,16 @@ fi
   --arg target "$TARGET" --arg release "$RELEASE" --arg returnRelease "$RETURN_RELEASE" \
   --arg packageSha256 "$EXPECTED_PACKAGE" --arg generationContractSha256 "$GENERATION_CONTRACT_SHA256" \
   --arg retirementIntentSha256 "$RETIREMENT_INTENT_SHA256" --arg operationalStateSha256 "$RETIREMENT_OPERATIONAL_STATE_SHA256" \
-  --arg guardSha256 "$guard_sha" --arg dumpSha256 "$dump_sha" \
+  --arg guardSha256 "$guard_sha" --arg dumpSha256 "$dump_sha" --arg lockHandoffEndpointSha256 "$lock_handoff_endpoint_sha" \
   --argjson apiPid "$api_pid" --arg apiStartTicks "$api_ticks" --argjson apiRestartCount "$api_restarts" \
   --argjson workerPid "$worker_pid" --arg workerStartTicks "$worker_ticks" --argjson workerRestartCount "$worker_restarts" \
-  '.schemaVersion==1 and .kind=="CONVERTA_FRONTEND_ONLY_PREFLIGHT_AUTHORITY_V1" and
+  '.schemaVersion==2 and .kind=="CONVERTA_FRONTEND_ONLY_PREFLIGHT_AUTHORITY_V2" and
    .promotionComponents==["frontend"] and .packageComponents==["api","frontend"] and
    .target==$target and .release==$release and .returnRelease==$returnRelease and
    .packageSha256==$packageSha256 and .generationContractSha256==$generationContractSha256 and
    .retirementIntentSha256==$retirementIntentSha256 and .operationalStateSha256==$operationalStateSha256 and
    .guardSha256==$guardSha256 and .dumpSha256==$dumpSha256 and
+   .lockHandoffEndpointSha256==$lockHandoffEndpointSha256 and
    .preservedProcesses.api=={pid:$apiPid,startTicks:$apiStartTicks,restartCount:$apiRestartCount} and
    .preservedProcesses.worker=={pid:$workerPid,startTicks:$workerStartTicks,restartCount:$workerRestartCount}' \
   "$TX/preflight-authority.private.json" >/dev/null

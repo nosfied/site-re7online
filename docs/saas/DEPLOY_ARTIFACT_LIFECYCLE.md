@@ -1953,6 +1953,16 @@ acceptance, finalize, retirement e toda a cadeia até closure, e negar reuso da
 transação ou da fotografia terminal, ausência de autorização, ampliação de fontes
 e drift dos artefatos instalados.
 
+No perfil frontend-only, a transação `ROLLED_BACK` e seu `window-state` permanecem
+byte-exatos. Um lock comum livre ainda vinculado a ela não é autoridade da tentativa
+seguinte: a disposição exige `close-rolled-back-lock`, SHA literal do estado,
+identidade/binding/inode sob `flock`, attempt e receipt exclusivos. A ação não
+reabre activation, não salva PM2 e não retira release; libera apenas o nome canônico
+depois de comprovar restauração e ausência de holder/save/marker. A transação
+sucessora usa root novo e preflight novo, recapturando as observações alteradas pelo
+restart/rollback. Endpoints do holder são basenames confinados ao transaction root
+autenticado; os paths absolutos continuam evidência, não endereço `AF_UNIX`.
+
 No primeiro cutover, a matriz separa quatro autoridades temporais: (A) o grafo
 histórico vigente, no qual CB/ED74 estão selecionados e 41D é o rollback imediato
 da última ativação concluída; (B) o plano futuro, no qual CB é predecessora, A+B

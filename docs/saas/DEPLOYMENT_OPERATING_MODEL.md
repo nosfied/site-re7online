@@ -151,7 +151,12 @@ com `O_CREAT|O_EXCL|O_NOFOLLOW`, autentica arquivo regular `deploy:deploy 0600`,
 `nlink=1`, persiste sob o mesmo `flock` o binding
 `CONVERTA_FRONTEND_ONLY_V1:<sha256>` e sincroniza arquivo e diretório. Reentradas
 autenticam esse conteúdo; binding fixed-current, desconhecido ou divergente nega
-mesmo sem holder. Quando uma transferência encerra o holder anterior, a entrada permitida é somente
+mesmo sem holder. Antes da seleção, o preflight autentica o transaction root e
+exercita um bind `AF_UNIX` efêmero pelo basename relativo, sob descritor de
+diretório; o relatório sela o endereço relativo e os paths absolutos de custódia.
+Holder e wrapper repetem a autenticação física do diretório, usam bind/connect
+relativos com restauração do cwd do consumidor e preservam diagnóstico privado de
+exceção/errno. Quando uma transferência encerra o holder anterior, a entrada permitida é somente
 o wrapper versionado do modo: `scripts/frontend-finalization-continuation.py` no
 frontend-only ou `scripts/fixed-current-finalization-continuation.py` no
 fixed-current. No frontend-only, o holder autentica PID/start ticks, inode, FD 9,
@@ -165,6 +170,15 @@ o nome canônico ainda sob o mesmo `flock` e sincroniza o diretório. Um lock te
 legado somente pode ser liberado pelo mesmo wrapper, com journal e SHA externos
 vinculados; remoção manual é proibida. stdout/stderr/exit são criados diretamente com
 exclusividade. Wrappers inline ou improvisados são proibidos.
+
+Rollback frontend-only comprovado continua terminal e não é reaberto. Se seu lock
+permanecer livre, mas nominalmente vinculado àquela transação, a ação versionada
+`close-rolled-back-lock` reabre o SHA literal do estado, autentica restauração,
+`saveCount=0`, ausência de holder/save/marker, seleção retornada, inode e binding sob
+o mesmo `flock`, publica attempt durável, remove o nome canônico e publica receipt.
+Somente depois uma transação independente pode criar novo lock e recapturar PID,
+restart count, dump, guarda e demais observações temporais; truncar, substituir ou
+reaproveitar manualmente o inode terminal permanece proibido.
 
 O driver fixed-current aceita somente os escopos ordenados `api`, `api,frontend`,
 `worker`, `api,worker` e `api,frontend,worker`. Os formatos do pacote não mudam: ele permanece

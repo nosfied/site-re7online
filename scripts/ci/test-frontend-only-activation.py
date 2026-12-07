@@ -94,7 +94,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class ExecutorFixture:
-    def __init__(self, behavior="pass", fail_path=None, guard_open=True):
+    def __init__(self, behavior="pass", fail_path=None, guard_open=True,
+                 long_transaction_root=False):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.server = socketserver.TCPServer(("127.0.0.1", 0), Handler)
@@ -243,8 +244,21 @@ raise SystemExit(2 if os.environ.get('FAKE_RETIREMENT')=='fail' else 0)
             needle = '/usr/bin/sync -f "$stdout_file" || {'
             if needle not in script: raise AssertionError(needle)
             script = script.replace(needle, 'false || {', 1)
+        if behavior == "holder-bind-failure":
+            needle = "server.bind(transfer_path.name)"
+            if needle not in script: raise AssertionError(needle)
+            script = script.replace(
+                needle,
+                "raise OSError(36, 'synthetic AF_UNIX name too long')",
+                1,
+            )
         self.script = self.root / "executor.sh"; self.script.write_text(script); self.script.chmod(0o700)
         self.tx = self.root / "transaction"
+        if long_transaction_root:
+            padding = "x" * max(1, 130 - len(str(self.tx)))
+            self.tx = self.root / padding / "transaction"
+            if len(str(self.tx)) < 130:
+                raise AssertionError("long transaction root fixture is shorter than production")
         self.env = os.environ.copy(); self.env.update({
             "RE7_TRANSACTION_ROOT":str(self.tx), "RE7_CONTROL_ROOT":str(self.control), "RE7_PACKAGE":str(self.package),
             "RE7_RELEASE_ROOT":str(self.release), "RE7_RETURN_ROOT":str(self.rollback), "RE7_DEPLOYMENT_LOCK":str(self.lock),
@@ -307,6 +321,18 @@ raise SystemExit(2 if os.environ.get('FAKE_RETIREMENT')=='fail' else 0)
         return subprocess.run([sys.executable,"-B",str(ROOT/"scripts/frontend-finalization-continuation.py"),
                                "--request",str(request_path),"--request-sha256",digest(request_path)],
                               env=environment,text=True,capture_output=True,timeout=20)
+
+    def close_rolled_back_lock(self):
+        state = self.tx / "window-state.private.json"
+        environment = {**self.env, "RE7_ROLLED_BACK_STATE_SHA256": digest(state)}
+        before = state.read_bytes()
+        result = subprocess.run(
+            [str(self.script), "close-rolled-back-lock"], env=environment,
+            text=True, capture_output=True, timeout=12,
+        )
+        if state.read_bytes() != before:
+            raise AssertionError("terminal rollback state was rewritten")
+        return result
 
     def use_real_zero_action_retirement(self):
         """Bind finalize to the canonical retirement consumer with no commands."""
@@ -637,9 +663,16 @@ class FrontendExecutorTest(unittest.TestCase):
                 state=json.loads((f.tx/"window-state.private.json").read_text());self.assertEqual(state["saveCount"],0)
                 self.assertTrue(state["api"]["preserved"] and state["worker"]["preserved"] and state["guard"]["preserved"])
                 preflight=json.loads((f.tx/"preflight-authority.private.json").read_text())
+                self.assertEqual(preflight["schemaVersion"],2)
+                self.assertEqual(preflight["kind"],"CONVERTA_FRONTEND_ONLY_PREFLIGHT_AUTHORITY_V2")
                 self.assertEqual(preflight["promotionComponents"],["frontend"])
                 self.assertEqual(preflight["packageComponents"],["api","frontend"])
                 self.assertEqual(preflight["returnRelease"],f.rollback.name)
+                endpoint=json.loads((f.tx/"lock-handoff-endpoint-preflight.private.json").read_text())
+                self.assertEqual(endpoint["result"],"PASS")
+                self.assertEqual(endpoint["addressMode"],"AUTHENTICATED_TRANSACTION_ROOT_RELATIVE")
+                self.assertEqual(endpoint["transferBasenameBytes"],26)
+                self.assertFalse((f.tx/".lock-transfer.preflight.sock").exists())
                 for suffix in ("report.private.json","stdout.private.txt","stderr.private.txt"): self.assertTrue((f.tx/f"candidate-readiness.{suffix}").is_file())
             finally:f.close()
 
@@ -769,14 +802,18 @@ class FrontendExecutorTest(unittest.TestCase):
         finally:f.close()
 
     def test_composed_real_zero_action_retirement_uses_transferred_lock_and_closes(self):
-        f=ExecutorFixture()
+        f=ExecutorFixture(long_transaction_root=True)
         try:
+            self.assertGreaterEqual(len(str(f.tx)),130)
+            self.assertGreater(len(str(f.tx/"lock-transfer.private.sock")),107)
             authority=f.use_real_zero_action_retirement()
             launched=f.run()
             self.assertEqual(launched.returncode,0,(launched.stdout,launched.stderr))
             holder=json.loads((f.tx/"lock-holder.private.json").read_text())
             self.assertEqual(holder["schemaVersion"],2)
+            self.assertEqual(holder["transferPath"],str(f.tx/"lock-transfer.private.sock"))
             self.assertTrue(Path(holder["transferPath"]).is_socket())
+            self.assertEqual(len(list(f.tx.glob("lock-holder-diagnostic.*.private.txt"))), 1)
             closed=f.finalize()
             self.assertEqual(closed.returncode,0,(closed.stdout,closed.stderr))
             terminal=json.loads((f.tx/"window-state.private.json").read_text())
@@ -797,6 +834,71 @@ class FrontendExecutorTest(unittest.TestCase):
             self.assertEqual(len(transfers),1)
             self.assertEqual(json.loads(transfers[0].read_text())["state"],
                              "LOCK_TRANSFER_COMMITTED")
+        finally:f.close()
+
+    def test_holder_bind_failure_preserves_private_errno_diagnostic_and_rolls_back(self):
+        f,r=self.run_case("holder-bind-failure")
+        try:
+            self.assertNotEqual(r.returncode,0)
+            state=json.loads((f.tx/"window-state.private.json").read_text())
+            self.assertEqual(state["state"],"ROLLED_BACK")
+            self.assertTrue(state["restored"])
+            diagnostics=list(f.tx.glob("lock-holder-diagnostic.*.private.txt"))
+            self.assertEqual(len(diagnostics),1)
+            diagnostic=diagnostics[0]
+            self.assertEqual(diagnostic.stat().st_mode & 0o777,0o600)
+            self.assertIn("LOCK_HOLDER_DENY:OSError:errno=36",diagnostic.read_text())
+            self.assertFalse((f.tx/"lock-transfer.private.sock").exists())
+        finally:f.close()
+
+    def test_wrapper_denies_holder_endpoint_outside_authenticated_transaction(self):
+        f,r=self.run_case()
+        original=None
+        try:
+            self.assertEqual(r.returncode,0,(r.stdout,r.stderr))
+            holder_path=f.tx/"lock-holder.private.json"
+            original=holder_path.read_bytes()
+            holder=json.loads(original)
+            holder["transferPath"]=str(f.root/"outside.sock")
+            holder_path.write_text(json.dumps(holder,sort_keys=True,separators=(",",":"))+"\n")
+            holder_path.chmod(0o600)
+            denied=f.finalize()
+            self.assertNotEqual(denied.returncode,0)
+            self.assertIn("holder_endpoint_path",denied.stderr)
+            self.assertEqual(f.save_counter.read_text(),"0")
+            self.assertTrue(f.lock.exists())
+        finally:
+            if original is not None and (f.tx/"lock-holder.private.json").exists():
+                (f.tx/"lock-holder.private.json").write_bytes(original)
+                (f.tx/"lock-holder.private.json").chmod(0o600)
+            f.close()
+
+    def test_terminal_rollback_lock_closure_preserves_state_and_allows_independent_transaction(self):
+        f,r=self.run_case("holder-bind-failure")
+        try:
+            self.assertNotEqual(r.returncode,0)
+            old_tx=f.tx
+            old_state=(old_tx/"window-state.private.json").read_bytes()
+            old_binding=f.lock.read_bytes()
+            closed=f.close_rolled_back_lock()
+            self.assertEqual(closed.returncode,0,(closed.stdout,closed.stderr))
+            self.assertIn("ROLLED_BACK_LOCK_RELEASED",closed.stdout)
+            self.assertFalse(f.lock.exists())
+            self.assertEqual((old_tx/"window-state.private.json").read_bytes(),old_state)
+            attempt=json.loads((old_tx/"rolled-back-lock-release-attempt.private.json").read_text())
+            receipt=json.loads((old_tx/"rolled-back-lock-release-receipt.private.json").read_text())
+            self.assertEqual(attempt["state"],"ROLLED_BACK_LOCK_RELEASE_ATTEMPT")
+            self.assertEqual(receipt["state"],"ROLLED_BACK_LOCK_RELEASED")
+            self.assertEqual(attempt["lockInode"],receipt["lockInode"])
+            f.tx=f.root/"independent-successor-transaction"
+            f.env["RE7_TRANSACTION_ROOT"]=str(f.tx)
+            successor=subprocess.run(
+                [str(f.script),"preflight"],env=f.env,text=True,
+                capture_output=True,timeout=12)
+            self.assertEqual(successor.returncode,0,(successor.stdout,successor.stderr))
+            self.assertIn("PREFLIGHT_PASS",successor.stdout)
+            self.assertNotEqual(f.lock.read_bytes(),old_binding)
+            self.assertEqual((old_tx/"window-state.private.json").read_bytes(),old_state)
         finally:f.close()
 
     def test_finalize_preserves_api_and_updates_frontend_immediate_rollback(self):
@@ -923,7 +1025,7 @@ class FrontendExecutorTest(unittest.TestCase):
             f.env["RE7_TEST_FAIL_AFTER_RETENTION"]="1"
             first=f.finalize()
             self.assertNotEqual(first.returncode,0)
-            self.assertEqual(f.save_counter.read_text(),"1")
+            self.assertEqual(f.save_counter.read_text(),"1",(first.stdout,first.stderr))
             self.assertEqual(f.retirement_counter.read_text(),"1")
             f.env.pop("RE7_TEST_FAIL_AFTER_RETENTION")
             second=f.finalize()
