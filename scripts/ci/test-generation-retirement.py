@@ -1191,6 +1191,21 @@ class LegacyPrecontractFiveFixture:
 
 
 class GenerationRetirementTest(unittest.TestCase):
+    def test_frontend_binding_requires_inherited_held_fd(self):
+        with tempfile.TemporaryDirectory() as raw:
+            lock = Path(raw) / "deploy.lock"
+            lock.write_bytes(MODULE.FRONTEND_ONLY_LOCK_PREFIX + b"a" * 64 + b"\n")
+            lock.chmod(0o600)
+            with self.assertRaisesRegex(MODULE.Denied, "lock_bound_frontend_only"):
+                MODULE.acquire_existing_lock(lock)
+            holder = os.open(lock, os.O_RDWR | os.O_NOFOLLOW)
+            fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                inherited = MODULE.acquire_or_authenticate_lock(lock, holder)
+                os.close(inherited)
+            finally:
+                os.close(holder)
+
     def test_external_live_payload_readback_is_scoped_to_frontend_only_profile(self):
         frontend_profile = MODULE.EXTERNAL_FRONTEND_ONLY_COMPONENTS
         fixed_current_v2 = ("api", "frontend", "worker")

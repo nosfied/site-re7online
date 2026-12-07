@@ -9,6 +9,7 @@ invokes activate/readiness/restart paths.
 from __future__ import annotations
 
 import argparse
+import array
 import fcntl
 import grp
 import hashlib
@@ -17,14 +18,20 @@ import json
 import os
 from pathlib import Path
 import pwd
+import socket
 import stat
 import subprocess
 import sys
+import time
 from typing import Any
 
 
 class Denied(RuntimeError):
     pass
+
+
+FRONTEND_LOCK_PREFIX = b"CONVERTA_FRONTEND_ONLY_V1:"
+FIXED_CURRENT_LOCK_PREFIX = b"CONVERTA_FIXED_CURRENT_V1:"
 
 
 def sha256(raw: bytes) -> str:
@@ -96,7 +103,18 @@ def _deploy_ids() -> tuple[int, int]:
     return pwd.getpwnam("deploy").pw_uid, grp.getgrnam("deploy").gr_gid
 
 
-def acquire_lock(path: Path, expected_ids: tuple[int, int] | None = None) -> int:
+def lock_binding(request: dict[str, Any]) -> tuple[str, bytes]:
+    payload = json.dumps({
+        "release": request["release"], "schemaVersion": 1,
+        "target": request["target"],
+        "transactionRoot": request["transactionRoot"],
+    }, sort_keys=True, separators=(",", ":")).encode()
+    digest = sha256(payload)
+    return digest, FRONTEND_LOCK_PREFIX + digest.encode() + b"\n"
+
+
+def acquire_lock(path: Path, expected_binding: bytes,
+                 expected_ids: tuple[int, int] | None = None) -> int:
     expected_uid, expected_gid = expected_ids or _deploy_ids()
     before = path.lstat()
     if stat.S_ISLNK(before.st_mode) or not stat.S_ISREG(before.st_mode):
@@ -114,6 +132,13 @@ def acquire_lock(path: Path, expected_ids: tuple[int, int] | None = None) -> int
     except BlockingIOError as error:
         os.close(fd)
         raise Denied("lock_busy") from error
+    observed = os.pread(fd, max(len(expected_binding), len(FIXED_CURRENT_LOCK_PREFIX)) + 1, 0)
+    if observed.startswith(FIXED_CURRENT_LOCK_PREFIX):
+        os.close(fd)
+        raise Denied("lock_bound_fixed_current")
+    if observed != expected_binding:
+        os.close(fd)
+        raise Denied("lock_binding_unknown_or_divergent")
     if fd != 9:
         os.dup2(fd, 9, inheritable=True)
         os.close(fd)
@@ -121,6 +146,138 @@ def acquire_lock(path: Path, expected_ids: tuple[int, int] | None = None) -> int
     else:
         os.set_inheritable(fd, True)
     return fd
+
+
+def _process_start_ticks(pid: int) -> str:
+    raw = Path(f"/proc/{pid}/stat").read_text()
+    return raw.rsplit(") ", 1)[1].split()[19]
+
+
+def _process_is_running(pid: int) -> bool:
+    try:
+        raw = Path(f"/proc/{pid}/stat").read_text()
+    except FileNotFoundError:
+        return False
+    return raw.rsplit(") ", 1)[1].split()[0] != "Z"
+
+
+def _normalize_fd9(fd: int) -> int:
+    if fd != 9:
+        os.dup2(fd, 9, inheritable=True)
+        os.close(fd)
+        return 9
+    os.set_inheritable(fd, True)
+    return fd
+
+
+def acquire_from_holder(request: dict[str, Any], expected_binding_sha: str,
+                        expected_binding: bytes) -> int | None:
+    tx = Path(request["transactionRoot"])
+    holder_path = tx / "lock-holder.private.json"
+    if not holder_path.exists() and not holder_path.is_symlink():
+        return None
+    holder = json.loads(read_regular(holder_path, 0o600))
+    required = {"schemaVersion", "pid", "startTicks", "lockPath", "controlPath",
+                "transferPath", "state", "lockBindingSha256", "deadline",
+                "releaseProtocol"}
+    if (set(holder) != required or holder.get("schemaVersion") != 2 or
+            holder.get("lockPath") != request["lockPath"] or
+            holder.get("lockBindingSha256") != expected_binding_sha or
+            holder.get("state") not in {"AWAITING_ACCEPTANCE", "FINALIZATION_INCOMPLETE"}):
+        raise Denied("holder_evidence")
+    pid = int(holder["pid"])
+    try:
+        if (_process_start_ticks(pid) != str(holder["startTicks"]) or
+                os.readlink(f"/proc/{pid}/fd/9") != request["lockPath"]):
+            raise Denied("holder_identity")
+    except FileNotFoundError:
+        return None
+    control = Path(holder["controlPath"])
+    transfer = Path(holder["transferPath"])
+    token_path = tx / "lock-control-token.private.txt"
+    control_info = control.lstat(); transfer_info = transfer.lstat()
+    if (not stat.S_ISFIFO(control_info.st_mode) or
+            stat.S_IMODE(control_info.st_mode) != 0o600 or
+            not stat.S_ISSOCK(transfer_info.st_mode) or
+            stat.S_IMODE(transfer_info.st_mode) != 0o600):
+        raise Denied("holder_control_identity")
+    token = read_regular(token_path, 0o600)
+    receipt = tx / f"lock-transfer.{pid}.private.json"
+    if receipt.exists() or receipt.is_symlink():
+        raise Denied("holder_transfer_already_recorded")
+    connection = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    connection.settimeout(5)
+    transferred = -1
+    try:
+        connection.connect(str(transfer))
+        deadline = time.monotonic() + 5
+        while True:
+            try:
+                control_fd = os.open(control, os.O_WRONLY | os.O_NONBLOCK |
+                                     getattr(os, "O_NOFOLLOW", 0))
+                break
+            except OSError as error:
+                if error.errno != 6 or time.monotonic() >= deadline or not _process_is_running(pid):
+                    raise
+                time.sleep(.01)
+        try:
+            if os.write(control_fd, token) != len(token):
+                raise Denied("holder_token_short_write")
+        finally:
+            os.close(control_fd)
+        message, ancillary, _, _ = connection.recvmsg(
+            64, socket.CMSG_SPACE(array.array("i").itemsize))
+        received: list[int] = []
+        for level, kind, data in ancillary:
+            if level == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS:
+                rights = array.array("i")
+                rights.frombytes(data[:len(data) - (len(data) % rights.itemsize)])
+                received.extend(rights.tolist())
+        if message != b"LOCK_FD\n" or len(received) != 1:
+            for candidate in received:
+                os.close(candidate)
+            raise Denied("holder_fd_transfer")
+        transferred = _normalize_fd9(received[0])
+        opened = os.fstat(transferred); current = Path(request["lockPath"]).lstat()
+        if ((opened.st_dev, opened.st_ino) != (current.st_dev, current.st_ino) or
+                os.pread(transferred, len(expected_binding) + 1, 0) != expected_binding):
+            raise Denied("holder_transferred_lock_identity")
+        validate_external_protocol(Path(request["lockPath"]), transferred,
+                                   {"RE7_DEPLOYMENT_LOCK_HELD": "1"})
+        exclusive_bytes(receipt, (json.dumps({
+            "schemaVersion": 1, "state": "LOCK_TRANSFER_COMMITTED",
+            "holderPid": pid, "holderStartTicks": str(holder["startTicks"]),
+            "lockPath": request["lockPath"], "lockDevice": opened.st_dev,
+            "lockInode": opened.st_ino, "lockBindingSha256": expected_binding_sha,
+            "wrapperPid": os.getpid(), "wrapperStartTicks": _process_start_ticks(os.getpid()),
+        }, sort_keys=True, separators=(",", ":")) + "\n").encode())
+        directory = os.open(tx, os.O_RDONLY | os.O_DIRECTORY)
+        try: os.fsync(directory)
+        finally: os.close(directory)
+        connection.sendall(b"TRANSFER_COMMITTED\n")
+    except Exception:
+        if transferred >= 0:
+            os.close(transferred)
+        raise
+    finally:
+        connection.close()
+    deadline = time.monotonic() + 5
+    while _process_is_running(pid) and time.monotonic() < deadline:
+        time.sleep(.05)
+    if _process_is_running(pid):
+        os.close(transferred)
+        raise Denied("holder_exit_timeout")
+    if ((control.lstat().st_dev, control.lstat().st_ino) !=
+            (control_info.st_dev, control_info.st_ino) or
+            (transfer.lstat().st_dev, transfer.lstat().st_ino) !=
+            (transfer_info.st_dev, transfer_info.st_ino)):
+        os.close(transferred)
+        raise Denied("holder_control_changed")
+    control.unlink(); transfer.unlink()
+    directory = os.open(tx, os.O_RDONLY | os.O_DIRECTORY)
+    try: os.fsync(directory)
+    finally: os.close(directory)
+    return transferred
 
 
 def validate_external_protocol(lock_path: Path, fd: int, environ: dict[str, str]) -> None:
@@ -185,7 +342,11 @@ def validate_prefinal(request: dict[str, Any]) -> tuple[tuple[int, int, int, str
     if tx.is_symlink() or not tx.is_dir():
         raise Denied("transaction_root")
     state = _json(tx / "window-state.private.json")
-    if state.get("state") != "AWAITING_ACCEPTANCE" or state.get("saveCount") != 0:
+    fresh = state.get("state") == "AWAITING_ACCEPTANCE" and state.get("saveCount") == 0
+    continuation = (state.get("state") == "FINALIZATION_INCOMPLETE" and
+                    state.get("saveCount") == 1 and
+                    state.get("automaticRetry") is False)
+    if not fresh and not continuation:
         raise Denied("state_or_save_count")
     if state.get("target") != request["target"] or state.get("release") != request["release"]:
         raise Denied("state_identity")
@@ -196,15 +357,25 @@ def validate_prefinal(request: dict[str, Any]) -> tuple[tuple[int, int, int, str
     accepted = json.loads(acceptance_raw)
     if accepted.get("accepted") is not True or accepted.get("target") != request["target"] or accepted.get("release") != request["release"]:
         raise Denied("acceptance_identity")
-    for name in ("pm2-save-intent.private.json", "pm2-save-execution.private.json"):
-        if (tx / name).exists() or (tx / name).is_symlink():
-            raise Denied("save_already_started")
     marker = Path(request["markerPath"])
-    if marker.exists() or marker.is_symlink():
-        raise Denied("deployed_marker_exists")
     dump = Path(request["dumpPath"])
-    if sha256(read_regular(dump)) != request["dumpSha256"]:
-        raise Denied("dump_sha256")
+    if fresh:
+        for name in ("pm2-save-intent.private.json", "pm2-save-execution.private.json"):
+            if (tx / name).exists() or (tx / name).is_symlink():
+                raise Denied("save_already_started")
+        if marker.exists() or marker.is_symlink():
+            raise Denied("deployed_marker_exists")
+        if sha256(read_regular(dump)) != request["dumpSha256"]:
+            raise Denied("dump_sha256")
+    else:
+        execution = _json(tx / "pm2-save-execution.private.json")
+        if (execution.get("state") != "PM2_SAVE_EXECUTED" or
+                execution.get("exitCode") != 0 or execution.get("saveCount") != 1):
+            raise Denied("continuation_save_execution")
+        read_regular(tx / "pm2-save-intent.private.json", 0o600)
+        read_regular(tx / "pm2-dump-validation.private.json", 0o600)
+        read_regular(marker, 0o600)
+        read_regular(dump)
     return _file_identity(acceptance), _validate_permanent_acceptance(request)
 
 
@@ -266,11 +437,28 @@ def run(request: dict[str, Any], fd: int) -> None:
     if sha256(read_regular(executor)) != request["executorSha256"]:
         raise Denied("executor_sha256")
     tx = Path(request["transactionRoot"])
-    stdout_path = tx / "continuation-finalize.stdout.private.txt"
-    stderr_path = tx / "continuation-finalize.stderr.private.txt"
+    attempt = 1
+    while (tx / f"continuation-finalize-attempt-{attempt:02d}.private.json").exists():
+        attempt += 1
+        if attempt > 32:
+            raise Denied("finalize_attempt_limit")
+    attempt_path = tx / f"continuation-finalize-attempt-{attempt:02d}.private.json"
+    exclusive_bytes(attempt_path, (json.dumps({
+        "schemaVersion": 1, "state": "FINALIZE_ATTEMPT_STARTED",
+        "attemptOrdinal": attempt, "target": request["target"],
+        "release": request["release"], "acceptanceSha256": request["acceptanceSha256"],
+        "lockBindingSha256": lock_binding(request)[0], "automaticRetry": False,
+    }, sort_keys=True, separators=(",", ":")) + "\n").encode())
+    stdout_path = tx / f"continuation-finalize-attempt-{attempt:02d}.stdout.private.txt"
+    stderr_path = tx / f"continuation-finalize-attempt-{attempt:02d}.stderr.private.txt"
+    exit_path = tx / f"continuation-finalize-attempt-{attempt:02d}.exit.private.txt"
+    directory = os.open(tx, os.O_RDONLY | os.O_DIRECTORY)
+    try: os.fsync(directory)
+    finally: os.close(directory)
     environment = dict(os.environ)
     environment.update(request["environment"])
     environment["RE7_DEPLOYMENT_LOCK_HELD"] = "1"
+    environment["RE7_FRONTEND_LOCK_BINDING_SHA256"] = lock_binding(request)[0]
     if request["schemaVersion"] == 2:
         environment["RE7_PERMANENT_ACCEPTANCE"] = request["permanentAcceptance"]
         environment["RE7_PERMANENT_ACCEPTANCE_SHA256"] = \
@@ -280,6 +468,7 @@ def run(request: dict[str, Any], fd: int) -> None:
         check=False, capture_output=True, env=environment, pass_fds=(fd,))
     exclusive_bytes(stdout_path, completed.stdout)
     exclusive_bytes(stderr_path, completed.stderr)
+    exclusive_bytes(exit_path, f"{completed.returncode}\n".encode())
     if completed.returncode != 0:
         raise Denied(f"finalize_exit:{completed.returncode}")
     acceptance = Path(request["transactionRoot"]) / "technical-acceptance.private.json"
@@ -304,7 +493,19 @@ def main() -> int:
     fd = -1
     try:
         request = load_request(args.request, args.request_sha256)
-        fd = acquire_lock(Path(request["lockPath"]))
+        binding_sha, binding = lock_binding(request)
+        transferred = acquire_from_holder(request, binding_sha, binding)
+        if transferred is None:
+            expected_ids = None
+            if os.environ.get("RE7_ISOLATED_TEST_CURRENT_LOCK_IDS") == "1":
+                lock = Path(request["lockPath"])
+                transaction = Path(request["transactionRoot"])
+                if Path("/tmp") not in lock.parents or Path("/tmp") not in transaction.parents:
+                    raise Denied("isolated_test_lock_scope")
+                expected_ids = (os.getuid(), os.getgid())
+            fd = acquire_lock(Path(request["lockPath"]), binding, expected_ids)
+        else:
+            fd = transferred
         run(request, fd)
         print("FRONTEND_FINALIZATION_CONTINUATION_PASS")
         return 0

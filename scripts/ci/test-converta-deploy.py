@@ -2483,6 +2483,18 @@ class DriverTests(DeployFixture):
         self.assertEqual(self.lock.read_bytes(), original)
         self.assertFalse(any(event.startswith("PM2:") for event in self.host.events))
 
+    def test_frontend_only_binding_denies_fixed_current_and_independent_retirement(self) -> None:
+        value = b"CONVERTA_FRONTEND_ONLY_V1:" + b"a" * 64 + b"\n"
+        self.lock.write_bytes(value)
+        self.lock.chmod(0o600)
+        self.driver.preflight()
+        with self.assertRaisesRegex(deploy.Denied, "global_lock_active"):
+            self.driver.activate()
+        with self.assertRaisesRegex(retirement.Denied, "lock_bound_frontend_only"):
+            retirement.acquire_existing_lock(self.lock)
+        self.assertEqual(self.lock.read_bytes(), value)
+        self.assertFalse(any(event.startswith("PM2:") for event in self.host.events))
+
     def test_adopted_lock_excludes_second_driver_acquisition_during_acceptance_window(self) -> None:
         self.lock.write_bytes(b"")
         self.lock.chmod(0o600)

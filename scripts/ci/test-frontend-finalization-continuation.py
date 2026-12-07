@@ -104,6 +104,8 @@ PY
             },
             "terminalStates": ["DEPLOYED_SANITIZED", "DEPLOYED_RETENTION_INCOMPLETE"],
         }
+        _, binding = CONTINUATION.lock_binding(self.request)
+        self.lock.write_bytes(binding)
 
     def install_permanent_acceptance(self) -> None:
         source_profile = ROOT / "config/inbox-operational-continuity-acceptance.v1.json"
@@ -234,7 +236,8 @@ PY
 
     def acquire(self) -> int:
         ids = (os.getuid(), os.getgid())
-        return CONTINUATION.acquire_lock(self.lock, ids)
+        _, binding = CONTINUATION.lock_binding(self.request)
+        return CONTINUATION.acquire_lock(self.lock, binding, ids)
 
 
 class ContinuationTests(unittest.TestCase):
@@ -258,6 +261,18 @@ class ContinuationTests(unittest.TestCase):
         fd = self.fixture.acquire()
         with self.assertRaisesRegex(CONTINUATION.Denied, "external_lock_flag"):
             CONTINUATION.validate_external_protocol(self.fixture.lock, fd, {})
+
+    def test_fixed_current_and_unknown_bindings_deny_frontend_entry(self):
+        for value, predicate in (
+                (b"CONVERTA_FIXED_CURRENT_V1:" + b"f" * 64 + b"\n",
+                 "lock_bound_fixed_current"),
+                (b"unrecognized-lock-authority\n",
+                 "lock_binding_unknown_or_divergent")):
+            self.fixture.lock.write_bytes(value)
+            _, binding = CONTINUATION.lock_binding(self.fixture.request)
+            with self.assertRaisesRegex(CONTINUATION.Denied, predicate):
+                CONTINUATION.acquire_lock(
+                    self.fixture.lock, binding, (os.getuid(), os.getgid()))
 
     def test_flag_without_fd9_flock_denies(self):
         fd = os.open(self.fixture.lock, os.O_RDWR)
