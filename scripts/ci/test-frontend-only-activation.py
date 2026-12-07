@@ -173,13 +173,13 @@ else: raise SystemExit(2)
         self.rollback_source = self.root / "rollback-source.json"; self.rollback_source.write_text('{"role":"rollback"}\n')
         script = SOURCE.read_text()
         replacements = {
-            "CONTROL_PLANE=b1689394feb27bb92487896dbee21f34e70b53d5": f"CONTROL_PLANE={self.control_sha}",
-            "TARGET=ef3a212862c9a1fd2c46a420df7095327f3c9d7f": "TARGET=" + "a"*40,
-            "RELEASE=immutable-ef3a2128-vps-20261028T001820Z": f"RELEASE={self.release.name}",
-            "EXPECTED_PACKAGE=3665323dfbdbd4233fd4a87034b3520f4077c7c3a934506c4aee40981c829af7": f"EXPECTED_PACKAGE={digest(self.package)}",
-            "EXPECTED_PRODUCER=d248b9128688b429beec37902e78cacb4b45af4a074e287eed253bdf05c8b065": f"EXPECTED_PRODUCER={digest(producer)}",
-            "EXPECTED_CONTROL=a8f71a51ea09e3746db75dd952f581650ac2f43a02ceecdff1a6c4ae5c4b40e6": f"EXPECTED_CONTROL={digest(control)}",
-            "RETURN_RELEASE=immutable-708f018c-vps-20261027T152109Z": f"RETURN_RELEASE={self.rollback.name}",
+            "CONTROL_PLANE=71432fddf35df6549bf1f2a654312262b8895d58": f"CONTROL_PLANE={self.control_sha}",
+            "TARGET=71432fddf35df6549bf1f2a654312262b8895d58": "TARGET=" + "a"*40,
+            "RELEASE=immutable-71432fdd-external-20261207T133109Z": f"RELEASE={self.release.name}",
+            "EXPECTED_PACKAGE=a7b08d5506e4da0c57cb0685101bb7a2bb1fbaa9fb2dea0b522a40d821ff5774": f"EXPECTED_PACKAGE={digest(self.package)}",
+            "EXPECTED_PRODUCER=37ef0f7d9c0f620b38d37b3ee6096b3b2dc6cf826328001067a39e283b8490de": f"EXPECTED_PRODUCER={digest(producer)}",
+            "EXPECTED_CONTROL=a181618fbc59e695b692c1b37675b52ba0321e9c34400d1f78c39a3e5d1201c5": f"EXPECTED_CONTROL={digest(control)}",
+            "RETURN_RELEASE=immutable-9b1b0fa7-external-20261205T213545Z": f"RETURN_RELEASE={self.rollback.name}",
             "/usr/bin/timeout --signal=TERM --kill-after=5s 45s": "/usr/bin/timeout --signal=TERM --kill-after=.1s .3s",
         }
         for old, new in replacements.items():
@@ -220,9 +220,10 @@ raise SystemExit(2 if os.environ.get('FAKE_RETIREMENT')=='fail' else 0)
         self.retirement_operational = self.root / "retirement-operational.private.json"
         self.retirement_operational.write_text(json.dumps({
             "activeReleases":[self.rollback.name,"immutable-api-preserved"],
-            "rollbackReleases":[self.rollback.name,"immutable-api-return"],
+            "rollbackReleases":[self.rollback.name,"immutable-api-return","immutable-worker-return"],
             "immediateRollbackReleases":{
-                "api":"immutable-api-return","frontend":self.rollback.name},
+                "api":"immutable-api-return","frontend":self.rollback.name,
+                "worker":"immutable-worker-return"},
             "transitiveReturnReleases":[],
             "candidateReleases":[self.release.name],"installedVerifiedReleases":[self.release.name],"supersededCandidates":[],
             "observations":{"currentLinks":[{"path":str(self.current/"frontend"),"target":str(self.rollback/"frontend-runtime")}],
@@ -367,7 +368,7 @@ class FrontendExecutorTest(unittest.TestCase):
             {"re7-whatsapp-agent", "re7-admin-front", "re7-whatsapp-web-worker"},
         )
 
-    def test_release_bindings_reject_the_previous_generation(self):
+    def test_release_bindings_select_71432fdd_and_reject_previous_generation(self):
         source = SOURCE.read_text()
         assignments = dict(
             line.split("=", 1)
@@ -377,16 +378,16 @@ class FrontendExecutorTest(unittest.TestCase):
             }
         )
         current = {
+            "TARGET": "71432fddf35df6549bf1f2a654312262b8895d58",
+            "RELEASE": "immutable-71432fdd-external-20261207T133109Z",
+            "EXPECTED_PACKAGE": "a7b08d5506e4da0c57cb0685101bb7a2bb1fbaa9fb2dea0b522a40d821ff5774",
+            "RETURN_RELEASE": "immutable-9b1b0fa7-external-20261205T213545Z",
+        }
+        previous = {
             "TARGET": "ef3a212862c9a1fd2c46a420df7095327f3c9d7f",
             "RELEASE": "immutable-ef3a2128-vps-20261028T001820Z",
             "EXPECTED_PACKAGE": "3665323dfbdbd4233fd4a87034b3520f4077c7c3a934506c4aee40981c829af7",
             "RETURN_RELEASE": "immutable-708f018c-vps-20261027T152109Z",
-        }
-        previous = {
-            "TARGET": "d436239e13764b65642b37a4310082acd3a6a485",
-            "RELEASE": "immutable-d436239e-vps-20261026T131821Z",
-            "EXPECTED_PACKAGE": "ed02ba8057cb5ef14f98cd715b81e2daf18e21a2826d7d4f8888f25a00e3d36b",
-            "RETURN_RELEASE": "immutable-a959129e-vps-20261026T023100Z",
         }
         for name, value in current.items():
             self.assertEqual(assignments[name], value)
@@ -550,21 +551,24 @@ class FrontendExecutorTest(unittest.TestCase):
             self.assertIn("immutable-frontend-old",final["rollbackReleases"])
         finally:f.close()
 
-    def test_accumulated_rollback_role_denies_before_frontend_selection(self):
+    def test_three_component_graph_preserves_accumulated_rollbacks_and_worker(self):
         f=ExecutorFixture()
         try:
             operational=json.loads(f.retirement_operational.read_text())
-            operational["rollbackReleases"]=[f.rollback.name,"immutable-api-return","historical"]
+            operational["rollbackReleases"]=[f.rollback.name,"immutable-api-return",
+                                               "immutable-worker-return","historical"]
             operational["immediateRollbackReleases"]={
-                "api":"immutable-api-return","frontend":f.rollback.name}
+                "api":"immutable-api-return","frontend":f.rollback.name,
+                "worker":"immutable-worker-return"}
             f.retirement_operational.write_text(json.dumps(operational,sort_keys=True)+"\n")
             f.env["RE7_RETIREMENT_OPERATIONAL_STATE_SHA256"]=digest(f.retirement_operational)
-            result=f.run()
-            self.assertNotEqual(result.returncode,0,(result.stdout,result.stderr))
-            self.assertIn("ROLLBACK_ROLE_RECONCILIATION_REQUIRED",result.stderr)
-            self.assertEqual((f.current/"frontend").resolve(),f.rollback/"frontend-runtime")
-            self.assertFalse((f.tx/"selection-intent.private.json").exists())
-            self.assertEqual(int(f.counter.read_text()),7)
+            launched=f.run();self.assertEqual(launched.returncode,0,(launched.stdout,launched.stderr))
+            closed=f.finalize();self.assertEqual(closed.returncode,0,(closed.stdout,closed.stderr))
+            final=json.loads((f.tx/"generation-operational.final.private.json").read_text())
+            self.assertEqual(final["immediateRollbackReleases"],{
+                "api":"immutable-api-return","frontend":f.rollback.name,
+                "worker":"immutable-worker-return"})
+            self.assertIn("historical",final["rollbackReleases"])
         finally:f.close()
 
     def test_legacy_graph_denies_frontend_only_before_selection(self):
@@ -604,6 +608,7 @@ class FrontendExecutorTest(unittest.TestCase):
             current=json.loads(blocked.retirement_operational.read_text())
             for key in ("rollbackReleases","immediateRollbackReleases","supersededCandidates"):
                 current[key]=after_first[key]
+            current["immediateRollbackReleases"]["frontend"]="immutable-unprotected-return"
             blocked.retirement_operational.write_text(json.dumps(current,sort_keys=True)+"\n")
             blocked.env["RE7_RETIREMENT_OPERATIONAL_STATE_SHA256"]=digest(blocked.retirement_operational)
             denied=blocked.run();self.assertNotEqual(denied.returncode,0)

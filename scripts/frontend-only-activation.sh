@@ -5,13 +5,13 @@ ACTION=${1:-activate}
 case "$ACTION" in preflight|activate|finalize) ;; *) printf 'FRONTEND_ONLY_ACTION_DENY:%s\n' "$ACTION" >&2; exit 2;; esac
 
 BASELINE_V7_SHA256=931900e7fb7229ffd5983b5bbbf8223191108d3b09110655452a43e42f71e2d4
-CONTROL_PLANE=b1689394feb27bb92487896dbee21f34e70b53d5
-TARGET=ef3a212862c9a1fd2c46a420df7095327f3c9d7f
-RELEASE=immutable-ef3a2128-vps-20261028T001820Z
-EXPECTED_PACKAGE=3665323dfbdbd4233fd4a87034b3520f4077c7c3a934506c4aee40981c829af7
-EXPECTED_PRODUCER=d248b9128688b429beec37902e78cacb4b45af4a074e287eed253bdf05c8b065
-EXPECTED_CONTROL=a8f71a51ea09e3746db75dd952f581650ac2f43a02ceecdff1a6c4ae5c4b40e6
-RETURN_RELEASE=immutable-708f018c-vps-20261027T152109Z
+CONTROL_PLANE=71432fddf35df6549bf1f2a654312262b8895d58
+TARGET=71432fddf35df6549bf1f2a654312262b8895d58
+RELEASE=immutable-71432fdd-external-20261207T133109Z
+EXPECTED_PACKAGE=a7b08d5506e4da0c57cb0685101bb7a2bb1fbaa9fb2dea0b522a40d821ff5774
+EXPECTED_PRODUCER=37ef0f7d9c0f620b38d37b3ee6096b3b2dc6cf826328001067a39e283b8490de
+EXPECTED_CONTROL=a181618fbc59e695b692c1b37675b52ba0321e9c34400d1f78c39a3e5d1201c5
+RETURN_RELEASE=immutable-9b1b0fa7-external-20261205T213545Z
 PACKAGE=${RE7_PACKAGE:-/opt/re7online/build-output/${RELEASE}-producer/${RELEASE}.tar.xz}
 FINAL=${RE7_RELEASE_ROOT:-/opt/re7online/releases/$RELEASE}
 RETURN=${RE7_RETURN_ROOT:-/opt/re7online/releases/$RETURN_RELEASE}
@@ -642,7 +642,8 @@ active=set(value["activeReleases"]);active.add(previous);active.add(release)
 rollback=set(value["rollbackReleases"]);rollback.add(previous)
 immediate=value.get("immediateRollbackReleases")
 if immediate is not None:
-    if set(immediate)!={"api","frontend"} or any(not isinstance(v,str) or not v for v in immediate.values()):
+    if (set(immediate) not in ({"api","frontend"},{"api","frontend","worker"}) or
+            any(not isinstance(v,str) or not v or v not in rollback for v in immediate.values())):
         raise SystemExit("FINAL_OPERATIONAL_IMMEDIATE_ROLLBACK")
     immediate=dict(immediate);immediate["frontend"]=previous
 candidates=set(value["candidateReleases"]);candidates.discard(release)
@@ -933,8 +934,9 @@ test "$(/usr/bin/sha256sum "$RETIREMENT_OPERATIONAL_STATE" | /usr/bin/awk '{prin
   printf 'ROLLBACK_ROLE_LEGACY_TRANSITION_REQUIRED\n' >&2; exit 2; }
 /usr/bin/jq -e '
   (.immediateRollbackReleases|type)=="object" and
-  (.immediateRollbackReleases|keys|sort)==["api","frontend"] and
-  ([.immediateRollbackReleases.api,.immediateRollbackReleases.frontend]|unique|sort)==(.rollbackReleases|unique|sort)' \
+  ((.immediateRollbackReleases|keys|sort)==["api","frontend"] or
+   (.immediateRollbackReleases|keys|sort)==["api","frontend","worker"]) and
+  (([.immediateRollbackReleases[]] - .rollbackReleases)|length)==0' \
   "$RETIREMENT_OPERATIONAL_STATE" >/dev/null || {
     printf 'ROLLBACK_ROLE_RECONCILIATION_REQUIRED\n' >&2; exit 2; }
 test -x "$PM2"
