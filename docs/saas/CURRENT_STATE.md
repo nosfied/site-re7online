@@ -53,11 +53,17 @@ filtrados e independentes da paginação. Controles redundantes por tabela, card
 distribuição, detalhe ou seção devem ser removidos; a saída consolidada final deve
 ser preservada. Em 06/12/2026, a implementação frontend-only foi concluída na
 branch candidata `feat/reporting-output-simplification-20261206`: a página real
-Next passou 17 cenários Chrome/CDP com 137 registros, incluindo completude,
-readback, guardas e uma única ação por saída. Conversas, Atendentes e Satisfação
-tiveram suas projeções granulares incorporadas às saídas integrais; Medição
-preserva autoridades separadas e não duplica valor agregado por sessão. A aba
-consolidada permanece inalterada. Esse delta ainda **não está integrado nem
+Next passou 19 cenários Chrome/CDP com 137 registros, incluindo completude,
+readback temporal, guardas e uma única ação por saída. Conversas preserva no
+mesmo CSV integral os campos e autoridades do produtor HTTP original — inclusive
+escolhas operacional e histórica de departamento, contato, protocolo,
+participação, canal, status e tempos — e incorpora na impressão os atendimentos
+concluídos por setor. Satisfação autentica snapshots completos antes e depois do
+CSV HTTP e preserva seus bytes e quoting; Conversas também nega publicação diante
+de divergência do recorte de atendimentos concluídos. Controles granulares
+inertes foram retirados. Atendentes e Satisfação mantêm suas projeções integrais;
+Medição preserva autoridades separadas e não duplica valor agregado por sessão.
+A aba consolidada permanece inalterada. Esse delta ainda **não está integrado nem
 implantado**; a homologação humana continua 14 PASS / 0 FAIL / 2 NOT_TESTED e o
 aceite contratual CRA-PR permanece pendente.
 

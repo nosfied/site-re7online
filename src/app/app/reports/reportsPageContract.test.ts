@@ -9,7 +9,7 @@ test("reports print action keeps the existing browser HTML/PDF path and loads co
   assert.ok(pageSource.includes("Imprimir / Salvar PDF"));
   assert.ok(pageSource.includes('window.open("", "_blank"'));
   assert.ok(pageSource.includes("page <= first.totalPages"));
-  assert.ok(pageSource.includes("page <= firstSatisfaction.totalPages"));
+  assert.ok(pageSource.includes("fetchCompleteSatisfactionSnapshot"));
   assert.ok(pageSource.includes("fetchAppCompletedServiceReport(session"));
   assert.ok(pageSource.includes("details: true"));
   assert.ok(pageSource.includes("REPORT_PRINT_SAFE_ROW_LIMIT"));
@@ -24,8 +24,7 @@ test("reports print action keeps the existing browser HTML/PDF path and loads co
 
 test("each active report tab exposes one integral CSV/native print pair while consolidated exports remain", () => {
   assert.ok(pageSource.includes('id: "automation"'));
-  assert.ok(pageSource.includes("SectionOutputActions"));
-  assert.ok(pageSource.includes("return null;"));
+  assert.ok(!pageSource.includes("SectionOutputActions"));
   assert.ok(pageSource.includes("Escolhas iniciais comprovadas"));
   assert.ok(pageSource.includes("Ciclos e participação"));
   assert.ok(pageSource.includes("Saídas deste recorte"));
@@ -33,7 +32,6 @@ test("each active report tab exposes one integral CSV/native print pair while co
   assert.ok(pageSource.includes('handleGeneratePdf(activeTab)'));
   assert.ok(pageSource.includes('handleGeneratePdf("consolidated")'));
   assert.ok(pageSource.includes("exportReportRows"));
-  assert.ok(pageSource.includes("printReportRows"));
   assert.ok(pageSource.includes("Total filtrado:"));
   assert.ok(pageSource.includes("Fotografia capturada em"));
   assert.ok(pageSource.includes("abrangem todos os registros, não apenas a página visível"));
@@ -53,6 +51,7 @@ test("each active report tab exposes one integral CSV/native print pair while co
   assert.ok(pageSource.includes("satisfactionByAgentRows"));
   assert.ok(pageSource.includes("satisfactionByDepartmentRows"));
   assert.ok(pageSource.includes("completedDailyRows"));
+  assert.ok(pageSource.includes("completedByDepartmentRows"));
   assert.ok(pageSource.includes("completedByDepartmentAgentRows"));
   assert.ok(pageSource.includes("Escolha de departamento"));
 });
@@ -68,6 +67,15 @@ test("report outputs bind authority, managerial context and conservative partici
   assert.ok(pageSource.includes("Automação comprovada; exclusividade indeterminada"));
   assert.ok(pageSource.includes("Humano comprovado; exclusividade indeterminada"));
   assert.ok(pageSource.includes("Evidência insuficiente"));
+  assert.ok(pageSource.includes("stableConversationSnapshot"));
+  assert.ok(pageSource.includes("stableSatisfactionSnapshot"));
+  assert.ok(pageSource.includes("completedServiceSnapshotKey === currentCompletedServiceKey"));
+  assert.ok(pageSource.includes("satisfactionSnapshotKey === currentSatisfactionKey"));
+  assert.ok(pageSource.includes("protocolCsv.replace"));
+  assert.ok(pageSource.includes("conversation_export_snapshot_changed"));
+  assert.ok(pageSource.includes("satisfaction_export_snapshot_changed"));
+  assert.ok(pageSource.includes("Atendimentos concluídos por setor"));
+  assert.ok(pageSource.includes("Autoridade independente de atendimentos concluídos"));
   assert.ok(!pageSource.includes("Participação comprovada; exclusividade indeterminada"));
 });
 

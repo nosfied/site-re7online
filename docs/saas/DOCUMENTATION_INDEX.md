@@ -16,8 +16,11 @@
   administrativa encerrada. A homologação humana permanece 14 PASS / 0 FAIL /
   2 NOT_TESTED, sem fabricar aceite contratual CRA-PR. O refinamento frontend-only
   de uma saída CSV e uma impressão integral por aba está implementado e provado em
-  branch candidata separada, ainda não integrado nem implantado; a saída
-  consolidada existente foi preservada.
+  branch candidata separada com 19 cenários Next/Chrome: o CSV original de
+  Conversas e suas autoridades são preservados, a impressão inclui concluídos por
+  setor e Conversas/Satisfação negam publicação diante de snapshots divergentes.
+  O delta ainda não está integrado nem implantado; a saída consolidada existente
+  foi preservada.
 
 - [Prioridade CRA-PR no estado canônico](CURRENT_STATE.md#prioridade-funcional-cra-pr--relatórios-automação-e-medição-contratual--02122026)
   — implementação multitenant do PR #477 implantada na release 95FD, para
