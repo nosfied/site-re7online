@@ -51,7 +51,27 @@ A homologação determinou refinamento posterior: um CSV e uma ação
 **Imprimir / Salvar PDF** para cada aba ativa, ambos integrais sobre os resultados
 filtrados e independentes da paginação. Controles redundantes por tabela, card,
 distribuição, detalhe ou seção devem ser removidos; a saída consolidada final deve
-ser preservada. Esse refinamento não está implementado e não pertence à closure.
+ser preservada. Em 06/12/2026, a implementação frontend-only foi concluída na
+branch candidata `feat/reporting-output-simplification-20261206`: a página real
+Next passou 22 cenários Chrome/CDP com 137 registros, incluindo completude,
+readback temporal, guardas e uma única ação por saída. A revisão terminal congela
+1d, 7d, 30d, mês anterior UTC e período personalizado em limites exatos aceitos
+pelo parser real do backend; avanço do relógio não produz falso drift, enquanto
+alteração real continua negada. Conversas preserva no
+mesmo CSV integral os campos e autoridades do produtor HTTP original — inclusive
+escolhas operacional e histórica de departamento, contato, protocolo,
+participação, canal, status e tempos — e incorpora na impressão os atendimentos
+concluídos por setor. Satisfação autentica snapshots completos antes e depois do
+CSV HTTP e preserva seus bytes e quoting; Conversas também nega publicação diante
+de divergência do recorte de atendimentos concluídos. Controles granulares
+inertes foram retirados. Os metadados de Conversas e Satisfação agora derivam dos
+snapshots coerentes efetivamente exportados, sem reutilizar totais ou referências
+temporais da tela anterior e sem prometer atomicidade entre requisições HTTP.
+Atendentes e Satisfação mantêm suas projeções integrais;
+Medição preserva autoridades separadas e não duplica valor agregado por sessão.
+A aba consolidada permanece inalterada. Esse delta ainda **não está integrado nem
+implantado**; a homologação humana continua 14 PASS / 0 FAIL / 2 NOT_TESTED e o
+aceite contratual CRA-PR permanece pendente.
 
 ## Release de relatórios 95FD82B9 — implantação encerrada, aceite funcional com ressalvas — 04/12/2026
 
