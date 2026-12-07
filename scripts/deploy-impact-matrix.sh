@@ -41,6 +41,10 @@ for path in "${changed_files[@]}"; do
       mark_worker "$path" ;;
     src/*|src/**/*|public/*|public/**/*|next.config.*|postcss.config.*|tailwind.config.*|components.json)
       mark_frontend "$path" ;;
+    tests/browser/*|tests/browser/**/*)
+      # Browser fixtures exercise the UI from outside the shipped runtimes.
+      # They are CI evidence, not input to the API, worker or frontend build.
+      reasons+=("no_runtime:$path") ;;
     package.json|package-lock.json|tsconfig.json|tsconfig.*.json)
       mark_unknown "$path" ;;
     config/deploy-artifact-roots.json|config/legacy-generation-*.json)

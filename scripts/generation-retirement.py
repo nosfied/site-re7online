@@ -58,6 +58,8 @@ TERMINAL_RELEASE_JOURNAL = {
     "COMPLETED", "SANITIZED", "RECONCILED",
 }
 PRESERVE_CLASSES = {"PACKAGE_PRESERVE", "EVIDENCE_PRESERVE", "PRIVATE_DATA_NEVER_RETIRE"}
+RUNTIME_CACHE_POLICY = "NEXT_IMAGE_CACHE_V1"
+RUNTIME_CACHE_PATH = Path("frontend-runtime/.next/cache")
 F160_CACHE_CLASS = "EPHEMERAL_RUNTIME_CACHE"
 DERIVED_CLASSES = {"DERIVED_WORKTREE", "DERIVED_OUTPUT_RUNTIME", "DERIVED_STAGING"}
 RETIRABLE_CLASSES = DERIVED_CLASSES | {"RELEASE_RUNTIME"}
@@ -1300,7 +1302,7 @@ def authenticate_failed_build_worktree_disposition(
     }
 
 
-def authenticate_artifact(artifact: dict[str, Any]) -> None:
+def authenticate_artifact(artifact: dict[str, Any], runtime_cache_policy: str | None = None) -> None:
     path = Path(artifact["path"])
     if not path.exists() and not path.is_symlink():
         if (artifact.get("removedAtProducerCompletion") is True or
@@ -1338,7 +1340,10 @@ def authenticate_artifact(artifact: dict[str, Any]) -> None:
             path, {Path(a959_binding["privateDataOverlay"]["path"])}
         ) if is_a959_installed_runtime else _legacy_structural_metrics(
             path, {Path(LEGACY_D436_F160_BINDINGS[artifact["releaseId"]]["overlayPath"])}
-        ) if is_f160_installed_runtime else structural_metrics(path))
+        ) if is_f160_installed_runtime else _legacy_structural_metrics(
+            path, {path / RUNTIME_CACHE_PATH}
+        ) if (runtime_cache_policy == RUNTIME_CACHE_POLICY and
+              artifact.get("class") == "RELEASE_RUNTIME") else structural_metrics(path))
         for field in ("sizeBytes", "allocatedBytes", "inodes", "structuralSha256"):
             if observed[field] != artifact.get(field):
                 deny(f"artifact_drift:{path}:{field}")
@@ -4948,6 +4953,10 @@ def prepare(args: argparse.Namespace) -> None:
             args.lifecycle, args.lifecycle_sha256)
         failed_absent_paths = (set(failed_build_worktree["absentArtifactPaths"])
                                if failed_build_worktree is not None else set())
+        runtime_cache_enabled = any(
+            item.get("class") == "DERIVED_OUTPUT_RUNTIME" and
+            Path(str(item.get("path", ""))).name == "frontend-runtime"
+            for item in contract["artifacts"])
         classified = []
         commands = []
         for artifact in contract["artifacts"]:
@@ -4960,7 +4969,13 @@ def prepare(args: argparse.Namespace) -> None:
                     state in {"ACTIVE_DEPENDENCY", "ROLLBACK_DEPENDENCY"} and
                     not Path(artifact["path"]).is_dir()):
                 deny("protected_release_missing")
-            item = {**artifact, "retentionState": state}
+            projected_artifact = artifact
+            if (runtime_cache_enabled and artifact["class"] == "RELEASE_RUNTIME" and
+                    Path(artifact["path"]).is_dir()):
+                installed = Path(artifact["path"])
+                projected_artifact = {**artifact, **_legacy_structural_metrics(
+                    installed, {installed / RUNTIME_CACHE_PATH})}
+            item = {**projected_artifact, "retentionState": state}
             classified.append(item)
             # Derived artifacts remain conditionally authorized because their
             # eligibility is re-evaluated under both locks at execution time.
@@ -5001,6 +5016,10 @@ def prepare(args: argparse.Namespace) -> None:
                                   "automaticRetry": False, "force": False, "prune": False,
                                   "globExpansion": False, "receiptFsync": True},
         }
+        if any(item.get("class") == "DERIVED_OUTPUT_RUNTIME" and
+               Path(str(item.get("path", ""))).name == "frontend-runtime"
+               for item in contract["artifacts"]):
+            intent["runtimeCachePolicy"] = RUNTIME_CACHE_POLICY
         if "worktreeResidueReconciliation" in contract:
             derived = [item for item in commands if item["class"] in
                        {"DERIVED_WORKTREE", "DERIVED_OUTPUT_RUNTIME"}]
@@ -5071,7 +5090,8 @@ def validate_intent(intent: dict[str, Any], operational: dict[str, Any], policy_
                 "executionContract", "canonicalRoots", "controlPlaneArtifacts", "freshObservation",
                 "rootPolicySha256", "reviewOutput", "reconciliation"}
     required.add("legacyMigration")
-    optional = {"failedBuildWorktreeDisposition", "externalHandoff", "residueSuccessorInputs"}
+    optional = {"failedBuildWorktreeDisposition", "externalHandoff", "residueSuccessorInputs",
+                "runtimeCachePolicy"}
     if (not required.issubset(intent) or not set(intent).issubset(required | optional) or
             intent.get("schemaVersion") != 3 or
             intent.get("state") != "SEALED_FOR_EXPLICIT_AUTHORIZATION" or
@@ -5079,6 +5099,9 @@ def validate_intent(intent: dict[str, Any], operational: dict[str, Any], policy_
         deny("intent_schema")
     if intent.get("rootPolicySha256") != policy_sha256:
         deny("intent_root_policy")
+    if ("runtimeCachePolicy" in intent and
+            intent.get("runtimeCachePolicy") != RUNTIME_CACHE_POLICY):
+        deny("intent_runtime_cache_policy")
     if intent.get("canonicalRoots") != operational.get("canonicalRoots"):
         deny("intent_canonical_roots")
     if intent.get("controlPlaneArtifacts") != operational.get("controlPlaneArtifacts"):
@@ -5242,7 +5265,7 @@ def execute(args: argparse.Namespace) -> None:
         for artifact in intent["artifacts"]:
             if (artifact["path"] not in reconciled_paths and
                     artifact["path"] not in failed_absent_paths):
-                authenticate_artifact(artifact)
+                authenticate_artifact(artifact, intent.get("runtimeCachePolicy"))
             elif Path(artifact["path"]).exists() or Path(artifact["path"]).is_symlink():
                 deny("reconciled_path_reappeared")
         evidence_destination(args.receipt_root, operational)
@@ -5290,7 +5313,7 @@ def execute(args: argparse.Namespace) -> None:
             for artifact in intent["artifacts"]:
                 if (artifact["path"] not in removed_set and
                         artifact["path"] not in failed_absent_paths):
-                    authenticate_artifact(artifact)
+                    authenticate_artifact(artifact, intent.get("runtimeCachePolicy"))
             fresh_final = capture_fresh_operational(operational)
             if fresh_final != fresh_before_attempt:
                 deny("fresh_operational_changed_during_retirement")

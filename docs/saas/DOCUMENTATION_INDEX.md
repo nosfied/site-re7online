@@ -14,15 +14,19 @@
   — release `9b1b0fa7` ativa 3/3, 95FD como retorno, finalize normal V2 pelo
   sucessor 84FD, `saveCount=1`, marker autenticado, lock ausente e retenção
   administrativa encerrada. A homologação humana permanece 14 PASS / 0 FAIL /
-  2 NOT_TESTED, sem fabricar aceite contratual CRA-PR. O refinamento frontend-only
-  de uma saída CSV e uma impressão integral por aba está implementado e provado em
-  branch candidata separada com 22 cenários Next/Chrome: períodos relativos e
+  2 NOT_TESTED, sem fabricar aceite contratual CRA-PR. O refinamento de uma saída
+  CSV e uma impressão integral por aba foi integrado pelo PR #486 no merge
+  `2cb1436a…0fac`, mas não foi implantado. A qualificação frontend-only posterior
+  reutiliza a rota existente, preserva o pacote `api,frontend` com promoção somente
+  do frontend, mantém a release anterior ativa para API/worker e retorno do
+  frontend, e fecha preflight, acceptance 14/14, cache derivado e lock terminal sem
+  criar infraestrutura paralela. Os 22 cenários Next/Chrome provam que períodos relativos e
   personalizados são congelados em limites exatos compatíveis com o parser real,
   e os metadados derivam dos snapshots efetivamente exportados. O CSV original de
   Conversas e suas autoridades são preservados, a impressão inclui concluídos por
   setor e Conversas/Satisfação negam publicação diante de snapshots divergentes.
-  O delta ainda não está integrado nem implantado; a saída consolidada existente
-  foi preservada.
+  A saída consolidada existente foi preservada; qualificação isolada não constitui
+  build, implantação ou aceite humano.
 
 - [Prioridade CRA-PR no estado canônico](CURRENT_STATE.md#prioridade-funcional-cra-pr--relatórios-automação-e-medição-contratual--02122026)
   — implementação multitenant do PR #477 implantada na release 95FD, para

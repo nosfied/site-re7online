@@ -97,8 +97,10 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
         "continuityProfile", "continuityProfileSha256",
         "continuityEvidence", "continuityEvidenceSha256",
     })
-    if (set(value) != required or version not in {1, 2} or
-            value.get("action") != "materialize_fixed_current_acceptance"):
+    expected_action = ("materialize_frontend_only_acceptance" if version == 3
+                       else "materialize_fixed_current_acceptance")
+    if (set(value) != required or version not in {1, 2, 3} or
+            value.get("action") != expected_action):
         raise Denied("request_schema")
     for name in ("transactionRoot", "transactionJournal", "acceptanceOutput",
                  "acceptancePayload", "driver"):
@@ -125,11 +127,14 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
             binding.get("components") not in (
                 ["api"], ["api", "frontend"], ["worker"],
                 ["api", "worker"],
-                ["api", "frontend", "worker"]
+                ["api", "frontend", "worker"],
+                *([ ["frontend"] ] if version == 3 else [])
             )):
         raise Denied("request_binding")
     root = Path(value["transactionRoot"])
-    if (Path(value["transactionJournal"]) != root / "transaction.v1.private.json" or
+    expected_journal = (root / "window-state.private.json" if version == 3
+                        else root / "transaction.v1.private.json")
+    if (Path(value["transactionJournal"]) != expected_journal or
             Path(value["acceptanceOutput"]) != root / "acceptance.private.txt"):
         raise Denied("request_transaction_paths")
     return value
@@ -319,8 +324,19 @@ def authenticate_transaction(request: dict[str, Any]) -> None:
             (root_info.st_uid, root_info.st_gid, stat.S_IMODE(root_info.st_mode)) !=
             (os.geteuid(), os.getegid(), 0o700)):
         raise Denied("transaction_root_identity")
-    journal, _ = load_json(Path(request["transactionJournal"]), modes={0o600})
     binding = request["binding"]
+    journal, _ = load_json(Path(request["transactionJournal"]), modes={0o600})
+    if request["schemaVersion"] == 3:
+        if (journal.get("state") != "AWAITING_ACCEPTANCE" or
+                journal.get("saveCount") != 0 or
+                journal.get("acceptance") is not False or
+                journal.get("deployedMarker") is not False or
+                journal.get("release") != binding["release"] or
+                journal.get("target") != binding["target"] or
+                journal.get("api", {}).get("preserved") is not True or
+                journal.get("worker", {}).get("preserved") is not True):
+            raise Denied("frontend_transaction_not_awaiting_bound_acceptance")
+        return
     observed = journal.get("binding")
     if (journal.get("schemaVersion") != 1 or journal.get("state") != "AWAITING_ACCEPTANCE" or
             journal.get("saveCount") != 0 or journal.get("deployedMarkerCreated") is not False or
@@ -353,7 +369,7 @@ def materialize(request: dict[str, Any]) -> dict[str, Any]:
     authenticate_transaction(request)
     output = Path(request["acceptanceOutput"])
     output_bytes = payload
-    if request["schemaVersion"] == 2:
+    if request["schemaVersion"] in {2, 3}:
         validate_continuity_evidence(
             Path(request["continuityProfile"]), request["continuityProfileSha256"],
             Path(request["continuityEvidence"]), request["continuityEvidenceSha256"],

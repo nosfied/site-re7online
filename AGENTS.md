@@ -177,6 +177,13 @@ Precedentes orientam a solução; não são comandos para repetição:
   retirement zero-action e lock ausente. O journal produtivo histórico conserva
   `DEPLOYED_RETENTION_INCOMPLETE`; builder e control plane terminaram depois em
   `SANITIZED/CLOSURE_RECORDED`, sem reescrita. V3 não é rota nominal.
+- `2cb1436a`: PR #486 integrado, ainda não implantado. A qualificação frontend-only
+  reutiliza pacote integral `api,frontend` com promoção apenas do frontend; mantém a
+  release anterior ativa para API/worker e retorno imediato, classifica somente
+  `tests/browser/**` como `no_runtime` adicional, sela preflight antes da seleção,
+  usa acceptance permanente 14/14, preserva `NEXT_IMAGE_CACHE_V1` e remove o lock
+  apenas após terminal autenticado. Não confundir essa prova isolada com build,
+  deploy ou aceite produtivo.
 
 Os registros estão indexados em `docs/saas/DOCUMENTATION_INDEX.md`. Ao reutilizar
 um precedente, compare target, produtor, consumidor, schema, modos, paths, ambiente,

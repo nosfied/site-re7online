@@ -149,7 +149,7 @@ O fluxo frontend-only usa o mesmo executor release-bound nas fases `activate` e
 `finalize`. Depois do aceite, `finalize` revalida o trio, executa um único `pm2 save`,
 valida o dump, publica `DEPLOYED` e chama a retenção exatamente uma vez. Retomada usa
 as evidências duráveis: não repete save, restart nem comando de retirada. O estado
-terminal também é `DEPLOYED_SANITIZED` ou `DEPLOYED_RETENTION_INCOMPLETE`.
+terminal também é `DEPLOYED_SANITIZED` ou `DEPLOYED_RETENTION_INCOMPLETE`; `tests/browser/**` é `no_runtime`, desconhecidos negam, `api,frontend` promove só frontend, preflight precede a seleção, a anterior segue ativa para API/worker e retorno do frontend, e acceptance 14/14, cache V1 restrito e lock terminal reutilizam consumidores existentes.
 
 Para uma ativação frontend-only, a ordem canônica é obrigatória: produzir uma
 única vez o artefato funcional; obter os hashes finais do pacote e o BUILD_ID;

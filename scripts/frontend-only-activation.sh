@@ -620,7 +620,7 @@ for row in live:
     projected.append({key:row.get(key,env.get(key)) for key in
       ("name","pid","status","restart_time","pm_cwd","pm_exec_path","exec_mode","instances","args","node_args","namespace","out_file","error_file")})
 fingerprint=hashlib.sha256(canonical(sorted(projected,key=lambda item:str(item.get("name"))))).hexdigest()
-active=set(value["activeReleases"]);active.discard(previous);active.add(release)
+active=set(value["activeReleases"]);active.add(previous);active.add(release)
 rollback=set(value["rollbackReleases"]);rollback.add(previous)
 immediate=value.get("immediateRollbackReleases")
 if immediate is not None:
@@ -948,6 +948,16 @@ safe_health "$API_PUBLIC_HEALTH" "$TX/pre-api-public-health.private.json"
 /usr/bin/chmod 600 "$TX/pre-activation-jlist.private.json" "$TX/rollback.dump.pm2"
 /usr/bin/sha256sum "$DUMP" >"$TX/dump-before.sha256.private.txt"
 for evidence in "$TX/pre-activation-jlist.private.json" "$TX/rollback.dump.pm2" "$TX/dump-before.sha256.private.txt"; do /usr/bin/sync -f "$evidence"; done
+
+CURRENT_STEP=preflight_authority
+json_write "$TX/preflight-authority.private.json" \
+  --arg target "$TARGET" --arg release "$RELEASE" --arg returnRelease "$RETURN_RELEASE" \
+  --arg packageSha256 "$EXPECTED_PACKAGE" --arg generationContractSha256 "$GENERATION_CONTRACT_SHA256" \
+  --arg retirementIntentSha256 "$RETIREMENT_INTENT_SHA256" --arg operationalStateSha256 "$RETIREMENT_OPERATIONAL_STATE_SHA256" \
+  --arg guardSha256 "$guard_sha" --arg dumpSha256 "$dump_sha" \
+  --argjson apiPid "$api_pid" --arg apiStartTicks "$api_ticks" --argjson apiRestartCount "$api_restarts" \
+  --argjson workerPid "$worker_pid" --arg workerStartTicks "$worker_ticks" --argjson workerRestartCount "$worker_restarts" \
+  '{schemaVersion:1,kind:"CONVERTA_FRONTEND_ONLY_PREFLIGHT_AUTHORITY_V1",promotionComponents:["frontend"],packageComponents:["api","frontend"],target:$target,release:$release,returnRelease:$returnRelease,packageSha256:$packageSha256,generationContractSha256:$generationContractSha256,retirementIntentSha256:$retirementIntentSha256,operationalStateSha256:$operationalStateSha256,guardSha256:$guardSha256,dumpSha256:$dumpSha256,preservedProcesses:{api:{pid:$apiPid,startTicks:$apiStartTicks,restartCount:$apiRestartCount},worker:{pid:$workerPid,startTicks:$workerStartTicks,restartCount:$workerRestartCount}}}'
 
 CURRENT_STEP=frontend_selection_intent
 INTENT_FRONTEND=1

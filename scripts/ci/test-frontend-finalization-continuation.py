@@ -15,6 +15,11 @@ SPEC = importlib.util.spec_from_file_location("continuation", MODULE_PATH)
 CONTINUATION = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader
 SPEC.loader.exec_module(CONTINUATION)
+ACCEPTANCE_PATH = ROOT / "scripts/fixed-current-acceptance-materialize.py"
+ACCEPTANCE_SPEC = importlib.util.spec_from_file_location("acceptance", ACCEPTANCE_PATH)
+ACCEPTANCE = importlib.util.module_from_spec(ACCEPTANCE_SPEC)
+assert ACCEPTANCE_SPEC.loader
+ACCEPTANCE_SPEC.loader.exec_module(ACCEPTANCE)
 
 
 def digest(path: Path) -> str:
@@ -31,6 +36,7 @@ class Fixture:
         self.root = root
         self.tx = root / "transaction"
         self.tx.mkdir()
+        self.tx.chmod(0o700)
         self.lock = root / "deployment.lock"
         self.lock.write_text("")
         self.lock.chmod(0o600)
@@ -45,7 +51,9 @@ class Fixture:
         })
         private_json(self.tx / "window-state.private.json", {
             "state": "AWAITING_ACCEPTANCE", "saveCount": 0,
-            "target": "b" * 40, "release": "immutable-b96"
+            "target": "b" * 40, "release": "immutable-b96",
+            "acceptance": False, "deployedMarker": False,
+            "api": {"preserved": True}, "worker": {"preserved": True},
         })
         self.counter = root / "save-count.txt"
         self.executor = root / "executor.sh"
@@ -91,6 +99,85 @@ PY
             },
             "terminalStates": ["DEPLOYED_SANITIZED", "DEPLOYED_RETENTION_INCOMPLETE"],
         }
+
+    def install_permanent_acceptance(self) -> None:
+        source_profile = ROOT / "config/inbox-operational-continuity-acceptance.v1.json"
+        profile = self.root / "inbox-operational-continuity-acceptance.v1.json"
+        profile.write_bytes(source_profile.read_bytes())
+        profile.chmod(0o600)
+        producer = self.root / "producer.py"
+        producer.write_text("# fixture evidence producer\n")
+        producer.chmod(0o600)
+        report = self.root / "continuity-report.json"
+        report.write_text("\n".join(ACCEPTANCE.CONTINUITY_REQUIREMENTS) + "\n")
+        report.chmod(0o600)
+        report_sha = digest(report)
+        authority = self.root / "continuity-authority.json"
+        private_json(authority, {
+            "schemaVersion": 2,
+            "kind": ACCEPTANCE.CONTINUITY_RESULT_AUTHORITY_KIND,
+            "executionId": "frontend-only-isolated-fixture",
+            "release": self.request["release"],
+            "target": self.request["target"],
+            "tree": "c" * 40,
+            "transactionRoot": str(self.tx),
+            "scope": "isolated frontend-only continuation",
+            "sourceReports": [{
+                "path": str(report), "sha256": report_sha,
+                "producer": str(producer), "producerSha256": digest(producer),
+                "argv": [str(producer), "--isolated"], "exitCode": 0,
+                "target": self.request["target"], "tree": "c" * 40,
+            }],
+            "results": [{
+                "requirement": requirement, "evidenceClass": "AUTOMATED",
+                "status": "PASS", "scenario": f"isolated:{requirement}",
+                "sourceReportSha256": report_sha, "evidenceMarker": requirement,
+            } for requirement in ACCEPTANCE.CONTINUITY_REQUIREMENTS],
+        })
+        evidence = self.root / "continuity-evidence.json"
+        private_json(evidence, {
+            "schemaVersion": 1, "kind": ACCEPTANCE.CONTINUITY_EVIDENCE_KIND,
+            "release": self.request["release"], "target": self.request["target"],
+            "transactionRoot": str(self.tx),
+            "profileSha256": ACCEPTANCE.CONTINUITY_PROFILE_SHA256,
+            "requirements": [{
+                "id": requirement, "status": "PASS", "evidenceClass": "AUTOMATED",
+                "authority": {"path": str(authority), "sha256": digest(authority)},
+            } for requirement in ACCEPTANCE.CONTINUITY_REQUIREMENTS],
+        })
+        payload = self.root / "acceptance-payload.txt"
+        payload.write_bytes(ACCEPTANCE.ACCEPTANCE)
+        payload.chmod(0o600)
+        permanent = self.tx / "acceptance.private.txt"
+        self.materialize_request = {
+            "schemaVersion": 3,
+            "action": "materialize_frontend_only_acceptance",
+            "transactionRoot": str(self.tx),
+            "transactionJournal": str(self.tx / "window-state.private.json"),
+            "acceptanceOutput": str(permanent),
+            "acceptancePayload": str(payload),
+            "acceptancePayloadSha256": digest(payload),
+            "driver": str(self.executor), "driverSha256": digest(self.executor),
+            "continuityProfile": str(profile),
+            "continuityProfileSha256": digest(profile),
+            "continuityEvidence": str(evidence),
+            "continuityEvidenceSha256": digest(evidence),
+            "binding": {"release": self.request["release"],
+                        "target": self.request["target"],
+                        "controlPlane": "isolated-control-plane",
+                        "components": ["frontend"]},
+        }
+        sealed_request = self.root / "frontend-acceptance-request.json"
+        private_json(sealed_request, self.materialize_request)
+        loaded = ACCEPTANCE.load_request(sealed_request, digest(sealed_request))
+        ACCEPTANCE.materialize(loaded)
+        self.request.update({
+            "schemaVersion": 2,
+            "permanentAcceptance": str(permanent),
+            "permanentAcceptanceSha256": digest(permanent),
+            "permanentAcceptanceValidator": str(ACCEPTANCE_PATH),
+            "permanentAcceptanceValidatorSha256": digest(ACCEPTANCE_PATH),
+        })
 
     def acquire(self) -> int:
         ids = (os.getuid(), os.getgid())
@@ -148,6 +235,23 @@ class ContinuationTests(unittest.TestCase):
         CONTINUATION.run(self.fixture.request, fd)
         self.assertEqual(self.fixture.counter.read_text().strip(), "1")
         self.assertEqual(json.loads((self.fixture.tx / "window-state.private.json").read_text())["saveCount"], 1)
+        self.assertFalse(self.fixture.lock.exists())
+
+    def test_modern_14_of_14_acceptance_is_bound_to_frontend_finalize(self):
+        self.fixture.install_permanent_acceptance()
+        fd = self.fixture.acquire()
+        CONTINUATION.run(self.fixture.request, fd)
+        self.assertEqual(self.fixture.counter.read_text().strip(), "1")
+        self.assertFalse(self.fixture.lock.exists())
+
+    def test_modern_acceptance_tamper_denies_before_save_and_preserves_lock(self):
+        self.fixture.install_permanent_acceptance()
+        Path(self.fixture.request["permanentAcceptance"]).write_text("{}\n")
+        fd = self.fixture.acquire()
+        with self.assertRaisesRegex(CONTINUATION.Denied, "permanent_acceptance_sha256"):
+            CONTINUATION.run(self.fixture.request, fd)
+        self.assertFalse(self.fixture.counter.exists())
+        self.assertTrue(self.fixture.lock.exists())
 
     def test_save_count_one_blocks_second_save(self):
         fd = self.fixture.acquire()

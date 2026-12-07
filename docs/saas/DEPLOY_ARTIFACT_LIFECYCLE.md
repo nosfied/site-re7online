@@ -1623,7 +1623,8 @@ regressão protegidos. Não há migração de overlay neste delta.
 
 Os produtores de papéis passam a promover somente os componentes selecionados:
 API-only não retira o frontend anterior de `activeReleases`, e frontend-only não
-retira a API anterior. Rollbacks acumulados não desaparecem por omissão; somente
+retira a release anterior de `activeReleases` enquanto ela ainda serve API ou
+worker; ela permanece também retorno imediato do frontend. Rollbacks acumulados não desaparecem por omissão; somente
 uma reconciliação autenticada os fecha. O ensaio materializa o executor e sua
 dependência fora do checkout, reproduz formatos sanitizados do fixed-current
 `708f` e dos contratos legados `d436`/`f160`, percorre reconciliação → projeção →
