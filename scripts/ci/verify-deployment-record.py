@@ -1351,6 +1351,23 @@ def main() -> None:
             current = state.get("webSessionResilienceDeployment20261201", {})
             current_closure = current.get("builderRetentionClosure", {})
             current_administrative = current.get("administrativeClosure", {})
+            frontend_rollback = state.get("frontendOnly71432fddRollback20261207", {})
+            last_change = state.get("lastOperationalChange", {})
+            current_change_valid = (
+                last_change.get("state") == "RETENTION_CLOSURE_DOCUMENTED" or
+                (last_change.get("state") ==
+                 "ROLLED_BACK_PRODUCTION_RESTORED_LOCK_DISPOSITION_PENDING_AUTHORIZATION" and
+                 last_change.get("transactionStateSha256") ==
+                 frontend_rollback.get("transactionStateSha256") and
+                 last_change.get("productionSelection") == "9B1B_3_OF_3" and
+                 last_change.get("saveCount") == 0 and
+                 frontend_rollback.get("state") ==
+                 "ROLLED_BACK_SAVECOUNT_0_PRODUCTION_9B1B_RESTORED_RELEASE_INSTALLED_INACTIVE_LOCK_DISPOSITION_PENDING_AUTHORIZATION" and
+                 frontend_rollback.get("productionPreserved") is True and
+                 frontend_rollback.get("correction", {}).get("endpointMode") ==
+                 "AUTHENTICATED_TRANSACTION_ROOT_RELATIVE" and
+                 frontend_rollback.get("correction", {}).get(
+                     "terminalRollbackStateRewritten") is False))
             require(current.get("state") == "DEPLOYED_RETENTION_CLOSED" and
                     current_closure.get("terminalReceiptSha256") ==
                     closure.get("terminalReceiptSha256") and
@@ -1374,8 +1391,7 @@ def main() -> None:
                     current_administrative.get("privateCustodiesPreserved") is True and
                     production.get("lastFinalization", {}).get("externalBuilderDebt") is False and
                     production.get("lastFinalization", {}).get("vpsRetentionIncomplete") is False and
-                    state.get("lastOperationalChange", {}).get("state") ==
-                    "RETENTION_CLOSURE_DOCUMENTED",
+                    current_change_valid,
                     "active API-worker complementary closure")
         require(state.get("activeDeploymentRecord") ==
                 record_path.relative_to(ROOT).as_posix() and
