@@ -2053,6 +2053,18 @@ symlink, hardlink, modos e paths externos continuam fechados. O mesmo readback
 autentica marker/acceptance antes do retirement zero-action, que preserva o cache
 e produz receipt/review reais.
 
+Quando esse retirement negar antes de iniciar por custódia incompleta, mas o terminal
+frontend-only já tiver `saveCount=1`, marker e dump autenticados, a closure não reabre
+o finalize. Uma custódia sucessora completa preserva a negativa original; a ação
+`resolve_post_terminal_retirement` do wrapper autentica journal e receipt históricos,
+acceptance permanente, operational state final, intent e autorização zero-action.
+Ela usa o lock do próprio `generation-retirement.py`, passa o FD aberto ao consumidor,
+aceita apenas receipt com zero comandos e zero paths removidos, publica receipt
+complementar e remove o lock sob o mesmo `flock`. Interrupção depois do receipt retoma
+pela evidência existente sem repetir retirement; execução terminal nega replay. A
+closure posterior do builder e dos control planes continua usando seus próprios
+contratos/lifecycles e não é substituída por esse receipt complementar.
+
 O perfil aceito é fixado pelo SHA canônico e não pode ser substituído por um perfil
 fornecido pelo operador. Cada autoridade automatizada contém resultados individuais
 que vinculam requisito, classe, cenário, execução, release, target, escopo e

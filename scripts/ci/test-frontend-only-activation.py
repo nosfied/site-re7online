@@ -322,6 +322,62 @@ raise SystemExit(2 if os.environ.get('FAKE_RETIREMENT')=='fail' else 0)
                                "--request",str(request_path),"--request-sha256",digest(request_path)],
                               env=environment,text=True,capture_output=True,timeout=20)
 
+    def post_terminal_retirement_request(self, authority):
+        validator = self.root / "frontend-acceptance-validator.py"
+        validator.write_text("""def validate_acceptance_output(path, binding, transaction_root):
+ import json
+ value=json.loads(path.read_text())
+ if value.get('decision')!='ACEITE TÉCNICO PASS': raise ValueError('decision')
+ if value.get('target')!=binding['target'] or value.get('release')!=binding['release']: raise ValueError('identity')
+ if value.get('transactionRoot')!=str(transaction_root): raise ValueError('transaction')
+ if len(value.get('requirements',[]))!=14: raise ValueError('requirements')
+""")
+        validator.chmod(0o600)
+        request = {
+            "schemaVersion": 3, "action": "resolve_post_terminal_retirement",
+            "lockPath": str(self.lock), "transactionRoot": str(self.tx),
+            "target": "a" * 40, "release": self.release.name,
+            "technicalAcceptance": str(self.tx / "technical-acceptance.private.json"),
+            "technicalAcceptanceSha256": digest(self.tx / "technical-acceptance.private.json"),
+            "permanentAcceptance": str(self.tx / "acceptance.private.txt"),
+            "permanentAcceptanceSha256": digest(self.tx / "acceptance.private.txt"),
+            "permanentAcceptanceValidator": str(validator),
+            "permanentAcceptanceValidatorSha256": digest(validator),
+            "terminalJournal": str(self.tx / "window-state.private.json"),
+            "terminalJournalSha256": digest(self.tx / "window-state.private.json"),
+            "finalizeReceipt": str(self.tx / "frontend-finalization-receipt.private.json"),
+            "finalizeReceiptSha256": digest(self.tx / "frontend-finalization-receipt.private.json"),
+            "dumpPath": str(self.dump), "dumpSha256": digest(self.dump),
+            "markerPath": str(self.release / "DEPLOYED"),
+            "markerSha256": digest(self.release / "DEPLOYED"),
+            "retirementTool": str(authority["tool"]),
+            "retirementToolSha256": digest(authority["tool"]),
+            "intent": str(authority["intent"]), "intentSha256": digest(authority["intent"]),
+            "authorization": str(authority["authorization"]),
+            "authorizationSha256": digest(authority["authorization"]),
+            "operationalState": str(self.tx / "generation-operational.final.private.json"),
+            "operationalStateSha256": digest(self.tx / "generation-operational.final.private.json"),
+            "rootPolicy": str(self.root_policy), "rootPolicySha256": digest(self.root_policy),
+            "receiptRoot": str(authority["receipt"]), "reviewOutput": str(authority["review"]),
+            "attemptOutput": str(self.tx / "post-terminal-retirement-attempt.private.json"),
+            "lockReleaseAttemptOutput": str(
+                self.tx / "post-terminal-retirement-lock-release-attempt.private.json"),
+            "resolutionReceiptOutput": str(
+                self.tx / "post-terminal-retirement-resolution-receipt.private.json"),
+            "terminalStates": ["DEPLOYED_RETENTION_INCOMPLETE"],
+        }
+        path = self.root / "post-terminal-retirement-request.private.json"
+        path.write_text(json.dumps(request, sort_keys=True, separators=(",", ":")) + "\n")
+        path.chmod(0o600)
+        return path, request
+
+    def resolve_post_terminal_retirement(self, request_path):
+        return subprocess.run(
+            [sys.executable, "-B", str(ROOT / "scripts/frontend-finalization-continuation.py"),
+             "--request", str(request_path), "--request-sha256", digest(request_path)],
+            env={**self.env, "RE7_ISOLATED_TEST_CURRENT_LOCK_IDS": "1"},
+            text=True, capture_output=True, timeout=30)
+
     def close_rolled_back_lock(self):
         state = self.tx / "window-state.private.json"
         environment = {**self.env, "RE7_ROLLED_BACK_STATE_SHA256": digest(state)}
@@ -1016,6 +1072,72 @@ class FrontendExecutorTest(unittest.TestCase):
             self.assertEqual(len(transfers),1)
             self.assertEqual(json.loads(transfers[0].read_text())["state"],"LOCK_TRANSFER_COMMITTED")
             self.assertEqual((f.tx/"continuation-finalize-attempt-01.exit.private.txt").read_text(),"0\n")
+        finally:f.close()
+
+    def test_post_terminal_real_zero_action_retires_once_releases_lock_and_denies_replay(self):
+        f=ExecutorFixture(long_transaction_root=True)
+        try:
+            authority=f.use_real_zero_action_retirement()
+            real_tool=authority["tool"]
+            incomplete=f.root/"incomplete-retirement-control"/"generation-retirement.py"
+            incomplete.parent.mkdir(mode=0o700)
+            incomplete.write_bytes(real_tool.read_bytes());incomplete.chmod(0o600)
+            f.env["RE7_RETIREMENT_TOOL"]=str(incomplete)
+            f.env["RE7_RETIREMENT_TOOL_SHA256"]=digest(incomplete)
+            launched=f.run();self.assertEqual(launched.returncode,0,(launched.stdout,launched.stderr))
+            finalized=f.finalize();self.assertEqual(finalized.returncode,0,(finalized.stdout,finalized.stderr))
+            terminal_before=(f.tx/"window-state.private.json").read_bytes()
+            self.assertEqual(json.loads(terminal_before)["state"],"DEPLOYED_RETENTION_INCOMPLETE")
+            self.assertFalse((authority["receipt"]/"execution-receipt.private.json").exists())
+            self.assertFalse(f.lock.exists())
+            f.env["RE7_RETIREMENT_TOOL"]=str(real_tool)
+            f.env["RE7_RETIREMENT_TOOL_SHA256"]=digest(real_tool)
+            request_path,_=f.post_terminal_retirement_request(authority)
+            resolved=f.resolve_post_terminal_retirement(request_path)
+            self.assertEqual(resolved.returncode,0,(resolved.stdout,resolved.stderr))
+            self.assertIn("FRONTEND_POST_TERMINAL_RETIREMENT_PASS",resolved.stdout)
+            receipt=json.loads((authority["receipt"]/"execution-receipt.private.json").read_text())
+            self.assertEqual((receipt["attemptedCommands"],receipt["completedCommands"]),(0,0))
+            self.assertEqual(receipt["removedPaths"],[])
+            self.assertEqual((f.tx/"window-state.private.json").read_bytes(),terminal_before)
+            self.assertFalse(f.lock.exists())
+            replay=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(replay.returncode,0)
+            self.assertIn("retirement_resolution_already_completed",replay.stderr)
+            self.assertEqual(f.save_counter.read_text(),"1")
+        finally:f.close()
+
+    def test_post_terminal_resolution_resumes_existing_receipt_without_repeating_retirement(self):
+        f=ExecutorFixture(long_transaction_root=True)
+        try:
+            authority=f.use_real_zero_action_retirement()
+            real_tool=authority["tool"]
+            incomplete=f.root/"incomplete-retirement-control"/"generation-retirement.py"
+            incomplete.parent.mkdir(mode=0o700)
+            incomplete.write_bytes(real_tool.read_bytes());incomplete.chmod(0o600)
+            f.env["RE7_RETIREMENT_TOOL"]=str(incomplete)
+            f.env["RE7_RETIREMENT_TOOL_SHA256"]=digest(incomplete)
+            launched=f.run();self.assertEqual(launched.returncode,0,(launched.stdout,launched.stderr))
+            finalized=f.finalize();self.assertEqual(finalized.returncode,0,(finalized.stdout,finalized.stderr))
+            request_path,request=f.post_terminal_retirement_request(authority)
+            standalone=subprocess.run([
+                sys.executable,"-B",str(real_tool),"execute",
+                "--intent",request["intent"],"--intent-sha256",request["intentSha256"],
+                "--authorization",request["authorization"],"--authorization-sha256",request["authorizationSha256"],
+                "--operational-state",request["operationalState"],"--operational-state-sha256",request["operationalStateSha256"],
+                "--root-policy",request["rootPolicy"],"--root-policy-sha256",request["rootPolicySha256"],
+                "--deployment-lock",request["lockPath"],"--receipt-root",request["receiptRoot"],
+                "--review-output",request["reviewOutput"],
+            ],text=True,capture_output=True,timeout=30)
+            self.assertEqual(standalone.returncode,0,(standalone.stdout,standalone.stderr))
+            receipt=authority["receipt"]/"execution-receipt.private.json"
+            receipt_before=(receipt.read_bytes(),receipt.stat().st_ino,receipt.stat().st_mtime_ns)
+            self.assertTrue(f.lock.exists())
+            resolved=f.resolve_post_terminal_retirement(request_path)
+            self.assertEqual(resolved.returncode,0,(resolved.stdout,resolved.stderr))
+            self.assertEqual((receipt.read_bytes(),receipt.stat().st_ino,receipt.stat().st_mtime_ns),receipt_before)
+            self.assertFalse(f.lock.exists())
+            self.assertEqual(f.save_counter.read_text(),"1")
         finally:f.close()
 
     def test_finalize_resume_does_not_repeat_save_restart_or_retirement(self):
