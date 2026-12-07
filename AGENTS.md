@@ -185,7 +185,10 @@ Precedentes orientam a solução; não são comandos para repetição:
   predicados temporais. A rota externa mantém o contrato do builder byte-exato:
   cache Next ausente no `prepare` pode surgir legitimamente depois de `activate`,
   mas somente `NEXT_IMAGE_CACHE_V1` o projeta no readback instalado, sem
-  rebaselinar métricas. O finalize exige acceptance permanente 14/14 rastreada a
+  rebaselinar métricas. Esse readback adicional é fechado ao perfil externo
+  `api,frontend`; ele não cruza para a rota normal V2 integral 3/3, cuja
+  persistência durável e cache vivo conservam seus consumidores já homologados.
+  O finalize exige acceptance permanente 14/14 rastreada a
   relatórios reais, grava seu SHA e `ACEITE TÉCNICO PASS` no marker antes do save,
   executa retirement zero-action real e só então remove o lock. Não confundir os
   simuladores isolados de PM2/readiness com prova de build, deploy ou aceite humano.

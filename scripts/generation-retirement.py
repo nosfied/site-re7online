@@ -59,6 +59,7 @@ TERMINAL_RELEASE_JOURNAL = {
 }
 PRESERVE_CLASSES = {"PACKAGE_PRESERVE", "EVIDENCE_PRESERVE", "PRIVATE_DATA_NEVER_RETIRE"}
 RUNTIME_CACHE_PATH = Path("frontend-runtime/.next/cache/images")
+EXTERNAL_FRONTEND_ONLY_COMPONENTS = ("api", "frontend")
 F160_CACHE_CLASS = "EPHEMERAL_RUNTIME_CACHE"
 DERIVED_CLASSES = {"DERIVED_WORKTREE", "DERIVED_OUTPUT_RUNTIME", "DERIVED_STAGING"}
 RETIRABLE_CLASSES = DERIVED_CLASSES | {"RELEASE_RUNTIME"}
@@ -2681,7 +2682,26 @@ def authenticate_disposable_builder_debt(bindings: dict[str, Any], producer_cont
             "disposableLifecycleSha256": bindings["disposableLifecycle"][1]}
 
 
-def authenticate_external_handoff(args: argparse.Namespace, *, verify_payload: bool) -> dict[str, Any]:
+def external_payload_verification_required(
+        verify_payload: bool, components: tuple[str, ...],
+        profile: tuple[str, ...] | None,
+) -> bool:
+    """Bind the new live-payload readback to the external frontend profile.
+
+    A profile-free caller is the established full handoff verifier. The
+    external retirement projection opts into the narrower frontend-only
+    profile so a normal fixed-current 3/3 V2 projection retains its previously
+    homologated authority boundary.
+    """
+    if profile is not None and profile != EXTERNAL_FRONTEND_ONLY_COMPONENTS:
+        deny("external_handoff_payload_profile")
+    return verify_payload and (profile is None or components == profile)
+
+
+def authenticate_external_handoff(
+        args: argparse.Namespace, *, verify_payload: bool,
+        payload_verification_profile: tuple[str, ...] | None = None,
+) -> dict[str, Any]:
     """Verify an inert installation plus completed retirement or explicit external debt."""
     submitted_raw, _ = stable_private(args.handoff, args.handoff_sha256)
     submitted = object_json(submitted_raw, "external-handoff")
@@ -2899,8 +2919,9 @@ def authenticate_external_handoff(args: argparse.Namespace, *, verify_payload: b
     stable_external_package(package, hashes["packageSha256"])
     if _path_has_symlink(installed, local_releases):
         deny("external_handoff_installation_path")
-    if verify_payload:
-        components = runtime_components[frozenset(runtimes)]
+    components = runtime_components[frozenset(runtimes)]
+    if external_payload_verification_required(
+            verify_payload, components, payload_verification_profile):
         live_cache = (installed / RUNTIME_CACHE_PATH.parent).exists()
         marker = installed / "DEPLOYED"
         marker_sha = (digest_bytes(stable_private(marker)[0])
@@ -3074,7 +3095,8 @@ def authenticate_external_projection(contract: dict[str, Any], lifecycle: dict[s
     evidence = authenticate_external_handoff(argparse.Namespace(
         handoff=Path(str(binding["path"])), handoff_sha256=binding["sha256"],
         root_policy=args.root_policy, root_policy_sha256=args.root_policy_sha256),
-        verify_payload=True)
+        verify_payload=True,
+        payload_verification_profile=EXTERNAL_FRONTEND_ONLY_COMPONENTS)
     release, target = evidence["releaseId"], evidence["targetCommit"]
     policy_raw, _ = stable_policy(args.root_policy, args.root_policy_sha256)
     policy = validate_root_policy(policy_raw, args.root_policy_sha256)

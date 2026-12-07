@@ -1191,6 +1191,21 @@ class LegacyPrecontractFiveFixture:
 
 
 class GenerationRetirementTest(unittest.TestCase):
+    def test_external_live_payload_readback_is_scoped_to_frontend_only_profile(self):
+        frontend_profile = MODULE.EXTERNAL_FRONTEND_ONLY_COMPONENTS
+        fixed_current_v2 = ("api", "frontend", "worker")
+        self.assertTrue(MODULE.external_payload_verification_required(
+            True, frontend_profile, frontend_profile))
+        self.assertFalse(MODULE.external_payload_verification_required(
+            True, fixed_current_v2, frontend_profile))
+        self.assertTrue(MODULE.external_payload_verification_required(
+            True, fixed_current_v2, None))
+        self.assertFalse(MODULE.external_payload_verification_required(
+            False, frontend_profile, frontend_profile))
+        with self.assertRaisesRegex(MODULE.Denied, "external_handoff_payload_profile"):
+            MODULE.external_payload_verification_required(
+                True, fixed_current_v2, ("frontend",))
+
     def test_worker_only_activation_evidence_updates_worker_role_without_reclassifying_api_frontend(self):
         with tempfile.TemporaryDirectory(prefix="worker-only-graph-") as temporary:
             root = Path(temporary)
