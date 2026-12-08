@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "scripts/frontend-only-activation.sh"
 BASELINE_SHA = "931900e7fb7229ffd5983b5bbbf8223191108d3b09110655452a43e42f71e2d4"
 SANITIZED_PM2_DUMP_FIXTURE = ROOT / "scripts/ci/fixtures/pm2-dump-6.0.14-top-level-env.sanitized.json"
+PR491_CONTROL_COMMIT = "2e14baec974a8cc1397a4f3f510018bc3237c583"
 
 
 def digest(path: Path) -> str:
@@ -378,6 +379,129 @@ raise SystemExit(2 if os.environ.get('FAKE_RETIREMENT')=='fail' else 0)
              "--request", str(request_path), "--request-sha256", digest(request_path)],
             env={**self.env, "RE7_ISOLATED_TEST_CURRENT_LOCK_IDS": "1"},
             text=True, capture_output=True, timeout=30)
+
+    def seed_real_pre_effect_retirement_denial(self, authority):
+        predecessor_path, predecessor = self.post_terminal_retirement_request(authority)
+        missing_parent = Path(authority["receipt"]).parent / "missing-retirement-parent"
+        predecessor["receiptRoot"] = str(missing_parent / "deploy-lock-v2-receipts")
+        predecessor_path.write_text(json.dumps(predecessor, sort_keys=True,
+                                               separators=(",", ":")) + "\n")
+        predecessor_path.chmod(0o600)
+        self.lock.write_text(predecessor["intentSha256"] + "\n"); self.lock.chmod(0o600)
+        info = self.lock.stat()
+        lock = {"binding": predecessor["intentSha256"], "device": info.st_dev,
+                "inode": info.st_ino, "uid": info.st_uid, "gid": info.st_gid,
+                "mode": "0600", "nlink": 1}
+        attempt = {"schemaVersion": 2, "state": "POST_TERMINAL_RETIREMENT_ATTEMPT_PREPARED",
+            "automaticRetry": False, "target": predecessor["target"],
+            "release": predecessor["release"],
+            "terminalJournalSha256": predecessor["terminalJournalSha256"],
+            "intentSha256": predecessor["intentSha256"],
+            "authorizationSha256": predecessor["authorizationSha256"], "lock": lock}
+        attempt_path = Path(predecessor["attemptOutput"])
+        attempt_path.write_text(json.dumps(attempt, sort_keys=True, separators=(",", ":")) + "\n")
+        attempt_path.chmod(0o600)
+        execution = {"schemaVersion": 1,
+            "state": "POST_TERMINAL_RETIREMENT_EXECUTION_STARTED", "automaticRetry": False,
+            "target": predecessor["target"], "release": predecessor["release"],
+            "intentSha256": predecessor["intentSha256"],
+            "attemptSha256": digest(attempt_path), "lock": lock}
+        execution_path = Path(predecessor["executionOutput"])
+        execution_path.write_text(json.dumps(execution, sort_keys=True,
+                                             separators=(",", ":")) + "\n")
+        execution_path.chmod(0o600)
+        probe = ("import importlib.util,json,sys;from pathlib import Path;"
+            "s=importlib.util.spec_from_file_location('retirement',sys.argv[1]);"
+            "m=importlib.util.module_from_spec(s);s.loader.exec_module(m);"
+            "o=json.loads(Path(sys.argv[2]).read_text());"
+            "\ntry:m.evidence_destination(Path(sys.argv[3]),o)"
+            "\nexcept Exception as e:print('GENERATION_RETIREMENT_DENY:'+str(e),file=sys.stderr);sys.exit(2)")
+        completed = subprocess.run([sys.executable, "-B", "-c", probe,
+            str(authority["tool"]), str(authority["operational"]), predecessor["receiptRoot"]],
+            capture_output=True, env={**self.env, "PYTHONDONTWRITEBYTECODE": "1"})
+        self.assert_pre_effect = completed
+        outputs = {}
+        for label, raw in (("Stdout", completed.stdout), ("Stderr", completed.stderr),
+                           ("Exit", f"{completed.returncode}\n".encode())):
+            path = self.tx / f"post-terminal-retirement.{label.lower()}.private.txt"
+            path.write_bytes(raw); path.chmod(0o600); outputs[label] = path
+        return predecessor_path, predecessor, outputs
+
+    def run_predecessor_wrapper_pre_effect_denial(self, authority):
+        predecessor_path, predecessor = self.post_terminal_retirement_request(authority)
+        missing_parent = Path(authority["receipt"]).parent / "missing-retirement-parent"
+        predecessor["receiptRoot"] = str(missing_parent / "deploy-lock-v2-receipts")
+        predecessor_path.write_text(json.dumps(predecessor, sort_keys=True,
+                                               separators=(",", ":")) + "\n")
+        predecessor_path.chmod(0o600)
+        predecessor_wrapper = self.root / "pr491-frontend-finalization-continuation.py"
+        predecessor_wrapper.write_bytes(subprocess.check_output([
+            "git", "show", f"{PR491_CONTROL_COMMIT}:scripts/frontend-finalization-continuation.py"
+        ], cwd=ROOT))
+        predecessor_wrapper.chmod(0o600)
+        expected_blob = subprocess.check_output([
+            "git", "rev-parse", f"{PR491_CONTROL_COMMIT}:scripts/frontend-finalization-continuation.py"
+        ], cwd=ROOT, text=True).strip()
+        observed_blob = subprocess.check_output([
+            "git", "hash-object", str(predecessor_wrapper)
+        ], cwd=ROOT, text=True).strip()
+        if observed_blob != expected_blob:
+            raise AssertionError("predecessor wrapper blob mismatch")
+        completed = subprocess.run([
+            sys.executable, "-B", str(predecessor_wrapper), "--request", str(predecessor_path),
+            "--request-sha256", digest(predecessor_path),
+        ], env={**self.env, "RE7_ISOLATED_TEST_CURRENT_LOCK_IDS": "1"},
+            text=True, capture_output=True, timeout=30)
+        outputs = {
+            "Stdout": self.tx / "post-terminal-retirement.stdout.private.txt",
+            "Stderr": self.tx / "post-terminal-retirement.stderr.private.txt",
+            "Exit": self.tx / "post-terminal-retirement.exit.private.txt",
+        }
+        return predecessor_path, predecessor, outputs, predecessor_wrapper, expected_blob, completed
+
+    def pre_effect_successor_request(self, authority, predecessor_path, predecessor, outputs):
+        successor_authorization = Path(authority["authorization"]).with_name(
+            "retirement-successor-authorization.private.json")
+        value = json.loads(Path(authority["authorization"]).read_text())
+        value["authorizationId"] = "frontend-pre-effect-successor-zero-action"
+        successor_authorization.write_text(json.dumps(value, sort_keys=True,
+            separators=(",", ":")) + "\n"); successor_authorization.chmod(0o600)
+        parent_authorization = self.tx / "parent-materialization-authorization.private.json"
+        parent_value = {"schemaVersion": 1,
+            "kind": "POST_TERMINAL_RETIREMENT_EVIDENCE_PARENT_MATERIALIZATION_AUTHORIZE_ONCE_V1",
+            "decision": "AUTHORIZE_ONCE", "automaticRetry": False,
+            "authorizationId": "fixture-parent-materialization", "owner": "fixture-owner",
+            "predecessorRequestSha256": digest(predecessor_path),
+            "predecessorExecutionSha256": digest(Path(predecessor["executionOutput"])),
+            "failurePredicate": "evidence_destination_parent_missing:deploy-lock-v2-receipts",
+            "parentPath": str(Path(predecessor["receiptRoot"]).parent),
+            "receiptRoot": predecessor["receiptRoot"],
+            "successorAuthorizationSha256": digest(successor_authorization)}
+        parent_authorization.write_text(json.dumps(parent_value, sort_keys=True,
+            separators=(",", ":")) + "\n"); parent_authorization.chmod(0o600)
+        request = dict(predecessor)
+        request.update({"schemaVersion": 4,
+            "action": "resolve_pre_effect_post_terminal_retirement",
+            "authorization": str(successor_authorization),
+            "authorizationSha256": digest(successor_authorization),
+            "attemptOutput": str(self.tx / "post-terminal-retirement-successor-attempt.private.json"),
+            "executionOutput": str(self.tx / "post-terminal-retirement-successor-execution.private.json"),
+            "lockReleaseAttemptOutput": str(self.tx / "post-terminal-retirement-successor-lock-release-attempt.private.json"),
+            "resolutionReceiptOutput": str(self.tx / "post-terminal-retirement-successor-resolution-receipt.private.json"),
+            "predecessorRequest": str(predecessor_path),
+            "predecessorRequestSha256": digest(predecessor_path),
+            "predecessorStdout": str(outputs["Stdout"]), "predecessorStdoutSha256": digest(outputs["Stdout"]),
+            "predecessorStderr": str(outputs["Stderr"]), "predecessorStderrSha256": digest(outputs["Stderr"]),
+            "predecessorExit": str(outputs["Exit"]), "predecessorExitSha256": digest(outputs["Exit"]),
+            "preEffectResolutionOutput": str(self.tx / "post-terminal-retirement-pre-effect-resolution.private.json"),
+            "parentMaterializationAuthorization": str(parent_authorization),
+            "parentMaterializationAuthorizationSha256": digest(parent_authorization),
+            "parentMaterializationAttemptOutput": str(self.tx / "post-terminal-retirement-parent-materialization-attempt.private.json"),
+            "parentMaterializationReceiptOutput": str(self.tx / "post-terminal-retirement-parent-materialization-receipt.private.json")})
+        path = self.root / "post-terminal-retirement-successor-request.private.json"
+        path.write_text(json.dumps(request, sort_keys=True, separators=(",", ":")) + "\n")
+        path.chmod(0o600)
+        return path, request
 
     def close_rolled_back_lock(self):
         state = self.tx / "window-state.private.json"
@@ -1124,6 +1248,165 @@ class FrontendExecutorTest(unittest.TestCase):
             self.assertNotEqual(replay.returncode,0)
             self.assertIn("retirement_resolution_already_completed",replay.stderr)
             self.assertEqual(f.save_counter.read_text(),"1")
+        finally:f.close()
+
+    def test_pre_effect_parent_denial_succeeds_once_with_real_retirement_and_closure_contracts(self):
+        f=ExecutorFixture(long_transaction_root=True)
+        try:
+            authority=f.use_real_zero_action_retirement()
+            real_tool=authority["tool"]
+            incomplete=f.root/"incomplete-retirement-control"/"generation-retirement.py"
+            incomplete.parent.mkdir(mode=0o700)
+            incomplete.write_bytes(real_tool.read_bytes());incomplete.chmod(0o600)
+            f.env["RE7_RETIREMENT_TOOL"]=str(incomplete)
+            f.env["RE7_RETIREMENT_TOOL_SHA256"]=digest(incomplete)
+            launched=f.run();self.assertEqual(launched.returncode,0,(launched.stdout,launched.stderr))
+            finalized=f.finalize();self.assertEqual(finalized.returncode,0,(finalized.stdout,finalized.stderr))
+            f.env["RE7_RETIREMENT_TOOL"]=str(real_tool)
+            f.env["RE7_RETIREMENT_TOOL_SHA256"]=digest(real_tool)
+            predecessor_path,predecessor,outputs=f.seed_real_pre_effect_retirement_denial(authority)
+            self.assertEqual(f.assert_pre_effect.returncode,2)
+            self.assertEqual(f.assert_pre_effect.stdout,b"")
+            self.assertEqual(f.assert_pre_effect.stderr,
+                b"GENERATION_RETIREMENT_DENY:evidence_destination_parent_missing:deploy-lock-v2-receipts\n")
+            old_evidence={path:(path.read_bytes(),path.stat().st_ino) for path in
+                (predecessor_path,Path(predecessor["attemptOutput"]),
+                 Path(predecessor["executionOutput"]),*outputs.values())}
+            request_path,request=f.pre_effect_successor_request(
+                authority,predecessor_path,predecessor,outputs)
+            resolved=f.resolve_post_terminal_retirement(request_path)
+            self.assertEqual(resolved.returncode,0,(resolved.stdout,resolved.stderr))
+            receipt=Path(request["receiptRoot"])/"execution-receipt.private.json"
+            journal=Path(request["receiptRoot"])/"command-results.private.jsonl"
+            value=json.loads(receipt.read_text())
+            self.assertEqual((value["attemptedCommands"],value["completedCommands"]),(0,0))
+            self.assertEqual(value["removedPaths"],[]);self.assertEqual(journal.read_bytes(),b"")
+            review=json.loads(Path(request["reviewOutput"]).read_text())
+            self.assertEqual(review["evidenceSha256"],digest(receipt))
+            self.assertFalse(f.lock.exists())
+            for path,before in old_evidence.items():
+                self.assertEqual((path.read_bytes(),path.stat().st_ino),before)
+            replay=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(replay.returncode,0)
+            self.assertIn("retirement_resolution_already_completed",replay.stderr)
+            self.assertEqual(f.save_counter.read_text(),"1")
+        finally:f.close()
+
+    def test_pre_effect_succession_denies_tampered_history_without_materializing_parent(self):
+        f=ExecutorFixture(long_transaction_root=True)
+        try:
+            authority=f.use_real_zero_action_retirement()
+            real_tool=authority["tool"]
+            incomplete=f.root/"incomplete-retirement-control"/"generation-retirement.py"
+            incomplete.parent.mkdir(mode=0o700)
+            incomplete.write_bytes(real_tool.read_bytes());incomplete.chmod(0o600)
+            f.env["RE7_RETIREMENT_TOOL"]=str(incomplete);f.env["RE7_RETIREMENT_TOOL_SHA256"]=digest(incomplete)
+            self.assertEqual(f.run().returncode,0);self.assertEqual(f.finalize().returncode,0)
+            f.env["RE7_RETIREMENT_TOOL"]=str(real_tool);f.env["RE7_RETIREMENT_TOOL_SHA256"]=digest(real_tool)
+            predecessor_path,predecessor,outputs=f.seed_real_pre_effect_retirement_denial(authority)
+            request_path,request=f.pre_effect_successor_request(authority,predecessor_path,predecessor,outputs)
+            outputs["Stderr"].write_text("GENERATION_RETIREMENT_DENY:other\n")
+            denied=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(denied.returncode,0)
+            self.assertIn("predecessor_execution_evidence",denied.stderr)
+            self.assertFalse(Path(request["receiptRoot"]).parent.exists())
+            self.assertFalse(Path(request["executionOutput"]).exists())
+            self.assertTrue(f.lock.exists())
+        finally:f.close()
+
+    def test_schema4_consumes_real_pr491_denial_and_resumes_each_durable_boundary(self):
+        f=ExecutorFixture(long_transaction_root=True)
+        try:
+            authority=f.use_real_zero_action_retirement()
+            real_tool=authority["tool"]
+            incomplete=f.root/"incomplete-retirement-control"/"generation-retirement.py"
+            incomplete.parent.mkdir(mode=0o700)
+            incomplete.write_bytes(real_tool.read_bytes());incomplete.chmod(0o600)
+            f.env["RE7_RETIREMENT_TOOL"]=str(incomplete)
+            f.env["RE7_RETIREMENT_TOOL_SHA256"]=digest(incomplete)
+            self.assertEqual(f.run().returncode,0);self.assertEqual(f.finalize().returncode,0)
+            f.env["RE7_RETIREMENT_TOOL"]=str(real_tool)
+            f.env["RE7_RETIREMENT_TOOL_SHA256"]=digest(real_tool)
+            (predecessor_path,predecessor,outputs,predecessor_wrapper,
+             expected_blob,denied)=f.run_predecessor_wrapper_pre_effect_denial(authority)
+            self.assertEqual(digest(predecessor_wrapper),hashlib.sha256(
+                subprocess.check_output(["git","show",
+                    f"{PR491_CONTROL_COMMIT}:scripts/frontend-finalization-continuation.py"],
+                    cwd=ROOT)).hexdigest())
+            self.assertEqual(subprocess.check_output(["git","hash-object",str(predecessor_wrapper)],
+                cwd=ROOT,text=True).strip(),expected_blob)
+            self.assertEqual(denied.returncode,2,(denied.stdout,denied.stderr))
+            self.assertIn("retirement_exit:2",denied.stderr)
+            self.assertEqual(outputs["Stdout"].read_bytes(),b"")
+            self.assertEqual(outputs["Stderr"].read_bytes(),
+                b"GENERATION_RETIREMENT_DENY:evidence_destination_parent_missing:deploy-lock-v2-receipts\n")
+            self.assertEqual(outputs["Exit"].read_bytes(),b"2\n")
+            request_path,request=f.pre_effect_successor_request(
+                authority,predecessor_path,predecessor,outputs)
+
+            f.env["RE7_TEST_FAIL_AFTER_PARENT_MATERIALIZATION"]="1"
+            after_parent=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(after_parent.returncode,0)
+            self.assertIn("isolated_failure_after_parent_materialization",after_parent.stderr)
+            self.assertTrue(Path(request["parentMaterializationReceiptOutput"]).exists())
+            self.assertFalse(Path(request["executionOutput"]).exists())
+            f.env.pop("RE7_TEST_FAIL_AFTER_PARENT_MATERIALIZATION")
+
+            f.env["RE7_TEST_FAIL_AFTER_POST_TERMINAL_RECEIPT"]="1"
+            after_receipt=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(after_receipt.returncode,0)
+            self.assertIn("isolated_failure_after_retirement_receipt",after_receipt.stderr)
+            receipt=Path(request["receiptRoot"])/"execution-receipt.private.json"
+            receipt_identity=(receipt.read_bytes(),receipt.stat().st_ino,receipt.stat().st_mtime_ns)
+            self.assertTrue(f.lock.exists())
+            f.env.pop("RE7_TEST_FAIL_AFTER_POST_TERMINAL_RECEIPT")
+
+            f.env["RE7_TEST_FAIL_AFTER_POST_TERMINAL_LOCK_RELEASE"]="1"
+            after_release=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(after_release.returncode,0)
+            self.assertIn("isolated_failure_after_retirement_lock_release",after_release.stderr)
+            self.assertFalse(f.lock.exists())
+            self.assertFalse(Path(request["resolutionReceiptOutput"]).exists())
+            f.env.pop("RE7_TEST_FAIL_AFTER_POST_TERMINAL_LOCK_RELEASE")
+
+            completed=f.resolve_post_terminal_retirement(request_path)
+            self.assertEqual(completed.returncode,0,(completed.stdout,completed.stderr))
+            self.assertEqual((receipt.read_bytes(),receipt.stat().st_ino,receipt.stat().st_mtime_ns),
+                             receipt_identity)
+            self.assertTrue(Path(request["resolutionReceiptOutput"]).exists())
+            replay=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(replay.returncode,0)
+            self.assertIn("retirement_resolution_already_completed",replay.stderr)
+            self.assertEqual(f.save_counter.read_text(),"1")
+        finally:f.close()
+
+    def test_schema4_requires_distinct_authorization_and_durable_parent_receipt(self):
+        f=ExecutorFixture(long_transaction_root=True)
+        try:
+            authority=f.use_real_zero_action_retirement()
+            real_tool=authority["tool"]
+            incomplete=f.root/"incomplete-retirement-control"/"generation-retirement.py"
+            incomplete.parent.mkdir(mode=0o700)
+            incomplete.write_bytes(real_tool.read_bytes());incomplete.chmod(0o600)
+            f.env["RE7_RETIREMENT_TOOL"]=str(incomplete);f.env["RE7_RETIREMENT_TOOL_SHA256"]=digest(incomplete)
+            self.assertEqual(f.run().returncode,0);self.assertEqual(f.finalize().returncode,0)
+            f.env["RE7_RETIREMENT_TOOL"]=str(real_tool);f.env["RE7_RETIREMENT_TOOL_SHA256"]=digest(real_tool)
+            predecessor_path,predecessor,outputs=f.seed_real_pre_effect_retirement_denial(authority)
+            request_path,request=f.pre_effect_successor_request(authority,predecessor_path,predecessor,outputs)
+            original=request_path.read_bytes()
+            same=dict(request);same["authorization"]=predecessor["authorization"]
+            same["authorizationSha256"]=predecessor["authorizationSha256"]
+            request_path.write_text(json.dumps(same,sort_keys=True,separators=(",",":"))+"\n")
+            denied=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(denied.returncode,0)
+            self.assertIn("successor_authorization_not_distinct",denied.stderr)
+            request_path.write_bytes(original);request_path.chmod(0o600)
+            parent=Path(request["receiptRoot"]).parent;parent.mkdir(mode=0o700)
+            denied_parent=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(denied_parent.returncode,0)
+            self.assertIn("pre_effect_predicate_no_longer_reproducible",denied_parent.stderr)
+            self.assertFalse(Path(request["executionOutput"]).exists())
+            self.assertTrue(f.lock.exists())
         finally:f.close()
 
     def test_post_terminal_resolution_resumes_existing_receipt_without_repeating_retirement(self):

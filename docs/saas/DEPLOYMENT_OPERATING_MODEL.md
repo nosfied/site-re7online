@@ -158,6 +158,24 @@ distintas: a continuação autentica binding e identidade física contra o attem
 segura, resultado incerto e conclusão; o receipt exige `failurePredicate=null`, journal
 vazio, review vinculado, dívida externa preservada e locks mantidos até `fsync`. O
 journal produtivo não é reescrito.
+
+Se a execução schema 3 comprovadamente terminou antes de `receiptRoot`, journal ou
+qualquer comando — especificamente por `evidence_destination_parent_missing` — sua
+autorização e sua autoridade de execução permanecem consumidas e jamais são repetidas.
+A sucessão schema 4 autentica permanentemente request, authorization, attempt,
+execution, stdout, stderr, exit e inode/binding do lock. Somente no ingresso inicial,
+antes da resolução durável e da materialização do pai, reproduz o predicado pelo
+`evidence_destination()` do próprio retirement. Nas continuações, autentica a resolução
+vinculada ao SHA do request sucessor e a uma autorização de retirement necessariamente
+distinta; depois autentica o receipt físico da materialização, o receipt/review reais do
+retirement ou o attempt de liberação, conforme a fronteira já alcançada. Uma
+autorização administrativa separada materializa somente o diretório-pai, com attempt
+e receipt exclusivos; todos os destinos são revalidados antes de publicar a nova
+execution authority. A partir daí, o mesmo retirement zero-action, validadores de
+receipt/review, liberação do lock e receipt complementar schema 3 são reutilizados.
+Pai presente sem receipt, evidência divergente ou execução sucessora sem receipt são
+estados incertos e negam retry. Essa rota não fabrica receipt, não altera a evidência
+predecessora e não converte negativas genéricas em retomadas admissíveis.
 No perfil frontend-only, a primeira fronteira legítima cria o lock comum ausente
 com `O_CREAT|O_EXCL|O_NOFOLLOW`, autentica arquivo regular `deploy:deploy 0600`,
 `nlink=1`, persiste sob o mesmo `flock` o binding

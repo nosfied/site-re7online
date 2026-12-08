@@ -73,7 +73,7 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
         "dumpSha256", "markerPath", "environment", "terminalStates",
     }
     version = value.get("schemaVersion")
-    if version == 3:
+    if version in {3, 4}:
         required = {
             "schemaVersion", "action", "lockPath", "transactionRoot", "target", "release",
             "technicalAcceptance", "technicalAcceptanceSha256", "permanentAcceptance",
@@ -87,8 +87,20 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
             "executionOutput", "resolutionReceiptOutput",
             "terminalStates",
         }
-        if (set(value) != required or
-                value.get("action") != "resolve_post_terminal_retirement"):
+        successor_fields = {
+            "predecessorRequest", "predecessorRequestSha256",
+            "predecessorStdout", "predecessorStdoutSha256",
+            "predecessorStderr", "predecessorStderrSha256",
+            "predecessorExit", "predecessorExitSha256",
+            "preEffectResolutionOutput", "parentMaterializationAuthorization",
+            "parentMaterializationAuthorizationSha256",
+            "parentMaterializationAttemptOutput", "parentMaterializationReceiptOutput",
+        }
+        if version == 4:
+            required |= successor_fields
+        expected_action = ("resolve_post_terminal_retirement" if version == 3 else
+                           "resolve_pre_effect_post_terminal_retirement")
+        if set(value) != required or value.get("action") != expected_action:
             raise Denied("request_schema")
         tx = Path(str(value["transactionRoot"]))
         path_names = {
@@ -98,6 +110,8 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
             "rootPolicy", "receiptRoot", "reviewOutput", "attemptOutput",
             "executionOutput", "lockReleaseAttemptOutput", "resolutionReceiptOutput",
         }
+        if version == 4:
+            path_names |= {name for name in successor_fields if not name.endswith("Sha256")}
         if not all(Path(str(value[name])).is_absolute() for name in path_names):
             raise Denied("request_absolute_paths")
         exact = {
@@ -105,11 +119,17 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
             "permanentAcceptance": tx / "acceptance.private.txt",
             "terminalJournal": tx / "window-state.private.json",
             "finalizeReceipt": tx / "frontend-finalization-receipt.private.json",
-            "attemptOutput": tx / "post-terminal-retirement-attempt.private.json",
-            "executionOutput": tx / "post-terminal-retirement-execution.private.json",
-            "lockReleaseAttemptOutput": tx / "post-terminal-retirement-lock-release-attempt.private.json",
-            "resolutionReceiptOutput": tx / "post-terminal-retirement-resolution-receipt.private.json",
+            "attemptOutput": tx / ("post-terminal-retirement-attempt.private.json" if version == 3 else "post-terminal-retirement-successor-attempt.private.json"),
+            "executionOutput": tx / ("post-terminal-retirement-execution.private.json" if version == 3 else "post-terminal-retirement-successor-execution.private.json"),
+            "lockReleaseAttemptOutput": tx / ("post-terminal-retirement-lock-release-attempt.private.json" if version == 3 else "post-terminal-retirement-successor-lock-release-attempt.private.json"),
+            "resolutionReceiptOutput": tx / ("post-terminal-retirement-resolution-receipt.private.json" if version == 3 else "post-terminal-retirement-successor-resolution-receipt.private.json"),
         }
+        if version == 4:
+            exact |= {
+                "preEffectResolutionOutput": tx / "post-terminal-retirement-pre-effect-resolution.private.json",
+                "parentMaterializationAttemptOutput": tx / "post-terminal-retirement-parent-materialization-attempt.private.json",
+                "parentMaterializationReceiptOutput": tx / "post-terminal-retirement-parent-materialization-receipt.private.json",
+            }
         for name, expected in exact.items():
             if Path(str(value[name])) != expected:
                 raise Denied(f"request_path:{name}")
@@ -812,6 +832,225 @@ def _retirement_argv(request: dict[str, Any], fd: int) -> list[str]:
     ]
 
 
+def _validate_pre_effect_predecessor(request: dict[str, Any],
+                                     terminal_raw: bytes) -> tuple[dict[str, Any], Any]:
+    predecessor = load_request(Path(request["predecessorRequest"]),
+                               request["predecessorRequestSha256"])
+    if predecessor.get("schemaVersion") != 3:
+        raise Denied("predecessor_request_schema")
+    immutable = {
+        "lockPath", "transactionRoot", "target", "release", "technicalAcceptance",
+        "technicalAcceptanceSha256", "permanentAcceptance", "permanentAcceptanceSha256",
+        "permanentAcceptanceValidator", "permanentAcceptanceValidatorSha256",
+        "terminalJournal", "terminalJournalSha256", "finalizeReceipt",
+        "finalizeReceiptSha256", "dumpPath", "dumpSha256", "markerPath",
+        "markerSha256", "retirementTool", "retirementToolSha256", "intent",
+        "intentSha256", "operationalState", "operationalStateSha256", "rootPolicy",
+        "rootPolicySha256", "receiptRoot", "reviewOutput", "terminalStates",
+    }
+    if any(predecessor[name] != request[name] for name in immutable):
+        raise Denied("predecessor_request_identity")
+    if predecessor["authorizationSha256"] == request["authorizationSha256"]:
+        raise Denied("successor_authorization_not_distinct")
+    predecessor_module, predecessor_terminal = _validate_post_terminal_request(predecessor)
+    if (predecessor_terminal != terminal_raw or
+            sha256(read_regular(Path(request["predecessorStdout"]), 0o600)) !=
+            request["predecessorStdoutSha256"] or
+            sha256(read_regular(Path(request["predecessorStderr"]), 0o600)) !=
+            request["predecessorStderrSha256"] or
+            sha256(read_regular(Path(request["predecessorExit"]), 0o600)) !=
+            request["predecessorExitSha256"]):
+        raise Denied("predecessor_execution_evidence")
+    attempt_raw, lock, execution_raw = _durable_operation_authority(
+        predecessor, terminal_raw, require_execution=True)
+    assert execution_raw is not None
+    stdout_raw = read_regular(Path(request["predecessorStdout"]), 0o600)
+    stderr_raw = read_regular(Path(request["predecessorStderr"]), 0o600)
+    exit_raw = read_regular(Path(request["predecessorExit"]), 0o600)
+    predicate = f"evidence_destination_parent_missing:{Path(request['receiptRoot']).name}"
+    if stdout_raw != b"" or stderr_raw != f"GENERATION_RETIREMENT_DENY:{predicate}\n".encode() or exit_raw != b"2\n":
+        raise Denied("predecessor_not_proven_pre_effect")
+    history = {
+        "attemptSha256": sha256(attempt_raw), "executionSha256": sha256(execution_raw),
+        "stdoutSha256": sha256(stdout_raw), "stderrSha256": sha256(stderr_raw),
+        "exitSha256": sha256(exit_raw), "failurePredicate": predicate, "lock": lock,
+    }
+    return history, predecessor_module
+
+
+def _authenticate_or_publish_pre_effect_resolution(
+        request: dict[str, Any], history: dict[str, Any], module: Any) -> bytes:
+    resolution_raw = _canonical({
+        "schemaVersion": 2, "state": "PRE_EFFECT_RETIREMENT_DENIAL_AUTHENTICATED",
+        "automaticRetry": False, "predecessorRequestSha256": request["predecessorRequestSha256"],
+        "successorRequestSha256": request["_requestSha256"],
+        "successorAuthorizationSha256": request["authorizationSha256"],
+        **history,
+    })
+    resolution_path = Path(request["preEffectResolutionOutput"])
+    if resolution_path.exists() or resolution_path.is_symlink():
+        if read_regular(resolution_path, 0o600) != resolution_raw:
+            raise Denied("pre_effect_resolution")
+        return resolution_raw
+    receipt_root = Path(request["receiptRoot"])
+    if (receipt_root.exists() or receipt_root.is_symlink() or
+            receipt_root.parent.exists() or receipt_root.parent.is_symlink()):
+        raise Denied("pre_effect_predicate_no_longer_reproducible")
+    operational = json.loads(read_regular(Path(request["operationalState"]), 0o600))
+    try:
+        module.evidence_destination(receipt_root, operational)
+    except Exception as error:
+        if str(error) != history["failurePredicate"]:
+            raise Denied(f"predecessor_predicate:{error}") from error
+    else:
+        raise Denied("predecessor_predicate_not_reproduced")
+    exclusive_bytes(resolution_path, resolution_raw)
+    return resolution_raw
+
+
+def _materialize_pre_effect_parent(request: dict[str, Any], history: dict[str, Any],
+                                   resolution_raw: bytes,
+                                   lock_authority: dict[str, Any], *,
+                                   allow_materialization: bool = True) -> None:
+    authorization_raw = read_regular(
+        Path(request["parentMaterializationAuthorization"]), 0o600)
+    if sha256(authorization_raw) != request["parentMaterializationAuthorizationSha256"]:
+        raise Denied("parent_materialization_authorization_sha256")
+    authorization = json.loads(authorization_raw)
+    parent = Path(request["receiptRoot"]).parent
+    required = {
+        "schemaVersion", "kind", "decision", "automaticRetry", "authorizationId",
+        "owner", "predecessorRequestSha256", "predecessorExecutionSha256",
+        "failurePredicate", "parentPath", "receiptRoot", "successorAuthorizationSha256",
+    }
+    if (not isinstance(authorization, dict) or set(authorization) != required or
+            authorization.get("schemaVersion") != 1 or
+            authorization.get("kind") != "POST_TERMINAL_RETIREMENT_EVIDENCE_PARENT_MATERIALIZATION_AUTHORIZE_ONCE_V1" or
+            authorization.get("decision") != "AUTHORIZE_ONCE" or
+            authorization.get("automaticRetry") is not False or
+            not isinstance(authorization.get("authorizationId"), str) or
+            not authorization["authorizationId"] or not isinstance(authorization.get("owner"), str) or
+            not authorization["owner"] or
+            authorization.get("predecessorRequestSha256") != request["predecessorRequestSha256"] or
+            authorization.get("predecessorExecutionSha256") != history["executionSha256"] or
+            authorization.get("failurePredicate") != history["failurePredicate"] or
+            authorization.get("parentPath") != str(parent) or
+            authorization.get("receiptRoot") != request["receiptRoot"] or
+            authorization.get("successorAuthorizationSha256") != request["authorizationSha256"]):
+        raise Denied("parent_materialization_authorization")
+    attempt_value = {
+        "schemaVersion": 1, "state": "EVIDENCE_PARENT_MATERIALIZATION_ATTEMPT",
+        "automaticRetry": False, "authorizationSha256": sha256(authorization_raw),
+        "predecessorExecutionSha256": history["executionSha256"],
+        "preEffectResolutionSha256": sha256(resolution_raw),
+        "parentPath": str(parent), "receiptRoot": request["receiptRoot"],
+        "lock": lock_authority,
+    }
+    attempt_raw = _canonical(attempt_value)
+    attempt_path = Path(request["parentMaterializationAttemptOutput"])
+    receipt_path = Path(request["parentMaterializationReceiptOutput"])
+    if attempt_path.exists() or attempt_path.is_symlink():
+        if read_regular(attempt_path, 0o600) != attempt_raw:
+            raise Denied("parent_materialization_attempt")
+    else:
+        exclusive_bytes(attempt_path, attempt_raw)
+    if parent.exists() or parent.is_symlink():
+        if not receipt_path.exists() and not receipt_path.is_symlink():
+            raise Denied("parent_materialization_outcome_uncertain")
+    else:
+        if not allow_materialization:
+            raise Denied("parent_materialization_missing_after_lock_release")
+        grandparent = parent.parent
+        info = grandparent.lstat()
+        if (grandparent.is_symlink() or not stat.S_ISDIR(info.st_mode) or
+                (info.st_uid, info.st_gid) != (lock_authority["uid"], lock_authority["gid"]) or
+                stat.S_IMODE(info.st_mode) not in {0o700, 0o750}):
+            raise Denied("parent_materialization_grandparent_identity")
+        os.mkdir(parent, mode=0o700)
+        directory = os.open(grandparent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+        created = parent.lstat()
+        receipt_raw = _canonical({
+            "schemaVersion": 1, "state": "EVIDENCE_PARENT_MATERIALIZED",
+            "automaticRetry": False, "authorizationSha256": sha256(authorization_raw),
+            "attemptSha256": sha256(attempt_raw), "parentPath": str(parent),
+            "device": created.st_dev, "inode": created.st_ino,
+            "uid": created.st_uid, "gid": created.st_gid, "mode": "0700",
+        })
+        exclusive_bytes(receipt_path, receipt_raw)
+    receipt = json.loads(read_regular(receipt_path, 0o600))
+    info = parent.lstat()
+    receipt_required = {"schemaVersion", "state", "automaticRetry", "authorizationSha256",
+                        "attemptSha256", "parentPath", "device", "inode", "uid", "gid", "mode"}
+    if (not isinstance(receipt, dict) or set(receipt) != receipt_required or
+            receipt.get("schemaVersion") != 1 or receipt.get("automaticRetry") is not False or
+            parent.is_symlink() or not stat.S_ISDIR(info.st_mode) or
+            receipt.get("state") != "EVIDENCE_PARENT_MATERIALIZED" or
+            receipt.get("authorizationSha256") != sha256(authorization_raw) or
+            receipt.get("attemptSha256") != sha256(attempt_raw) or
+            receipt.get("parentPath") != str(parent) or
+            (receipt.get("device"), receipt.get("inode")) != (info.st_dev, info.st_ino) or
+            (receipt.get("uid"), receipt.get("gid")) != (info.st_uid, info.st_gid) or
+            receipt.get("mode") != "0700" or stat.S_IMODE(info.st_mode) != 0o700):
+        raise Denied("parent_materialization_receipt")
+
+
+def _prevalidate_retirement_destinations(request: dict[str, Any], module: Any) -> None:
+    operational = json.loads(read_regular(Path(request["operationalState"]), 0o600))
+    try:
+        module.evidence_destination(Path(request["receiptRoot"]), operational)
+    except Exception as error:
+        raise Denied(f"retirement_destination:{error}") from error
+    intent = json.loads(read_regular(Path(request["intent"]), 0o600))
+    lifecycle = [Path(item["path"]) for item in intent.get("artifacts", [])
+                 if Path(str(item.get("path", ""))).name == "generation-lifecycle.private.json"]
+    if len(lifecycle) != 1:
+        raise Denied("retirement_review_lifecycle")
+    contract = lifecycle[0].parent / "generation-artifacts.private.json"
+    policy_raw = read_regular(Path(request["rootPolicy"]))
+    try:
+        policy = module.validate_root_policy(policy_raw, request["rootPolicySha256"])
+    except Exception as error:
+        raise Denied(f"retirement_root_policy:{error}") from error
+    try:
+        module.canonical_review_destination(
+            Path(request["reviewOutput"]), contract, lifecycle[0], policy)
+    except Exception as error:
+        raise Denied(f"retirement_review_destination:{error}") from error
+
+
+def _prevalidate_execution_outputs(request: dict[str, Any]) -> None:
+    tx = Path(request["transactionRoot"])
+    prefix = ("post-terminal-retirement" if request["schemaVersion"] == 3 else
+              "post-terminal-retirement-successor")
+    destinations = [
+        tx / f"{prefix}.stdout.private.txt", tx / f"{prefix}.stderr.private.txt",
+        tx / f"{prefix}.exit.private.txt", Path(request["lockReleaseAttemptOutput"]),
+        Path(request["resolutionReceiptOutput"]),
+    ]
+    if any(path.exists() or path.is_symlink() for path in destinations):
+        raise Denied("retirement_execution_destination_exists")
+
+
+def resolve_pre_effect_post_terminal_retirement(request: dict[str, Any], module: Any,
+                                                fd: int, terminal_raw: bytes) -> None:
+    history, predecessor_module = _validate_pre_effect_predecessor(request, terminal_raw)
+    lock_authority = _post_terminal_lock_authority(request, fd)
+    if history["lock"] != lock_authority:
+        raise Denied("predecessor_lock_identity")
+    resolution_raw = _authenticate_or_publish_pre_effect_resolution(
+        request, history, predecessor_module)
+    _materialize_pre_effect_parent(request, history, resolution_raw, lock_authority)
+    isolated = (os.environ.get("RE7_ISOLATED_TEST_CURRENT_LOCK_IDS") == "1" and
+                Path("/tmp") in Path(request["transactionRoot"]).parents)
+    if (os.environ.get("RE7_TEST_FAIL_AFTER_PARENT_MATERIALIZATION") == "1" and isolated):
+        raise Denied("isolated_failure_after_parent_materialization")
+    resolve_post_terminal_retirement(request, module, fd, terminal_raw)
+
+
 def _publish_post_terminal_resolution(request: dict[str, Any], module: Any,
                                       terminal_raw: bytes) -> None:
     receipt_raw = _validate_zero_action_receipt(request, module)
@@ -870,6 +1109,11 @@ def resolve_post_terminal_retirement(request: dict[str, Any], module: Any, fd: i
     if not receipt.exists() and not receipt.is_symlink():
         if execution_raw is not None:
             raise Denied("retirement_execution_outcome_uncertain")
+        # Validate every consumer-owned destination before publishing the
+        # irrepeatable execution authority.  A missing evidence parent is an
+        # administrative preparation denial, not an uncertain execution.
+        _prevalidate_retirement_destinations(request, module)
+        _prevalidate_execution_outputs(request)
         execution_raw = _canonical({
             "schemaVersion": 1, "state": "POST_TERMINAL_RETIREMENT_EXECUTION_STARTED",
             "automaticRetry": False, "target": request["target"], "release": request["release"],
@@ -888,9 +1132,11 @@ def resolve_post_terminal_retirement(request: dict[str, Any], module: Any, fd: i
         completed = subprocess.run(
             _retirement_argv(request, fd), check=False, capture_output=True,
             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}, pass_fds=(fd,))
-        exclusive_bytes(tx / "post-terminal-retirement.stdout.private.txt", completed.stdout)
-        exclusive_bytes(tx / "post-terminal-retirement.stderr.private.txt", completed.stderr)
-        exclusive_bytes(tx / "post-terminal-retirement.exit.private.txt",
+        output_prefix = ("post-terminal-retirement" if request["schemaVersion"] == 3 else
+                         "post-terminal-retirement-successor")
+        exclusive_bytes(tx / f"{output_prefix}.stdout.private.txt", completed.stdout)
+        exclusive_bytes(tx / f"{output_prefix}.stderr.private.txt", completed.stderr)
+        exclusive_bytes(tx / f"{output_prefix}.exit.private.txt",
                         f"{completed.returncode}\n".encode())
         if completed.returncode != 0:
             raise Denied(f"retirement_exit:{completed.returncode}")
@@ -994,7 +1240,12 @@ def main() -> int:
     fd = -1
     try:
         request = load_request(args.request, args.request_sha256)
-        if request["action"] == "resolve_post_terminal_retirement":
+        # Internal-only binding: schema 4 resolves a consumed predecessor and
+        # durably binds that resolution to the exact successor request bytes.
+        if request["schemaVersion"] == 4:
+            request["_requestSha256"] = args.request_sha256
+        if request["action"] in {"resolve_post_terminal_retirement",
+                                 "resolve_pre_effect_post_terminal_retirement"}:
             module, terminal_raw = _validate_post_terminal_request(request)
             attempt = Path(request["attemptOutput"])
             execution = Path(request["executionOutput"])
@@ -1003,16 +1254,31 @@ def main() -> int:
             lock_path = Path(request["lockPath"])
             if ((release_attempt.exists() or release_attempt.is_symlink()) and
                     not lock_path.exists() and not lock_path.is_symlink()):
+                if request["schemaVersion"] == 4:
+                    history, predecessor_module = _validate_pre_effect_predecessor(
+                        request, terminal_raw)
+                    resolution_raw = _authenticate_or_publish_pre_effect_resolution(
+                        request, history, predecessor_module)
+                    _materialize_pre_effect_parent(
+                        request, history, resolution_raw, history["lock"],
+                        allow_materialization=False)
                 _publish_post_terminal_resolution(request, module, terminal_raw)
                 print("FRONTEND_POST_TERMINAL_RETIREMENT_PASS")
                 return 0
-            if not attempt.exists() and not attempt.is_symlink():
+            if request["schemaVersion"] == 4:
+                if not lock_path.exists() and not lock_path.is_symlink():
+                    raise Denied("predecessor_lock_missing")
+                if ((execution.exists() or execution.is_symlink()) and
+                        not receipt.exists() and not receipt.is_symlink()):
+                    raise Denied("retirement_execution_outcome_uncertain")
+            elif not attempt.exists() and not attempt.is_symlink():
                 if lock_path.exists() or lock_path.is_symlink():
                     raise Denied("retirement_foreign_lock_without_attempt")
                 if (execution.exists() or execution.is_symlink() or
                         receipt.exists() or receipt.is_symlink()):
                     raise Denied("retirement_initial_state_not_empty")
-            elif ((execution.exists() or execution.is_symlink()) and
+            elif (request["schemaVersion"] == 3 and
+                  (execution.exists() or execution.is_symlink()) and
                   not receipt.exists() and not receipt.is_symlink()):
                 raise Denied("retirement_execution_outcome_uncertain")
             elif not lock_path.exists() and not lock_path.is_symlink():
@@ -1023,7 +1289,11 @@ def main() -> int:
             except Exception as error:
                 raise Denied(f"retirement_lock:{error}") from error
             fd = _normalize_fd9(acquired)
-            resolve_post_terminal_retirement(request, module, fd, terminal_raw)
+            if request["schemaVersion"] == 4:
+                resolve_pre_effect_post_terminal_retirement(
+                    request, module, fd, terminal_raw)
+            else:
+                resolve_post_terminal_retirement(request, module, fd, terminal_raw)
             print("FRONTEND_POST_TERMINAL_RETIREMENT_PASS")
         else:
             binding_sha, binding = lock_binding(request)
