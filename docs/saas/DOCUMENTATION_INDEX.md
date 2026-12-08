@@ -10,24 +10,27 @@
 
 ## Snapshot vigente e política de não retrabalho
 
-- [Frontend-only 71432FDD: rollback terminal e correção AF_UNIX](CURRENT_STATE.md#frontend-only-71432fdd--rollback-terminal-e-correção-af_unix-em-revisão--07122026)
-  — a ativação única passou readiness/smoke da candidata, foi negada no handoff
-  porque o pathname absoluto do socket possuía 157 bytes e retornou comprovadamente
-  à 9B1B com `saveCount=0`. A transação `ROLLED_BACK` e a release instalada são
-  preservadas; não repetir build/export/transfer/install. A correção em revisão usa
-  bind/connect relativo ao transaction root autenticado, prova o endpoint no
-  preflight e preserva diagnóstico privado. O lock terminal só pode ser quitado
-  depois da integração pela ação versionada `close-rolled-back-lock`, com SHA do
-  estado e autorização própria; uma nova tentativa exige transação e preflight
-  independentes.
+- [Frontend-only 71432FDD: implantação e retenção administrativa encerradas](CURRENT_STATE.md#frontend-only-71432fdd--implantação-e-retenção-administrativa-encerradas--08122026)
+  — frontend 71432FDD ativo, API/worker 9B1B preservados, acceptance humano 7/7,
+  evidência permanente 14/14, `saveCount=1`, dump e marker autenticados. O journal
+  histórico conserva `DEPLOYED_RETENTION_INCOMPLETE`, enquanto a resolução schema 4
+  posterior autenticou retirement zero-action, receipt complementar e lock ausente.
+  Builder e control plane funcional original terminaram
+  `SANITIZED/CLOSURE_RECORDED`; custódias foram preservadas e a branch exclusiva do
+  PR #492 foi retirada por CAS/lease. O rollback inicial por pathname AF_UNIX e a
+  negativa pré-efeito `evidence_destination_parent_missing` permanecem cronologia e
+  lições, não pendências atuais nem etapas normais.
 
-- [Release de relatórios 9B1B terminal](CURRENT_STATE.md#release-de-relatórios-9b1b0fa7--implantação-e-retenção-administrativa-encerradas--06122026)
-  — release `9b1b0fa7` ativa 3/3, 95FD como retorno, finalize normal V2 pelo
+- [Release de relatórios 9B1B: fotografia histórica 3/3](CURRENT_STATE.md#release-de-relatórios-9b1b0fa7--fotografia-histórica-33-de-06122026-retenção-encerrada)
+  — fotografia de 06/12/2026 da release `9b1b0fa7` ativa 3/3, posteriormente
+  superada pela promoção frontend-only 71432FDD; hoje 9B1B permanece em API/worker
+  e como retorno imediato do frontend. O finalize normal V2 pelo
   sucessor 84FD, `saveCount=1`, marker autenticado, lock ausente e retenção
   administrativa encerrada. A homologação humana permanece 14 PASS / 0 FAIL /
   2 NOT_TESTED, sem fabricar aceite contratual CRA-PR. O refinamento de uma saída
   CSV e uma impressão integral por aba foi integrado pelo PR #486 no merge
-  `2cb1436a…0fac`, mas não foi implantado. A qualificação frontend-only posterior
+  `2cb1436a…0fac`, implantado na 71432FDD e homologado pelo Owner em 7/7. A rota
+  frontend-only consumida
   reutiliza a rota existente, preserva o pacote `api,frontend` com promoção somente
   do frontend, mantém a release anterior ativa para API/worker e retorno do
   frontend, e fecha preflight separado, acceptance 14/14 rastreada, cache criado
@@ -38,7 +41,8 @@
   Conversas e suas autoridades são preservados, a impressão inclui concluídos por
   setor e Conversas/Satisfação negam publicação diante de snapshots divergentes.
   A saída consolidada existente foi preservada; qualificação isolada não constitui
-  build, implantação ou aceite humano.
+  build isolado nem aceite contratual CRA-PR; a implantação e o aceite humano já
+  estão encerrados, e o refinamento não permanece no backlog.
 
 - [Prioridade CRA-PR no estado canônico](CURRENT_STATE.md#prioridade-funcional-cra-pr--relatórios-automação-e-medição-contratual--02122026)
   — implementação multitenant do PR #477 implantada na release 95FD, para
@@ -135,7 +139,7 @@
 - [Registro histórico 41D Meta DB-first](releases/META_DBFIRST_41D70B53_2026-11-20_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente produtivo durável; não é o rollback imediato vigente depois da promoção A+B.
 - [Registro histórico ED74](releases/INBOX_ED74C483_2026-11-17_DEPLOYED_RETENTION_INCOMPLETE.json) — fotografia anterior 3/3 que hoje autentica somente o worker ED74 preservado; o rollback imediato de API/frontend é #444.
 - [Registro terminal de fa10f4f5: deploy + closure do builder](releases/INBOX_FA10F4F5_2026-11-13_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente histórico de closure canônica; não substitui os receipts privados.
-- [Estado canônico atualizado](CURRENT_STATE.md) e [snapshot verificável](CURRENT_STATE.json) — API/frontend/worker 9B1B ativos; finalize normal V2 e closure administrativa concluídos, `saveCount=1`, marker presente e lock ausente; 95FD é retorno imediato. Inbox, #444, 195D, custódias e o journal histórico 9B1B estão preservados.
+- [Estado canônico atualizado](CURRENT_STATE.md) e [snapshot verificável](CURRENT_STATE.json) — frontend 71432FDD ativo; API/worker 9B1B preservados e 9B1B como retorno imediato do frontend. Finalize, retirement zero-action e closure administrativa estão concluídos, `saveCount=1`, marker presente e lock ausente. Inbox, #444, 195D, custódias e os journals históricos estão preservados.
 - [Inventário VPS de 24/10](VPS_CAPACITY_AUDIT_2026-10-24.md), [inventário de 26/10](VPS_CAPACITY_AUDIT_2026-10-26.md) e [política com receipts P00](CAPACITY_RECOVERY_POLICY.md) — **históricos reaproveitáveis**, lotes terminais irrepetíveis. Não reiniciar coleta massiva; qualificar apenas delta de candidatos pendentes.
 
 ## Estado ativo

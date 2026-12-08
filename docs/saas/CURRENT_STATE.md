@@ -1,48 +1,69 @@
 # Estado canônico do Converta
 
-## Frontend-only 71432FDD — rollback terminal e correção AF_UNIX em revisão — 07/12/2026
+## Frontend-only 71432FDD — implantação e retenção administrativa encerradas — 08/12/2026
 
-**`ROLLED_BACK / SAVECOUNT_0 / PRODUCTION_9B1B_RESTORED /
-RELEASE_71432FDD_INSTALLED_INACTIVE / LOCK_DISPOSITION_PENDING_AUTHORIZATION`.**
-A ativação única da release
-`immutable-71432fdd-external-20261207T133109Z`, target
-`71432fddf35df6549bf1f2a654312262b8895d58`, foi negada depois de readiness e
-smoke da candidata, no predicado `lock_handoff:line_1123:exit_1`. O executor
-restaurou o frontend 9B1B e publicou o estado terminal `ROLLED_BACK`, SHA-256
-`0b4b233817cf7d6cb3ee927ec3866186d6fae76c24560ab39347082ff69334f2`;
-API e worker permaneceram 9B1B, o dump continuou
-`fc33849846d2cc368e738d9b042a67c79777e8c8ed4ce7e1d1e6535891cce4f1`,
-`saveCount=0`, sem acceptance, marker ou retirement. Essa transação é terminal,
-byte-exata e não pode ser reaberta.
+**`FRONTEND_DEPLOYED / API_WORKER_9B1B_PRESERVED / SAVECOUNT_1 /
+ADMINISTRATIVE_RETENTION_CLOSED / LOCK_ABSENT / PRODUCTION_PRESERVED`.**
+A release `immutable-71432fdd-external-20261207T133109Z`, target
+`71432fddf35df6549bf1f2a654312262b8895d58`, está selecionada somente no
+frontend. API e worker permanecem em
+`immutable-9b1b0fa7-external-20261205T213545Z`; 9B1B também é o retorno imediato
+do frontend. O acceptance humano efetivamente registrado foi 7 PASS, 0 FAIL e 0
+NOT_TESTED; a evidência permanente foi 14/14. Isso não constitui aceite
+contratual do CRA-PR.
 
-A causa material é o endereço absoluto `AF_UNIX` de 157 bytes, derivado do
-transaction root real de 130 bytes. A correção candidata mantém os paths absolutos
-nas evidências, mas usa o basename `lock-transfer.private.sock` relativo ao
-transaction root aberto e autenticado por descritor, tanto no holder quanto no
-wrapper. O preflight schema 2 executa bind real efêmero antes da seleção e sela seu
-relatório; o holder preserva exceção/errno em diagnóstico privado. `SCM_RIGHTS`, FD
-9, token, receipt anterior ao ACK, binding e exclusão mútua permanecem inalterados.
+O finalize publicou journal histórico
+`2661d0707c76a52d07bfd0067258c4517584e6453d6d4699731b5291fbe2eb8c`,
+dump PM2 `c3a03f41749760a037e9f28bb1ad2f2a0db7787ac8cdf1901afe2228ac7ed297`,
+marker `51925907a5438f436ed73846918c6a73965489a6896d2b1faff4aa75eff389d1`
+e receipt de finalize
+`3058085ecaf47eb157d825d6b696020c163a1378cf6fbe6b9777867b6324e56a`.
+`saveCount=1`, holder encerrado e lock produtivo ausente. O journal conserva
+literalmente `DEPLOYED_RETENTION_INCOMPLETE`; a resolução administrativa posterior
+não o reescreveu.
 
-O lock comum anterior permanece no inode `64769:786812`, SHA-256
-`d56b552d3d5540eb4ac7d4c41140c6fd6bd09abdf952e5807c7db8f9b14266a7`,
-livre e vinculado à transação terminal. Ele não pode ser truncado, substituído ou
-reutilizado. Depois de revisão e integração da correção, sua quitação exige
-autorização própria para `close-rolled-back-lock`, vinculada ao SHA do estado; a
-ação autentica restauração/ausências/inode/binding sob `flock`, publica attempt e
-receipt sem reescrever o rollback e só então permite transaction root e preflight
-independentes. Build, export, transferência e instalação da 71432FDD permanecem
-válidos e não devem ser repetidos.
+O primeiro handoff falhou porque o pathname absoluto `AF_UNIX` possuía 157 bytes.
+O PR #490 integrou endpoint relativo confinado e disposição autenticada do lock
+`ROLLED_BACK`; a transação independente posterior ativou o frontend. Na closure,
+a primeira tentativa administrativa de retirement foi negada antes de qualquer
+comando pelo predicado
+`evidence_destination_parent_missing:deploy-lock-v2-receipts`. O PR #492 separou
+prova histórica, materialização autorizada do pai e continuidade schema 4. A
+execução terminal produziu receipt zero-action
+`a11e0a64fc81f49a810fc527ac784b2cddd064671f23e9f3da1cb403681c3cbd`
+e receipt complementar
+`ee190f1af0ad19b86111e25340f3d99223e3a085964fa8623671a13b547d8278`:
+zero comandos, zero paths removidos e lock liberado. Attempts, negativas e
+autorizações consumidas permanecem preservados; não normalizar essas recuperações
+como rota esperada.
 
-## Release de relatórios 9B1B0FA7 — implantação e retenção administrativa encerradas — 06/12/2026
+O builder terminou `SANITIZED/CLOSURE_RECORDED`: lifecycle
+`d1d328de881d19012ddbc27e2a8213806afed5baf6f9e44e3a44ecefec0977b0`,
+receipt `42a4a88dc37b6ba1f94d7c677de405728ae96a98588305b0a89547cf8c44d34d`
+e journal `6ffc1ac0fbdef177ea5e4c32a408ee3fa108eca90e82d2de840f647abbd4ed7c`.
+Foram recuperados 2.514.464.768 bytes e 75.819 inodes; raiz, worktree e registro
+Git estão ausentes, com a custódia exportada preservada. O control plane funcional
+original `71432fddf35d` também terminou `SANITIZED/CLOSURE_RECORDED`, com receipt
+operacional `229cfc4f05b17e2c980fccc7ed3989c937ae5fb87ace5f71e05945978428a5e2`
+e receipt terminal
+`764feedaea34e265437540bfaff4ae5e931a6777bae62ef62cb3254632ca17dc`;
+seus três controles selecionados permanecem na custódia privada. Worktree,
+registro Git e branch exclusiva do PR #492 foram retirados por identidade e
+CAS/lease. Os control planes sucessores já encerrados não foram repetidos.
+
+## Release de relatórios 9B1B0FA7 — fotografia histórica 3/3 de 06/12/2026, retenção encerrada
 
 **`DEPLOYED / ADMINISTRATIVE_RETENTION_CLOSED / SAVECOUNT_1 /
 MARKER_DEPLOYED / LOCK_ABSENT / PRODUCTION_PRESERVED`.**
-A geração integral `immutable-9b1b0fa7-external-20261205T213545Z`, target e
+A fotografia terminal de 06/12/2026 registrou a geração integral
+`immutable-9b1b0fa7-external-20261205T213545Z`, target e
 control plane original `9b1b0fa757015d81b88f1ae6ef2917cd79d6be66`, tree
-`91023b3c447b9a6c684abd2b559317973f52391a`, está instalada e selecionada em
-API, frontend e worker. O PR #483 foi integrado e a CI pós-merge
-`47569021315` passou 4/4. A 95FD é retorno imediato protegido, não a composição
-ativa; #444 continua rollback durável. O HEAD canônico do control plane após a
+`91023b3c447b9a6c684abd2b559317973f52391a`, selecionada então em API, frontend
+e worker. Essa seleção 3/3 é histórica e foi superada pela promoção frontend-only
+71432FDD: hoje API/worker continuam 9B1B, frontend é 71432FDD e 9B1B é o retorno
+imediato do frontend. O PR #483 foi integrado e a CI pós-merge
+`47569021315` passou 4/4. Na fotografia 3/3, a 95FD era o retorno imediato
+protegido; #444 continua rollback durável. O HEAD canônico do control plane após a
 continuação normal V2 é `84fd138e6ee8ce674e3c411c24cebcb4dfcfc4c6`.
 
 O journal produtivo terminal possui SHA-256
@@ -105,8 +126,11 @@ Medição preserva autoridades separadas e não duplica valor agregado por sess�
 A aba consolidada permanece inalterada. Esse delta foi integrado pelo PR #486 no
 merge canônico `2cb1436a885729184a5ccd3d94d3c5215dd90fac`, tree
 `e9faa58727c49f62886b7234b67ceb88c63c51cb`, com CI pós-merge
-`47732719971` 4/4; permanece **não implantado**. A homologação humana continua
-14 PASS / 0 FAIL / 2 NOT_TESTED e o aceite contratual CRA-PR permanece pendente.
+`47732719971` 4/4. O refinamento foi implantado pela promoção frontend-only
+71432FDD, homologado pelo Owner em 7/7 e encerrado operacional e
+administrativamente. A fotografia humana anterior 14 PASS / 0 FAIL / 2 NOT_TESTED
+permanece evidência histórica da 9B1B; o aceite contratual CRA-PR continua distinto
+e não foi inferido.
 
 A qualificação preventiva posterior da rota frontend-only corrige somente duas
 fronteiras materiais antes de qualquer build: `tests/browser/**` é superfície de
@@ -123,8 +147,9 @@ relatórios reais, vincula seu SHA e `ACEITE TÉCNICO PASS` ao marker antes do s
 executa retirement canônico zero-action e libera o lock apenas após terminal
 autenticado. PM2/readiness continuam simulados no ensaio isolado; materializador,
 wrapper, executor, verificador e retirement são os consumidores versionados reais.
-Essa qualificação está em PR separado para revisão; não é build, instalação,
-deploy nem aceite produtivo.
+Essa qualificação foi consumida pela implantação frontend-only 71432FDD e não é
+mais backlog funcional. Suas provas isoladas continuam distintas da homologação
+humana 7/7 e do aceite contratual CRA-PR ainda independente.
 
 ## Release de relatórios 95FD82B9 — implantação encerrada, aceite funcional com ressalvas — 04/12/2026
 

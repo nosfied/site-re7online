@@ -1352,9 +1352,50 @@ def main() -> None:
             current_closure = current.get("builderRetentionClosure", {})
             current_administrative = current.get("administrativeClosure", {})
             frontend_rollback = state.get("frontendOnly71432fddRollback20261207", {})
+            frontend_active = state.get("frontendOnly71432fddActive20261208", {})
             last_change = state.get("lastOperationalChange", {})
+            frontend_active_valid = (
+                last_change.get("state") ==
+                "FRONTEND_DEPLOYED_ADMINISTRATIVE_RETENTION_CLOSED_LOCK_ABSENT_SAVECOUNT_1" and
+                last_change.get("productionSelection") ==
+                "FRONTEND_71432FDD_API_WORKER_9B1B" and
+                last_change.get("saveCount") == 1 and
+                frontend_active.get("state") ==
+                "FRONTEND_DEPLOYED_API_WORKER_9B1B_PRESERVED_SAVECOUNT_1_ADMINISTRATIVE_RETENTION_CLOSED_LOCK_ABSENT_PRODUCTION_PRESERVED" and
+                frontend_active.get("saveCount") == 1 and
+                frontend_active.get("productionPreserved") is True and
+                frontend_active.get("retirementResolution", {}).get("lockAbsent") is True and
+                frontend_active.get("retirementResolution", {}).get("attemptedCommands") == 0 and
+                frontend_active.get("retirementResolution", {}).get("completedCommands") == 0 and
+                frontend_active.get("retirementResolution", {}).get("removedPaths") == [] and
+                frontend_active.get("builder", {}).get("state") ==
+                "SANITIZED_CLOSURE_RECORDED" and
+                frontend_active.get("builder", {}).get(
+                    "rootWorktreeAndRegistrationAbsent") is True and
+                frontend_active.get("originalControlPlane", {}).get("state") ==
+                "SANITIZED_CLOSURE_RECORDED" and
+                frontend_active.get("originalControlPlane", {}).get(
+                    "worktreeAndRegistrationAbsent") is True and
+                frontend_active.get("successorControlPlanesRepeated") is False and
+                all(bool(SHA256.fullmatch(value or "")) for value in (
+                    frontend_active.get("journalSha256"),
+                    frontend_active.get("finalizeReceiptSha256"),
+                    frontend_active.get("pm2DumpSha256"),
+                    frontend_active.get("deployedMarkerSha256"),
+                    frontend_active.get("retirementResolution", {}).get("receiptSha256"),
+                    frontend_active.get("retirementResolution", {}).get(
+                        "complementaryReceiptSha256"),
+                    frontend_active.get("builder", {}).get("terminalLifecycleSha256"),
+                    frontend_active.get("builder", {}).get("terminalReceiptSha256"),
+                    frontend_active.get("builder", {}).get("journalSha256"),
+                    frontend_active.get("originalControlPlane", {}).get(
+                        "operationReceiptSha256"),
+                    frontend_active.get("originalControlPlane", {}).get(
+                        "terminalReceiptSha256"),
+                )))
             current_change_valid = (
                 last_change.get("state") == "RETENTION_CLOSURE_DOCUMENTED" or
+                frontend_active_valid or
                 (last_change.get("state") ==
                  "ROLLED_BACK_PRODUCTION_RESTORED_LOCK_DISPOSITION_PENDING_AUTHORIZATION" and
                  last_change.get("transactionStateSha256") ==

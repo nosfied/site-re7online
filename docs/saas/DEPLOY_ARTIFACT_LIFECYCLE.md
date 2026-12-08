@@ -2151,3 +2151,53 @@ O perfil administrativo reconhece exclusivamente as quatro autoridades sudo
 históricas ou essas mesmas autoridades acrescidas de `SUDO_HOME`; no segundo
 caso, o valor deve coincidir com o cadastro do chamador. O suporte à variável
 padrão não amplia comandos, identidades nem o conjunto de ambiente aceito.
+
+## Geração 71432FDD — retirement pós-terminal e closure administrativa
+
+A promoção frontend-only da geração
+`immutable-71432fdd-external-20261207T133109Z` preservou API/worker 9B1B e
+encerrou o finalize com `saveCount=1`, dump e marker autenticados. O retirement
+zero-action inicialmente não chegou a criar receipt porque a custódia de seus
+controles estava incompleta. Depois da materialização sucessora, a tentativa
+administrativa seguinte foi negada antes de qualquer comando no predicado literal
+`evidence_destination_parent_missing:deploy-lock-v2-receipts`. Attempt, execution
+authority, autorização consumida e diagnóstico permaneceram imutáveis.
+
+O PR #492 integrou continuidade schema 4: autenticação permanente da negativa,
+autorização distinta para materializar o pai, revalidação de
+`evidence_destination()` e `canonical_review_destination()`, nova execution
+authority e retomada sem repetir efeito anterior. A execução produziu receipt
+zero-action `a11e0a64…3cbd`, receipt complementar
+`ee190f1a…8278`, journal vazio, zero comandos, zero paths removidos e liberação
+terminal autenticada do lock. O journal produtivo histórico
+`2661d070…eb8c` conserva `DEPLOYED_RETENTION_INCOMPLETE`; closure posterior não
+reescreve história produtiva.
+
+O builder V2 reutilizou helper V4, sucessão selada `72c0a28e…9767` e intent
+`97928804…e0eb`. A autorização consumiu exatamente a worktree e a raiz como dois
+paths ordenados. Lifecycle `d1d328de…977b`, receipt `42a4a88d…d34d` e journal
+`6ffc1ac0…ed7c` registram `SANITIZED/CLOSURE_RECORDED`, 2.514.464.768 bytes e
+75.819 inodes retirados; raiz e registro Git estão ausentes e a custódia exportada
+permanece protegida. O control plane funcional original `71432fddf35d` foi
+consumido uma vez pelo request `509e4bfc…7d4a`; os três controles selecionados
+foram preservados, os receipts operacional `229cfc4f…a5e2` e terminal
+`764feeda…17dc` foram publicados, e lifecycle/worktree terminaram fechados. Não
+repetir os consumes dos control planes sucessores já encerrados.
+
+Lições permanentes: o binding do lock usa JSON compacto, ordenado e **sem newline**,
+exatamente como calculado por `lock_binding()`; as demais autoridades mantêm a
+canonicalização particular de seus consumidores, inclusive terminador quando o
+contrato o exigir. A custódia de retirement deve conter o consumidor e todas as
+dependências físicas e transitivas efetivamente importadas, autenticadas antes da
+execução. `evidence_destination()` e `canonical_review_destination()` validam os
+paths físicos antes da execution authority. Materialização de control plane deriva
+contrato e binding diretamente de `stable_contract()` e `binding()` antes de
+`materialize`, sem cálculo paralelo nem execução como teste. A resolução schema 3
+e a sucessão schema 4 recuperam, respectivamente, o pós-terminal e uma negativa
+comprovadamente pré-efeito; ambas são excepcionais, preservam evidência e não
+autorizam replay. Closure de builder reutiliza helper V4; closure de control plane
+reutiliza os materializadores/consumidores existentes. Também permanecem
+obrigatórios: validar o comprimento AF_UNIX antes da seleção, não interpretar
+ausência de receipt como licença de retry, separar materialização do pai,
+retirement e publicação complementar, e manter o mesmo lock até fsync do receipt.
+Nenhuma dessas rotas excepcionais integra o fluxo normal de implantação.
