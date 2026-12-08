@@ -2059,9 +2059,13 @@ o finalize. Uma custódia sucessora completa preserva a negativa original; a aç
 `resolve_post_terminal_retirement` do wrapper autentica journal e receipt históricos,
 acceptance permanente, operational state final, intent e autorização zero-action.
 Ela usa o lock do próprio `generation-retirement.py`, passa o FD aberto ao consumidor,
-aceita apenas receipt com zero comandos e zero paths removidos, publica receipt
-complementar e remove o lock sob o mesmo `flock`. Interrupção depois do receipt retoma
-pela evidência existente sem repetir retirement; execução terminal nega replay. A
+aceita apenas receipt sem falha, com journal vazio, review vinculado, zero comandos,
+zero paths removidos e eventual dívida externa byte-semanticamente preservada; publica
+receipt complementar e remove o lock sob o mesmo `flock`. O attempt durável vincula o
+binding literal e a identidade física do lock. Interrupção antes da autoridade de
+execução pode continuar; depois dela e antes do receipt é efeito incerto e nega retry.
+Interrupção depois do receipt ou da liberação comprovada retoma pela evidência existente
+sem repetir retirement; execução terminal nega replay. A
 closure posterior do builder e dos control planes continua usando seus próprios
 contratos/lifecycles e não é substituída por esse receipt complementar.
 

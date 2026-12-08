@@ -152,8 +152,12 @@ do mesmo wrapper frontend-only autentica o terminal histórico e todas as autori
 de acceptance/retirement, adquire o lock pelo primitive do consumidor, executa somente
 o retirement pendente com FD herdado e libera o nome canônico depois do receipt. Ela
 não invoca o executor release-bound e não possui caminho para activation, holder,
-restart, save, marker ou finalize. Attempt e receipt exclusivos distinguem execução,
-retomada após receipt e replay; o journal produtivo não é reescrito.
+restart, save, marker ou finalize. Criação exclusiva e continuação possuem fronteiras
+distintas: a continuação autentica binding e identidade física contra o attempt sob
+`flock`. Attempt preparado, execução iniciada e receipt concluído distinguem retomada
+segura, resultado incerto e conclusão; o receipt exige `failurePredicate=null`, journal
+vazio, review vinculado, dívida externa preservada e locks mantidos até `fsync`. O
+journal produtivo não é reescrito.
 No perfil frontend-only, a primeira fronteira legítima cria o lock comum ausente
 com `O_CREAT|O_EXCL|O_NOFOLLOW`, autentica arquivo regular `deploy:deploy 0600`,
 `nlink=1`, persiste sob o mesmo `flock` o binding

@@ -84,7 +84,7 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
             "intent", "intentSha256", "authorization", "authorizationSha256",
             "operationalState", "operationalStateSha256", "rootPolicy", "rootPolicySha256",
             "receiptRoot", "reviewOutput", "attemptOutput", "lockReleaseAttemptOutput",
-            "resolutionReceiptOutput",
+            "executionOutput", "resolutionReceiptOutput",
             "terminalStates",
         }
         if (set(value) != required or
@@ -96,7 +96,7 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
             "permanentAcceptanceValidator", "terminalJournal", "finalizeReceipt", "dumpPath",
             "markerPath", "retirementTool", "intent", "authorization", "operationalState",
             "rootPolicy", "receiptRoot", "reviewOutput", "attemptOutput",
-            "lockReleaseAttemptOutput", "resolutionReceiptOutput",
+            "executionOutput", "lockReleaseAttemptOutput", "resolutionReceiptOutput",
         }
         if not all(Path(str(value[name])).is_absolute() for name in path_names):
             raise Denied("request_absolute_paths")
@@ -106,6 +106,7 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
             "terminalJournal": tx / "window-state.private.json",
             "finalizeReceipt": tx / "frontend-finalization-receipt.private.json",
             "attemptOutput": tx / "post-terminal-retirement-attempt.private.json",
+            "executionOutput": tx / "post-terminal-retirement-execution.private.json",
             "lockReleaseAttemptOutput": tx / "post-terminal-retirement-lock-release-attempt.private.json",
             "resolutionReceiptOutput": tx / "post-terminal-retirement-resolution-receipt.private.json",
         }
@@ -554,6 +555,172 @@ def _load_retirement_module(request: dict[str, Any]):
     return module
 
 
+def _post_terminal_lock_ids(request: dict[str, Any]) -> tuple[int, int]:
+    lock = Path(request["lockPath"])
+    tx = Path(request["transactionRoot"])
+    if (os.environ.get("RE7_ISOLATED_TEST_CURRENT_LOCK_IDS") == "1" and
+            Path("/tmp") in lock.parents and Path("/tmp") in tx.parents):
+        return os.geteuid(), os.getegid()
+    return _deploy_ids()
+
+
+def _post_terminal_lock_authority(request: dict[str, Any], fd: int) -> dict[str, Any]:
+    lock = Path(request["lockPath"])
+    before = lock.lstat()
+    opened = os.fstat(fd)
+    expected_uid, expected_gid = _post_terminal_lock_ids(request)
+    expected_binding = (request["intentSha256"] + "\n").encode()
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as error:
+        raise Denied("retirement_lock_not_exclusive") from error
+    observed = os.pread(fd, len(expected_binding) + 1, 0)
+    if (lock.is_symlink() or not stat.S_ISREG(before.st_mode) or
+            not stat.S_ISREG(opened.st_mode) or
+            (before.st_dev, before.st_ino) != (opened.st_dev, opened.st_ino) or
+            (opened.st_uid, opened.st_gid) != (expected_uid, expected_gid) or
+            stat.S_IMODE(opened.st_mode) != 0o600 or opened.st_nlink != 1 or
+            observed != expected_binding):
+        raise Denied("retirement_lock_authority")
+    return {
+        "binding": request["intentSha256"], "device": opened.st_dev,
+        "inode": opened.st_ino, "uid": opened.st_uid, "gid": opened.st_gid,
+        "mode": "0600", "nlink": 1,
+    }
+
+
+def _post_terminal_attempt_value(request: dict[str, Any], terminal_raw: bytes,
+                                 lock_authority: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "schemaVersion": 2, "state": "POST_TERMINAL_RETIREMENT_ATTEMPT_PREPARED",
+        "automaticRetry": False, "target": request["target"],
+        "release": request["release"], "terminalJournalSha256": sha256(terminal_raw),
+        "intentSha256": request["intentSha256"],
+        "authorizationSha256": request["authorizationSha256"],
+        "lock": lock_authority,
+    }
+
+
+def _authenticate_post_terminal_attempt(request: dict[str, Any], terminal_raw: bytes,
+                                        lock_authority: dict[str, Any]) -> bytes:
+    attempt = Path(request["attemptOutput"])
+    expected = (_canonical(_post_terminal_attempt_value(request, terminal_raw, lock_authority)))
+    if attempt.exists() or attempt.is_symlink():
+        if read_regular(attempt, 0o600) != expected:
+            raise Denied("retirement_resolution_attempt")
+    else:
+        exclusive_bytes(attempt, expected)
+        directory = os.open(Path(request["transactionRoot"]), os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    return expected
+
+
+def _canonical(value: dict[str, Any]) -> bytes:
+    return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+
+def _expected_external_debt(request: dict[str, Any], module: Any,
+                            intent: dict[str, Any]) -> Any:
+    if intent.get("externalHandoff") is None:
+        return None
+    try:
+        evidence = module.authenticate_external_retirement_intent(argparse.Namespace(
+            root_policy=Path(request["rootPolicy"]),
+            root_policy_sha256=request["rootPolicySha256"],
+            deployment_lock=Path(request["lockPath"]),
+        ), intent)
+    except Exception as error:
+        raise Denied(f"retirement_evidence:{error}") from error
+    return evidence.get("externalRetentionDebt")
+
+
+def _validate_zero_action_receipt(request: dict[str, Any], module: Any) -> bytes:
+    receipt_path = Path(request["receiptRoot"]) / "execution-receipt.private.json"
+    receipt_raw = read_regular(receipt_path, 0o600)
+    receipt = json.loads(receipt_raw)
+    journal_path = Path(request["receiptRoot"]) / "command-results.private.jsonl"
+    journal_raw = read_regular(journal_path, 0o600)
+    if journal_raw != b"" or receipt.get("commandLogSha256") != sha256(journal_raw):
+        raise Denied("retirement_journal")
+    intent = json.loads(read_regular(Path(request["intent"]), 0o600))
+    authorization = json.loads(read_regular(Path(request["authorization"]), 0o600))
+    operational = json.loads(read_regular(Path(request["operationalState"]), 0o600))
+    expected_debt = _expected_external_debt(request, module, intent)
+    expected_state = ("DEPLOYED_RETENTION_INCOMPLETE" if expected_debt is not None
+                      else "DEPLOYED_SANITIZED")
+    required = {
+        "schemaVersion", "state", "failurePredicate", "attemptedCommands",
+        "completedCommands", "removedPaths", "intentSha256", "commandLogSha256",
+        "automaticRetry", "remainingDerivedPaths", "freshObservation", "lock",
+    }
+    optional = {"subordinateAbsences", "externalRetentionDebt"}
+    if (not isinstance(receipt, dict) or not required.issubset(receipt) or
+            not set(receipt).issubset(required | optional) or
+            receipt.get("schemaVersion") != 1 or receipt.get("state") != expected_state or
+            receipt.get("failurePredicate", "missing") is not None or
+            receipt.get("attemptedCommands") != 0 or receipt.get("completedCommands") != 0 or
+            receipt.get("removedPaths") != [] or receipt.get("remainingDerivedPaths") != [] or
+            receipt.get("intentSha256") != request["intentSha256"] or
+            receipt.get("automaticRetry") is not False or
+            receipt.get("lock") != {"canonicalHeldThroughReceiptFsync": True,
+                                    "writerHeldThroughReceiptFsync": True} or
+            receipt.get("externalRetentionDebt") != expected_debt or
+            (("externalRetentionDebt" in receipt) != (expected_debt is not None))):
+        raise Denied("retirement_receipt")
+    try:
+        fresh = module.capture_fresh_operational(operational)
+    except Exception as error:
+        raise Denied(f"retirement_fresh_observation:{error}") from error
+    if receipt.get("freshObservation") != fresh:
+        raise Denied("retirement_fresh_observation")
+    review_raw = read_regular(Path(request["reviewOutput"]), 0o600)
+    review = json.loads(review_raw)
+    expected_review = {
+        "schemaVersion": 2, "generationId": intent["generationId"],
+        "lifecycleSha256": intent["lifecycleSha256"],
+        "state": "QUARANTINED" if expected_debt is not None else "SANITIZED",
+        "reviewer": authorization["owner"],
+        "reason": ("external builder custody retained" if expected_debt is not None
+                   else "derived artifacts retired"),
+        "evidenceSha256": sha256(receipt_raw),
+    }
+    if review != expected_review:
+        raise Denied("retirement_review")
+    return receipt_raw
+
+
+def _durable_operation_authority(request: dict[str, Any], terminal_raw: bytes,
+                                 *, require_execution: bool) -> tuple[bytes, dict[str, Any], bytes | None]:
+    attempt_raw = read_regular(Path(request["attemptOutput"]), 0o600)
+    attempt = json.loads(attempt_raw)
+    lock = attempt.get("lock")
+    if (not isinstance(lock, dict) or set(lock) !=
+            {"binding", "device", "inode", "uid", "gid", "mode", "nlink"} or
+            lock.get("binding") != request["intentSha256"] or lock.get("mode") != "0600" or
+            lock.get("nlink") != 1 or any(type(lock.get(name)) is not int or lock[name] < 0
+                                          for name in ("device", "inode", "uid", "gid")) or
+            attempt_raw != _canonical(_post_terminal_attempt_value(request, terminal_raw, lock))):
+        raise Denied("retirement_resolution_attempt")
+    execution_path = Path(request["executionOutput"])
+    if not execution_path.exists() and not execution_path.is_symlink():
+        if require_execution:
+            raise Denied("retirement_execution_authority_missing")
+        return attempt_raw, lock, None
+    execution_raw = read_regular(execution_path, 0o600)
+    expected_execution = _canonical({
+        "schemaVersion": 1, "state": "POST_TERMINAL_RETIREMENT_EXECUTION_STARTED",
+        "automaticRetry": False, "target": request["target"], "release": request["release"],
+        "intentSha256": request["intentSha256"], "attemptSha256": sha256(attempt_raw),
+        "lock": lock,
+    })
+    if execution_raw != expected_execution:
+        raise Denied("retirement_execution_authority")
+    return attempt_raw, lock, execution_raw
+
+
 def _validate_post_terminal_request(request: dict[str, Any]) -> tuple[Any, bytes]:
     tx = Path(request["transactionRoot"])
     tx_fd, _ = _open_authenticated_transaction(tx)
@@ -645,14 +812,20 @@ def _retirement_argv(request: dict[str, Any], fd: int) -> list[str]:
     ]
 
 
-def _publish_post_terminal_resolution(request: dict[str, Any], terminal_raw: bytes) -> None:
-    receipt = Path(request["receiptRoot"]) / "execution-receipt.private.json"
-    receipt_raw = read_regular(receipt, 0o600)
+def _publish_post_terminal_resolution(request: dict[str, Any], module: Any,
+                                      terminal_raw: bytes) -> None:
+    receipt_raw = _validate_zero_action_receipt(request, module)
+    attempt_raw, operation_lock, execution_raw = _durable_operation_authority(
+        request, terminal_raw, require_execution=True)
+    assert execution_raw is not None
     release_attempt = Path(request["lockReleaseAttemptOutput"])
     release_value = json.loads(read_regular(release_attempt, 0o600))
     if (release_value.get("state") != "POST_TERMINAL_RETIREMENT_LOCK_RELEASE_ATTEMPT" or
             release_value.get("terminalJournalSha256") != sha256(terminal_raw) or
-            release_value.get("retirementReceiptSha256") != sha256(receipt_raw)):
+            release_value.get("retirementReceiptSha256") != sha256(receipt_raw) or
+            release_value.get("attemptSha256") != sha256(attempt_raw) or
+            release_value.get("executionSha256") != sha256(execution_raw) or
+            release_value.get("lock") != operation_lock):
         raise Denied("retirement_lock_release_attempt")
     lock = Path(request["lockPath"])
     if lock.exists() or lock.is_symlink():
@@ -665,7 +838,7 @@ def _publish_post_terminal_resolution(request: dict[str, Any], terminal_raw: byt
         "retirementReceiptSha256": sha256(receipt_raw),
         "retirementState": receipt_value["state"], "attemptedCommands": 0,
         "completedCommands": 0, "removedPaths": [], "lockReleased": True,
-        "lockDevice": release_value["lockDevice"], "lockInode": release_value["lockInode"],
+        "lockDevice": operation_lock["device"], "lockInode": operation_lock["inode"],
     }, sort_keys=True, separators=(",", ":")) + "\n").encode()
     exclusive_bytes(Path(request["resolutionReceiptOutput"]), resolution_raw)
     tx_fd = os.open(Path(request["transactionRoot"]), os.O_RDONLY | os.O_DIRECTORY)
@@ -675,35 +848,43 @@ def _publish_post_terminal_resolution(request: dict[str, Any], terminal_raw: byt
         os.close(tx_fd)
 
 
-def resolve_post_terminal_retirement(request: dict[str, Any], fd: int,
+def resolve_post_terminal_retirement(request: dict[str, Any], module: Any, fd: int,
                                      terminal_raw: bytes) -> None:
     validate_external_protocol(Path(request["lockPath"]), fd, {
         "RE7_DEPLOYMENT_LOCK_HELD": "1"
     })
     tx = Path(request["transactionRoot"])
-    attempt = Path(request["attemptOutput"])
     receipt = Path(request["receiptRoot"]) / "execution-receipt.private.json"
-    if not attempt.exists() and not attempt.is_symlink():
-        exclusive_bytes(attempt, (json.dumps({
-            "schemaVersion": 1, "state": "POST_TERMINAL_RETIREMENT_ATTEMPT",
-            "automaticRetry": False, "target": request["target"],
-            "release": request["release"], "terminalJournalSha256": sha256(terminal_raw),
-            "intentSha256": request["intentSha256"],
-            "authorizationSha256": request["authorizationSha256"],
-        }, sort_keys=True, separators=(",", ":")) + "\n").encode())
+    lock_authority = _post_terminal_lock_authority(request, fd)
+    attempt_raw = _authenticate_post_terminal_attempt(
+        request, terminal_raw, lock_authority)
+    _, durable_lock, execution_raw = _durable_operation_authority(
+        request, terminal_raw, require_execution=False)
+    if durable_lock != lock_authority:
+        raise Denied("retirement_lock_attempt_identity")
+    isolated = (os.environ.get("RE7_ISOLATED_TEST_CURRENT_LOCK_IDS") == "1" and
+                Path("/tmp") in Path(request["transactionRoot"]).parents)
+    if (execution_raw is None and
+            os.environ.get("RE7_TEST_FAIL_AFTER_POST_TERMINAL_ATTEMPT") == "1" and isolated):
+        raise Denied("isolated_failure_after_retirement_attempt")
+    if not receipt.exists() and not receipt.is_symlink():
+        if execution_raw is not None:
+            raise Denied("retirement_execution_outcome_uncertain")
+        execution_raw = _canonical({
+            "schemaVersion": 1, "state": "POST_TERMINAL_RETIREMENT_EXECUTION_STARTED",
+            "automaticRetry": False, "target": request["target"], "release": request["release"],
+            "intentSha256": request["intentSha256"], "attemptSha256": sha256(attempt_raw),
+            "lock": lock_authority,
+        })
+        exclusive_bytes(Path(request["executionOutput"]), execution_raw)
         directory = os.open(tx, os.O_RDONLY | os.O_DIRECTORY)
         try:
             os.fsync(directory)
         finally:
             os.close(directory)
-    else:
-        attempt_value = json.loads(read_regular(attempt, 0o600))
-        if (attempt_value.get("state") != "POST_TERMINAL_RETIREMENT_ATTEMPT" or
-                attempt_value.get("intentSha256") != request["intentSha256"] or
-                attempt_value.get("authorizationSha256") != request["authorizationSha256"] or
-                attempt_value.get("automaticRetry") is not False):
-            raise Denied("retirement_resolution_attempt")
-    if not receipt.exists() and not receipt.is_symlink():
+        if (os.environ.get("RE7_TEST_FAIL_AFTER_POST_TERMINAL_EXECUTION_AUTHORITY") == "1" and
+                isolated):
+            raise Denied("isolated_failure_after_retirement_execution_authority")
         completed = subprocess.run(
             _retirement_argv(request, fd), check=False, capture_output=True,
             env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}, pass_fds=(fd,))
@@ -713,26 +894,24 @@ def resolve_post_terminal_retirement(request: dict[str, Any], fd: int,
                         f"{completed.returncode}\n".encode())
         if completed.returncode != 0:
             raise Denied(f"retirement_exit:{completed.returncode}")
-    receipt_raw = read_regular(receipt, 0o600)
-    receipt_value = json.loads(receipt_raw)
-    if (receipt_value.get("intentSha256") != request["intentSha256"] or
-            receipt_value.get("attemptedCommands") != 0 or
-            receipt_value.get("completedCommands") != 0 or
-            receipt_value.get("removedPaths") != [] or
-            receipt_value.get("automaticRetry") is not False or
-            receipt_value.get("state") not in
-            {"DEPLOYED_SANITIZED", "DEPLOYED_RETENTION_INCOMPLETE"}):
-        raise Denied("retirement_receipt")
+    receipt_raw = _validate_zero_action_receipt(request, module)
+    attempt_raw, operation_lock, execution_raw = _durable_operation_authority(
+        request, terminal_raw, require_execution=True)
+    assert execution_raw is not None
+    if operation_lock != lock_authority:
+        raise Denied("retirement_lock_attempt_identity")
     if read_regular(Path(request["terminalJournal"]), 0o600) != terminal_raw:
         raise Denied("terminal_journal_rewritten")
+    if (os.environ.get("RE7_TEST_FAIL_AFTER_POST_TERMINAL_RECEIPT") == "1" and isolated):
+        raise Denied("isolated_failure_after_retirement_receipt")
     release_attempt = Path(request["lockReleaseAttemptOutput"])
-    opened = os.fstat(fd)
     release_raw = (json.dumps({
         "schemaVersion": 1, "state": "POST_TERMINAL_RETIREMENT_LOCK_RELEASE_ATTEMPT",
         "automaticRetry": False, "target": request["target"], "release": request["release"],
         "terminalJournalSha256": sha256(terminal_raw),
         "retirementReceiptSha256": sha256(receipt_raw),
-        "lockDevice": opened.st_dev, "lockInode": opened.st_ino,
+        "attemptSha256": sha256(attempt_raw), "executionSha256": sha256(execution_raw),
+        "lock": lock_authority,
     }, sort_keys=True, separators=(",", ":")) + "\n").encode()
     if release_attempt.exists() or release_attempt.is_symlink():
         if read_regular(release_attempt, 0o600) != release_raw:
@@ -745,7 +924,9 @@ def resolve_post_terminal_retirement(request: dict[str, Any], fd: int,
     finally:
         os.close(directory)
     release_terminal_lock(Path(request["lockPath"]), fd)
-    _publish_post_terminal_resolution(request, terminal_raw)
+    if (os.environ.get("RE7_TEST_FAIL_AFTER_POST_TERMINAL_LOCK_RELEASE") == "1" and isolated):
+        raise Denied("isolated_failure_after_retirement_lock_release")
+    _publish_post_terminal_resolution(request, module, terminal_raw)
 
 
 def run(request: dict[str, Any], fd: int) -> None:
@@ -815,20 +996,34 @@ def main() -> int:
         request = load_request(args.request, args.request_sha256)
         if request["action"] == "resolve_post_terminal_retirement":
             module, terminal_raw = _validate_post_terminal_request(request)
+            attempt = Path(request["attemptOutput"])
+            execution = Path(request["executionOutput"])
+            receipt = Path(request["receiptRoot"]) / "execution-receipt.private.json"
             release_attempt = Path(request["lockReleaseAttemptOutput"])
             lock_path = Path(request["lockPath"])
             if ((release_attempt.exists() or release_attempt.is_symlink()) and
                     not lock_path.exists() and not lock_path.is_symlink()):
-                _publish_post_terminal_resolution(request, terminal_raw)
+                _publish_post_terminal_resolution(request, module, terminal_raw)
                 print("FRONTEND_POST_TERMINAL_RETIREMENT_PASS")
                 return 0
+            if not attempt.exists() and not attempt.is_symlink():
+                if lock_path.exists() or lock_path.is_symlink():
+                    raise Denied("retirement_foreign_lock_without_attempt")
+                if (execution.exists() or execution.is_symlink() or
+                        receipt.exists() or receipt.is_symlink()):
+                    raise Denied("retirement_initial_state_not_empty")
+            elif ((execution.exists() or execution.is_symlink()) and
+                  not receipt.exists() and not receipt.is_symlink()):
+                raise Denied("retirement_execution_outcome_uncertain")
+            elif not lock_path.exists() and not lock_path.is_symlink():
+                raise Denied("retirement_continuation_lock_missing")
             try:
                 acquired = module.acquire_or_authenticate_lock(
                     lock_path, None, request["intentSha256"])
             except Exception as error:
                 raise Denied(f"retirement_lock:{error}") from error
             fd = _normalize_fd9(acquired)
-            resolve_post_terminal_retirement(request, fd, terminal_raw)
+            resolve_post_terminal_retirement(request, module, fd, terminal_raw)
             print("FRONTEND_POST_TERMINAL_RETIREMENT_PASS")
         else:
             binding_sha, binding = lock_binding(request)
