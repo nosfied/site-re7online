@@ -10,16 +10,16 @@
 
 ## Snapshot vigente e política de não retrabalho
 
-- [Frontend-only 71432FDD: rollback terminal e correção AF_UNIX](CURRENT_STATE.md#frontend-only-71432fdd--rollback-terminal-e-correção-af_unix-em-revisão--07122026)
-  — a ativação única passou readiness/smoke da candidata, foi negada no handoff
-  porque o pathname absoluto do socket possuía 157 bytes e retornou comprovadamente
-  à 9B1B com `saveCount=0`. A transação `ROLLED_BACK` e a release instalada são
-  preservadas; não repetir build/export/transfer/install. A correção em revisão usa
-  bind/connect relativo ao transaction root autenticado, prova o endpoint no
-  preflight e preserva diagnóstico privado. O lock terminal só pode ser quitado
-  depois da integração pela ação versionada `close-rolled-back-lock`, com SHA do
-  estado e autorização própria; uma nova tentativa exige transação e preflight
-  independentes.
+- [Frontend-only 71432FDD: implantação e retenção administrativa encerradas](CURRENT_STATE.md#frontend-only-71432fdd--implantação-e-retenção-administrativa-encerradas--08122026)
+  — frontend 71432FDD ativo, API/worker 9B1B preservados, acceptance humano 7/7,
+  evidência permanente 14/14, `saveCount=1`, dump e marker autenticados. O journal
+  histórico conserva `DEPLOYED_RETENTION_INCOMPLETE`, enquanto a resolução schema 4
+  posterior autenticou retirement zero-action, receipt complementar e lock ausente.
+  Builder e control plane funcional original terminaram
+  `SANITIZED/CLOSURE_RECORDED`; custódias foram preservadas e a branch exclusiva do
+  PR #492 foi retirada por CAS/lease. O rollback inicial por pathname AF_UNIX e a
+  negativa pré-efeito `evidence_destination_parent_missing` permanecem cronologia e
+  lições, não pendências atuais nem etapas normais.
 
 - [Release de relatórios 9B1B terminal](CURRENT_STATE.md#release-de-relatórios-9b1b0fa7--implantação-e-retenção-administrativa-encerradas--06122026)
   — release `9b1b0fa7` ativa 3/3, 95FD como retorno, finalize normal V2 pelo
