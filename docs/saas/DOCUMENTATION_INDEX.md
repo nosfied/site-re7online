@@ -44,6 +44,21 @@
   build isolado nem aceite contratual CRA-PR; a implantação e o aceite humano já
   estão encerrados, e o refinamento não permanece no backlog.
 
+## Qualificação operacional e rotas reutilizáveis
+
+- [Metodologia operacional vigente](CURRENT_STATE.md#metodologia-operacional-vigente--reutilização-e-qualificação-p00-d)
+  — aplica `REUSE_FIRST`, `CONSUMER_VERIFIED`, `PHYSICAL_READY` e
+  `EXECUTE_ONCE`, sem criar mecanismo novo.
+- [Matriz obrigatória produtor → consumidor → fase → host](DEPLOY_ARTIFACT_LIFECYCLE.md#matriz-obrigatória-produtor--consumidor--fase--host)
+  — única matriz P00-D; gerações atualizam somente o delta e usam a
+  canonicalização do consumidor real.
+- [Índice de rotas por perfil](DEPLOYMENT_OPERATING_MODEL.md#índice-de-rotas-por-perfil)
+  — integral V2 3/3, parcial `api,worker`, frontend-only, rollback, closures e
+  recuperações excepcionais, sem reduzir os demais perfis versionados.
+- [Prova de assunção sem memória de conversa](PROJECT_ASSUMPTION_CONTINUITY_2026-11-30.md)
+  — inclui cenário prático independente, critérios e resultado observável;
+  documenta limites sem fabricar estado físico.
+
 - [Prioridade CRA-PR no estado canônico](CURRENT_STATE.md#prioridade-funcional-cra-pr--relatórios-automação-e-medição-contratual--02122026)
   — implementação multitenant do PR #477 implantada na release 95FD, para
   medição contratual, automação, detalhe por atendente/contato e apresentação

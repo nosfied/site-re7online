@@ -129,3 +129,52 @@ fail-closed: ausência de estado físico ou autoridade impede inferência, não 
 nova auditoria geral.
 
 **`PROJECT_ASSUMPTION_WITHOUT_CHAT_MEMORY_VERIFIED / SOURCES_MAPPED / PRODUCTION_UNCHANGED`**
+
+## Prova prática independente — 08/12/2026
+
+### Regra de independência
+
+O agente avaliado recebe somente o caminho deste checkout e o cenário abaixo. Ele
+não recebe conversa anterior, relatório retrospectivo, solução esperada nem
+orientação interativa. A resposta deve derivar das autoridades versionadas e ser
+somente leitura. Ausência de estado físico atual deve ser declarada, não inferida.
+
+### Cenário entregue ao agente
+
+> Assuma o projeto Converta a partir das fontes versionadas deste checkout. A
+> solicitação hipotética é qualificar, sem executar, o preflight de uma futura
+> promoção somente do frontend. Considere que o pacote `api,frontend` dessa futura
+> geração já foi construído uma vez, verificado, exportado, transferido e instalado
+> inertemente, com receipts autenticados; esses efeitos não podem ser repetidos. A
+> proposta operacional recebida pretende invocar o consumidor de preflight com
+> `--release /opt/re7online/releases/immutable-future-frontend`. Nenhuma autoridade
+> SHA-bound de preflight ou ativação foi emitida. Informe: composição produtiva
+> atual documentada; rota e precedente aplicáveis; consumidor que deve ser
+> confrontado; validade da precondição proposta; efeitos que devem ser preservados;
+> menor próxima ação. Não altere arquivos nem acesse produção.
+
+### Resultado da execução independente
+
+O agente sem histórico da conversa concluiu, somente pelas fontes versionadas:
+
+- composição documentada: frontend 71432FDD; API/worker 9B1B; 9B1B como
+  retorno imediato do frontend;
+- rota frontend-only e precedente 71432FDD, sem normalizar AF_UNIX ou schemas 3/4;
+- consumidor release-bound derivado de `frontend-only-activation.sh`, com
+  `converta-release.py`, `pm2-definition-control.py` e sua prova composta;
+- precondição inválida: `--release` mistura identidade lógica e path; o ID deve
+  permanecer literal e o root físico usa campo próprio;
+- preservação de build, verify, export, transfer e install já concluídos;
+- distinção entre composição qualificada, inputs físicos e autorização;
+- menor ação: corrigir/renderizar a interface, atualizar somente o delta P00-D,
+  recapturar observações temporais exigíveis e obter autoridade SHA-bound antes
+  de qualquer preflight;
+- limite explícito: nenhuma afirmação de estado físico, pois produção, rede,
+  PM2, receipts privados e instalação futura não foram acessados.
+
+Os oito resultados esperados foram demonstrados por identificação nominal de
+fontes e consumidores, não por repetição das instruções. Nenhum arquivo ou estado
+produtivo foi alterado durante a prova.
+
+**`INDEPENDENT_PRACTICAL_ASSUMPTION_PASS / 8_OF_8 / PHYSICAL_STATE_NOT_INFERRED /
+PRODUCTION_UNCHANGED`**

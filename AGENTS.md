@@ -136,69 +136,45 @@ pela release produtiva atual.
 
 Precedentes orientam a solução; não são comandos para repetição:
 
-- 41D: primeiro build externo e lifecycle produtivo durável;
-- CB3721D4: sucessão, privacidade 34/34 e builder V2;
-- ED74: worker preservado e fechamento 3/3;
-- A+B `5c67aee4`: build-once, rollback #444, read-state durável, activation,
-  acceptance, finalize/save único, rollback/recovery e closures;
-- `7f8870f4`: pacote integral 3/3 com promoção parcial `api,worker`, frontend A+B
-  preservado, retornos imediatos A+B/ED74, Gate V2 recorrente, acceptance 14/14,
-  driver consumido original, wrapper sucessor autenticado, save único, marker,
-  liberação do lock e retirement zero-action; o journal produtivo histórico
-  permanece `DEPLOYED_RETENTION_INCOMPLETE`, mas a closure administrativa
-  complementar do builder, dos dois control planes e dos resíduos Git terminou em
-  `SANITIZED/CLOSURE_RECORDED`, sem reescrever esse journal;
-- PR #464: enforcement permanente do Inbox para futuras implantações.
-- `fa10f4f5`: precedente nominal de negativa pré-save
-  `runtime_cache_reconciliation_binding` e continuação autenticada do cache; ele
-  prova que a classe de falha antecede 95FD, mas não substitui a prova atual da
-  composição integral 3/3 com `consumedControlPlaneExecution`.
-- PR #481 / merge `f78f5bc4`: fecha as três composições físicas — normal sem
-  cache, V2 3/3 com cache e V3 excepcional após negativa autenticada. Na 95FD, a
-  autoridade V3 `14f6a249…3a4d` e o request ordinal 02 `1e887178…0fd` foram
-  consumidos uma única vez: journal `303822bf…228b`, save único, marker, retirement
-  zero-action e lock ausente. O journal histórico
-  `DEPLOYED_RETENTION_INCOMPLETE` permanece byte-exato, mas a closure
-  administrativa complementar encerrou builder e control planes em
-  `SANITIZED/CLOSURE_RECORDED`; V3 continua recuperação excepcional, nunca etapa
-  esperada da primeira execução.
-- PR #480 / closure builder V2: a negativa 95FD
-  `DURABLE_DISPOSABLE_CONTRACT` ocorreu antes de intent/disposition porque o
-  helper V3 instalado aceitava somente V1, embora o lifecycle já admitisse V2.
-  O sucessor qualificado preserva V1, autentica V2/admission física, sucede
-  nominalmente V3 sem alterar sudoers e vincula o executor sucessor antes de
-  selar a intent. O PR foi integrado; V4 foi instalado e autenticado; sucessão,
-  intent e autorização foram consumidas uma única vez; o builder terminou no
-  lifecycle `660d6190…1687`, com raiz e registro Git ausentes e custódia
-  exportada preservada. Não repetir instalação, prepare ou execute.
-- `9b1b0fa7`: primeira conclusão produtiva da rota normal V2 com control plane
-  consumido, sucessor 84FD autenticado separadamente, request derivado
-  `667edba5…18a3`, cache V2 recapturado `f42f656a…d10b`, save único, marker,
-  retirement zero-action e lock ausente. O journal produtivo histórico conserva
-  `DEPLOYED_RETENTION_INCOMPLETE`; builder e control plane terminaram depois em
-  `SANITIZED/CLOSURE_RECORDED`, sem reescrita. V3 não é rota nominal.
-- `2cb1436a`: PR #486 integrado, ainda não implantado. A qualificação frontend-only
-  reutiliza pacote integral `api,frontend` com promoção apenas do frontend; mantém a
-  release anterior ativa para API/worker e retorno imediato, classifica somente
-  `tests/browser/**` como `no_runtime` adicional e publica preflight antes da
-  seleção. `activate` consome o SHA exato dessa autoridade e recaptura os
-  predicados temporais. A rota externa mantém o contrato do builder byte-exato:
-  cache Next ausente no `prepare` pode surgir legitimamente depois de `activate`,
-  mas somente `NEXT_IMAGE_CACHE_V1` o projeta no readback instalado, sem
-  rebaselinar métricas. Esse readback adicional é fechado ao perfil externo
-  `api,frontend`; ele não cruza para a rota normal V2 integral 3/3, cuja
-  persistência durável e cache vivo conservam seus consumidores já homologados.
-  O finalize exige acceptance permanente 14/14 rastreada a
-  relatórios reais, grava seu SHA e `ACEITE TÉCNICO PASS` no marker antes do save,
-  executa retirement zero-action real e só então remove o lock. Não confundir os
-  simuladores isolados de PM2/readiness com prova de build, deploy ou aceite humano.
+- 41D, CB3721D4 e ED74: build externo, sucessão, privacidade, builder V2 e
+  fechamento 3/3;
+- A+B `5c67aee4`: primeiro cutover durável, rollback #444, Inbox persistente e
+  closures;
+- `7f8870f4`: referência prioritária de promoção parcial `api,worker`, com
+  recuperação de finalize preservada como exceção;
+- `9b1b0fa7`: referência prioritária da rota nominal integral V2 3/3, inclusive
+  cache vivo, consumed control plane, save único e closure;
+- `71432fdd`: referência prioritária frontend-only, com AF_UNIX relativo,
+  acceptance permanente e retorno 9B1B; as recuperações schemas 3/4 permanecem
+  excepcionais;
+- PR #464: enforcement permanente do Inbox;
+- `fa10f4f5`, PR #480 e PR #481: precedentes especializados de cache, builder V2
+  e continuação autenticada, nunca substitutos da rota nominal aplicável.
 
-Os registros estão indexados em `docs/saas/DOCUMENTATION_INDEX.md`. Ao reutilizar
-um precedente, compare target, produtor, consumidor, schema, modos, paths, ambiente,
-temporalidade e estado terminal. Preserve as lições já incorporadas: identidade de
-artefatos, autoridades PM2, preflight real, ativação única, rollback durável,
-lifecycle/retention, retomada por journal, CAS Git, detecção de concorrência,
-timeouts finitos e evolução legítima de arquivos vivos.
+O estado terminal, hashes e limites desses precedentes estão em
+`docs/saas/CURRENT_STATE.md`, `docs/saas/CURRENT_STATE.json` e no
+`docs/saas/DOCUMENTATION_INDEX.md`. Não duplique aqui fatos transitórios. Ao
+reutilizar um precedente, compare target, produtor, consumidor, schema, modos,
+paths, ambiente, temporalidade e estado terminal.
+
+## Critérios objetivos de condução
+
+Toda qualificação operacional aplica, nessa ordem, sem criar novo serviço ou
+schema:
+
+1. **REUSE_FIRST** — localizar rota, precedente, prova e artefato ainda válidos;
+2. **CONSUMER_VERIFIED** — confrontar a interface com o consumidor real e sua
+   canonicalização;
+3. **PHYSICAL_READY** — autenticar somente os inputs físicos legitimamente
+   exigíveis na fronteira atual;
+4. **EXECUTE_ONCE** — executar uma vez, publicar receipt e retomar apenas pelo
+   estado durável.
+
+Mantenha separadas as classificações `CODE_REVIEW_PASS`,
+`COMPOSITION_QUALIFIED`, `PHYSICAL_INPUTS_READY` e `EXECUTION_AUTHORIZED`.
+Nenhuma implica outra. A matriz P00-D existente em
+`docs/saas/DEPLOY_ARTIFACT_LIFECYCLE.md` é o instrumento de qualificação; atualize
+somente seu delta por geração e não produza matriz concorrente.
 
 Não crie script paralelo para mecanismo existente e não acrescente gate burocrático
 sem redução demonstrável de risco.

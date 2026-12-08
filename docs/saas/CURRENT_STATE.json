@@ -1761,7 +1761,10 @@
       "reportedDate": "2026-12-01",
       "timezone": "America/Fortaleza",
       "independentVpsInspectionByDocumentationEditor": true,
-      "scope": "7f8870f4 API and worker active; A+B frontend preserved; A+B and ED74 immediate returns; durable rollback #444 protected; save durable; builder retention debt open"
+      "historicalSnapshot": true,
+      "supersededBy": "frontendOnly71432fddActive20261208",
+      "scope": "HISTORICAL_2026_12_01_7F8870F4_API_WORKER_ACTIVE_A_B_FRONTEND_PRESERVED_BUILDER_RETENTION_DEBT_OPEN_AT_OBSERVATION",
+      "currentDisposition": "SUPERSEDED_SELECTION_AND_BUILDER_RETENTION_CLOSED_BY_TERMINAL_RECEIPTS"
     },
     "p00TenantRuntime": {
       "state": "DB_FIRST_API_DEPLOYED",
@@ -3348,12 +3351,14 @@
     "realBrowserRecordCount": 137,
     "migration": false,
     "ownerUsabilityRefinementSha256": "ec450ae8d2523af86d5efea1e873ad32416b14025840c668fe4cf19b256647ac",
-    "nextRefinement": "IMPLEMENTED_AND_TESTED_IN_SEPARATE_CANDIDATE_NOT_INTEGRATED_NOT_DEPLOYED",
+    "nextRefinement": "DEPLOYED_IN_71432FDD_OWNER_HOMOLOGATED_7_OF_7_OPERATIONALLY_CLOSED_NOT_BACKLOG",
     "merged": true,
     "deployed": true
   },
   "reportingOutputSimplificationCandidate20261206": {
-    "state": "TERMINAL_TEMPORAL_CONSISTENCY_RESOLVED_AWAITING_INDEPENDENT_REVIEW",
+    "state": "HISTORICAL_CANDIDATE_DEPLOYED_IN_71432FDD_OWNER_HOMOLOGATED_OPERATIONALLY_CLOSED",
+    "historicalSnapshot": true,
+    "supersededBy": "frontendOnly71432fddActive20261208",
     "branch": "feat/reporting-output-simplification-20261206",
     "baseMerge": "af9b0bcc086f7f2db9cac5b731f635e57845f9fb",
     "scope": "FRONTEND_ONLY_REPORT_OUTPUT_CONTROLS_AND_PROJECTIONS",
@@ -3379,10 +3384,10 @@
     "backendChanged": false,
     "schemaChanged": false,
     "billingPolicyChanged": false,
-    "merged": false,
-    "deployed": false,
-    "humanAcceptance": "PRESERVED_14_PASS_0_FAIL_2_NOT_TESTED",
-    "craPrContractualAcceptance": "PENDING"
+    "merged": true,
+    "deployed": true,
+    "humanAcceptance": "OWNER_7_PASS_0_FAIL_0_NOT_TESTED",
+    "craPrContractualAcceptance": "NOT_INFERRED"
   },
   "updatedAtDate": "2026-12-08",
   "updatedAtUtcScope": "FRONTEND_ONLY_71432FDD_DEPLOYED_ADMINISTRATIVE_RETENTION_CLOSED",
@@ -3408,7 +3413,7 @@
       "targetCommit": "7f8870f42d2992d6b246de8d08524413f24111d6"
     },
     "repeatBuildInstallActivationOrRetirement": false,
-    "nextFront": "DOCUMENTATION_REVIEW_AND_INTEGRATION_ONLY"
+    "nextFront": "NO_OPERATIONAL_CONTINUATION_AUTHORIZED_SELECT_NEXT_FUNCTIONAL_OBJECTIVE_FROM_CANONICAL_BACKLOG"
   },
   "currentVerifiedSnapshot20261113": {
     "status": "DEPLOYED_RETENTION_INCOMPLETE_WITH_SUCCESSFUL_BUILDER_CLOSURE",

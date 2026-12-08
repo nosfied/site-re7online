@@ -13,6 +13,33 @@ def require(value, reason):
         raise SystemExit(f"DOCUMENTATION_FRESHNESS_INVALID: {reason}")
 
 
+current_key = state.get("currentSelectionAuthorityKey")
+require(current_key == "frontendOnly71432fddActive20261208" and
+        isinstance(state.get(current_key), dict),
+        "current selection authority key")
+require(state.get("currentProductionSelection") ==
+        "FRONTEND_71432FDD_API_WORKER_9B1B",
+        "current production selection")
+
+refinement = state.get("reportingOutputSimplificationCandidate20261206", {})
+require(refinement.get("historicalSnapshot") is True and
+        refinement.get("supersededBy") == current_key and
+        refinement.get("merged") is True and
+        refinement.get("deployed") is True and
+        refinement.get("humanAcceptance") ==
+        "OWNER_7_PASS_0_FAIL_0_NOT_TESTED",
+        "reporting output refinement terminal disposition")
+incremental = state.get("reportingIncrementalCandidate20261205", {})
+require(incremental.get("historicalSnapshot") is True and
+        incremental.get("supersededBy") == current_key and
+        incremental.get("nextRefinement") ==
+        "DEPLOYED_IN_71432FDD_OWNER_HOMOLOGATED_7_OF_7_OPERATIONALLY_CLOSED_NOT_BACKLOG",
+        "reporting incremental refinement disposition")
+require(state.get("lastOperationalChange", {}).get("nextFront") !=
+        "DOCUMENTATION_REVIEW_AND_INTEGRATION_ONLY",
+        "completed PR493 documentation cannot remain next front")
+
+
 record_value = state["activeDeploymentRecord"]
 require(state["activeOperationalRecord"] == record_value,
         "active operational record")
@@ -70,6 +97,29 @@ active_paths = (
 )
 active_by_path = {p: (ROOT / p).read_text() for p in active_paths}
 active = "\n".join(active_by_path.values())
+
+agents = (ROOT / "AGENTS.md").read_text()
+lifecycle = (ROOT / "docs/saas/DEPLOY_ARTIFACT_LIFECYCLE.md").read_text()
+runbook = (ROOT / "docs/saas/DEPLOY_RUNBOOK.md").read_text()
+operating_model = (ROOT / "docs/saas/DEPLOYMENT_OPERATING_MODEL.md").read_text()
+assumption = (ROOT / "docs/saas/PROJECT_ASSUMPTION_CONTINUITY_2026-11-30.md").read_text()
+require("PR #486 integrado, ainda não implantado" not in agents,
+        "stale PR486 deployment claim")
+for marker in ("REUSE_FIRST", "CONSUMER_VERIFIED", "PHYSICAL_READY",
+               "EXECUTE_ONCE", "CODE_REVIEW_PASS", "COMPOSITION_QUALIFIED",
+               "PHYSICAL_INPUTS_READY", "EXECUTION_AUTHORIZED"):
+    require(marker in agents and marker in lifecycle,
+            f"methodology marker {marker}")
+require("Matriz obrigatória produtor → consumidor → fase → host" in lifecycle and
+        "atualize somente o delta da geração" in runbook,
+        "single P00-D matrix reuse")
+for route in ("integral 3/3 V2", "parcial `api,worker`", "frontend-only",
+              "closure de builder", "closure de control plane"):
+    require(route in operating_model, f"route index {route}")
+require("PENDING_INDEPENDENT_EXECUTION" not in assumption and
+        "INDEPENDENT_PRACTICAL_ASSUMPTION_PASS / 8_OF_8" in assumption and
+        "PHYSICAL_STATE_NOT_INFERRED" in assumption,
+        "independent practical assumption proof")
 
 production = state["production"]
 recovery = state.get("capacityRecoveryControlPlane", {})
