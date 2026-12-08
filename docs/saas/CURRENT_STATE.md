@@ -51,16 +51,19 @@ seus três controles selecionados permanecem na custódia privada. Worktree,
 registro Git e branch exclusiva do PR #492 foram retirados por identidade e
 CAS/lease. Os control planes sucessores já encerrados não foram repetidos.
 
-## Release de relatórios 9B1B0FA7 — implantação e retenção administrativa encerradas — 06/12/2026
+## Release de relatórios 9B1B0FA7 — fotografia histórica 3/3 de 06/12/2026, retenção encerrada
 
 **`DEPLOYED / ADMINISTRATIVE_RETENTION_CLOSED / SAVECOUNT_1 /
 MARKER_DEPLOYED / LOCK_ABSENT / PRODUCTION_PRESERVED`.**
-A geração integral `immutable-9b1b0fa7-external-20261205T213545Z`, target e
+A fotografia terminal de 06/12/2026 registrou a geração integral
+`immutable-9b1b0fa7-external-20261205T213545Z`, target e
 control plane original `9b1b0fa757015d81b88f1ae6ef2917cd79d6be66`, tree
-`91023b3c447b9a6c684abd2b559317973f52391a`, está instalada e selecionada em
-API, frontend e worker. O PR #483 foi integrado e a CI pós-merge
-`47569021315` passou 4/4. A 95FD é retorno imediato protegido, não a composição
-ativa; #444 continua rollback durável. O HEAD canônico do control plane após a
+`91023b3c447b9a6c684abd2b559317973f52391a`, selecionada então em API, frontend
+e worker. Essa seleção 3/3 é histórica e foi superada pela promoção frontend-only
+71432FDD: hoje API/worker continuam 9B1B, frontend é 71432FDD e 9B1B é o retorno
+imediato do frontend. O PR #483 foi integrado e a CI pós-merge
+`47569021315` passou 4/4. Na fotografia 3/3, a 95FD era o retorno imediato
+protegido; #444 continua rollback durável. O HEAD canônico do control plane após a
 continuação normal V2 é `84fd138e6ee8ce674e3c411c24cebcb4dfcfc4c6`.
 
 O journal produtivo terminal possui SHA-256
@@ -123,8 +126,11 @@ Medição preserva autoridades separadas e não duplica valor agregado por sess�
 A aba consolidada permanece inalterada. Esse delta foi integrado pelo PR #486 no
 merge canônico `2cb1436a885729184a5ccd3d94d3c5215dd90fac`, tree
 `e9faa58727c49f62886b7234b67ceb88c63c51cb`, com CI pós-merge
-`47732719971` 4/4; permanece **não implantado**. A homologação humana continua
-14 PASS / 0 FAIL / 2 NOT_TESTED e o aceite contratual CRA-PR permanece pendente.
+`47732719971` 4/4. O refinamento foi implantado pela promoção frontend-only
+71432FDD, homologado pelo Owner em 7/7 e encerrado operacional e
+administrativamente. A fotografia humana anterior 14 PASS / 0 FAIL / 2 NOT_TESTED
+permanece evidência histórica da 9B1B; o aceite contratual CRA-PR continua distinto
+e não foi inferido.
 
 A qualificação preventiva posterior da rota frontend-only corrige somente duas
 fronteiras materiais antes de qualquer build: `tests/browser/**` é superfície de
@@ -141,8 +147,9 @@ relatórios reais, vincula seu SHA e `ACEITE TÉCNICO PASS` ao marker antes do s
 executa retirement canônico zero-action e libera o lock apenas após terminal
 autenticado. PM2/readiness continuam simulados no ensaio isolado; materializador,
 wrapper, executor, verificador e retirement são os consumidores versionados reais.
-Essa qualificação está em PR separado para revisão; não é build, instalação,
-deploy nem aceite produtivo.
+Essa qualificação foi consumida pela implantação frontend-only 71432FDD e não é
+mais backlog funcional. Suas provas isoladas continuam distintas da homologação
+humana 7/7 e do aceite contratual CRA-PR ainda independente.
 
 ## Release de relatórios 95FD82B9 — implantação encerrada, aceite funcional com ressalvas — 04/12/2026
 

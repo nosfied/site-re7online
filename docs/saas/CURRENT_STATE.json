@@ -1,6 +1,6 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-08T18:16:33Z",
+  "updatedAtUtc": "2026-12-08T19:02:35Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
   "reportsRelease9b1b0fa7Active20261206": {
     "state": "DEPLOYED_ADMINISTRATIVE_RETENTION_CLOSED_SAVECOUNT_1_MARKER_DEPLOYED_LOCK_ABSENT_PRODUCTION_PRESERVED",
@@ -53,7 +53,7 @@
     },
     "structuralActiveDeploymentRecord": {
       "state": "LEGACY_TERMINAL_RECORD_POINTER_PRESERVED_FOR_SCHEMA9_VALIDATOR",
-      "currentSelectionAuthority": "THIS_REPORTS_RELEASE_9B1B0FA7_ACTIVE_RECORD"
+      "currentSelectionAuthority": "HISTORICAL_3_OF_3_SUPERSEDED_BY_FRONTEND_ONLY_71432FDD"
     },
     "builder": {
       "state": "SANITIZED_CLOSURE_RECORDED",
@@ -77,7 +77,7 @@
     "retirementExecuted": true,
     "closureRecorded": true,
     "webSessions": "CRA_PR_DEMO_CONVERTA_SECULT_PE_SYER_RODRIGUES_CONNECTED_LAB_WEBSESSION_QR_REQUIRED",
-    "nextReportingUiRefinement": "EXACTLY_ONE_CSV_AND_ONE_NATIVE_BROWSER_PRINT_PER_ACTIVE_TAB_FULL_FILTERED_RESULTS_PAGINATION_INDEPENDENT_REMOVE_REDUNDANT_CONTEXTUAL_CONTROLS_PRESERVE_CONSOLIDATED_OUTPUT",
+    "reportingOutputRefinement": "DEPLOYED_IN_71432FDD_OWNER_HOMOLOGATED_7_OF_7_OPERATIONALLY_CLOSED_NOT_BACKLOG",
     "productionPreserved": true
   },
   "frontendOnly71432fddActive20261208": {
@@ -133,7 +133,9 @@
     "productionPreserved": true
   },
   "frontendOnly71432fddRollback20261207": {
-    "state": "ROLLED_BACK_SAVECOUNT_0_PRODUCTION_9B1B_RESTORED_RELEASE_INSTALLED_INACTIVE_LOCK_DISPOSITION_PENDING_AUTHORIZATION",
+    "state": "HISTORICAL_SUPERSEDED_ROLLED_BACK_SAVECOUNT_0_PRODUCTION_9B1B_RESTORED_LOCK_DISPOSITION_COMPLETED",
+    "historicalSnapshot": true,
+    "supersededBy": "frontendOnly71432fddActive20261208",
     "releaseId": "immutable-71432fdd-external-20261207T133109Z",
     "targetCommit": "71432fddf35df6549bf1f2a654312262b8895d58",
     "packageSha256": "a7b08d5506e4da0c57cb0685101bb7a2bb1fbaa9fb2dea0b522a40d821ff5774",
@@ -162,10 +164,11 @@
       "sha256": "d56b552d3d5540eb4ac7d4c41140c6fd6bd09abdf952e5807c7db8f9b14266a7",
       "holder": null,
       "bindingPreserved": true,
-      "disposition": "REQUIRES_VERSIONED_CLOSE_ROLLED_BACK_LOCK_AND_SEPARATE_SHA_BOUND_AUTHORIZATION"
+      "disposition": "COMPLETED_AUTHENTICATED_LOCK_ABSENT",
+      "terminalReceiptSha256": "3f2975794af28d4f4afadce77ef9d73d6983ecb4263f290c2eae7179348a6037"
     },
     "correction": {
-      "state": "REVIEW_CANDIDATE_NOT_INTEGRATED_NOT_DEPLOYED",
+      "state": "INTEGRATED_CONSUMED_DEPLOYED_AND_OPERATIONALLY_CLOSED",
       "endpointMode": "AUTHENTICATED_TRANSACTION_ROOT_RELATIVE",
       "absolutePathsRemainEvidence": true,
       "preflightAuthoritySchema": 2,
@@ -175,7 +178,7 @@
       "receiptBeforeAckPreserved": true,
       "terminalRollbackStateRewritten": false
     },
-    "nextAction": "INDEPENDENT_ARCHITECTURAL_REVIEW_THEN_OWNER_SHA_BOUND_INTEGRATION_AUTHORIZATION_THEN_SEPARATE_ROLLED_BACK_LOCK_DISPOSITION_AUTHORIZATION",
+    "nextAction": "NONE_HISTORICAL_SNAPSHOT_ONLY",
     "repeatBuildExportTransferInstall": false,
     "productionPreserved": true
   },
@@ -959,8 +962,8 @@
   "activeOperationalRecord": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json",
   "activeApiDeploymentRecord": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json",
   "legacyActiveRecordPointerCompatibility": "PRESERVED_FOR_SCHEMA9_CONSUMERS_NOT_CURRENT_SELECTION_AUTHORITY",
-  "currentSelectionAuthorityKey": "reportsRelease9b1b0fa7Active20261206",
-  "currentProductionSelection": "9B1B_3_OF_3",
+  "currentSelectionAuthorityKey": "frontendOnly71432fddActive20261208",
+  "currentProductionSelection": "FRONTEND_71432FDD_API_WORKER_9B1B",
   "transitionAudit": {
     "state": "E0_PASS",
     "closureRecord": "docs/saas/releases/CONVERTA_E0_HISTORICAL_AUDIT_PROCESS_TERMINATION_2026-11-12.json",
@@ -3326,6 +3329,8 @@
   },
   "reportingIncrementalCandidate20261205": {
     "state": "PR483_INTEGRATED_RELEASE_9B1B_DEPLOYED_3_OF_3_FUNCTIONAL_ACCEPTANCE_PARTIAL_ADMINISTRATIVE_RETENTION_CLOSED",
+    "historicalSnapshot": true,
+    "supersededBy": "frontendOnly71432fddActive20261208",
     "branch": "feat/reporting-incremental-20261205",
     "base": "f8653dc7f92de3cf1916105efcd96eac98815db7",
     "merge": "9b1b0fa757015d81b88f1ae6ef2917cd79d6be66",

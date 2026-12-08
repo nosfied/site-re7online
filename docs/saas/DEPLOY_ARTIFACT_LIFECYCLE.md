@@ -2184,8 +2184,20 @@ foram preservados, os receipts operacional `229cfc4f…a5e2` e terminal
 `764feeda…17dc` foram publicados, e lifecycle/worktree terminaram fechados. Não
 repetir os consumes dos control planes sucessores já encerrados.
 
-Lições permanentes: validar o comprimento AF_UNIX antes da seleção; autenticar
-todos os destinos físicos antes de criar execution authority; não interpretar
-ausência de receipt como licença de retry; separar materialização do pai,
-retirement e publicação complementar; manter o mesmo lock até fsync do receipt; e
-tratar recuperações schema 4 como exceções autenticadas, nunca como fluxo normal.
+Lições permanentes: o binding do lock usa JSON compacto, ordenado e **sem newline**,
+exatamente como calculado por `lock_binding()`; as demais autoridades mantêm a
+canonicalização particular de seus consumidores, inclusive terminador quando o
+contrato o exigir. A custódia de retirement deve conter o consumidor e todas as
+dependências físicas e transitivas efetivamente importadas, autenticadas antes da
+execução. `evidence_destination()` e `canonical_review_destination()` validam os
+paths físicos antes da execution authority. Materialização de control plane deriva
+contrato e binding diretamente de `stable_contract()` e `binding()` antes de
+`materialize`, sem cálculo paralelo nem execução como teste. A resolução schema 3
+e a sucessão schema 4 recuperam, respectivamente, o pós-terminal e uma negativa
+comprovadamente pré-efeito; ambas são excepcionais, preservam evidência e não
+autorizam replay. Closure de builder reutiliza helper V4; closure de control plane
+reutiliza os materializadores/consumidores existentes. Também permanecem
+obrigatórios: validar o comprimento AF_UNIX antes da seleção, não interpretar
+ausência de receipt como licença de retry, separar materialização do pai,
+retirement e publicação complementar, e manter o mesmo lock até fsync do receipt.
+Nenhuma dessas rotas excepcionais integra o fluxo normal de implantação.
