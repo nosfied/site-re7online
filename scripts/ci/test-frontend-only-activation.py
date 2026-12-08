@@ -322,6 +322,63 @@ raise SystemExit(2 if os.environ.get('FAKE_RETIREMENT')=='fail' else 0)
                                "--request",str(request_path),"--request-sha256",digest(request_path)],
                               env=environment,text=True,capture_output=True,timeout=20)
 
+    def post_terminal_retirement_request(self, authority):
+        validator = self.root / "frontend-acceptance-validator.py"
+        validator.write_text("""def validate_acceptance_output(path, binding, transaction_root):
+ import json
+ value=json.loads(path.read_text())
+ if value.get('decision')!='ACEITE TÉCNICO PASS': raise ValueError('decision')
+ if value.get('target')!=binding['target'] or value.get('release')!=binding['release']: raise ValueError('identity')
+ if value.get('transactionRoot')!=str(transaction_root): raise ValueError('transaction')
+ if len(value.get('requirements',[]))!=14: raise ValueError('requirements')
+""")
+        validator.chmod(0o600)
+        request = {
+            "schemaVersion": 3, "action": "resolve_post_terminal_retirement",
+            "lockPath": str(self.lock), "transactionRoot": str(self.tx),
+            "target": "a" * 40, "release": self.release.name,
+            "technicalAcceptance": str(self.tx / "technical-acceptance.private.json"),
+            "technicalAcceptanceSha256": digest(self.tx / "technical-acceptance.private.json"),
+            "permanentAcceptance": str(self.tx / "acceptance.private.txt"),
+            "permanentAcceptanceSha256": digest(self.tx / "acceptance.private.txt"),
+            "permanentAcceptanceValidator": str(validator),
+            "permanentAcceptanceValidatorSha256": digest(validator),
+            "terminalJournal": str(self.tx / "window-state.private.json"),
+            "terminalJournalSha256": digest(self.tx / "window-state.private.json"),
+            "finalizeReceipt": str(self.tx / "frontend-finalization-receipt.private.json"),
+            "finalizeReceiptSha256": digest(self.tx / "frontend-finalization-receipt.private.json"),
+            "dumpPath": str(self.dump), "dumpSha256": digest(self.dump),
+            "markerPath": str(self.release / "DEPLOYED"),
+            "markerSha256": digest(self.release / "DEPLOYED"),
+            "retirementTool": str(authority["tool"]),
+            "retirementToolSha256": digest(authority["tool"]),
+            "intent": str(authority["intent"]), "intentSha256": digest(authority["intent"]),
+            "authorization": str(authority["authorization"]),
+            "authorizationSha256": digest(authority["authorization"]),
+            "operationalState": str(self.tx / "generation-operational.final.private.json"),
+            "operationalStateSha256": digest(self.tx / "generation-operational.final.private.json"),
+            "rootPolicy": str(self.root_policy), "rootPolicySha256": digest(self.root_policy),
+            "receiptRoot": str(authority["receipt"]), "reviewOutput": str(authority["review"]),
+            "attemptOutput": str(self.tx / "post-terminal-retirement-attempt.private.json"),
+            "executionOutput": str(self.tx / "post-terminal-retirement-execution.private.json"),
+            "lockReleaseAttemptOutput": str(
+                self.tx / "post-terminal-retirement-lock-release-attempt.private.json"),
+            "resolutionReceiptOutput": str(
+                self.tx / "post-terminal-retirement-resolution-receipt.private.json"),
+            "terminalStates": ["DEPLOYED_RETENTION_INCOMPLETE"],
+        }
+        path = self.root / "post-terminal-retirement-request.private.json"
+        path.write_text(json.dumps(request, sort_keys=True, separators=(",", ":")) + "\n")
+        path.chmod(0o600)
+        return path, request
+
+    def resolve_post_terminal_retirement(self, request_path):
+        return subprocess.run(
+            [sys.executable, "-B", str(ROOT / "scripts/frontend-finalization-continuation.py"),
+             "--request", str(request_path), "--request-sha256", digest(request_path)],
+            env={**self.env, "RE7_ISOLATED_TEST_CURRENT_LOCK_IDS": "1"},
+            text=True, capture_output=True, timeout=30)
+
     def close_rolled_back_lock(self):
         state = self.tx / "window-state.private.json"
         environment = {**self.env, "RE7_ROLLED_BACK_STATE_SHA256": digest(state)}
@@ -564,6 +621,24 @@ class FrontendExecutorTest(unittest.TestCase):
         fixture=ExecutorFixture(behavior, **kwargs)
         try: return fixture, fixture.run()
         except Exception: fixture.close(); raise
+
+    def post_terminal_fixture(self):
+        fixture=ExecutorFixture(long_transaction_root=True)
+        authority=fixture.use_real_zero_action_retirement()
+        real_tool=authority["tool"]
+        incomplete=fixture.root/"incomplete-retirement-control"/"generation-retirement.py"
+        incomplete.parent.mkdir(mode=0o700)
+        incomplete.write_bytes(real_tool.read_bytes());incomplete.chmod(0o600)
+        fixture.env["RE7_RETIREMENT_TOOL"]=str(incomplete)
+        fixture.env["RE7_RETIREMENT_TOOL_SHA256"]=digest(incomplete)
+        launched=fixture.run()
+        self.assertEqual(launched.returncode,0,(launched.stdout,launched.stderr))
+        finalized=fixture.finalize()
+        self.assertEqual(finalized.returncode,0,(finalized.stdout,finalized.stderr))
+        fixture.env["RE7_RETIREMENT_TOOL"]=str(real_tool)
+        fixture.env["RE7_RETIREMENT_TOOL_SHA256"]=digest(real_tool)
+        request_path,request=fixture.post_terminal_retirement_request(authority)
+        return fixture,authority,request_path,request
 
     def test_baseline_v7_is_explicitly_bound(self):
         self.assertEqual((ROOT/"scripts/ci/fixtures/a959-activation-v7.sha256").read_text().split()[0], BASELINE_SHA)
@@ -1016,6 +1091,184 @@ class FrontendExecutorTest(unittest.TestCase):
             self.assertEqual(len(transfers),1)
             self.assertEqual(json.loads(transfers[0].read_text())["state"],"LOCK_TRANSFER_COMMITTED")
             self.assertEqual((f.tx/"continuation-finalize-attempt-01.exit.private.txt").read_text(),"0\n")
+        finally:f.close()
+
+    def test_post_terminal_real_zero_action_retires_once_releases_lock_and_denies_replay(self):
+        f=ExecutorFixture(long_transaction_root=True)
+        try:
+            authority=f.use_real_zero_action_retirement()
+            real_tool=authority["tool"]
+            incomplete=f.root/"incomplete-retirement-control"/"generation-retirement.py"
+            incomplete.parent.mkdir(mode=0o700)
+            incomplete.write_bytes(real_tool.read_bytes());incomplete.chmod(0o600)
+            f.env["RE7_RETIREMENT_TOOL"]=str(incomplete)
+            f.env["RE7_RETIREMENT_TOOL_SHA256"]=digest(incomplete)
+            launched=f.run();self.assertEqual(launched.returncode,0,(launched.stdout,launched.stderr))
+            finalized=f.finalize();self.assertEqual(finalized.returncode,0,(finalized.stdout,finalized.stderr))
+            terminal_before=(f.tx/"window-state.private.json").read_bytes()
+            self.assertEqual(json.loads(terminal_before)["state"],"DEPLOYED_RETENTION_INCOMPLETE")
+            self.assertFalse((authority["receipt"]/"execution-receipt.private.json").exists())
+            self.assertFalse(f.lock.exists())
+            f.env["RE7_RETIREMENT_TOOL"]=str(real_tool)
+            f.env["RE7_RETIREMENT_TOOL_SHA256"]=digest(real_tool)
+            request_path,_=f.post_terminal_retirement_request(authority)
+            resolved=f.resolve_post_terminal_retirement(request_path)
+            self.assertEqual(resolved.returncode,0,(resolved.stdout,resolved.stderr))
+            self.assertIn("FRONTEND_POST_TERMINAL_RETIREMENT_PASS",resolved.stdout)
+            receipt=json.loads((authority["receipt"]/"execution-receipt.private.json").read_text())
+            self.assertEqual((receipt["attemptedCommands"],receipt["completedCommands"]),(0,0))
+            self.assertEqual(receipt["removedPaths"],[])
+            self.assertEqual((f.tx/"window-state.private.json").read_bytes(),terminal_before)
+            self.assertFalse(f.lock.exists())
+            replay=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(replay.returncode,0)
+            self.assertIn("retirement_resolution_already_completed",replay.stderr)
+            self.assertEqual(f.save_counter.read_text(),"1")
+        finally:f.close()
+
+    def test_post_terminal_resolution_resumes_existing_receipt_without_repeating_retirement(self):
+        f=ExecutorFixture(long_transaction_root=True)
+        try:
+            authority=f.use_real_zero_action_retirement()
+            real_tool=authority["tool"]
+            incomplete=f.root/"incomplete-retirement-control"/"generation-retirement.py"
+            incomplete.parent.mkdir(mode=0o700)
+            incomplete.write_bytes(real_tool.read_bytes());incomplete.chmod(0o600)
+            f.env["RE7_RETIREMENT_TOOL"]=str(incomplete)
+            f.env["RE7_RETIREMENT_TOOL_SHA256"]=digest(incomplete)
+            launched=f.run();self.assertEqual(launched.returncode,0,(launched.stdout,launched.stderr))
+            finalized=f.finalize();self.assertEqual(finalized.returncode,0,(finalized.stdout,finalized.stderr))
+            request_path,request=f.post_terminal_retirement_request(authority)
+            f.env["RE7_TEST_FAIL_AFTER_POST_TERMINAL_RECEIPT"]="1"
+            interrupted=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(interrupted.returncode,0)
+            self.assertIn("isolated_failure_after_retirement_receipt",interrupted.stderr)
+            receipt=authority["receipt"]/"execution-receipt.private.json"
+            receipt_before=(receipt.read_bytes(),receipt.stat().st_ino,receipt.stat().st_mtime_ns)
+            self.assertTrue(f.lock.exists())
+            f.env.pop("RE7_TEST_FAIL_AFTER_POST_TERMINAL_RECEIPT")
+            resolved=f.resolve_post_terminal_retirement(request_path)
+            self.assertEqual(resolved.returncode,0,(resolved.stdout,resolved.stderr))
+            self.assertEqual((receipt.read_bytes(),receipt.stat().st_ino,receipt.stat().st_mtime_ns),receipt_before)
+            self.assertFalse(f.lock.exists())
+            self.assertEqual(f.save_counter.read_text(),"1")
+        finally:f.close()
+
+    def test_post_terminal_foreign_free_sentinel_is_preserved_and_denied(self):
+        f,authority,request_path,_=self.post_terminal_fixture()
+        try:
+            f.lock.write_text("b"*64+"\n");f.lock.chmod(0o600)
+            before=(f.lock.read_bytes(),f.lock.stat().st_dev,f.lock.stat().st_ino)
+            denied=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(denied.returncode,0)
+            self.assertIn("retirement_foreign_lock_without_attempt",denied.stderr)
+            self.assertEqual((f.lock.read_bytes(),f.lock.stat().st_dev,f.lock.stat().st_ino),before)
+            self.assertFalse((authority["receipt"]/"execution-receipt.private.json").exists())
+        finally:f.close()
+
+    def test_post_terminal_prepared_attempt_without_execution_resumes_safely(self):
+        f,_,request_path,_=self.post_terminal_fixture()
+        try:
+            f.env["RE7_TEST_FAIL_AFTER_POST_TERMINAL_ATTEMPT"]="1"
+            interrupted=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(interrupted.returncode,0)
+            self.assertTrue((f.tx/"post-terminal-retirement-attempt.private.json").exists())
+            self.assertFalse((f.tx/"post-terminal-retirement-execution.private.json").exists())
+            f.env.pop("RE7_TEST_FAIL_AFTER_POST_TERMINAL_ATTEMPT")
+            resumed=f.resolve_post_terminal_retirement(request_path)
+            self.assertEqual(resumed.returncode,0,(resumed.stdout,resumed.stderr))
+            self.assertFalse(f.lock.exists())
+        finally:f.close()
+
+    def test_post_terminal_attempt_denies_replaced_lock_identity(self):
+        f,_,request_path,request=self.post_terminal_fixture()
+        try:
+            f.env["RE7_TEST_FAIL_AFTER_POST_TERMINAL_ATTEMPT"]="1"
+            interrupted=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(interrupted.returncode,0)
+            original=(f.lock.stat().st_dev,f.lock.stat().st_ino)
+            replacement=f.lock.with_name("replacement-lock")
+            replacement.write_text(request["intentSha256"]+"\n");replacement.chmod(0o600)
+            f.lock.unlink();replacement.rename(f.lock)
+            self.assertNotEqual((f.lock.stat().st_dev,f.lock.stat().st_ino),original)
+            f.env.pop("RE7_TEST_FAIL_AFTER_POST_TERMINAL_ATTEMPT")
+            denied=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(denied.returncode,0)
+            self.assertIn("retirement_resolution_attempt",denied.stderr)
+            self.assertTrue(f.lock.exists())
+        finally:f.close()
+
+    def test_post_terminal_started_attempt_without_receipt_is_uncertain_and_not_retried(self):
+        f,authority,request_path,_=self.post_terminal_fixture()
+        try:
+            f.env["RE7_TEST_FAIL_AFTER_POST_TERMINAL_EXECUTION_AUTHORITY"]="1"
+            interrupted=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(interrupted.returncode,0)
+            self.assertTrue((f.tx/"post-terminal-retirement-execution.private.json").exists())
+            self.assertFalse((authority["receipt"]/"execution-receipt.private.json").exists())
+            f.env.pop("RE7_TEST_FAIL_AFTER_POST_TERMINAL_EXECUTION_AUTHORITY")
+            denied=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(denied.returncode,0)
+            self.assertIn("retirement_execution_outcome_uncertain",denied.stderr)
+            self.assertFalse((authority["receipt"]/"execution-receipt.private.json").exists())
+            self.assertTrue(f.lock.exists())
+        finally:f.close()
+
+    def test_post_terminal_failure_receipt_with_zero_commands_is_denied(self):
+        f,authority,request_path,_=self.post_terminal_fixture()
+        try:
+            f.env["RE7_TEST_FAIL_AFTER_POST_TERMINAL_RECEIPT"]="1"
+            interrupted=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(interrupted.returncode,0)
+            receipt=authority["receipt"]/"execution-receipt.private.json"
+            value=json.loads(receipt.read_text());value["failurePredicate"]="synthetic_failure"
+            receipt.write_text(json.dumps(value,sort_keys=True,separators=(",",":"))+"\n")
+            review=json.loads(authority["review"].read_text());review["evidenceSha256"]=digest(receipt)
+            authority["review"].write_text(json.dumps(review,sort_keys=True,separators=(",",":"))+"\n")
+            f.env.pop("RE7_TEST_FAIL_AFTER_POST_TERMINAL_RECEIPT")
+            denied=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(denied.returncode,0)
+            self.assertIn("retirement_receipt",denied.stderr)
+            self.assertTrue(f.lock.exists())
+        finally:f.close()
+
+    def test_post_terminal_empty_journal_and_review_binding_are_mandatory(self):
+        for divergence in ("journal","review"):
+            with self.subTest(divergence=divergence):
+                f,authority,request_path,_=self.post_terminal_fixture()
+                try:
+                    f.env["RE7_TEST_FAIL_AFTER_POST_TERMINAL_RECEIPT"]="1"
+                    interrupted=f.resolve_post_terminal_retirement(request_path)
+                    self.assertNotEqual(interrupted.returncode,0)
+                    if divergence=="journal":
+                        (authority["receipt"]/"command-results.private.jsonl").write_text("{}\n")
+                    else:
+                        review=json.loads(authority["review"].read_text())
+                        review["evidenceSha256"]="0"*64
+                        authority["review"].write_text(json.dumps(
+                            review,sort_keys=True,separators=(",",":"))+"\n")
+                    f.env.pop("RE7_TEST_FAIL_AFTER_POST_TERMINAL_RECEIPT")
+                    denied=f.resolve_post_terminal_retirement(request_path)
+                    self.assertNotEqual(denied.returncode,0)
+                    self.assertIn("retirement_"+divergence,denied.stderr)
+                    self.assertTrue(f.lock.exists())
+                finally:f.close()
+
+    def test_post_terminal_resolution_resumes_after_proven_lock_release(self):
+        f,authority,request_path,_=self.post_terminal_fixture()
+        try:
+            f.env["RE7_TEST_FAIL_AFTER_POST_TERMINAL_LOCK_RELEASE"]="1"
+            interrupted=f.resolve_post_terminal_retirement(request_path)
+            self.assertNotEqual(interrupted.returncode,0)
+            self.assertIn("isolated_failure_after_retirement_lock_release",interrupted.stderr)
+            self.assertFalse(f.lock.exists())
+            receipt=authority["receipt"]/"execution-receipt.private.json"
+            receipt_before=(receipt.read_bytes(),receipt.stat().st_ino,receipt.stat().st_mtime_ns)
+            f.env.pop("RE7_TEST_FAIL_AFTER_POST_TERMINAL_LOCK_RELEASE")
+            resumed=f.resolve_post_terminal_retirement(request_path)
+            self.assertEqual(resumed.returncode,0,(resumed.stdout,resumed.stderr))
+            self.assertEqual((receipt.read_bytes(),receipt.stat().st_ino,receipt.stat().st_mtime_ns),receipt_before)
+            self.assertTrue((f.tx/"post-terminal-retirement-resolution-receipt.private.json").exists())
         finally:f.close()
 
     def test_finalize_resume_does_not_repeat_save_restart_or_retirement(self):

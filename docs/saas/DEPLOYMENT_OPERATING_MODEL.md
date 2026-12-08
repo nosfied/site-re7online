@@ -146,6 +146,18 @@ recapturadas sob o lock. Em projeção externa, a ausência de cache durante
 admitido pelo readback estrito `NEXT_IMAGE_CACHE_V1`. Acceptance permanente 14/14
 com procedência de execução, marker vinculado antes do save, retirement zero-action
 real e liberação terminal do lock reutilizam consumidores versionados existentes.
+Uma negativa de retirement anterior à aquisição de lock pode deixar o finalize já
+terminal, com save e marker irrepetíveis. Nesse caso, a ação administrativa schema 3
+do mesmo wrapper frontend-only autentica o terminal histórico e todas as autoridades
+de acceptance/retirement, adquire o lock pelo primitive do consumidor, executa somente
+o retirement pendente com FD herdado e libera o nome canônico depois do receipt. Ela
+não invoca o executor release-bound e não possui caminho para activation, holder,
+restart, save, marker ou finalize. Criação exclusiva e continuação possuem fronteiras
+distintas: a continuação autentica binding e identidade física contra o attempt sob
+`flock`. Attempt preparado, execução iniciada e receipt concluído distinguem retomada
+segura, resultado incerto e conclusão; o receipt exige `failurePredicate=null`, journal
+vazio, review vinculado, dívida externa preservada e locks mantidos até `fsync`. O
+journal produtivo não é reescrito.
 No perfil frontend-only, a primeira fronteira legítima cria o lock comum ausente
 com `O_CREAT|O_EXCL|O_NOFOLLOW`, autentica arquivo regular `deploy:deploy 0600`,
 `nlink=1`, persiste sob o mesmo `flock` o binding

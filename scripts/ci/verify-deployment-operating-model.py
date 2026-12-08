@@ -283,6 +283,11 @@ for marker in (
     'environment["RE7_DEPLOYMENT_LOCK_HELD"] = "1"',
     'state.get("state") == "FINALIZATION_INCOMPLETE"',
     '["/usr/bin/bash", "--noprofile", "--norc", str(executor), "finalize"]',
+    '"resolve_post_terminal_retirement"',
+    "acquire_or_authenticate_lock",
+    "POST_TERMINAL_RETIREMENT_ATTEMPT",
+    "retirement_resolution_already_completed",
+    "release_terminal_lock(Path(request[\"lockPath\"]), fd)",
 ):
     require(marker in continuation, f"frontend continuation marker {marker}")
 fixed_continuation = (ROOT / "scripts/fixed-current-finalization-continuation.py").read_text()
