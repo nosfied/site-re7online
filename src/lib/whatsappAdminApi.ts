@@ -441,6 +441,7 @@ export type ConversationReportResponse = {
   initialChoiceId?: string | null;
   initialChoiceFilterApplicable?: boolean;
   initialChoiceFilterApplicability?: "visual_flow" | "ai_only" | "mixed" | "historical_authority_unavailable";
+  initialChoiceApplicabilityAuthority?: "historical_cycle" | "current_configuration" | "unavailable";
   generatedAt?: string;
   dataAsOf?: string;
   totalConversations: number;

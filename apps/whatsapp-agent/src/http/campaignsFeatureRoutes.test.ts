@@ -9579,6 +9579,15 @@ test("conversation reports separate human message activity from assignment metri
     }, {
       clientId: businessClientId,
       conversationId: conversationA.id,
+      requestId: `${prefix}-legacy-automation-participation-report`,
+      eventName: "chatbot.automation_participated.v1",
+      // Legacy visual participation predates the profile-keyed writer. Its
+      // coexistence must not create a second management cycle.
+      payloadJson: { schemaVersion: 1, flowId: "flow-report", cycleId: `${prefix}-cycle-report-a`, protocol: "CVT-REPORTA00001" },
+      createdAt: new Date("2030-02-01T08:04:05.000Z"),
+    }, {
+      clientId: businessClientId,
+      conversationId: conversationA.id,
       requestId: `${prefix}-ai-automation-participation-report-a`,
       eventName: "chatbot.automation_participated.v1",
       payloadJson: { schemaVersion: 1, flowId: null, automationProfile: "AI_ORCHESTRATOR", cycleId: `${prefix}-cycle-report-a`, protocol: "CVT-REPORTA00001" },
@@ -9651,6 +9660,7 @@ test("conversation reports separate human message activity from assignment metri
     initialChoiceDistribution: Array<{ optionIdentity: string; optionLabel: string; optionIdentityAuthority: string; cycles: number }>;
     initialChoiceFilterApplicable: boolean;
     initialChoiceFilterApplicability: string;
+    initialChoiceApplicabilityAuthority: string;
     conversations: Array<{ conversationId: string; contactPhone: string | null; automationProfiles: string[]; initialChoiceEvidence: string; automationParticipation: string; automationProven: boolean; humanProven: boolean; humanAssignmentCount: number; humanTransferCount: number; automationChoice: { optionIdentity?: string; optionLabel: string; selectedAt: string } | null }>;
   }>(
     "GET",
@@ -9688,6 +9698,8 @@ test("conversation reports separate human message activity from assignment metri
   }]);
   assert.equal(response.body.initialChoiceFilterApplicable, true);
   assert.equal(response.body.initialChoiceFilterApplicability, "mixed");
+  assert.equal(response.body.initialChoiceApplicabilityAuthority, "historical_cycle");
+  assert.equal(response.body.totalCycles, 3);
   assert.equal(response.body.participationEvidence.automationProven, 2);
   assert.equal(response.body.participationEvidence.humanProven, 1);
   assert.equal(response.body.participationEvidence.automationWithoutHumanEvidence, 1);
@@ -9770,13 +9782,39 @@ test("conversation reports separate human message activity from assignment metri
   assert.equal(choiceWithNoResult.body.initialChoiceFilterApplicable, true);
   assert.equal(choiceWithNoResult.body.initialChoiceFilterApplicability, "mixed");
 
-  const noHistoricalAuthority = await request<{ ok: true; totalCycles: number; initialChoiceFilterApplicable: boolean; initialChoiceFilterApplicability: string }>(
-    "GET", "/app/reports/conversations?from=2040-01-01T00:00:00.000Z&to=2040-01-02T00:00:00.000Z", businessAdmin
+  const noHistoricalAuthority = await request<{ ok: true; totalCycles: number; initialChoiceFilterApplicable: boolean; initialChoiceFilterApplicability: string; initialChoiceApplicabilityAuthority: string }>(
+    "GET", "/app/reports/conversations?from=2030-02-01T09:00:00.000Z&to=2030-02-01T09:20:00.000Z", businessAdmin
   );
   assert.equal(noHistoricalAuthority.status, 200, JSON.stringify(noHistoricalAuthority.body));
-  assert.equal(noHistoricalAuthority.body.totalCycles, 0);
+  assert.equal(noHistoricalAuthority.body.totalCycles, 1);
   assert.equal(noHistoricalAuthority.body.initialChoiceFilterApplicable, false);
   assert.equal(noHistoricalAuthority.body.initialChoiceFilterApplicability, "historical_authority_unavailable");
+  assert.equal(noHistoricalAuthority.body.initialChoiceApplicabilityAuthority, "unavailable");
+
+  await prisma.chatbotFlow.create({
+    data: {
+      clientId: businessClientId,
+      name: `${prefix} current visual applicability`,
+      isActive: true,
+      entryPoint: true,
+      definition: {
+        start: "menu",
+        nodes: {
+          menu: { type: "menu", text: "Menu atual", options: [{ label: "Atendimento", next: "done" }] },
+          done: { type: "text", text: "Atendimento" },
+        },
+      },
+    },
+  });
+  const emptyCurrentVisual = await request<{ ok: true; totalCycles: number; initialChoiceDistribution: unknown[]; initialChoiceFilterApplicable: boolean; initialChoiceFilterApplicability: string; initialChoiceApplicabilityAuthority: string }>(
+    "GET", "/app/reports/conversations?from=2040-01-01T00:00:00.000Z&to=2040-01-02T00:00:00.000Z", businessAdmin
+  );
+  assert.equal(emptyCurrentVisual.status, 200, JSON.stringify(emptyCurrentVisual.body));
+  assert.equal(emptyCurrentVisual.body.totalCycles, 0);
+  assert.deepEqual(emptyCurrentVisual.body.initialChoiceDistribution, []);
+  assert.equal(emptyCurrentVisual.body.initialChoiceFilterApplicable, true);
+  assert.equal(emptyCurrentVisual.body.initialChoiceFilterApplicability, "visual_flow");
+  assert.equal(emptyCurrentVisual.body.initialChoiceApplicabilityAuthority, "current_configuration");
 
   await prisma.event.createMany({ data: [{
     clientId: businessClientId, conversationId: conversationA.id, requestId: `${prefix}-protocol-close-report-a`,

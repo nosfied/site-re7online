@@ -177,6 +177,7 @@ export async function persistAutomationParticipation(params: {
   cycle: { cycleId: string; protocol: string };
   flowId: string | null;
   automationProfile: "AI_ORCHESTRATOR" | "VISUAL_FLOW";
+  effectAuthority?: "outbound_text_sent" | "orchestrator_state_committed" | "visual_flow_committed";
   observedAt: string;
 }) {
   const requestId = [
@@ -203,6 +204,7 @@ export async function persistAutomationParticipation(params: {
           schemaVersion: 1,
           flowId: params.flowId,
           automationProfile: params.automationProfile,
+          effectAuthority: params.effectAuthority ?? (params.automationProfile === "VISUAL_FLOW" ? "visual_flow_committed" : null),
           observedAt: params.observedAt,
           inboundRequestId: params.inboundRequestId,
           cycleId: params.cycle.cycleId,

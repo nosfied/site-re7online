@@ -556,8 +556,11 @@ exclusividade.
 Prospectivamente, ambos convergem no evento durável
 `chatbot.automation_participated.v1`, tenant/conversa/ciclo scoped. O fluxo visual
 publica sua participação somente após commit do runtime/resposta; o orquestrador
-publica somente após resposta efetivamente enviada, sem usar handoff como
-substituto. O payload registra o perfil executado. A identidade de canal do
+publica após resposta controlada efetivamente enviada ou após efeito válido de
+estado confirmado pelo write fence (`outbound_text_sent` ou
+`orchestrator_state_committed`). Geração, rejeição, fallback genérico, CAS perdido
+e handoff independente não constituem participação. O payload registra o perfil
+e a autoridade do efeito executado. A identidade de canal do
 inbound WhatsApp usa a tupla exata `tenant + channel + provider + account +
 externalUserHash`: Web Session preserva o Contact comprovado e Meta Cloud passa
 a materializar `ContactChannelIdentity` sem inventar Contact ou Lead.
@@ -574,7 +577,10 @@ lock consultivo tenant/identidade usado pela anonimização. A tupla existente n
 pode ser silenciosamente reatribuída a outro Contact, `lastSeenAt` é monotônico e
 replay Meta repara uma identidade ausente a partir do inbound durável sem repetir
 inbound, billing, automação ou handoff. Conversa anonimizada continua sendo uma
-negativa limpa, inclusive sob concorrência.
+negativa limpa, inclusive sob concorrência. No fechamento R2, a reconciliação
+Meta passou a consultar o mesmo resolvedor canônico do ingresso sob esse lock,
+incluindo variantes legítimas; falha isolada do escritor preserva o inbound e o
+replay lógico recupera a identidade uma única vez sem reidratar anonimização.
 
 Na interface, a seção agregada **Escolhas iniciais comprovadas** deixa de ser
 exposta. A escolha operacional por ciclo continua no detalhe e no ledger. O
@@ -587,7 +593,12 @@ A API distingue nominalmente quatro estados de aplicabilidade:
 `visual_flow`, `ai_only`, `mixed` e `historical_authority_unavailable`. Assim,
 resultado visual vazio não é confundido com ausência de autoridade histórica;
 recortes AI-only não fabricam escolha inicial e recortes mistos aplicam o filtro
-somente às autoridades visuais comprovadas.
+somente às autoridades visuais comprovadas. Em período totalmente vazio, uma
+configuração visual ativa pode tornar o controle atual aplicável, com autoridade
+explícita `current_configuration`, mas não cria escolha ou perfil histórico. Um
+período não vazio sem autoridade de perfil permanece indisponível. Evento visual
+legado e evento perfilado coexistentes continuam convergindo para um único ciclo
+gerencial.
 
 Reconciliação histórica continua **plano apenas**: antes de qualquer backfill,
 enumerar por tenant, período e ciclo os eventos de handoff/IA sem conversa ou

@@ -13685,7 +13685,12 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         since: range.since,
         until: range.until,
       });
-      const effectiveInitialChoiceFilter = ["visual_flow", "mixed"].includes(classifyInitialChoiceApplicability(cycleAuthorities))
+      const initialChoiceApplicability = await resolveInitialChoiceApplicability(prisma, {
+        clientId: client.id,
+        authorities: cycleAuthorities,
+        periodHasRecords: reportData.metrics.length > 0,
+      });
+      const effectiveInitialChoiceFilter = ["visual_flow", "mixed"].includes(initialChoiceApplicability.profile)
         ? initialChoiceFilter || null
         : null;
       const queueFilteredMetrics = requestedQueueId
@@ -13742,6 +13747,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           agentMessageActivity,
           automationChoices,
           cycleAuthorities,
+          initialChoiceApplicability,
           eligibleCycleKeys: cycleSelection.eligibleCycleKeys,
           participantFilter,
           initialChoiceFilter: initialChoiceFilter || null,
@@ -13843,7 +13849,12 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         since: range.since,
         until: range.until,
       });
-      const effectiveInitialChoiceFilter = ["visual_flow", "mixed"].includes(classifyInitialChoiceApplicability(cycleAuthorities))
+      const initialChoiceApplicability = await resolveInitialChoiceApplicability(prisma, {
+        clientId: client.id,
+        authorities: cycleAuthorities,
+        periodHasRecords: reportData.metrics.length > 0,
+      });
+      const effectiveInitialChoiceFilter = ["visual_flow", "mixed"].includes(initialChoiceApplicability.profile)
         ? initialChoiceFilter || null
         : null;
       const queueFilteredMetrics = requestedQueueId
@@ -29374,6 +29385,7 @@ function buildConversationReportSummary(options: {
   agentMessageActivity: Array<{ userId: string; userName: string | null; outboundMessages: number }>;
   automationChoices: Map<string, ConversationReportAutomationChoice>;
   cycleAuthorities: Map<string, ConversationReportCycleAuthority>;
+  initialChoiceApplicability: InitialChoiceApplicability;
   eligibleCycleKeys: Set<string>;
   participantFilter: "automation" | null;
   initialChoiceFilter: string | null;
@@ -29577,8 +29589,9 @@ function buildConversationReportSummary(options: {
     queueId: options.requestedQueueId,
     participant: options.participantFilter,
     initialChoiceId: options.initialChoiceFilter,
-    initialChoiceFilterApplicable: ["visual_flow", "mixed"].includes(classifyInitialChoiceApplicability(options.cycleAuthorities)),
-    initialChoiceFilterApplicability: classifyInitialChoiceApplicability(options.cycleAuthorities),
+    initialChoiceFilterApplicable: ["visual_flow", "mixed"].includes(options.initialChoiceApplicability.profile),
+    initialChoiceFilterApplicability: options.initialChoiceApplicability.profile,
+    initialChoiceApplicabilityAuthority: options.initialChoiceApplicability.authority,
     generatedAt: dataAsOf,
     dataAsOf,
     totalConversations,
@@ -29822,6 +29835,11 @@ type ConversationReportCycleAuthority = {
   } | null;
 };
 
+type InitialChoiceApplicability = {
+  profile: "visual_flow" | "ai_only" | "mixed" | "historical_authority_unavailable";
+  authority: "historical_cycle" | "current_configuration" | "unavailable";
+};
+
 function emptyConversationReportCycleAuthority(): ConversationReportCycleAuthority {
   return { automationProven: false, automationProfiles: new Set(), humanUserIds: new Set(), assignmentCount: 0, transferCount: 0, operationalChoice: null };
 }
@@ -29837,6 +29855,33 @@ function classifyInitialChoiceApplicability(authorities: Map<string, Conversatio
   if (visual) return "visual_flow" as const;
   if (ai) return "ai_only" as const;
   return "historical_authority_unavailable" as const;
+}
+
+async function resolveInitialChoiceApplicability(
+  prisma: ReturnType<typeof getPrisma>,
+  params: {
+    clientId: string;
+    authorities: Map<string, ConversationReportCycleAuthority>;
+    periodHasRecords: boolean;
+  }
+): Promise<InitialChoiceApplicability> {
+  const historicalProfile = classifyInitialChoiceApplicability(params.authorities);
+  if (historicalProfile !== "historical_authority_unavailable") {
+    return { profile: historicalProfile, authority: "historical_cycle" };
+  }
+  // Current configuration can make the control applicable only when the
+  // selected period is genuinely empty. It never supplies historical choice
+  // evidence for records whose profile authority is absent.
+  if (!params.periodHasRecords) {
+    const currentVisualFlow = await prisma.chatbotFlow.findFirst({
+      where: { clientId: params.clientId, isActive: true, entryPoint: true },
+      select: { id: true },
+    });
+    if (currentVisualFlow) {
+      return { profile: "visual_flow", authority: "current_configuration" };
+    }
+  }
+  return { profile: historicalProfile, authority: "unavailable" };
 }
 
 function initialChoiceEvidenceForAuthority(authority: ConversationReportCycleAuthority | undefined) {
