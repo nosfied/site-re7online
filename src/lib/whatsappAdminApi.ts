@@ -420,6 +420,7 @@ export type ConversationReportConversationItem = {
   } | null;
   initialChoiceEvidence?: "proven" | "not_applicable" | "unavailable";
   automationParticipation?: "automation_only" | "mixed" | "human_only" | "insufficient";
+  automationProfiles?: Array<"AI_ORCHESTRATOR" | "VISUAL_FLOW">;
   automationProven?: boolean;
   humanProven?: boolean;
   humanAssignmentCount?: number;
@@ -438,6 +439,7 @@ export type ConversationReportResponse = {
   queueId?: string | null;
   participant?: "automation" | null;
   initialChoiceId?: string | null;
+  initialChoiceFilterApplicable?: boolean;
   generatedAt?: string;
   dataAsOf?: string;
   totalConversations: number;

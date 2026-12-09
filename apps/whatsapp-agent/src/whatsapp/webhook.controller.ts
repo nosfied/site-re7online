@@ -174,6 +174,7 @@ import {
 } from "../channels/whatsappMultichannelShadowWrite.js";
 import { ensureCampaignOutboundConversation } from "../campaigns/campaignOutboundConversation.js";
 import { parseOutboundReturnDestination } from "../routing/outboundReturnDestination.js";
+import { persistWhatsappContactChannelIdentity } from "../channels/whatsappContactIdentity.js";
 
 type WebhookControllerTestHooks = {
   beforePassiveWindowRevalidation?: (params: {
@@ -1906,6 +1907,35 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
         wasInserted: inserted,
       });
       if (inserted) {
+        const channelIdentity = buildWhatsAppMultichannelIdentity({
+          waId: params.waId,
+          phoneNumberId,
+        });
+        if (channelIdentity) {
+          try {
+            await persistWhatsappContactChannelIdentity({
+              delegate: getPrisma().contactChannelIdentity,
+              clientId: tenantClientId,
+              contactId: null,
+              provider: "meta",
+              channelAccountId: channelIdentity.channelAccountId,
+              externalUserHash: channelIdentity.externalUserHash,
+              externalUserRef: channelIdentity.externalUserRef,
+              legacyWaId: channelIdentity.legacyWaId,
+              seenAt: params.occurredAt ?? new Date(),
+            });
+          } catch (error) {
+            logger.error({
+              event: "whatsapp.meta.contact_channel_identity.persistence_failed",
+              clientId: tenantClientId,
+              provider: "meta",
+              channelAccountId: phoneNumberId,
+              externalUserHash: channelIdentity.externalUserHash.slice(0, 16),
+              message: (error as Error).message,
+              requestId: meta?.requestId,
+            });
+          }
+        }
         const managementOnly = Boolean(
           params.rawPayload &&
           typeof params.rawPayload === "object" &&
@@ -5604,6 +5634,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
             inboundRequestId: meta?.requestId ?? `meta-inbound:${message.messageId}`,
             cycle: activeCycleResult.cycle,
             flowId: chatbotFlowResult.flowId,
+            automationProfile: "VISUAL_FLOW",
             observedAt: message.timestamp,
           });
         } catch (error) {
@@ -6991,6 +7022,42 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
       : env.WHATSAPP_DEFAULT_REPLY);
     let aiAssistantResponded = false;
     let aiOrchestratorNoReply = false;
+    let aiParticipationPersisted = false;
+    const persistCommittedAiParticipation = async () => {
+      if (aiParticipationPersisted || !tenantClientId || !aiAssistantResponded) return;
+      aiParticipationPersisted = true;
+      let conversationId: string | null = null;
+      let cycleId = activeCycleResult.cycle.cycleId;
+      try {
+        const conversation = await loadDirectConversationForInbound(normalizedFrom);
+        const cycle = getActiveServiceCycle(updatedConversation) ?? activeCycleResult.cycle;
+        conversationId = conversation?.id ?? null;
+        cycleId = cycle.cycleId;
+        await persistAutomationParticipation({
+          eventDelegate: prisma.event,
+          clientId: tenantClientId,
+          conversationId,
+          waId: normalizedFrom,
+          waIdCanonical: canonicalizeBrazilWaId(normalizedFrom),
+          messageId: message.messageId,
+          inboundRequestId: meta?.requestId ?? `meta-inbound:${message.messageId}`,
+          cycle,
+          flowId: null,
+          automationProfile: "AI_ORCHESTRATOR",
+          observedAt: message.timestamp,
+        });
+      } catch (error) {
+        logger.error({
+          event: "ai.orchestrator.automation_participation.persistence_failed",
+          message: (error as Error).message,
+          clientId: tenantClientId,
+          clientKey: tenantClientKey,
+          conversationId,
+          cycleId,
+          requestId: meta?.requestId,
+        });
+      }
+    };
 
     const toForReply = env.WHATSAPP_SANDBOX
       ? env.WHATSAPP_SANDBOX_TO || normalizedFrom
@@ -8784,6 +8851,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
             updatedConversation,
             result.messageId
           );
+          await persistCommittedAiParticipation();
           if (departmentChoiceRuntimeCommitted) {
             await persistCommittedDepartmentChoices();
           }

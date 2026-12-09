@@ -544,6 +544,39 @@ compartilhada do inbound Web Session mantém impacto transitivo 3/3
 posteriores; este registro não fabrica aceite humano/contratual nem autoriza o
 finalize pendente.
 
+#### Continuidade dos dois perfis de automação — frente incremental de 09/12/2026
+
+A autoridade funcional reconhece somente os dois perfis legítimos já existentes:
+`AI_ORCHESTRATOR`, conversacional e sem menu obrigatório, e `VISUAL_FLOW`, com
+consentimento/menu/opções. A classificação decorre da configuração e da execução
+reais; nome, slug ou identidade de tenant não são autoridade. Ambiguidade
+permanece como evidência insuficiente e não autoriza inferir perfil, escolha ou
+exclusividade.
+
+Prospectivamente, ambos convergem no evento durável
+`chatbot.automation_participated.v1`, tenant/conversa/ciclo scoped. O fluxo visual
+publica sua participação somente após commit do runtime/resposta; o orquestrador
+publica somente após resposta efetivamente enviada, sem usar handoff como
+substituto. O payload registra o perfil executado. A identidade de canal do
+inbound WhatsApp usa a tupla exata `tenant + channel + provider + account +
+externalUserHash`: Web Session preserva o Contact comprovado e Meta Cloud passa
+a materializar `ContactChannelIdentity` sem inventar Contact ou Lead.
+
+Na interface, a seção agregada **Escolhas iniciais comprovadas** deixa de ser
+exposta. A escolha operacional por ciclo continua no detalhe e no ledger. O
+filtro correspondente só aparece quando a autoridade histórica do recorte prova
+`VISUAL_FLOW`; filtros residuais são descartados quando o perfil não é aplicável.
+CSV e impressão seguem o mesmo recorte e não reintroduzem a distribuição
+agregada removida.
+
+Reconciliação histórica continua **plano apenas**: antes de qualquer backfill,
+enumerar por tenant, período e ciclo os eventos de handoff/IA sem conversa ou
+ciclo, conversas sem tupla de identidade e escolhas visuais sem autoridade
+estável; classificar cada item como determinístico, ambíguo ou irrecuperável;
+exigir dry-run, amostra sanitizada, idempotência, isolamento multitenant,
+preservação de anonimização e autorização operacional própria. Esta frente não
+executa backfill nem altera registros históricos.
+
 ## Resiliência Web Session implantada — 01/12/2026
 
 **`API_WORKER_DEPLOYED / FRONTEND_PRESERVED / SAVECOUNT_1 /

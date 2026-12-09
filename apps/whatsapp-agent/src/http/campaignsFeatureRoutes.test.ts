@@ -9367,6 +9367,17 @@ test("conversation reports separate human message activity from assignment metri
     },
     select: { id: true, waId: true },
   });
+  const conversationC = await prisma.conversation.create({
+    data: {
+      clientId: businessClientId,
+      waId: `${prefix}-report-wa-c`,
+      waIdCanonical: `${prefix}-report-wa-c`,
+      channel: "whatsapp",
+      provider: "meta",
+      createdAt: new Date("2030-02-01T09:30:00.000Z"),
+    },
+    select: { id: true, waId: true },
+  });
   await prisma.conversationMetrics.createMany({
     data: [
       {
@@ -9386,6 +9397,11 @@ test("conversation reports separate human message activity from assignment metri
         totalResponseTimeSec: 90,
         responseCount: 3,
         resolutionTimeSec: 600,
+      },
+      {
+        conversationId: conversationC.id,
+        clientId: businessClientId,
+        startedAt: new Date("2030-02-01T09:30:00.000Z"),
       },
     ],
   });
@@ -9536,6 +9552,25 @@ test("conversation reports separate human message activity from assignment metri
       createdAt: new Date("2030-02-01T08:00:00.000Z"),
     }, {
       clientId: businessClientId,
+      conversationId: conversationC.id,
+      requestId: `${prefix}-protocol-start-report-c`,
+      eventName: "conversation.protocol.started",
+      payloadJson: {
+        protocol: "CVT-REPORTC00001",
+        cycleId: `${prefix}-cycle-report-c`,
+        issuedAt: "2030-02-01T09:30:00.000Z",
+        source: "meta_cloud",
+      },
+      createdAt: new Date("2030-02-01T09:30:00.000Z"),
+    }, {
+      clientId: businessClientId,
+      conversationId: conversationC.id,
+      requestId: `${prefix}-ai-automation-participation-report`,
+      eventName: "chatbot.automation_participated.v1",
+      payloadJson: { schemaVersion: 1, flowId: null, automationProfile: "AI_ORCHESTRATOR", cycleId: `${prefix}-cycle-report-c`, protocol: "CVT-REPORTC00001" },
+      createdAt: new Date("2030-02-01T09:31:00.000Z"),
+    }, {
+      clientId: businessClientId,
       conversationId: conversationA.id,
       requestId: `${prefix}-automation-participation-report`,
       eventName: "chatbot.automation_participated.v1",
@@ -9607,7 +9642,8 @@ test("conversation reports separate human message activity from assignment metri
     automationClassification: { automationOnly: number; mixed: number; humanOnly: number; insufficient: number };
     participationEvidence: { automationProven: number; humanProven: number; bothProven: number; automationWithoutHumanEvidence: number; humanWithoutAutomationEvidence: number; neitherProven: number };
     initialChoiceDistribution: Array<{ optionIdentity: string; optionLabel: string; optionIdentityAuthority: string; cycles: number }>;
-    conversations: Array<{ conversationId: string; contactPhone: string | null; automationParticipation: string; automationProven: boolean; humanProven: boolean; humanAssignmentCount: number; humanTransferCount: number; automationChoice: { optionIdentity?: string; optionLabel: string; selectedAt: string } | null }>;
+    initialChoiceFilterApplicable: boolean;
+    conversations: Array<{ conversationId: string; contactPhone: string | null; automationProfiles: string[]; initialChoiceEvidence: string; automationParticipation: string; automationProven: boolean; humanProven: boolean; humanAssignmentCount: number; humanTransferCount: number; automationChoice: { optionIdentity?: string; optionLabel: string; selectedAt: string } | null }>;
   }>(
     "GET",
     `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&clientId=malicious`,
@@ -9628,8 +9664,11 @@ test("conversation reports separate human message activity from assignment metri
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.automationParticipation, "mixed");
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.automationProven, true);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.humanProven, true);
-  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationB.id)?.automationProven, false);
-  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationB.id)?.humanProven, false);
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationC.id)?.automationProven, true);
+  assert.deepEqual(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.automationProfiles, ["VISUAL_FLOW"]);
+  assert.deepEqual(response.body.conversations.find((item) => item.conversationId === conversationC.id)?.automationProfiles, ["AI_ORCHESTRATOR"]);
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationC.id)?.initialChoiceEvidence, "not_applicable");
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationC.id)?.humanProven, false);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.humanAssignmentCount, 1);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.humanTransferCount, 1);
   assert.equal(response.body.automationClassification.mixed, 1);
@@ -9639,9 +9678,10 @@ test("conversation reports separate human message activity from assignment metri
     optionIdentityAuthority: "historical_unknown",
     cycles: 1,
   }]);
-  assert.equal(response.body.participationEvidence.automationProven, 1);
+  assert.equal(response.body.initialChoiceFilterApplicable, true);
+  assert.equal(response.body.participationEvidence.automationProven, 2);
   assert.equal(response.body.participationEvidence.humanProven, 1);
-  assert.equal(response.body.participationEvidence.automationWithoutHumanEvidence, 0);
+  assert.equal(response.body.participationEvidence.automationWithoutHumanEvidence, 1);
   assert.equal(response.body.participationEvidence.humanWithoutAutomationEvidence, 0);
   assert.equal(response.body.participationEvidence.neitherProven, 1);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.contactPhone, "12025550199");
@@ -9667,6 +9707,7 @@ test("conversation reports separate human message activity from assignment metri
   assert.match(choiceCsv.text, /automationFirstChoice/);
   assert.match(choiceCsv.text, /automationFirstChoiceIdentityAuthority/);
   assert.match(choiceCsv.text, /historical_unknown/);
+  assert.match(choiceCsv.text, /not_applicable/);
   assert.match(choiceCsv.text, /Solicitar atendimento/);
   assert.match(choiceCsv.text, /mixed/);
   assert.match(choiceCsv.text, /12025550199/);
@@ -9678,7 +9719,27 @@ test("conversation reports separate human message activity from assignment metri
     businessAdmin
   );
   assert.equal(automationFiltered.status, 200, JSON.stringify(automationFiltered.body));
-  assert.deepEqual(automationFiltered.body.conversations.map((item) => item.conversationId), [conversationA.id]);
+  assert.deepEqual(automationFiltered.body.conversations.map((item) => item.conversationId).sort(), [conversationA.id, conversationC.id].sort());
+
+  const aiOnlyWithResidualChoice = await request<{
+    ok: true;
+    initialChoiceId: string | null;
+    initialChoiceFilterApplicable: boolean;
+    totalCycles: number;
+    conversations: Array<{ conversationId: string; initialChoiceEvidence: string }>;
+  }>(
+    "GET",
+    `/app/reports/conversations?from=2030-02-01T09:20:00.000Z&to=2030-02-01T09:40:00.000Z&initialChoiceId=${"a".repeat(64)}`,
+    businessAdmin
+  );
+  assert.equal(aiOnlyWithResidualChoice.status, 200, JSON.stringify(aiOnlyWithResidualChoice.body));
+  assert.equal(aiOnlyWithResidualChoice.body.initialChoiceId, "a".repeat(64));
+  assert.equal(aiOnlyWithResidualChoice.body.initialChoiceFilterApplicable, false);
+  assert.equal(aiOnlyWithResidualChoice.body.totalCycles, 1);
+  assert.deepEqual(aiOnlyWithResidualChoice.body.conversations.map((item) => ({
+    conversationId: item.conversationId,
+    initialChoiceEvidence: item.initialChoiceEvidence,
+  })), [{ conversationId: conversationC.id, initialChoiceEvidence: "not_applicable" }]);
 
   const choiceFiltered = await request<{ ok: true; totalCycles: number; conversations: Array<{ conversationId: string }> }>(
     "GET",

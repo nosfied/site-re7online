@@ -176,6 +176,7 @@ export async function persistAutomationParticipation(params: {
   inboundRequestId: string;
   cycle: { cycleId: string; protocol: string };
   flowId: string | null;
+  automationProfile: "AI_ORCHESTRATOR" | "VISUAL_FLOW";
   observedAt: string;
 }) {
   const requestId = [
@@ -200,6 +201,7 @@ export async function persistAutomationParticipation(params: {
         payloadJson: {
           schemaVersion: 1,
           flowId: params.flowId,
+          automationProfile: params.automationProfile,
           observedAt: params.observedAt,
           inboundRequestId: params.inboundRequestId,
           cycleId: params.cycle.cycleId,

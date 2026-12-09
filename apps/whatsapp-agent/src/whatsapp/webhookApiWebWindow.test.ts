@@ -65,6 +65,7 @@ test.after(async () => {
   await prisma.inboundMessage.deleteMany({ where: { clientId: { in: clientIds } } });
   await prisma.outboundMessage.deleteMany({ where: { clientId: { in: clientIds } } });
   await prisma.conversation.deleteMany({ where: { clientId: { in: clientIds } } });
+  await prisma.contactChannelIdentity.deleteMany({ where: { clientId: { in: clientIds } } });
   await prisma.contactConsent.deleteMany({ where: { clientId: { in: clientIds } } });
   await prisma.contact.deleteMany({ where: { clientId: { in: clientIds } } });
   await prisma.lead.deleteMany({ where: { tenantId: { in: clientIds } } });
@@ -839,4 +840,15 @@ test("Meta inbound confirms a department choice only after the committed runtime
   assert.equal(operationalChoices.length, 1);
   assert.equal(automationParticipation.length, 1);
   assert.equal((operationalChoices[0]?.payloadJson as Record<string, unknown>).cycleId, (accepted[0]?.payloadJson as Record<string, unknown>).cycleId);
+  assert.equal((automationParticipation[0]?.payloadJson as Record<string, unknown>).automationProfile, "VISUAL_FLOW");
+  const channelIdentity = await prisma.contactChannelIdentity.findFirstOrThrow({
+    where: {
+      clientId: f.client.id,
+      channel: "whatsapp",
+      provider: "meta",
+      channelAccountId: f.phoneNumberId,
+    },
+  });
+  assert.equal(channelIdentity.contactId, null);
+  assert.equal(channelIdentity.legacyWaId, f.waId);
 });

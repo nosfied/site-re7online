@@ -76,6 +76,10 @@
   CSV/impressão em cada recorte gerencial. A prova R1 usa PostgreSQL isolado e
   Chrome real com 137 registros. O PR #483 foi integrado e a 9B1B está ativa;
   aceite funcional/contratual e finalize permanecem autoridades independentes.
+  A subseção de continuidade de 09/12/2026 reconhece os perfis
+  `AI_ORCHESTRATOR` e `VISUAL_FLOW`, converge sua participação no ledger comum,
+  preserva identidade prospectiva Meta/Web Session e registra a reconciliação
+  histórica somente como plano sujeito a autorização própria.
 
 - [Retrospectiva da release de relatórios 95FD82B9](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md)
   — consolida #476–#481, a geração bloqueada 195D, a sucessora 95FD instalada,

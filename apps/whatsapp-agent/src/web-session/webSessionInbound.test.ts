@@ -2601,6 +2601,7 @@ test("chatbot handoff opens a new human service cycle with persisted operational
   assert.equal(operationalChoices.length, 1);
   assert.equal(automationParticipation.length, 1);
   assert.equal((operationalChoices[0]?.payloadJson as Record<string, unknown>)?.cycleId, operationalProtocol?.cycleId);
+  assert.equal((automationParticipation[0]?.payloadJson as Record<string, unknown>)?.automationProfile, "VISUAL_FLOW");
 });
 
 test("web session clears active chatbot runtime when persisted flow is inactive", async () => {

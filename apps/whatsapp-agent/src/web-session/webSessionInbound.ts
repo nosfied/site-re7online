@@ -16,6 +16,7 @@ import {
   persistAutomationParticipation,
   persistFirstOperationalChoice,
 } from "../chatbot/chatbotDepartmentChoiceLedger.js";
+import { persistWhatsappContactChannelIdentity } from "../channels/whatsappContactIdentity.js";
 import { resolveInitialContactLifecycle } from "../contacts/contactLifecycle.js";
 import { reactivateOperationallyExcludedContactIfNeeded } from "../contacts/contactOperationalExclusion.js";
 import { resolveDepartmentAwareHandoff } from "../chatbot/departmentAwareHandoff.js";
@@ -2385,35 +2386,16 @@ async function ensureWebSessionContactIdentity(params: {
         },
         select: { id: true },
       });
-  const identity = await params.prisma.contactChannelIdentity.upsert({
-    where: {
-      clientId_channel_provider_channelAccountId_externalUserHash: {
-        clientId: params.message.clientId,
-        channel: "whatsapp",
-        provider: "web_session",
-        channelAccountId: params.message.channelAccountId,
-        externalUserHash: externalUserHash(params.message.senderCanonical),
-      },
-    },
-    update: {
-      contactId: contact.id,
-      externalUserRef: params.message.senderCanonical,
-      legacyWaId: params.message.providerSender ?? params.message.sender,
-      lastSeenAt: params.message.timestamp,
-    },
-    create: {
-      clientId: params.message.clientId,
-      contactId: contact.id,
-      channel: "whatsapp",
-      provider: "web_session",
-      channelAccountId: params.message.channelAccountId,
-      externalUserHash: externalUserHash(params.message.senderCanonical),
-      externalUserRef: params.message.senderCanonical,
-      legacyWaId: params.message.providerSender ?? params.message.sender,
-      firstSeenAt: params.message.timestamp,
-      lastSeenAt: params.message.timestamp,
-    },
-    select: { id: true },
+  const identity = await persistWhatsappContactChannelIdentity({
+    delegate: params.prisma.contactChannelIdentity,
+    clientId: params.message.clientId,
+    contactId: contact.id,
+    provider: "web_session",
+    channelAccountId: params.message.channelAccountId,
+    externalUserHash: externalUserHash(params.message.senderCanonical),
+    externalUserRef: params.message.senderCanonical,
+    legacyWaId: params.message.providerSender ?? params.message.sender,
+    seenAt: params.message.timestamp,
   });
   const identityLead = await params.prisma.lead.findFirst({
     where: {
@@ -3335,7 +3317,7 @@ export async function ingestWebSessionInboundMessage(params: {
             const cycle = getActiveServiceCycle(runtimeConversationState);
             if (cycle && chatbotResult.handled) {
               try {
-                await persistAutomationParticipation({ eventDelegate: prisma.event, clientId: params.message.clientId, conversationId: conversation?.id ?? null, waId: params.message.sender, waIdCanonical: params.message.senderCanonical, messageId, inboundRequestId: requestId, cycle, flowId: chatbotFlow.id, observedAt: params.message.timestamp.toISOString() });
+                await persistAutomationParticipation({ eventDelegate: prisma.event, clientId: params.message.clientId, conversationId: conversation?.id ?? null, waId: params.message.sender, waIdCanonical: params.message.senderCanonical, messageId, inboundRequestId: requestId, cycle, flowId: chatbotFlow.id, automationProfile: "VISUAL_FLOW", observedAt: params.message.timestamp.toISOString() });
               } catch (error) {
                 logger.error({ event: "chatbot.automation_participation.persistence_failed", message: (error as Error).message, clientId: params.message.clientId, provider: "web_session", conversationId: conversation?.id ?? null, cycleId: cycle.cycleId, requestId });
               }
