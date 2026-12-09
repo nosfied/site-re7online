@@ -9362,10 +9362,22 @@ test("conversation reports separate human message activity from assignment metri
       waId: `${prefix}-report-wa-b`,
       waIdCanonical: `${prefix}-report-wa-b`,
       channel: "whatsapp",
-      provider: "meta",
+      provider: "web_session",
+      channelAccountId: `${prefix}-report-web-account-b`,
+      externalUserHash: `${prefix}-report-web-hash-b`,
       createdAt: new Date("2030-02-01T09:00:00.000Z"),
     },
     select: { id: true, waId: true },
+  });
+  await prisma.contactChannelIdentity.create({
+    data: {
+      clientId: businessClientId,
+      channel: "whatsapp",
+      provider: "web_session",
+      channelAccountId: `${prefix}-report-web-account-b`,
+      externalUserHash: `${prefix}-report-web-hash-b`,
+      externalUserRef: "+55 84 98888-7777",
+    },
   });
   const conversationC = await prisma.conversation.create({
     data: {
@@ -9706,7 +9718,8 @@ test("conversation reports separate human message activity from assignment metri
   assert.equal(response.body.participationEvidence.humanWithoutAutomationEvidence, 0);
   assert.equal(response.body.participationEvidence.neitherProven, 1);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.contactPhone, "12025550199");
-  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationB.id)?.contactPhone, null);
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationB.id)?.contactPhone, "5584988887777");
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationC.id)?.contactPhone, null);
   assert.equal(JSON.stringify(response.body).includes(conversationA.waId), false);
 
   const assignmentsByUser = new Map(
