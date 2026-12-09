@@ -1871,6 +1871,33 @@ autoridade administrativa, estado de lifecycle/retomada e regressão integrada.
 Evidência estável pode ser reaberta por SHA; seleção, processo, capacidade, lock
 e identidade física voláteis são recapturados na fronteira consumidora.
 
+Essa é a única matriz P00-D. Cada geração reutiliza as linhas cujo produtor,
+consumidor, schema e perfil continuam idênticos e registra somente o delta. Para
+cada interface, a linha aplicável identifica:
+
+- produtor, consumidor e autoridade;
+- primeiro momento legítimo de existência, sem exigir hashes futuros;
+- schema e função de canonicalização do consumidor;
+- host, path, modo, owner/group e identidade física exigíveis;
+- componente responsável pela criação exclusiva de cada destino;
+- precondições, evidência estável reutilizável e observação temporal a
+  recapturar;
+- efeito irrepetível, receipt terminal e condição nominal de retomada.
+
+O fechamento da matriz é avaliado por quatro condições, sem novo schema:
+`REUSE_FIRST`, `CONSUMER_VERIFIED`, `PHYSICAL_READY` e `EXECUTE_ONCE`.
+`CODE_REVIEW_PASS`, `COMPOSITION_QUALIFIED`, `PHYSICAL_INPUTS_READY` e
+`EXECUTION_AUTHORIZED` são resultados independentes. Prova isolada pode fechar a
+composição, mas não autentica automaticamente inputs físicos produtivos nem
+concede autorização de execução.
+
+Use preventivamente a canonicalização do consumidor correspondente:
+`lock_binding()`, `stable_contract()`, `binding()`, `evidence_destination()`,
+`canonical_review_destination()`, `consume_request()`, `load_request()`,
+`expected_commands()`, `authorization()` e os inventariadores de cache existentes.
+Não replique seus cálculos, não use a operação mutável como teste e não repita
+uma prova estável quando apenas a observação temporal venceu.
+
 São negativas obrigatórias: JSON com LF fora da serialização canônica; hash de
 módulo exigido antes do build; instalador V1 diante de manifesto V2; objeto Git
 ausente na VPS; Gate V5 ausente no host consumidor; control plane transitório

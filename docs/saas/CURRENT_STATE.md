@@ -51,6 +51,29 @@ seus três controles selecionados permanecem na custódia privada. Worktree,
 registro Git e branch exclusiva do PR #492 foram retirados por identidade e
 CAS/lease. Os control planes sucessores já encerrados não foram repetidos.
 
+## Metodologia operacional vigente — reutilização e qualificação P00-D
+
+A qualificação de novas gerações reutiliza a única matriz produtor → consumidor
+→ fase → host de `DEPLOY_ARTIFACT_LIFECYCLE.md`; não cria matriz, wrapper ou
+coordenador paralelo. A condução aplica `REUSE_FIRST`, `CONSUMER_VERIFIED`,
+`PHYSICAL_READY` e `EXECUTE_ONCE`, distinguindo `CODE_REVIEW_PASS`,
+`COMPOSITION_QUALIFIED`, `PHYSICAL_INPUTS_READY` e `EXECUTION_AUTHORIZED`.
+
+A rota é selecionada pelo perfil e pelo consumidor real. 9B1B é a referência
+prioritária nominal integral V2; 7F8870F4, a referência parcial `api,worker`;
+71432FDD, a referência frontend-only. V3 e schemas 3/4 são recuperações
+excepcionais. Os demais perfis versionados permanecem suportados. Estado físico
+volátil é recapturado apenas na fronteira consumidora; prova estável válida não
+é repetida. Detalhes executáveis permanecem exclusivamente no `DEPLOY_RUNBOOK.md`.
+
+Indicadores retrospectivos reutilizam somente evidências existentes. As cinco
+linhagens enumeraram 34 follow-ups (`14 + 6 + 5 + 2 + 7`); esse total inclui
+correção, prova, governança, closure e documentação e não representa 34 defeitos.
+Cada geração produtiva preservou build-once e save único; a 195D acrescentou um
+build integral instalado e inativo, sem ativação. Os registros não oferecem
+telemetria contínua confiável de horas, intervenções humanas ou custo computacional.
+Bytes e inodes recuperados medem capacidade, não desperdício financeiro.
+
 ## Release de relatórios 9B1B0FA7 — fotografia histórica 3/3 de 06/12/2026, retenção encerrada
 
 **`DEPLOYED / ADMINISTRATIVE_RETENTION_CLOSED / SAVECOUNT_1 /

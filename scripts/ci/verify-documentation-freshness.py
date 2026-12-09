@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Reject contradictions on the active documentation surface."""
 
+import copy
 import json
 from pathlib import Path
 
@@ -11,6 +12,118 @@ state = json.loads((ROOT / "docs/saas/CURRENT_STATE.json").read_text())
 def require(value, reason):
     if not value:
         raise SystemExit(f"DOCUMENTATION_FRESHNESS_INVALID: {reason}")
+
+
+def selection_errors(candidate):
+    errors = []
+    current_key = candidate.get("currentSelectionAuthorityKey")
+    authority = candidate.get(current_key) if isinstance(current_key, str) else None
+    selection = candidate.get("currentProductionSelection")
+    if not isinstance(current_key, str) or not current_key:
+        errors.append("current selection authority key")
+    if not isinstance(authority, dict) or authority.get("historicalSnapshot") is True:
+        errors.append("current selection authority record")
+        return errors
+    if not isinstance(selection, str) or not selection:
+        errors.append("current production selection")
+    if authority.get("productionSelection") != selection:
+        errors.append("selection does not match selected authority")
+    components = authority.get("components")
+    if not (isinstance(components, dict) and
+            set(components) == {"api", "frontend", "worker"} and
+            all(isinstance(value, str) and value for value in components.values())):
+        errors.append("selected component composition")
+    release_id = authority.get("releaseId")
+    if not (isinstance(release_id, str) and release_id and
+            isinstance(components, dict) and release_id in components.values()):
+        errors.append("selected release identity")
+    target_commit = authority.get("targetCommit")
+    if not (isinstance(target_commit, str) and len(target_commit) == 40 and
+            all(char in "0123456789abcdef" for char in target_commit)):
+        errors.append("selected target commit")
+    if authority.get("productionPreserved") is not True:
+        errors.append("selected authority production preservation")
+    last_change = candidate.get("lastOperationalChange", {})
+    if last_change.get("productionSelection") != selection:
+        errors.append("last operational selection")
+    if (last_change.get("releaseId") != release_id or
+            last_change.get("targetCommit") != target_commit):
+        errors.append("last operational release identity")
+    for key, value in candidate.items():
+        if not (isinstance(value, dict) and
+                value.get("historicalSnapshot") is True and
+                "supersededBy" in value):
+            continue
+        superseded_by = value.get("supersededBy")
+        if not (isinstance(superseded_by, str) and
+                isinstance(candidate.get(superseded_by), dict)):
+            errors.append(f"historical supersession reference {key}")
+    return errors
+
+
+current_key = state.get("currentSelectionAuthorityKey")
+require(not selection_errors(state),
+        "selection coherence: " + ", ".join(selection_errors(state)))
+
+fixture = copy.deepcopy(state)
+historical_key = "reportingOutputSimplificationCandidate20261206"
+historical_supersession = fixture[historical_key]["supersededBy"]
+future_key = "futureCoherentSelectionFixture"
+future_selection = "FRONTEND_FUTURE_API_WORKER_SUCCESSOR"
+future_release = "immutable-future-frontend"
+future_target = "0123456789abcdef0123456789abcdef01234567"
+fixture[future_key] = copy.deepcopy(fixture[current_key])
+fixture[future_key].update({
+    "state": "FUTURE_DEPLOYED_PRODUCTION_PRESERVED",
+    "productionSelection": future_selection,
+    "releaseId": future_release,
+    "targetCommit": future_target,
+    "components": {
+        "api": "immutable-future-api",
+        "frontend": future_release,
+        "worker": "immutable-future-worker",
+    },
+})
+fixture["currentSelectionAuthorityKey"] = future_key
+fixture["currentProductionSelection"] = future_selection
+fixture["lastOperationalChange"]["productionSelection"] = future_selection
+fixture["lastOperationalChange"]["releaseId"] = future_release
+fixture["lastOperationalChange"]["targetCommit"] = future_target
+require(not selection_errors(fixture), "coherent future selection fixture")
+require(fixture[historical_key]["supersededBy"] == historical_supersession,
+        "historical supersession remains stable across future selection")
+contradictory = copy.deepcopy(fixture)
+contradictory["currentProductionSelection"] = "CONTRADICTORY_SELECTION"
+require(bool(selection_errors(contradictory)),
+        "contradictory future selection fixture must be rejected")
+
+frontend_714 = state.get("frontendOnly71432fddActive20261208", {})
+require(frontend_714.get("acceptance", {}).get("human") ==
+        {"pass": 7, "fail": 0, "notTested": 0} and
+        frontend_714.get("acceptance", {}).get("permanentRequirements") ==
+        {"pass": 14, "total": 14} and
+        frontend_714.get("builder", {}).get("state") ==
+        "SANITIZED_CLOSURE_RECORDED" and
+        frontend_714.get("retirementResolution", {}).get("lockAbsent") is True,
+        "71432FDD historical acceptance and closure")
+
+refinement = state.get("reportingOutputSimplificationCandidate20261206", {})
+require(refinement.get("historicalSnapshot") is True and
+        isinstance(state.get(refinement.get("supersededBy")), dict) and
+        refinement.get("merged") is True and
+        refinement.get("deployed") is True and
+        refinement.get("humanAcceptance") ==
+        "OWNER_7_PASS_0_FAIL_0_NOT_TESTED",
+        "reporting output refinement terminal disposition")
+incremental = state.get("reportingIncrementalCandidate20261205", {})
+require(incremental.get("historicalSnapshot") is True and
+        isinstance(state.get(incremental.get("supersededBy")), dict) and
+        incremental.get("nextRefinement") ==
+        "DEPLOYED_IN_71432FDD_OWNER_HOMOLOGATED_7_OF_7_OPERATIONALLY_CLOSED_NOT_BACKLOG",
+        "reporting incremental refinement disposition")
+require(state.get("lastOperationalChange", {}).get("nextFront") !=
+        "DOCUMENTATION_REVIEW_AND_INTEGRATION_ONLY",
+        "completed PR493 documentation cannot remain next front")
 
 
 record_value = state["activeDeploymentRecord"]
@@ -71,6 +184,30 @@ active_paths = (
 active_by_path = {p: (ROOT / p).read_text() for p in active_paths}
 active = "\n".join(active_by_path.values())
 
+agents = (ROOT / "AGENTS.md").read_text()
+lifecycle = (ROOT / "docs/saas/DEPLOY_ARTIFACT_LIFECYCLE.md").read_text()
+runbook = (ROOT / "docs/saas/DEPLOY_RUNBOOK.md").read_text()
+operating_model = (ROOT / "docs/saas/DEPLOYMENT_OPERATING_MODEL.md").read_text()
+assumption = (ROOT / "docs/saas/PROJECT_ASSUMPTION_CONTINUITY_2026-11-30.md").read_text()
+require("PR #486 integrado, ainda não implantado" not in agents,
+        "stale PR486 deployment claim")
+for marker in ("REUSE_FIRST", "CONSUMER_VERIFIED", "PHYSICAL_READY",
+               "EXECUTE_ONCE", "CODE_REVIEW_PASS", "COMPOSITION_QUALIFIED",
+               "PHYSICAL_INPUTS_READY", "EXECUTION_AUTHORIZED"):
+    require(marker in agents and marker in lifecycle,
+            f"methodology marker {marker}")
+require("Matriz obrigatória produtor → consumidor → fase → host" in lifecycle and
+        "atualize somente o delta da geração" in runbook,
+        "single P00-D matrix reuse")
+for route in ("integral 3/3 V2", "parcial `api,worker`", "frontend-only",
+              "closure de builder", "closure de control plane"):
+    require(route in operating_model, f"route index {route}")
+require("PENDING_INDEPENDENT_EXECUTION" not in assumption and
+        "INDEPENDENT_PRACTICAL_ASSUMPTION_PASS / 8_OF_8" in assumption and
+        "EXACT_CONSUMER_INTERFACE_ASSUMPTION_PROVED" in assumption and
+        "PHYSICAL_STATE_NOT_INFERRED" in assumption,
+        "independent practical assumption proof")
+
 production = state["production"]
 recovery = state.get("capacityRecoveryControlPlane", {})
 if recovery.get("state") == "COMPLETED_REPORTED":
@@ -130,4 +267,4 @@ require("scripts/deploy-normal-release.sh" in active and "obsoleto" in active,
         "obsolete executor classification")
 require("PR #190" in active and "cluster_mode" in active,
         "obsolete pipeline and frontend mode")
-print("DOCUMENTATION_FRESHNESS_OK: active surfaces derive from CURRENT_STATE and the active deployment record")
+print("DOCUMENTATION_FRESHNESS_OK: active surfaces derive from CURRENT_STATE and the active deployment record; current/future/contradictory/historical selection fixtures pass")

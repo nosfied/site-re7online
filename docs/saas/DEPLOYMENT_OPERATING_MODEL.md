@@ -126,6 +126,28 @@ qualificação próprios antes da janela.
 
 ## Sequência de promoção
 
+### Índice de rotas por perfil
+
+Selecione a rota pelo perfil e pelos consumidores efetivos, não pela geração
+mais recente. As três composições recentes são referências prioritárias, mas não
+reduzem os demais conjuntos de componentes admitidos pelo driver.
+
+| Perfil | Referência prioritária | Limite |
+| --- | --- | --- |
+| integral 3/3 V2 | 9B1B | rota nominal; recaptura cache vivo e usa consumed control plane |
+| parcial `api,worker` | 7F8870F4 | pacote 3/3; frontend preservado; o finalize histórico exigiu recuperação |
+| frontend-only | 71432FDD | pacote `api,frontend`; AF_UNIX relativo; a primeira ativação histórica voltou por rollback |
+| rollback durável | A+B/#444 e transação aplicável | distinto do retorno imediato por componente |
+| closure de builder | helper V4 + lifecycle/export receipt | contrato, sucessão e autorização próprios |
+| closure de control plane | `deploy-control-worktree-materialize.py consume` | árvore física integral contra Git e custódia privada |
+| recuperação pré-save | V3 95FD | somente após negativa real e journal `FAILED/saveCount=0` |
+| recuperação pós-terminal | schemas 3/4 de 71432FDD | excepcional; não reabre finalize, save ou ativação |
+
+Perfis `api`, `api,frontend`, `worker` e `api,frontend,worker` continuam
+versionados conforme o driver; a tabela apenas aponta os precedentes recentes mais
+completos. A matriz P00-D confirma a compatibilidade produtor/consumidor e separa
+prova de composição de prontidão física produtiva.
+
 Cada build é uma geração com contrato de artefatos versionado. A promoção não
 termina em `DEPLOYED`: depois do health final e da persistência validada, a mesma
 janela encerra os derivados já autorizados da geração. O estado operacional final
