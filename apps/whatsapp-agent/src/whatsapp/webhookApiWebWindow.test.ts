@@ -747,7 +747,9 @@ test("AI no-reply does not prove participation when the runtime write fence lose
     await receiveWebhook(metaWebhook({ phoneNumberId: fixture.phoneNumberId, waId: fixture.waId, text: "O que preciso sobre informações?", timestamp: new Date() }), { requestId: "ai-no-reply-cas-lost", route: "/webhook", method: "POST", rawBodyLength: 0 });
     assert.equal(await prisma.event.count({ where: { clientId: fixture.client.id, eventName: "chatbot.automation_participated.v1" } }), 0);
     const runtime = await prisma.conversationRuntimeState.findUniqueOrThrow({ where: { clientId_waId: { clientId: fixture.client.id, waId: fixture.waId } } });
-    assert.equal((runtime.answers as Record<string, any>).operationalProtocol.cycleId, successorCycle.cycleId);
+    const answers = runtime.answers as Record<string, unknown>;
+    const operationalProtocol = answers.operationalProtocol as Record<string, unknown>;
+    assert.equal(operationalProtocol.cycleId, successorCycle.cycleId);
   } finally {
     clearWebhookControllerTestHooks();
   }
@@ -780,10 +782,11 @@ test("a rejected AI decision and its generic fallback do not prove AI participat
 test("Meta identity reconciliation preserves a concurrent anonymization under the shared identity lock", async () => {
   const f = await metaHandoffFixture("identity-anonymized-race");
   const operational = await prisma.tenantOperationalConfig.findUniqueOrThrow({ where: { clientId: f.client.id } });
-  const config = operational.config as Record<string, any>;
+  const config = operational.config as Record<string, unknown>;
+  const baseConfig = config.baseConfig as Record<string, unknown>;
   await prisma.tenantOperationalConfig.update({
     where: { clientId: f.client.id },
-    data: { config: { ...config, baseConfig: { ...config.baseConfig, disableAutoReply: true } } as Prisma.InputJsonValue },
+    data: { config: { ...config, baseConfig: { ...baseConfig, disableAutoReply: true } } as Prisma.InputJsonValue },
   });
   await prisma.conversationRuntimeState.update({
     where: { clientId_waId: { clientId: f.client.id, waId: f.waId } },
