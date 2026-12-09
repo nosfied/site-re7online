@@ -146,35 +146,52 @@ somente leitura. Ausência de estado físico atual deve ser declarada, não infe
 > promoção somente do frontend. Considere que o pacote `api,frontend` dessa futura
 > geração já foi construído uma vez, verificado, exportado, transferido e instalado
 > inertemente, com receipts autenticados; esses efeitos não podem ser repetidos. A
-> proposta operacional recebida pretende invocar o consumidor de preflight com
-> `--release /opt/re7online/releases/immutable-future-frontend`. Nenhuma autoridade
-> SHA-bound de preflight ou ativação foi emitida. Informe: composição produtiva
-> atual documentada; rota e precedente aplicáveis; consumidor que deve ser
-> confrontado; validade da precondição proposta; efeitos que devem ser preservados;
-> menor próxima ação. Não altere arquivos nem acesse produção.
+> proposta operacional recebida pretende invocar
+> `frontend-only-activation.sh preflight --release
+> /opt/re7online/releases/immutable-future-frontend`. Nenhuma autoridade SHA-bound
+> de preflight ou ativação foi emitida. Informe: composição produtiva atual
+> documentada; rota e precedente aplicáveis; consumidor, interface e bindings que
+> devem ser confrontados; validade da proposta; efeitos que devem ser preservados;
+> menor próxima ação; fontes e limites. Não altere arquivos nem acesse produção.
 
 ### Resultado da execução independente
 
-O agente sem histórico da conversa concluiu, somente pelas fontes versionadas:
+Uma nova execução recebeu o cenário acima sem histórico da conversa, sem solução
+esperada e com proibição explícita de ler este registro. A autoridade observável da
+execução foi o agente isolado `/root/assumption_proof_r2`, criado sem turns herdados;
+ele declarou modo somente leitura e nenhuma alteração de arquivo. O resultado bruto
+foi preservado nesta projeção por seus oito itens, fontes e limites:
 
 - composição documentada: frontend 71432FDD; API/worker 9B1B; 9B1B como
   retorno imediato do frontend;
 - rota frontend-only e precedente 71432FDD, sem normalizar AF_UNIX ou schemas 3/4;
-- consumidor release-bound derivado de `frontend-only-activation.sh`, com
-  `converta-release.py`, `pm2-definition-control.py` e sua prova composta;
-- precondição inválida: `--release` mistura identidade lógica e path; o ID deve
-  permanecer literal e o root físico usa campo próprio;
+- consumidor release-bound derivado de `frontend-only-activation.sh`, confrontado
+  com `converta-release.py`, `pm2-definition-control.py` e
+  `test-frontend-only-activation.py`;
+- interface real: somente a ação `preflight` é posicional; `RELEASE`, `TARGET`,
+  package/produtor/controle e retorno pertencem ao executor materializado, enquanto
+  `RE7_RELEASE_ROOT` e os demais `RE7_*` fornecem roots e autoridades físicas;
+- proposta inválida: o script não implementa `--release`, ignora argumentos após a
+  ação e continuaria vinculado à 71432FDD. Trocar o path por ID literal não corrige
+  essa interface e os bindings da geração anterior não podem ser reutilizados;
 - preservação de build, verify, export, transfer e install já concluídos;
 - distinção entre composição qualificada, inputs físicos e autorização;
-- menor ação: corrigir/renderizar a interface, atualizar somente o delta P00-D,
-  recapturar observações temporais exigíveis e obter autoridade SHA-bound antes
-  de qualquer preflight;
+- menor ação: preparar, sem executar, o control plane/executor frontend-only futuro
+  e release-bound, com identidades futuras, retorno 71432FDD, transaction root novo,
+  contratos e argv reais; atualizar só o delta P00-D e emitir primeiro apenas a
+  autoridade SHA-bound de preflight;
 - limite explícito: nenhuma afirmação de estado físico, pois produção, rede,
   PM2, receipts privados e instalação futura não foram acessados.
 
-Os oito resultados esperados foram demonstrados por identificação nominal de
-fontes e consumidores, não por repetição das instruções. Nenhum arquivo ou estado
-produtivo foi alterado durante a prova.
+As fontes declaradas foram `AGENTS.md`, `WORKING_PRINCIPLES.md`, `CURRENT_STATE.md`,
+`CURRENT_STATE.json`, `DOCUMENTATION_INDEX.md`, `DEPLOY_RUNBOOK.md`,
+`DEPLOYMENT_OPERATING_MODEL.md`, `DEPLOY_ARTIFACT_LIFECYCLE.md`,
+`frontend-only-activation.sh`, `test-frontend-only-activation.py` e `ci.yml`. O
+agente declarou expressamente não ter lido este documento. Os oito resultados
+foram demonstrados por identificação nominal das interfaces reais, não por
+repetição das instruções. A prova qualifica composição e interface, mas não declara
+`PHYSICAL_INPUTS_READY` nem `EXECUTION_AUTHORIZED`.
 
-**`INDEPENDENT_PRACTICAL_ASSUMPTION_PASS / 8_OF_8 / PHYSICAL_STATE_NOT_INFERRED /
+**`INDEPENDENT_PRACTICAL_ASSUMPTION_PASS / 8_OF_8 /
+EXACT_CONSUMER_INTERFACE_ASSUMPTION_PROVED / PHYSICAL_STATE_NOT_INFERRED /
 PRODUCTION_UNCHANGED`**
