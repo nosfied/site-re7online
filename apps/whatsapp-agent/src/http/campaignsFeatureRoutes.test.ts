@@ -9362,8 +9362,31 @@ test("conversation reports separate human message activity from assignment metri
       waId: `${prefix}-report-wa-b`,
       waIdCanonical: `${prefix}-report-wa-b`,
       channel: "whatsapp",
-      provider: "meta",
+      provider: "web_session",
+      channelAccountId: `${prefix}-report-web-account-b`,
+      externalUserHash: `${prefix}-report-web-hash-b`,
       createdAt: new Date("2030-02-01T09:00:00.000Z"),
+    },
+    select: { id: true, waId: true },
+  });
+  await prisma.contactChannelIdentity.create({
+    data: {
+      clientId: businessClientId,
+      channel: "whatsapp",
+      provider: "web_session",
+      channelAccountId: `${prefix}-report-web-account-b`,
+      externalUserHash: `${prefix}-report-web-hash-b`,
+      externalUserRef: "+55 84 98888-7777",
+    },
+  });
+  const conversationC = await prisma.conversation.create({
+    data: {
+      clientId: businessClientId,
+      waId: `${prefix}-report-wa-c`,
+      waIdCanonical: `${prefix}-report-wa-c`,
+      channel: "whatsapp",
+      provider: "meta",
+      createdAt: new Date("2030-02-01T09:30:00.000Z"),
     },
     select: { id: true, waId: true },
   });
@@ -9386,6 +9409,11 @@ test("conversation reports separate human message activity from assignment metri
         totalResponseTimeSec: 90,
         responseCount: 3,
         resolutionTimeSec: 600,
+      },
+      {
+        conversationId: conversationC.id,
+        clientId: businessClientId,
+        startedAt: new Date("2030-02-01T09:30:00.000Z"),
       },
     ],
   });
@@ -9536,11 +9564,46 @@ test("conversation reports separate human message activity from assignment metri
       createdAt: new Date("2030-02-01T08:00:00.000Z"),
     }, {
       clientId: businessClientId,
+      conversationId: conversationC.id,
+      requestId: `${prefix}-protocol-start-report-c`,
+      eventName: "conversation.protocol.started",
+      payloadJson: {
+        protocol: "CVT-REPORTC00001",
+        cycleId: `${prefix}-cycle-report-c`,
+        issuedAt: "2030-02-01T09:30:00.000Z",
+        source: "meta_cloud",
+      },
+      createdAt: new Date("2030-02-01T09:30:00.000Z"),
+    }, {
+      clientId: businessClientId,
+      conversationId: conversationC.id,
+      requestId: `${prefix}-ai-automation-participation-report`,
+      eventName: "chatbot.automation_participated.v1",
+      payloadJson: { schemaVersion: 1, flowId: null, automationProfile: "AI_ORCHESTRATOR", cycleId: `${prefix}-cycle-report-c`, protocol: "CVT-REPORTC00001" },
+      createdAt: new Date("2030-02-01T09:31:00.000Z"),
+    }, {
+      clientId: businessClientId,
       conversationId: conversationA.id,
       requestId: `${prefix}-automation-participation-report`,
       eventName: "chatbot.automation_participated.v1",
-      payloadJson: { schemaVersion: 1, flowId: "flow-report", cycleId: `${prefix}-cycle-report-a`, protocol: "CVT-REPORTA00001" },
+      payloadJson: { schemaVersion: 1, flowId: "flow-report", automationProfile: "VISUAL_FLOW", cycleId: `${prefix}-cycle-report-a`, protocol: "CVT-REPORTA00001" },
       createdAt: new Date("2030-02-01T08:04:00.000Z"),
+    }, {
+      clientId: businessClientId,
+      conversationId: conversationA.id,
+      requestId: `${prefix}-legacy-automation-participation-report`,
+      eventName: "chatbot.automation_participated.v1",
+      // Legacy visual participation predates the profile-keyed writer. Its
+      // coexistence must not create a second management cycle.
+      payloadJson: { schemaVersion: 1, flowId: "flow-report", cycleId: `${prefix}-cycle-report-a`, protocol: "CVT-REPORTA00001" },
+      createdAt: new Date("2030-02-01T08:04:05.000Z"),
+    }, {
+      clientId: businessClientId,
+      conversationId: conversationA.id,
+      requestId: `${prefix}-ai-automation-participation-report-a`,
+      eventName: "chatbot.automation_participated.v1",
+      payloadJson: { schemaVersion: 1, flowId: null, automationProfile: "AI_ORCHESTRATOR", cycleId: `${prefix}-cycle-report-a`, protocol: "CVT-REPORTA00001" },
+      createdAt: new Date("2030-02-01T08:04:10.000Z"),
     }, {
       clientId: businessClientId,
       conversationId: conversationA.id,
@@ -9607,7 +9670,10 @@ test("conversation reports separate human message activity from assignment metri
     automationClassification: { automationOnly: number; mixed: number; humanOnly: number; insufficient: number };
     participationEvidence: { automationProven: number; humanProven: number; bothProven: number; automationWithoutHumanEvidence: number; humanWithoutAutomationEvidence: number; neitherProven: number };
     initialChoiceDistribution: Array<{ optionIdentity: string; optionLabel: string; optionIdentityAuthority: string; cycles: number }>;
-    conversations: Array<{ conversationId: string; contactPhone: string | null; automationParticipation: string; automationProven: boolean; humanProven: boolean; humanAssignmentCount: number; humanTransferCount: number; automationChoice: { optionIdentity?: string; optionLabel: string; selectedAt: string } | null }>;
+    initialChoiceFilterApplicable: boolean;
+    initialChoiceFilterApplicability: string;
+    initialChoiceApplicabilityAuthority: string;
+    conversations: Array<{ conversationId: string; contactPhone: string | null; automationProfiles: string[]; initialChoiceEvidence: string; automationParticipation: string; automationProven: boolean; humanProven: boolean; humanAssignmentCount: number; humanTransferCount: number; automationChoice: { optionIdentity?: string; optionLabel: string; selectedAt: string } | null }>;
   }>(
     "GET",
     `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&clientId=malicious`,
@@ -9628,8 +9694,11 @@ test("conversation reports separate human message activity from assignment metri
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.automationParticipation, "mixed");
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.automationProven, true);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.humanProven, true);
-  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationB.id)?.automationProven, false);
-  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationB.id)?.humanProven, false);
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationC.id)?.automationProven, true);
+  assert.deepEqual(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.automationProfiles, ["AI_ORCHESTRATOR", "VISUAL_FLOW"]);
+  assert.deepEqual(response.body.conversations.find((item) => item.conversationId === conversationC.id)?.automationProfiles, ["AI_ORCHESTRATOR"]);
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationC.id)?.initialChoiceEvidence, "not_applicable");
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationC.id)?.humanProven, false);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.humanAssignmentCount, 1);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.humanTransferCount, 1);
   assert.equal(response.body.automationClassification.mixed, 1);
@@ -9639,13 +9708,18 @@ test("conversation reports separate human message activity from assignment metri
     optionIdentityAuthority: "historical_unknown",
     cycles: 1,
   }]);
-  assert.equal(response.body.participationEvidence.automationProven, 1);
+  assert.equal(response.body.initialChoiceFilterApplicable, true);
+  assert.equal(response.body.initialChoiceFilterApplicability, "mixed");
+  assert.equal(response.body.initialChoiceApplicabilityAuthority, "historical_cycle");
+  assert.equal(response.body.totalCycles, 3);
+  assert.equal(response.body.participationEvidence.automationProven, 2);
   assert.equal(response.body.participationEvidence.humanProven, 1);
-  assert.equal(response.body.participationEvidence.automationWithoutHumanEvidence, 0);
+  assert.equal(response.body.participationEvidence.automationWithoutHumanEvidence, 1);
   assert.equal(response.body.participationEvidence.humanWithoutAutomationEvidence, 0);
   assert.equal(response.body.participationEvidence.neitherProven, 1);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.contactPhone, "12025550199");
-  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationB.id)?.contactPhone, null);
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationB.id)?.contactPhone, "5584988887777");
+  assert.equal(response.body.conversations.find((item) => item.conversationId === conversationC.id)?.contactPhone, null);
   assert.equal(JSON.stringify(response.body).includes(conversationA.waId), false);
 
   const assignmentsByUser = new Map(
@@ -9667,6 +9741,7 @@ test("conversation reports separate human message activity from assignment metri
   assert.match(choiceCsv.text, /automationFirstChoice/);
   assert.match(choiceCsv.text, /automationFirstChoiceIdentityAuthority/);
   assert.match(choiceCsv.text, /historical_unknown/);
+  assert.match(choiceCsv.text, /not_applicable/);
   assert.match(choiceCsv.text, /Solicitar atendimento/);
   assert.match(choiceCsv.text, /mixed/);
   assert.match(choiceCsv.text, /12025550199/);
@@ -9678,16 +9753,81 @@ test("conversation reports separate human message activity from assignment metri
     businessAdmin
   );
   assert.equal(automationFiltered.status, 200, JSON.stringify(automationFiltered.body));
-  assert.deepEqual(automationFiltered.body.conversations.map((item) => item.conversationId), [conversationA.id]);
+  assert.deepEqual(automationFiltered.body.conversations.map((item) => item.conversationId).sort(), [conversationA.id, conversationC.id].sort());
 
-  const choiceFiltered = await request<{ ok: true; totalCycles: number; conversations: Array<{ conversationId: string }> }>(
+  const aiOnlyWithResidualChoice = await request<{
+    ok: true;
+    initialChoiceId: string | null;
+    initialChoiceFilterApplicable: boolean;
+    initialChoiceFilterApplicability: string;
+    totalCycles: number;
+    conversations: Array<{ conversationId: string; initialChoiceEvidence: string }>;
+  }>(
+    "GET",
+    `/app/reports/conversations?from=2030-02-01T09:20:00.000Z&to=2030-02-01T09:40:00.000Z&initialChoiceId=${"a".repeat(64)}`,
+    businessAdmin
+  );
+  assert.equal(aiOnlyWithResidualChoice.status, 200, JSON.stringify(aiOnlyWithResidualChoice.body));
+  assert.equal(aiOnlyWithResidualChoice.body.initialChoiceId, "a".repeat(64));
+  assert.equal(aiOnlyWithResidualChoice.body.initialChoiceFilterApplicable, false);
+  assert.equal(aiOnlyWithResidualChoice.body.initialChoiceFilterApplicability, "ai_only");
+  assert.equal(aiOnlyWithResidualChoice.body.totalCycles, 1);
+  assert.deepEqual(aiOnlyWithResidualChoice.body.conversations.map((item) => ({
+    conversationId: item.conversationId,
+    initialChoiceEvidence: item.initialChoiceEvidence,
+  })), [{ conversationId: conversationC.id, initialChoiceEvidence: "not_applicable" }]);
+
+  const choiceFiltered = await request<{ ok: true; totalCycles: number; initialChoiceFilterApplicability: string; conversations: Array<{ conversationId: string }> }>(
     "GET",
     `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&initialChoiceId=${"a".repeat(64)}`,
     businessAdmin
   );
   assert.equal(choiceFiltered.status, 200, JSON.stringify(choiceFiltered.body));
+  assert.equal(choiceFiltered.body.initialChoiceFilterApplicability, "mixed");
   assert.equal(choiceFiltered.body.totalCycles, 1);
   assert.deepEqual(choiceFiltered.body.conversations.map((item) => item.conversationId), [conversationA.id]);
+
+  const choiceWithNoResult = await request<{ ok: true; totalCycles: number; initialChoiceFilterApplicable: boolean; initialChoiceFilterApplicability: string }>(
+    "GET", `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&initialChoiceId=${"b".repeat(64)}`, businessAdmin
+  );
+  assert.equal(choiceWithNoResult.status, 200, JSON.stringify(choiceWithNoResult.body));
+  assert.equal(choiceWithNoResult.body.totalCycles, 0);
+  assert.equal(choiceWithNoResult.body.initialChoiceFilterApplicable, true);
+  assert.equal(choiceWithNoResult.body.initialChoiceFilterApplicability, "mixed");
+
+  const noHistoricalAuthority = await request<{ ok: true; totalCycles: number; initialChoiceFilterApplicable: boolean; initialChoiceFilterApplicability: string; initialChoiceApplicabilityAuthority: string }>(
+    "GET", "/app/reports/conversations?from=2030-02-01T09:00:00.000Z&to=2030-02-01T09:20:00.000Z", businessAdmin
+  );
+  assert.equal(noHistoricalAuthority.status, 200, JSON.stringify(noHistoricalAuthority.body));
+  assert.equal(noHistoricalAuthority.body.totalCycles, 1);
+  assert.equal(noHistoricalAuthority.body.initialChoiceFilterApplicable, false);
+  assert.equal(noHistoricalAuthority.body.initialChoiceFilterApplicability, "historical_authority_unavailable");
+  assert.equal(noHistoricalAuthority.body.initialChoiceApplicabilityAuthority, "unavailable");
+
+  await prisma.chatbotFlow.create({
+    data: {
+      clientId: businessClientId,
+      name: `${prefix} current visual applicability`,
+      isActive: true,
+      entryPoint: true,
+      definition: {
+        start: "menu",
+        nodes: {
+          menu: { type: "menu", text: "Menu atual", options: [{ label: "Atendimento", next: "done" }] },
+          done: { type: "text", text: "Atendimento" },
+        },
+      },
+    },
+  });
+  const emptyCurrentVisual = await request<{ ok: true; totalCycles: number; initialChoiceDistribution: unknown[]; initialChoiceFilterApplicable: boolean; initialChoiceFilterApplicability: string; initialChoiceApplicabilityAuthority: string }>(
+    "GET", "/app/reports/conversations?from=2040-01-01T00:00:00.000Z&to=2040-01-02T00:00:00.000Z", businessAdmin
+  );
+  assert.equal(emptyCurrentVisual.status, 200, JSON.stringify(emptyCurrentVisual.body));
+  assert.equal(emptyCurrentVisual.body.totalCycles, 0);
+  assert.deepEqual(emptyCurrentVisual.body.initialChoiceDistribution, []);
+  assert.equal(emptyCurrentVisual.body.initialChoiceFilterApplicable, true);
+  assert.equal(emptyCurrentVisual.body.initialChoiceFilterApplicability, "visual_flow");
+  assert.equal(emptyCurrentVisual.body.initialChoiceApplicabilityAuthority, "current_configuration");
 
   await prisma.event.createMany({ data: [{
     clientId: businessClientId, conversationId: conversationA.id, requestId: `${prefix}-protocol-close-report-a`,

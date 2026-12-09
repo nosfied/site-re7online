@@ -17,22 +17,37 @@ const user = { id: 'fixture-admin', clientId: 'fixture-tenant', name: 'Gestora F
 const token = Buffer.from('{}').toString('base64url') + '.' + Buffer.from(JSON.stringify({ sub: user.id, sid: 'reporting-browser', clientId: user.clientId, exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url') + '.synthetic';
 const session = { baseUrl: '/agent-api', token, user, profile: 'business', features: { reports: true, satisfaction: true } };
 const generatedAt = '2026-12-05T11:00:00.000Z';
-const fixtureConversations = Array.from({ length: 137 }, (_, index) => ({
-  conversationId: `conversation-${index + 1}`,
-  cycleId: `cycle-${index + 1}`,
-  protocol: `CVT-FIXTURE${String(index + 1).padStart(4, '0')}`,
-  contactPhone: index === 0 ? '5511999999999' : null,
-  channel: 'whatsapp', channelName: 'WhatsApp', departmentId: 'department-a', departmentName: 'Atendimento',
-  assignedUserIds: index === 1 ? [user.id] : [],
-  automationParticipation: index === 1 ? 'mixed' : 'insufficient',
-  automationProven: index === 0 || index === 1,
-  humanProven: index === 1 || index === 2,
-  humanAssignmentCount: index === 1 ? 1 : 0, humanTransferCount: 0,
-  status: index === 1 ? 'IN_PROGRESS' : 'CLOSED',
-  startedAt: `2026-12-${String(1 + (index % 5)).padStart(2, '0')}T10:00:00.000Z`, closedAt: index === 1 ? null : '2026-12-05T10:05:00.000Z',
-  automationChoice: { optionIdentity: `choice-${index}`, optionLabel: index === 0 ? 'Solicitar atendimento' : index === 1 ? '=2+2' : `Opção operacional ${index + 1}`, selectedAt: generatedAt },
-  departmentChoice: index === 0 ? { optionLabel: 'Atendimento institucional', selectedAt: generatedAt, departmentId: 'department-a', queueId: null } : null,
-}));
+const fixtureConversations = Array.from({ length: 137 }, (_, index) => {
+  const automationProfiles = index === 0
+    ? ['VISUAL_FLOW']
+    : index === 1
+      ? ['AI_ORCHESTRATOR']
+      : index === 2
+        ? ['AI_ORCHESTRATOR', 'VISUAL_FLOW']
+        : index === 3 || index === 4
+          ? []
+          : index % 2 === 0 ? ['AI_ORCHESTRATOR'] : ['VISUAL_FLOW'];
+  const visualApplicable = automationProfiles.includes('VISUAL_FLOW');
+  const initialChoiceEvidence = visualApplicable ? 'proven' : automationProfiles.includes('AI_ORCHESTRATOR') ? 'not_applicable' : 'unavailable';
+  return {
+    conversationId: `conversation-${index + 1}`,
+    cycleId: `cycle-${index + 1}`,
+    protocol: `CVT-FIXTURE${String(index + 1).padStart(4, '0')}`,
+    contactPhone: index === 0 ? '5511999999999' : null,
+    channel: 'whatsapp', channelName: 'WhatsApp', departmentId: 'department-a', departmentName: 'Atendimento',
+    assignedUserIds: index === 1 ? [user.id] : [],
+    automationParticipation: index === 1 ? 'mixed' : 'insufficient',
+    automationProfiles,
+    automationProven: index <= 2,
+    humanProven: index === 1 || index === 2 || index === 4,
+    humanAssignmentCount: index === 1 ? 1 : 0, humanTransferCount: 0,
+    status: index === 1 ? 'IN_PROGRESS' : 'CLOSED',
+    startedAt: `2026-12-${String(1 + (index % 5)).padStart(2, '0')}T10:00:00.000Z`, closedAt: index === 1 ? null : '2026-12-05T10:05:00.000Z',
+    initialChoiceEvidence,
+    automationChoice: visualApplicable ? { optionIdentity: `choice-${index}`, optionLabel: index === 0 ? 'Solicitar atendimento' : index === 2 ? '=2+2' : `Opção operacional ${index + 1}`, selectedAt: generatedAt } : null,
+    departmentChoice: index === 0 ? { optionLabel: 'Atendimento institucional', selectedAt: generatedAt, departmentId: 'department-a', queueId: null } : null,
+  };
+});
 const conversationReport = {
   ok: true, range: '7d', periodFrom: '2026-11-28T00:00:00.000Z', periodTo: '2026-12-05T11:00:00.000Z',
   dedupe: false, channel: null, userId: null, departmentId: null, queueId: null, participant: null, initialChoiceId: null,
@@ -41,7 +56,8 @@ const conversationReport = {
   slaOperational: { waitingFirstResponse: 0, inProgress: 1, waitingUser: 0, closed: 1, avgFirstResponseTimeSec: 45, avgResolutionTimeSec: 240 },
   automationClassification: { automationOnly: 0, mixed: 1, humanOnly: 0, insufficient: 136 },
   participationEvidence: { automationProven: 2, humanProven: 2, bothProven: 1, automationWithoutHumanEvidence: 1, humanWithoutAutomationEvidence: 1, neitherProven: 134 },
-  initialChoiceDistribution: Array.from({ length: 137 }, (_, index) => ({ optionIdentity: `choice-${index}`, optionLabel: index === 0 ? 'Solicitar atendimento' : index === 1 ? '=2+2' : `Opção operacional ${index + 1}`, optionIdentityAuthority: index === 0 ? 'explicit_stable_id' : 'legacy_definition', cycles: 1 })),
+  initialChoiceFilterApplicable: true,
+  initialChoiceDistribution: fixtureConversations.filter(item => item.initialChoiceEvidence === 'proven').map((item, index) => ({ optionIdentity: item.automationChoice.optionIdentity, optionLabel: item.automationChoice.optionLabel, optionIdentityAuthority: index === 0 ? 'explicit_stable_id' : 'legacy_definition', cycles: 1 })),
   humanAssignmentCount: 1, humanTransferCount: 0,
   agentMessageActivity: [{ userId: user.id, userName: user.name, outboundMessages: 3 }],
   assignedConversationsByAgent: [{ userId: user.id, conversations: 1, avgResponseTimeSec: 45 }],
@@ -80,6 +96,7 @@ let mutateConversationReadback = false;
 let conversationExactReadCount = 0;
 let evolvedConversationSnapshot = false;
 let evolvedSatisfactionSnapshot = false;
+let visualAuthorityAvailable = true;
 let syntheticRelativeNowMs = Date.parse('2026-12-05T11:00:00.000Z');
 const resolveSyntheticConversationPeriod = searchParams => {
   const from = searchParams.get('from');
@@ -153,6 +170,7 @@ try {
           departmentId: url.searchParams.get('departmentId'),
           participant: url.searchParams.get('participant'),
           initialChoiceId: url.searchParams.get('initialChoiceId'),
+          initialChoiceFilterApplicable: visualAuthorityAvailable,
           dataAsOf: new Date(syntheticRelativeNowMs += 1000).toISOString(),
           totalConversations: evolvedRows.length,
           totalCycles: evolvedRows.length,
@@ -160,7 +178,9 @@ try {
         };
         return await fulfill(requestId, oversizedOutput ? {
           ...current,
-          initialChoiceDistribution: Array.from({ length: 5001 }, (_, index) => ({ optionIdentity: `oversized-${index}`, optionLabel: `Opção ${index + 1}`, optionIdentityAuthority: 'explicit_stable_id', cycles: 1 })),
+          totalConversations: 5001,
+          totalCycles: 5001,
+          conversations: Array.from({ length: 5001 }, (_, index) => ({ ...fixtureConversations[index % fixtureConversations.length], conversationId: `oversized-${index}`, cycleId: `oversized-cycle-${index}`, protocol: `CVT-OVERSIZED${index + 1}` })),
         } : changed ? { ...current, totalCycles: current.totalCycles + 1 } : current);
       }
       if (route === '/app/reports/completed-services') {
@@ -263,15 +283,20 @@ try {
   assert.equal(await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.innerText.includes('Atendente'));return [...label.querySelectorAll('option')].some(x=>x.textContent==='Automação')})()`), true);
   assert.equal(await evaluate(`document.body.innerText.includes('Escolha inicial: Todas')`), true); pass('automation attendee and initial choice filters render');
   await evaluate(`(()=>{const tab=[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Automação'));tab.click();return true})()`);
-  await until(() => evaluate(`document.body?.innerText.includes('Escolhas iniciais comprovadas')`), 'automation tab');
+  await until(() => evaluate(`document.body?.innerText.includes('Ciclos e participação')`), 'automation tab');
+  assert.equal(await evaluate(`document.body.innerText.includes('Escolhas iniciais comprovadas')`), false);
   assert.equal(await evaluate(`['Automação e humano comprovados','Automação comprovada; exclusividade indeterminada','Humano comprovado; exclusividade indeterminada','Evidência insuficiente'].every(x=>document.body.innerText.includes(x))`), true); pass('four conservative participation states render from explicit authorities');
+  assert.equal(await evaluate(`['IA conversacional','Fluxo visual','IA conversacional e fluxo visual','Perfil indisponível','Não aplicável','Indisponível'].every(x=>document.body.innerText.includes(x))`), true);
+  assert.equal(await evaluate(`document.body.innerText.includes('Autoridade de perfil insuficiente')`), false);
+  assert.equal(await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Ciclos e participação'));return section.querySelectorAll('tbody tr').length})()`), 137);
+  pass('AI-only, visual, combined and historical cycles render distinct profile and initial-choice authorities without supercounting');
   await assertSingleActiveOutputPair('automation exposes one CSV/print pair');
   await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
   await until(() => fs.existsSync(path.join(downloadDir, 'automacao-completa.csv')), 'automation complete csv');
   const automationCsv = fs.readFileSync(path.join(downloadDir, 'automacao-completa.csv'), 'utf8');
-  assert.match(automationCsv, /Escolha de departamento/); assert.match(automationCsv, /Atendimento institucional/); assert.match(automationCsv, /Total — linhas gerenciais/); assert.match(automationCsv, /"'=2\+2"/); assert.doesNotMatch(automationCsv, /Campanha Fixture/);
+  assert.match(automationCsv, /Perfil de automação/); assert.match(automationCsv, /IA conversacional/); assert.match(automationCsv, /Fluxo visual/); assert.match(automationCsv, /IA conversacional e fluxo visual/); assert.match(automationCsv, /Perfil indisponível/); assert.match(automationCsv, /Não aplicável/); assert.match(automationCsv, /Indisponível/); assert.match(automationCsv, /Escolha de departamento/); assert.match(automationCsv, /Atendimento institucional/); assert.match(automationCsv, /Total — linhas gerenciais/); assert.match(automationCsv, /"'=2\+2"/); assert.doesNotMatch(automationCsv, /Campanha Fixture/); assert.doesNotMatch(automationCsv, /Escolha inicial,histórica/i); assert.doesNotMatch(automationCsv, /Autoridade de perfil insuficiente/);
   const automationPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'automation print');
-  assert.match(automationPrint.text, /Escolha inicial/i); assert.match(automationPrint.text, /Participação comprovada/i); assert(automationPrint.height > 1122, 'automation print must span physical pages');
+  assert.match(automationPrint.text, /Perfil/i); assert.match(automationPrint.text, /IA conversacional/i); assert.match(automationPrint.text, /Fluxo visual/i); assert.match(automationPrint.text, /IA conversacional e fluxo visual/i); assert.match(automationPrint.text, /Perfil indisponível/i); assert.match(automationPrint.text, /Não aplicável/i); assert.match(automationPrint.text, /Indisponível/i); assert.match(automationPrint.text, /Participação comprovada/i); assert.doesNotMatch(automationPrint.text, /Escolhas iniciais comprovadas/i); assert.doesNotMatch(automationPrint.text, /Autoridade de perfil insuficiente/i); assert(automationPrint.height > 1122, 'automation print must span physical pages');
   pass('automation single CSV and print preserve choices, participation, formula protection and complete pagination-independent content');
 
   await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Visão geral')).click();return true})()`);
@@ -435,7 +460,7 @@ try {
   pass('same IDs and totals with changed content are rejected by full readback');
   mutateSessionReadback = false;
   await evaluate(`(()=>{const tab=[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Automação'));tab.click();return true})()`);
-  await until(() => evaluate(`document.body?.innerText.includes('Escolhas iniciais comprovadas')`), 'automation tab restored');
+  await until(() => evaluate(`document.body?.innerText.includes('Ciclos e participação')`), 'automation tab restored');
   await evaluate(`(()=>{const original=window.open;window.open=()=>null;const actions=document.querySelector('[data-report-output-actions="active-tab"]');const button=[...actions.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir / Salvar PDF'));button.click();window.open=original;return true})()`);
   await until(() => evaluate(`document.body.innerText.includes('Não foi possível abrir a janela do PDF')`), 'blocked popup feedback');
   pass('blocked popup produces explicit feedback without partial document');
@@ -445,12 +470,24 @@ try {
   pass('contextual CSV and print stay disabled while new filters are loading');
   await until(() => report.requests.some(item => item.includes('participant=automation')), 'automation query'); pass('automation filter reaches API contract');
   slowConversationRead = false;
+  const requestsBeforeVisualAuthorityLoss = report.requests.length;
+  visualAuthorityAvailable = false;
+  await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.querySelector('span')?.textContent.trim()==='Escolha inicial');const select=label.querySelector('select');select.value='choice-0';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => evaluate(`![...document.querySelectorAll('label')].some(x=>x.querySelector('span')?.textContent.trim()==='Escolha inicial')`), 'initial choice control hidden without visual authority');
+  await until(() => report.requests.slice(requestsBeforeVisualAuthorityLoss).filter(item => item.startsWith('GET /app/reports/conversations?')).length >= 2, 'residual initial choice filter cleared');
+  const authorityLossRequests = report.requests.slice(requestsBeforeVisualAuthorityLoss).filter(item => item.startsWith('GET /app/reports/conversations?'));
+  assert(authorityLossRequests.some(item => item.includes('initialChoiceId=choice-0')), JSON.stringify(authorityLossRequests));
+  assert.equal(authorityLossRequests.at(-1).includes('initialChoiceId='), false, JSON.stringify(authorityLossRequests));
+  pass('initial choice filter is authority-bound and clears its hidden residual when visual-flow authority disappears');
+  visualAuthorityAvailable = true;
+  await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.querySelector('span')?.textContent.trim()==='Atendente');const select=label.querySelector('select');select.value='';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => evaluate(`[...document.querySelectorAll('label')].some(x=>x.querySelector('span')?.textContent.trim()==='Escolha inicial')`), 'initial choice control restored with visual authority');
   await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true }).then(({ data }) => fs.writeFileSync(path.join(evidenceDir, 'reporting-automation.png'), Buffer.from(data, 'base64')));
   oversizedOutput = true;
   const requestCountBeforeOversized = report.requests.filter(item => item.startsWith('GET /app/reports/conversations?')).length;
-  await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.innerText.includes('Atendente'));const select=label.querySelector('select');select.value='';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.innerText.includes('Atendente'));const select=label.querySelector('select');select.value='fixture-admin';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
   await until(() => report.requests.filter(item => item.startsWith('GET /app/reports/conversations?')).length > requestCountBeforeOversized, 'oversized report reload');
-  await until(() => evaluate(`document.body.innerText.includes('Opção 5001')`), 'oversized report rendered');
+  await until(() => evaluate(`document.body.innerText.includes('CVT-OVERSIZED5001')`), 'oversized report rendered');
   const oversizedCsvPath = path.join(downloadDir, 'automacao-completa.csv');
   fs.rmSync(oversizedCsvPath, { force: true });
   await evaluate(`(()=>{const actions=document.querySelector('[data-report-output-actions="active-tab"]');const button=[...actions.querySelectorAll('button')].find(x=>x.textContent.includes('Exportar CSV'));button.click();return true})()`);

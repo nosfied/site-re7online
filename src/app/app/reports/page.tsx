@@ -437,6 +437,28 @@ function participationLabel(item: { automationProven?: boolean; humanProven?: bo
   return "Evidência insuficiente";
 }
 
+function automationProfileLabel(item: { automationProfiles?: Array<"AI_ORCHESTRATOR" | "VISUAL_FLOW"> }) {
+  const profiles = new Set(item.automationProfiles ?? []);
+  if (profiles.has("AI_ORCHESTRATOR") && profiles.has("VISUAL_FLOW")) {
+    return "IA conversacional e fluxo visual";
+  }
+  if (profiles.has("AI_ORCHESTRATOR")) return "IA conversacional";
+  if (profiles.has("VISUAL_FLOW")) return "Fluxo visual";
+  return "Perfil indisponível";
+}
+
+function initialChoiceEvidenceLabel(item: {
+  initialChoiceEvidence?: "proven" | "not_applicable" | "unavailable";
+  automationChoice?: { optionLabel?: string | null } | null;
+}) {
+  if (item.initialChoiceEvidence === "not_applicable") return "Não aplicável";
+  if (item.initialChoiceEvidence === "unavailable") return "Indisponível";
+  if (item.initialChoiceEvidence === "proven") {
+    return item.automationChoice?.optionLabel?.trim() || "Indisponível";
+  }
+  return item.automationChoice?.optionLabel?.trim() || "Indisponível";
+}
+
 function outputContextRows(context: ReportOutputContext): ReportOutputCell[][] {
   return [
     ["Organização", context.organization],
@@ -976,6 +998,12 @@ export default function AppReportsPage() {
     setSatisfactionPage(1);
   }, [channel, customFrom, customTo, departmentId, initialChoiceId, participantFilter, periodMode, range, userId]);
 
+  useEffect(() => {
+    if (report && report.initialChoiceFilterApplicable === false && initialChoiceId) {
+      setInitialChoiceId("");
+    }
+  }, [initialChoiceId, report]);
+
   const userNameById = useMemo(
     () => new Map(users.map((item) => [item.id, formatUserDisplayName(item.name, item.email)])),
     [users]
@@ -1489,7 +1517,7 @@ export default function AppReportsPage() {
         item.contactPhone ?? "Indisponível",
         item.channelName,
         item.departmentName ?? "-",
-        item.automationChoice?.optionLabel ?? "Indisponível",
+        initialChoiceEvidenceLabel(item),
         item.departmentChoice?.optionLabel ?? "Indisponível",
         getConversationStatusUxLabel(item.status as Parameters<typeof getConversationStatusUxLabel>[0]),
         formatDateTime(item.startedAt),
@@ -1510,22 +1538,14 @@ export default function AppReportsPage() {
       (report.conversations ?? []).map((item) => [
         item.protocol,
         item.contactPhone ?? "Indisponível",
-        item.automationChoice?.optionLabel ?? "Indisponível",
+        automationProfileLabel(item),
+        initialChoiceEvidenceLabel(item),
         item.departmentChoice?.optionLabel ?? "Indisponível",
         participationLabel(item),
         formatDateTime(item.startedAt),
       ]),
-      6,
+      7,
       "Não há ciclos no recorte selecionado."
-    );
-    const initialChoiceRows = printTableRows(
-      (report.initialChoiceDistribution ?? []).map((item) => [
-        item.optionLabel,
-        item.optionIdentityAuthority === "explicit_stable_id" ? "ID estável" : item.optionIdentityAuthority === "legacy_definition" ? "Definição legada" : "Histórica não comprovada",
-        item.cycles,
-      ]),
-      3,
-      "Nenhuma primeira escolha operacional foi comprovada no recorte."
     );
     const sessionDetailRows = printTableRows(
       sessionItems.map((item) => [
@@ -1807,11 +1827,8 @@ export default function AppReportsPage() {
                 <h2>Automação</h2>
                 <p class="section-description">Participação por ciclo e primeira escolha operacional comprovada; ausência de atendente não é inferida como automação.</p>
               </div>
-              <div class="two-col">
-                <table><thead><tr><th>Classificação</th><th>Ciclos</th></tr></thead><tbody>${automationClassificationRows}</tbody></table>
-                <table><thead><tr><th>Escolha inicial</th><th>Autoridade</th><th>Ciclos</th></tr></thead><tbody>${initialChoiceRows}</tbody></table>
-              </div>
-              <table style="margin-top: 12px;"><thead><tr><th>Protocolo</th><th>Contato</th><th>Escolha operacional</th><th>Escolha de departamento</th><th>Participação comprovada</th><th>Início</th></tr></thead><tbody>${automationCycleRows}</tbody></table>
+              <table><thead><tr><th>Classificação</th><th>Ciclos</th></tr></thead><tbody>${automationClassificationRows}</tbody></table>
+              <table style="margin-top: 12px;"><thead><tr><th>Protocolo</th><th>Contato</th><th>Perfil</th><th>Escolha operacional</th><th>Escolha de departamento</th><th>Participação comprovada</th><th>Início</th></tr></thead><tbody>${automationCycleRows}</tbody></table>
             </section>
 
             <section class="section print-scope print-scope-sla">
@@ -2059,14 +2076,13 @@ export default function AppReportsPage() {
     ], outputContext("Visão geral", 6 + (completedServiceReport?.daily.length ?? 0), { totalLabel: "linhas gerenciais", subtotals: [{ label: "indicadores", value: 6 }, { label: "dias com conclusão", value: completedServiceReport?.daily.length ?? 0 }] }));
     if (activeTab === "automation") {
       const rows: ReportOutputCell[][] = [
-        ["Resumo", "Automação comprovada", report.participationEvidence?.automationProven ?? 0, "", "", "", ""],
-        ["Resumo", "Humano comprovado", report.participationEvidence?.humanProven ?? 0, "", "", "", ""],
-        ["Resumo", "Automação e humano comprovados", report.participationEvidence?.bothProven ?? 0, "", "", "", ""],
-        ["Resumo", "Evidência insuficiente", report.participationEvidence?.neitherProven ?? 0, "", "", "", ""],
-        ...(report.initialChoiceDistribution ?? []).map((item) => ["Escolha inicial", item.optionLabel, item.cycles, item.optionIdentityAuthority, "", "", ""]),
-        ...(report.conversations ?? []).map((item) => ["Ciclo", item.protocol, item.contactPhone ?? "Indisponível", item.automationChoice?.optionLabel ?? "Indisponível", item.departmentChoice?.optionLabel ?? "Indisponível", participationLabel(item), formatDateTime(item.startedAt)]),
+        ["Resumo", "Automação comprovada", report.participationEvidence?.automationProven ?? 0, "", "", "", "", ""],
+        ["Resumo", "Humano comprovado", report.participationEvidence?.humanProven ?? 0, "", "", "", "", ""],
+        ["Resumo", "Automação e humano comprovados", report.participationEvidence?.bothProven ?? 0, "", "", "", "", ""],
+        ["Resumo", "Evidência insuficiente", report.participationEvidence?.neitherProven ?? 0, "", "", "", "", ""],
+        ...(report.conversations ?? []).map((item) => ["Ciclo", item.protocol, item.contactPhone ?? "Indisponível", automationProfileLabel(item), initialChoiceEvidenceLabel(item), item.departmentChoice?.optionLabel ?? "Indisponível", participationLabel(item), formatDateTime(item.startedAt)]),
       ];
-      return exportReportRows("automacao-completa.csv", ["Seção", "Identificação", "Quantidade / contato", "Escolha operacional / autoridade", "Escolha de departamento", "Participação comprovada", "Início"], rows, outputContext("Automação", rows.length, { totalLabel: "linhas gerenciais", subtotals: [{ label: "ciclos", value: report.conversations?.length ?? 0 }, { label: "escolhas iniciais", value: report.initialChoiceDistribution?.length ?? 0 }] }));
+      return exportReportRows("automacao-completa.csv", ["Seção", "Identificação", "Quantidade / contato", "Perfil de automação", "Escolha operacional / autoridade", "Escolha de departamento", "Participação comprovada", "Início"], rows, outputContext("Automação", rows.length, { totalLabel: "linhas gerenciais", subtotals: [{ label: "ciclos", value: report.conversations?.length ?? 0 }] }));
     }
     if (activeTab === "sla") return exportReportRows("sla.csv", ["Indicador", "Valor"], [
       ["Aguardando primeira resposta", getSlaOperational(report).waitingFirstResponse], ["Em atendimento", getSlaOperational(report).inProgress],
@@ -2342,7 +2358,7 @@ export default function AppReportsPage() {
               ))}
             </select>
           </label>
-          <label className="grid gap-1 text-sm">
+          {report?.initialChoiceFilterApplicable ? <label className="grid gap-1 text-sm">
             <span className="text-white/70">Escolha inicial</span>
             <select
               className="w-full min-w-0 rounded-md border border-white/20 bg-re7-navy/80 px-3 py-2 text-white outline-none focus:border-re7-sky"
@@ -2354,7 +2370,7 @@ export default function AppReportsPage() {
                 <option key={item.optionIdentity} value={item.optionIdentity}>{item.optionLabel} ({item.cycles})</option>
               ))}
             </select>
-          </label>
+          </label> : null}
           <label className="grid gap-1 text-sm">
             <span className="text-white/70">Setor</span>
             <select
@@ -2595,7 +2611,7 @@ export default function AppReportsPage() {
                           <td className="px-3 py-2">{item.contactPhone ?? "Indisponível"}</td>
                           <td className="px-3 py-2">{item.channelName}</td>
                           <td className="px-3 py-2">{item.departmentName ?? "-"}</td>
-                          <td className="px-3 py-2">{item.automationChoice?.optionLabel ?? "Indisponível"}</td>
+                          <td className="px-3 py-2">{initialChoiceEvidenceLabel(item)}</td>
                           <td className="px-3 py-2">{item.departmentChoice?.optionLabel ?? "Indisponível"}</td>
                           <td className="px-3 py-2">
                             <span className={`inline-flex rounded-full border px-2 py-1 text-xs ${getReportStatusTone(item.status)}`}>
@@ -2623,14 +2639,9 @@ export default function AppReportsPage() {
               <KpiCard label="Automação e humano comprovados" value={report?.participationEvidence?.bothProven ?? 0} tone="warn" />
               <KpiCard label="Evidência insuficiente" value={report?.participationEvidence?.neitherProven ?? 0} tone="neutral" />
             </section>
-            <ReportSection title="Escolhas iniciais comprovadas" description="Primeira escolha operacional explícita aceita em cada ciclo; identidades legadas permanecem declaradas como tal e não provam equivalência após renomeação.">
-              {report?.initialChoiceDistribution?.length ? (
-                <table className="w-full text-sm"><thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Escolha histórica</th><th className="px-3 py-2">Autoridade</th><th className="px-3 py-2 text-right">Ciclos</th></tr></thead><tbody>{report.initialChoiceDistribution.map((item) => <tr key={item.optionIdentity} className="border-t border-white/10"><td className="px-3 py-2">{item.optionLabel}</td><td className="px-3 py-2">{item.optionIdentityAuthority === "explicit_stable_id" ? "ID estável" : item.optionIdentityAuthority === "legacy_definition" ? "Definição legada" : "Histórica não comprovada"}</td><td className="px-3 py-2 text-right">{item.cycles}</td></tr>)}</tbody></table>
-              ) : <EmptyState>Nenhuma escolha inicial prospectiva comprovada neste recorte.</EmptyState>}
-            </ReportSection>
             <ReportSection title="Ciclos e participação" description="Participação comprovada por ciclo; ausência de evento não é tratada como exclusividade.">
               <p className="px-4 pt-3 text-xs text-white/55">Total filtrado: {report?.totalCycles ?? 0} ciclos. Exibidos: {report?.conversations?.length ?? 0}.</p>
-              {report?.conversations?.length ? <div className="overflow-x-auto"><table className="w-full min-w-[980px] text-sm"><thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Protocolo</th><th className="px-3 py-2">Contato comprovado</th><th className="px-3 py-2">Escolha operacional</th><th className="px-3 py-2">Escolha de departamento</th><th className="px-3 py-2">Participação</th><th className="px-3 py-2">Início</th></tr></thead><tbody>{report.conversations.map((item) => <tr key={`automation:${item.conversationId}:${item.cycleId ?? item.startedAt}`} className="border-t border-white/10"><td className="px-3 py-2 font-mono text-xs">{item.protocol}</td><td className="px-3 py-2">{item.contactPhone ?? "Indisponível"}</td><td className="px-3 py-2">{item.automationChoice?.optionLabel ?? "Indisponível"}</td><td className="px-3 py-2">{item.departmentChoice?.optionLabel ?? "Indisponível"}</td><td className="px-3 py-2">{participationLabel(item)}</td><td className="px-3 py-2">{formatDateTime(item.startedAt)}</td></tr>)}</tbody></table></div> : <EmptyState>Nenhum ciclo no recorte.</EmptyState>}
+              {report?.conversations?.length ? <div className="overflow-x-auto"><table className="w-full min-w-[1080px] text-sm"><thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Protocolo</th><th className="px-3 py-2">Contato comprovado</th><th className="px-3 py-2">Perfil</th><th className="px-3 py-2">Escolha operacional</th><th className="px-3 py-2">Escolha de departamento</th><th className="px-3 py-2">Participação</th><th className="px-3 py-2">Início</th></tr></thead><tbody>{report.conversations.map((item) => <tr key={`automation:${item.conversationId}:${item.cycleId ?? item.startedAt}`} className="border-t border-white/10"><td className="px-3 py-2 font-mono text-xs">{item.protocol}</td><td className="px-3 py-2">{item.contactPhone ?? "Indisponível"}</td><td className="px-3 py-2">{automationProfileLabel(item)}</td><td className="px-3 py-2">{initialChoiceEvidenceLabel(item)}</td><td className="px-3 py-2">{item.departmentChoice?.optionLabel ?? "Indisponível"}</td><td className="px-3 py-2">{participationLabel(item)}</td><td className="px-3 py-2">{formatDateTime(item.startedAt)}</td></tr>)}</tbody></table></div> : <EmptyState>Nenhum ciclo no recorte.</EmptyState>}
             </ReportSection>
           </>
         ) : null}

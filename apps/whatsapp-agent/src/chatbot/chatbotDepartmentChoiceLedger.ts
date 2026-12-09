@@ -176,6 +176,8 @@ export async function persistAutomationParticipation(params: {
   inboundRequestId: string;
   cycle: { cycleId: string; protocol: string };
   flowId: string | null;
+  automationProfile: "AI_ORCHESTRATOR" | "VISUAL_FLOW";
+  effectAuthority?: "outbound_text_sent" | "orchestrator_state_committed" | "visual_flow_committed";
   observedAt: string;
 }) {
   const requestId = [
@@ -183,6 +185,7 @@ export async function persistAutomationParticipation(params: {
     params.clientId,
     params.conversationId ?? "conversation-unavailable",
     params.cycle.cycleId,
+    params.automationProfile,
   ].join(":");
   const unique = { clientId_eventName_requestId: { clientId: params.clientId, eventName: CHATBOT_AUTOMATION_PARTICIPATION_EVENT, requestId } };
   const existing = await params.eventDelegate.findUnique({ where: unique, select: { id: true } });
@@ -200,6 +203,8 @@ export async function persistAutomationParticipation(params: {
         payloadJson: {
           schemaVersion: 1,
           flowId: params.flowId,
+          automationProfile: params.automationProfile,
+          effectAuthority: params.effectAuthority ?? (params.automationProfile === "VISUAL_FLOW" ? "visual_flow_committed" : null),
           observedAt: params.observedAt,
           inboundRequestId: params.inboundRequestId,
           cycleId: params.cycle.cycleId,

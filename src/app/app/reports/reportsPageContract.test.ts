@@ -25,7 +25,10 @@ test("reports print action keeps the existing browser HTML/PDF path and loads co
 test("each active report tab exposes one integral CSV/native print pair while consolidated exports remain", () => {
   assert.ok(pageSource.includes('id: "automation"'));
   assert.ok(!pageSource.includes("SectionOutputActions"));
-  assert.ok(pageSource.includes("Escolhas iniciais comprovadas"));
+  assert.ok(!pageSource.includes("Escolhas iniciais comprovadas"));
+  assert.ok(pageSource.includes("initialChoiceFilterApplicable"));
+  assert.ok(pageSource.includes("IA conversacional"));
+  assert.ok(pageSource.includes("Fluxo visual"));
   assert.ok(pageSource.includes("Ciclos e participação"));
   assert.ok(pageSource.includes("Saídas deste recorte"));
   assert.ok(pageSource.includes('data-report-output-actions="active-tab"'));

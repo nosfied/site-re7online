@@ -51,16 +51,21 @@ export async function recordConversationInboundMetrics(params: {
   prisma: PrismaClient;
   clientId: string;
   waId: string;
+  conversationId?: string | null;
   occurredAt: Date;
   wasInserted: boolean;
 }) {
   if (!params.wasInserted) return;
 
   await params.prisma.$transaction(async (tx) => {
-    const conversation = await ensureConversationRecord(tx, {
-      clientId: params.clientId,
-      waId: params.waId,
-    });
+    const conversation = params.conversationId
+      ? await tx.conversation.findFirstOrThrow({
+          where: { id: params.conversationId, clientId: params.clientId },
+        })
+      : await ensureConversationRecord(tx, {
+          clientId: params.clientId,
+          waId: params.waId,
+        });
     const existing = await tx.conversationMetrics.findUnique({
       where: { conversationId: conversation.id },
     });

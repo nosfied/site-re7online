@@ -530,6 +530,11 @@ function fakePrisma() {
       },
     },
     contactChannelIdentity: {
+      findUnique: async ({ where }: { where?: { clientId_channel_provider_channelAccountId_externalUserHash?: Record<string, string> } } = {}) => {
+        const unique = where?.clientId_channel_provider_channelAccountId_externalUserHash;
+        if (!unique) return null;
+        return state.identities.find((identity) => identity.clientId === unique.clientId && identity.channel === unique.channel && identity.provider === unique.provider && identity.channelAccountId === unique.channelAccountId && identity.externalUserHash === unique.externalUserHash) ?? null;
+      },
       findMany: async ({ where }: { where?: Record<string, unknown> } = {}) =>
         state.identities.filter((identity) => {
           if (where?.clientId && identity.clientId !== where.clientId) return false;
@@ -565,6 +570,18 @@ function fakePrisma() {
         if (existingIndex >= 0) state.identities[existingIndex] = row;
         else state.identities.push(row);
         return { id: row.id };
+      },
+      create: async ({ data }: { data: Record<string, unknown> }) => { const row = { id: `identity_${state.identities.length + 1}`, ...data }; state.identities.push(row); return { id: row.id }; },
+      updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+        let count = 0;
+        for (const identity of state.identities) {
+          if (where.id && identity.id !== where.id) continue;
+          if (where.contactId === null && identity.contactId !== null && identity.contactId !== undefined) continue;
+          const seen = where.lastSeenAt as { lte?: Date } | undefined;
+          if (seen?.lte && identity.lastSeenAt instanceof Date && identity.lastSeenAt > seen.lte) continue;
+          Object.assign(identity, data); count += 1;
+        }
+        return { count };
       },
     },
     lead: {
@@ -744,6 +761,7 @@ function fakePrisma() {
         $queryRaw: async () => [],
         conversation: prisma.conversation,
         contact: prisma.contact,
+        contactChannelIdentity: prisma.contactChannelIdentity,
         lead: prisma.lead,
         contactConsent: prisma.contactConsent,
         event: prisma.event,
@@ -2601,6 +2619,7 @@ test("chatbot handoff opens a new human service cycle with persisted operational
   assert.equal(operationalChoices.length, 1);
   assert.equal(automationParticipation.length, 1);
   assert.equal((operationalChoices[0]?.payloadJson as Record<string, unknown>)?.cycleId, operationalProtocol?.cycleId);
+  assert.equal((automationParticipation[0]?.payloadJson as Record<string, unknown>)?.automationProfile, "VISUAL_FLOW");
 });
 
 test("web session clears active chatbot runtime when persisted flow is inactive", async () => {

@@ -74,6 +74,7 @@ import {
   resolveOrchestratorAction,
   resolveContextualContinuationTopic,
   shouldSendHandoffConfirmationPrompt,
+  type ControlledAssistantResult,
   type ResolvedTenantIntent,
   updateAiMemory,
 } from "../agent/controlledAssistant.js";
@@ -174,6 +175,8 @@ import {
 } from "../channels/whatsappMultichannelShadowWrite.js";
 import { ensureCampaignOutboundConversation } from "../campaigns/campaignOutboundConversation.js";
 import { parseOutboundReturnDestination } from "../routing/outboundReturnDestination.js";
+import { persistWhatsappContactChannelIdentity } from "../channels/whatsappContactIdentity.js";
+import { withHybridConversationIdentityLock } from "../channels/hybridConversationIdentityLock.js";
 
 type WebhookControllerTestHooks = {
   beforePassiveWindowRevalidation?: (params: {
@@ -194,6 +197,11 @@ type WebhookControllerTestHooks = {
     reason: string;
     restored: boolean;
   }) => Promise<void> | void;
+  beforeAiParticipationPersistence?: (params: { clientId: string; waId: string; conversationId: string; cycleId: string }) => Promise<void> | void;
+  beforeMetaIdentityReconciliation?: (params: { clientId: string; waId: string; messageId: string }) => Promise<void> | void;
+  beforeMetaContactIdentityPersistence?: (params: { clientId: string; waId: string; messageId: string }) => Promise<void> | void;
+  beforeAiNoReplyStatePersistence?: (params: { clientId: string; waId: string; conversationId: string; cycleId: string }) => Promise<void> | void;
+  generateControlledAssistantReply?: (input: Parameters<typeof generateControlledAssistantReply>[0]) => Promise<ControlledAssistantResult>;
 };
 
 function getWebhookControllerTestHooks(): WebhookControllerTestHooks | undefined {
@@ -1800,7 +1808,11 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
       return await storage.getConversation(state.waId, tenantClientKey) ?? currentState ?? state;
     }
     if (revision) nextState.runtimeWriteToken = revision;
-    if (tenantClientId && isWhatsAppMultichannelShadowWriteEnabled()) {
+    if (
+      tenantClientId &&
+      isWhatsAppMultichannelShadowWriteEnabled() &&
+      nextState.provider !== "web_session"
+    ) {
       const identity = buildWhatsAppMultichannelIdentity({ waId: nextState.waId, phoneNumberId });
       if (nextState.runtimeWriteToken && identity) {
         // This own identity projection must earn its receipt too: raw shadow SQL does not bump updatedAt.
@@ -1864,6 +1876,121 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
     );
   }
 
+  const reconcileMetaContactIdentityForPersistedInbound = async (params: { waId: string; messageId: string; occurredAt?: Date }) => {
+    if (!tenantClientId) return { message: null, conversationId: null, winningWaId: null };
+    const persistedMessage = await getPrisma().inboundMessage.findUnique({
+      where: { clientId_messageId: { clientId: tenantClientId, messageId: params.messageId } },
+      select: { id: true, createdAt: true, waIdCanonical: true, provider: true, channelAccountId: true },
+    });
+    if (persistedMessage?.provider !== "meta" || persistedMessage.channelAccountId !== (phoneNumberId ?? null) || persistedMessage.waIdCanonical !== canonicalizeBrazilWaId(params.waId)) {
+      return { message: persistedMessage, conversationId: null, winningWaId: null };
+    }
+    const channelIdentity = buildWhatsAppMultichannelIdentity({ waId: persistedMessage.waIdCanonical, phoneNumberId });
+    if (!channelIdentity) return { message: persistedMessage, conversationId: null, winningWaId: null };
+    let resolvedConversationId: string | null = null;
+    let winningWaId: string | null = null;
+    try {
+      await getWebhookControllerTestHooks()?.beforeMetaIdentityReconciliation?.({ clientId: tenantClientId, waId: persistedMessage.waIdCanonical, messageId: params.messageId });
+      await withHybridConversationIdentityLock(getPrisma(), { clientId: tenantClientId, waId: persistedMessage.waIdCanonical }, async (tx) => {
+        const authoritativeInbound = await tx.inboundMessage.findUnique({ where: { id: persistedMessage.id }, select: { waIdCanonical: true, provider: true, channelAccountId: true } });
+        const authoritativeWaId = authoritativeInbound?.waIdCanonical;
+        if (!authoritativeWaId || authoritativeWaId !== persistedMessage.waIdCanonical || authoritativeInbound?.provider !== "meta" || authoritativeInbound.channelAccountId !== persistedMessage.channelAccountId) return;
+        const resolvedIdentity = await resolveInboundConversationIdentity(tx, {
+          clientId: tenantClientId,
+          waId: authoritativeWaId,
+          provider: "meta",
+          channelAccountId: persistedMessage.channelAccountId!,
+        });
+        if (resolvedIdentity.reason !== "resolved") return;
+        resolvedConversationId = resolvedIdentity.conversationId;
+        winningWaId = resolvedIdentity.waId;
+        let conversation = await tx.conversation.findUnique({
+          where: { id: resolvedIdentity.conversationId },
+          select: {
+            id: true,
+            channel: true,
+            provider: true,
+            channelAccountId: true,
+            externalUserHash: true,
+            externalUserRef: true,
+            legacyWaId: true,
+            anonymizedAt: true,
+          },
+        });
+        if (!conversation || conversation.anonymizedAt) return;
+        const hasCompleteHistoricalIdentity = Boolean(
+          conversation.channel &&
+          conversation.provider &&
+          conversation.channelAccountId &&
+          conversation.externalUserHash
+        );
+        if (!hasCompleteHistoricalIdentity) {
+          const metaIdentityCompatible =
+            (conversation.channel === null || conversation.channel === channelIdentity.channel) &&
+            (conversation.provider === null || conversation.provider === channelIdentity.provider) &&
+            (conversation.channelAccountId === null || conversation.channelAccountId === channelIdentity.channelAccountId) &&
+            (conversation.externalUserHash === null || conversation.externalUserHash === channelIdentity.externalUserHash);
+          if (!metaIdentityCompatible) return;
+          const projected = await tx.conversation.updateMany({
+            where: {
+              id: conversation.id,
+              anonymizedAt: null,
+              AND: [
+                { OR: [{ channel: null }, { channel: channelIdentity.channel }] },
+                { OR: [{ provider: null }, { provider: channelIdentity.provider }] },
+                { OR: [{ channelAccountId: null }, { channelAccountId: channelIdentity.channelAccountId }] },
+                { OR: [{ externalUserHash: null }, { externalUserHash: channelIdentity.externalUserHash }] },
+              ],
+            },
+            data: {
+              channel: channelIdentity.channel,
+              provider: channelIdentity.provider,
+              channelAccountId: channelIdentity.channelAccountId,
+              externalUserHash: channelIdentity.externalUserHash,
+              externalUserRef: conversation.externalUserRef ?? channelIdentity.externalUserRef,
+              legacyWaId: conversation.legacyWaId ?? channelIdentity.legacyWaId,
+            },
+          });
+          if (projected.count !== 1) return;
+          conversation = await tx.conversation.findUnique({
+            where: { id: conversation.id },
+            select: {
+              id: true,
+              channel: true,
+              provider: true,
+              channelAccountId: true,
+              externalUserHash: true,
+              externalUserRef: true,
+              legacyWaId: true,
+              anonymizedAt: true,
+            },
+          });
+        }
+        if (
+          !conversation || conversation.anonymizedAt ||
+          conversation.channel !== "whatsapp" ||
+          (conversation.provider !== "meta" && conversation.provider !== "web_session") ||
+          !conversation.channelAccountId || !conversation.externalUserHash
+        ) return;
+        await getWebhookControllerTestHooks()?.beforeMetaContactIdentityPersistence?.({ clientId: tenantClientId, waId: authoritativeWaId, messageId: params.messageId });
+        await persistWhatsappContactChannelIdentity({
+          delegate: tx.contactChannelIdentity,
+          clientId: tenantClientId,
+          contactId: null,
+          provider: conversation.provider,
+          channelAccountId: conversation.channelAccountId,
+          externalUserHash: conversation.externalUserHash,
+          externalUserRef: conversation.externalUserRef,
+          legacyWaId: conversation.legacyWaId,
+          seenAt: params.occurredAt ?? persistedMessage.createdAt,
+        });
+      });
+    } catch (error) {
+      logger.error({ event: "whatsapp.meta.contact_channel_identity.persistence_failed", clientId: tenantClientId, provider: "meta", channelAccountId: phoneNumberId, externalUserHash: channelIdentity.externalUserHash.slice(0, 16), message: (error as Error).message, requestId: meta?.requestId });
+    }
+    return { message: persistedMessage, conversationId: resolvedConversationId, winningWaId };
+  };
+
   const persistInboundSafe = async (params: {
     waId: string;
     messageId: string;
@@ -1898,13 +2025,16 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
         requestId: meta?.requestId,
         rawPayload: params.rawPayload,
       });
+      const identityResolution = await reconcileMetaContactIdentityForPersistedInbound(params);
       await recordConversationInboundMetrics({
         prisma: getPrisma(),
         clientId: tenantClientId,
         waId: params.waId,
+        conversationId: identityResolution.conversationId,
         occurredAt: params.occurredAt ?? new Date(),
         wasInserted: inserted,
       });
+      const insertedMessage = identityResolution.message;
       if (inserted) {
         const managementOnly = Boolean(
           params.rawPayload &&
@@ -1912,15 +2042,6 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
           !Array.isArray(params.rawPayload) &&
           (params.rawPayload as Record<string, unknown>).inboxVisibility === "management_only"
         );
-        const insertedMessage = await getPrisma().inboundMessage.findUnique({
-          where: {
-            clientId_messageId: {
-              clientId: tenantClientId,
-              messageId: params.messageId,
-            },
-          },
-          select: { id: true, createdAt: true, waIdCanonical: true },
-        });
         if (insertedMessage) {
           const meterResult = await recordReceptiveSessionIfNeeded({
             prisma: getPrisma(),
@@ -2013,6 +2134,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
     await storage.saveIncomingMessage(record);
   };
 
+  const persistedConversationAuthorityIds = new Map<string, string>();
   const persistConversationSafe = async (state: {
     waId: string;
     windowIsOpen: boolean;
@@ -2024,10 +2146,39 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
   }) => {
     try {
       if (!tenantClientId) return;
-      await persistConversationWindow({
+      const persistedIdentity = await getPrisma().conversation.findUnique({
+        where: { clientId_waId: { clientId: tenantClientId, waId: state.waId } },
+        select: {
+          waIdCanonical: true,
+          phoneNumberId: true,
+          channel: true,
+          provider: true,
+          channelAccountId: true,
+          externalUserHash: true,
+          externalUserRef: true,
+          legacyWaId: true,
+          anonymizedAt: true,
+        },
+      });
+      const hasPersistedIdentityAuthority = Boolean(
+        persistedIdentity &&
+        !persistedIdentity.anonymizedAt &&
+        persistedIdentity.channel &&
+        persistedIdentity.provider &&
+        persistedIdentity.channelAccountId &&
+        persistedIdentity.externalUserHash
+      );
+      const conversationId = await persistConversationWindow({
         clientId: tenantClientId,
         waId: state.waId,
-        phoneNumberId: phoneNumberId ?? undefined,
+        waIdCanonical: hasPersistedIdentityAuthority ? persistedIdentity?.waIdCanonical : undefined,
+        phoneNumberId: hasPersistedIdentityAuthority ? persistedIdentity?.phoneNumberId ?? undefined : phoneNumberId ?? undefined,
+        channel: hasPersistedIdentityAuthority ? persistedIdentity?.channel : undefined,
+        provider: hasPersistedIdentityAuthority ? persistedIdentity?.provider : undefined,
+        channelAccountId: hasPersistedIdentityAuthority ? persistedIdentity?.channelAccountId : undefined,
+        externalUserHash: hasPersistedIdentityAuthority ? persistedIdentity?.externalUserHash : undefined,
+        externalUserRef: hasPersistedIdentityAuthority ? persistedIdentity?.externalUserRef : undefined,
+        legacyWaId: hasPersistedIdentityAuthority ? persistedIdentity?.legacyWaId : undefined,
         departmentId: state.departmentId ?? null,
         windowIsOpen: state.windowIsOpen,
         windowExpiresAt: state.windowExpiresAt ? new Date(state.windowExpiresAt) : null,
@@ -2036,6 +2187,9 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
         reopenClosed: state.reopenClosed,
         requestId: meta?.requestId,
       });
+      if (conversationId) {
+        persistedConversationAuthorityIds.set(state.waId, conversationId);
+      }
     } catch (error) {
       logger.error({
         event: "db.persist.error",
@@ -3593,6 +3747,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
           now - repliedAt <= env.WHATSAPP_DEDUP_WINDOW_SECONDS * 1000;
 
         if (withinWindow) {
+          await reconcileMetaContactIdentityForPersistedInbound({ waId: normalizedFrom, messageId: message.messageId, occurredAt: new Date(message.timestamp) });
           logger.warn({
             event: "webhook.duplicate",
             messageId: message.messageId,
@@ -3662,6 +3817,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
       });
       logicalClaimForProcessing = logicalClaim;
       if (!logicalClaim.claimed) {
+        await reconcileMetaContactIdentityForPersistedInbound({ waId: normalizedFrom, messageId: message.messageId, occurredAt: new Date(message.timestamp) });
         logger.info({
           event: "whatsapp.meta.inbound.duplicate",
           clientId: tenantClientId,
@@ -3873,6 +4029,14 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
         normalizedFrom,
         message.timestamp
       ));
+    if (!currentConversation.channel || !currentConversation.provider || !currentConversation.channelAccountId) {
+      currentConversation = {
+        ...currentConversation,
+        channel: currentConversation.channel ?? "whatsapp",
+        provider: currentConversation.provider ?? "meta",
+        channelAccountId: currentConversation.channelAccountId ?? phoneNumberId ?? null,
+      };
+    }
     const inboundDate = parseWebhookTimestampToDate(message.timestamp);
     const shouldResetClosedConversation = shouldResetClosedConversationForBotReentry({
       status: existingRuntimeForInbound?.status ?? null,
@@ -5604,6 +5768,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
             inboundRequestId: meta?.requestId ?? `meta-inbound:${message.messageId}`,
             cycle: activeCycleResult.cycle,
             flowId: chatbotFlowResult.flowId,
+            automationProfile: "VISUAL_FLOW",
             observedAt: message.timestamp,
           });
         } catch (error) {
@@ -6991,6 +7156,57 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
       : env.WHATSAPP_DEFAULT_REPLY);
     let aiAssistantResponded = false;
     let aiOrchestratorNoReply = false;
+    type AiConversationalParticipationSource =
+      | "qualification_reply"
+      | "qualification_handoff_prompt"
+      | "intent_catalog_reply"
+      | "contextual_continuation"
+      | "contextual_classification"
+      | "guardrail_safe_reply"
+      | "controlled_orchestrator_reply";
+    let aiParticipationOutboundAuthority: AiConversationalParticipationSource | null = null;
+    let aiParticipationPersisted = false;
+    const aiParticipationAuthority = {
+      conversationId:
+        directConversationForInbound?.id ?? persistedConversationAuthorityIds.get(normalizedFrom) ?? null,
+      cycle: activeCycleResult.cycle,
+    };
+    const persistCommittedAiParticipation = async (effectAuthority: "outbound_text_sent" | "orchestrator_state_committed") => {
+      if (aiParticipationPersisted || !tenantClientId) return;
+      if (effectAuthority === "outbound_text_sent" && (!aiAssistantResponded || !aiParticipationOutboundAuthority || replyType !== "text")) return;
+      if (!aiParticipationAuthority.conversationId) {
+        logger.warn({ event: "ai.orchestrator.automation_participation.not_persisted", reason: "conversation_authority_missing", clientId: tenantClientId, clientKey: tenantClientKey, cycleId: aiParticipationAuthority.cycle.cycleId, requestId: meta?.requestId });
+        return;
+      }
+      try {
+        await getWebhookControllerTestHooks()?.beforeAiParticipationPersistence?.({ clientId: tenantClientId, waId: normalizedFrom, conversationId: aiParticipationAuthority.conversationId, cycleId: aiParticipationAuthority.cycle.cycleId });
+        await persistAutomationParticipation({
+          eventDelegate: prisma.event,
+          clientId: tenantClientId,
+          conversationId: aiParticipationAuthority.conversationId,
+          waId: normalizedFrom,
+          waIdCanonical: canonicalizeBrazilWaId(normalizedFrom),
+          messageId: message.messageId,
+          inboundRequestId: meta?.requestId ?? `meta-inbound:${message.messageId}`,
+          cycle: aiParticipationAuthority.cycle,
+          flowId: null,
+          automationProfile: "AI_ORCHESTRATOR",
+          effectAuthority,
+          observedAt: message.timestamp,
+        });
+        aiParticipationPersisted = true;
+      } catch (error) {
+        logger.error({
+          event: "ai.orchestrator.automation_participation.persistence_failed",
+          message: (error as Error).message,
+          clientId: tenantClientId,
+          clientKey: tenantClientKey,
+          conversationId: aiParticipationAuthority.conversationId,
+          cycleId: aiParticipationAuthority.cycle.cycleId,
+          requestId: meta?.requestId,
+        });
+      }
+    };
 
     const toForReply = env.WHATSAPP_SANDBOX
       ? env.WHATSAPP_SANDBOX_TO || normalizedFrom
@@ -7381,6 +7597,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
                 const nowIso = new Date().toISOString();
                 replyText = qualificationResult.replyText;
                 aiAssistantResponded = true;
+                aiParticipationOutboundAuthority = "qualification_reply";
                 qualificationHandled = true;
                 updatedConversation = {
                   ...updatedConversation,
@@ -7429,6 +7646,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
                     context: assistantTenantContext,
                   });
                   aiAssistantResponded = true;
+                  aiParticipationOutboundAuthority = "qualification_handoff_prompt";
                   qualificationHandled = true;
                   updatedConversation = {
                     ...updatedConversation,
@@ -7617,6 +7835,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
                 catalogOutput.handoff_recommended || shouldCreateCatalogHandoffPrompt;
               replyText = tenantIntentReply;
               aiAssistantResponded = true;
+              aiParticipationOutboundAuthority = "intent_catalog_reply";
               await applyAiMemoryUpdate({
                 topic: tenantIntent.topic || tenantIntent.key,
                 stage: catalogOutput.stage,
@@ -7788,6 +8007,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
                 ? buildContextualContinuationReply(continuationTopic)
                 : "Certo. Me diga em poucas palavras o que você precisa.";
               aiAssistantResponded = true;
+              aiParticipationOutboundAuthority = "contextual_continuation";
               handledContextualAck = true;
               if (continuationTopic) {
                 await applyAiMemoryUpdate({
@@ -8111,6 +8331,9 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
                     repeated: fallbackRepeated,
                   });
               aiAssistantResponded = true;
+              if (contextualFallback.type !== "help") {
+                aiParticipationOutboundAuthority = "contextual_classification";
+              }
               if (
                 contextualFallback.type === "help" &&
                 !assistantTenantContext.fallbackMessage?.trim()
@@ -8275,6 +8498,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
             });
             replyText = buildSafeResponse(risk, assistantTenantContext);
             aiAssistantResponded = true;
+            aiParticipationOutboundAuthority = "guardrail_safe_reply";
             await applyAiMemoryUpdate({
               topic: risk,
               stage: "clarification",
@@ -8324,7 +8548,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
                 hasSummary: Boolean(updatedConversation.answers.aiMemory.summary),
               });
             }
-            const aiReply = await generateControlledAssistantReply({
+            const assistantInput = {
               brain: agentBrain,
               text: message.text,
               tenant: {
@@ -8338,13 +8562,17 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
               state: updatedConversation,
               nowIso: new Date().toISOString(),
               preclassifiedEducationalIntent: educationalIntent,
-            });
+            };
+            const aiReply = await (getWebhookControllerTestHooks()?.generateControlledAssistantReply ?? generateControlledAssistantReply)(assistantInput);
             if (aiReply.ok) {
               const resolvedAction = resolveOrchestratorAction(
                 aiReply.output,
                 env.WHATSAPP_DEFAULT_REPLY
               );
               aiAssistantResponded = resolvedAction.shouldSend;
+              aiParticipationOutboundAuthority = resolvedAction.shouldSend
+                ? "controlled_orchestrator_reply"
+                : null;
               await logAiAssistantEvent("ai.orchestrator.validated", {
                 stage: aiReply.output.stage,
                 goal: aiReply.output.goal,
@@ -8620,7 +8848,19 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
                 });
               } else {
                 aiOrchestratorNoReply = true;
+                if (tenantClientId && aiParticipationAuthority.conversationId) {
+                  await getWebhookControllerTestHooks()?.beforeAiNoReplyStatePersistence?.({ clientId: tenantClientId, waId: normalizedFrom, conversationId: aiParticipationAuthority.conversationId, cycleId: aiParticipationAuthority.cycle.cycleId });
+                }
                 updatedConversation = await upsertConversationSafe(updatedConversation);
+                const committedCycle = getActiveServiceCycle(updatedConversation);
+                const committedOrchestrator = updatedConversation.answers?.aiOrchestrator;
+                if (
+                  committedCycle?.cycleId === aiParticipationAuthority.cycle.cycleId &&
+                  committedOrchestrator?.lastMessageId === message.messageId &&
+                  committedOrchestrator.lastAction === aiReply.output.next_action
+                ) {
+                  await persistCommittedAiParticipation("orchestrator_state_committed");
+                }
               }
             } else {
               await logAiAssistantEvent("ai.orchestrator.rejected", { reason: aiReply.reason });
@@ -8784,6 +9024,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
             updatedConversation,
             result.messageId
           );
+          await persistCommittedAiParticipation("outbound_text_sent");
           if (departmentChoiceRuntimeCommitted) {
             await persistCommittedDepartmentChoices();
           }

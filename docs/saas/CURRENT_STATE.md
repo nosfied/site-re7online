@@ -544,6 +544,70 @@ compartilhada do inbound Web Session mantém impacto transitivo 3/3
 posteriores; este registro não fabrica aceite humano/contratual nem autoriza o
 finalize pendente.
 
+#### Continuidade dos dois perfis de automação — frente incremental de 09/12/2026
+
+A autoridade funcional reconhece somente os dois perfis legítimos já existentes:
+`AI_ORCHESTRATOR`, conversacional e sem menu obrigatório, e `VISUAL_FLOW`, com
+consentimento/menu/opções. A classificação decorre da configuração e da execução
+reais; nome, slug ou identidade de tenant não são autoridade. Ambiguidade
+permanece como evidência insuficiente e não autoriza inferir perfil, escolha ou
+exclusividade.
+
+Prospectivamente, ambos convergem no evento durável
+`chatbot.automation_participated.v1`, tenant/conversa/ciclo scoped. O fluxo visual
+publica sua participação somente após commit do runtime/resposta; o orquestrador
+publica após resposta controlada efetivamente enviada ou após efeito válido de
+estado confirmado pelo write fence (`outbound_text_sent` ou
+`orchestrator_state_committed`). Geração, rejeição, fallback genérico, CAS perdido
+e handoff independente não constituem participação. O payload registra o perfil
+e a autoridade do efeito executado. A identidade de canal do
+inbound WhatsApp usa a tupla exata `tenant + channel + provider + account +
+externalUserHash`: Web Session preserva o Contact comprovado e Meta Cloud passa
+a materializar `ContactChannelIdentity` sem inventar Contact ou Lead.
+
+O fechamento R1 preserva múltiplos perfis legítimos no mesmo ciclo: a
+idempotência inclui `automationProfile`, enquanto o consumidor continua contando
+um único ciclo e apresenta o conjunto de perfis comprovados. Na rota AI, a
+autoridade de conversa/ciclo é capturada antes do efeito assíncrono e permanece
+imutável até a persistência posterior ao envio; handoff sem resposta, negativa
+do guardião e falha de envio não criam participação positiva.
+
+As materializações de identidade Meta Cloud e Web Session compartilham o mesmo
+lock consultivo tenant/identidade usado pela anonimização. A tupla existente não
+pode ser silenciosamente reatribuída a outro Contact, `lastSeenAt` é monotônico e
+replay Meta repara uma identidade ausente a partir do inbound durável sem repetir
+inbound, billing, automação ou handoff. Conversa anonimizada continua sendo uma
+negativa limpa, inclusive sob concorrência. No fechamento R2, a reconciliação
+Meta passou a consultar o mesmo resolvedor canônico do ingresso sob esse lock,
+incluindo variantes legítimas; falha isolada do escritor preserva o inbound e o
+replay lógico recupera a identidade uma única vez sem reidratar anonimização.
+
+Na interface, a seção agregada **Escolhas iniciais comprovadas** deixa de ser
+exposta. A escolha operacional por ciclo continua no detalhe e no ledger. O
+filtro correspondente só aparece quando a autoridade histórica do recorte prova
+`VISUAL_FLOW`; filtros residuais são descartados quando o perfil não é aplicável.
+CSV e impressão seguem o mesmo recorte e não reintroduzem a distribuição
+agregada removida.
+
+A API distingue nominalmente quatro estados de aplicabilidade:
+`visual_flow`, `ai_only`, `mixed` e `historical_authority_unavailable`. Assim,
+resultado visual vazio não é confundido com ausência de autoridade histórica;
+recortes AI-only não fabricam escolha inicial e recortes mistos aplicam o filtro
+somente às autoridades visuais comprovadas. Em período totalmente vazio, uma
+configuração visual ativa pode tornar o controle atual aplicável, com autoridade
+explícita `current_configuration`, mas não cria escolha ou perfil histórico. Um
+período não vazio sem autoridade de perfil permanece indisponível. Evento visual
+legado e evento perfilado coexistentes continuam convergindo para um único ciclo
+gerencial.
+
+Reconciliação histórica continua **plano apenas**: antes de qualquer backfill,
+enumerar por tenant, período e ciclo os eventos de handoff/IA sem conversa ou
+ciclo, conversas sem tupla de identidade e escolhas visuais sem autoridade
+estável; classificar cada item como determinístico, ambíguo ou irrecuperável;
+exigir dry-run, amostra sanitizada, idempotência, isolamento multitenant,
+preservação de anonimização e autorização operacional própria. Esta frente não
+executa backfill nem altera registros históricos.
+
 ## Resiliência Web Session implantada — 01/12/2026
 
 **`API_WORKER_DEPLOYED / FRONTEND_PRESERVED / SAVECOUNT_1 /

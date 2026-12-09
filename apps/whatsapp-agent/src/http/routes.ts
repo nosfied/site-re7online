@@ -13685,6 +13685,14 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         since: range.since,
         until: range.until,
       });
+      const initialChoiceApplicability = await resolveInitialChoiceApplicability(prisma, {
+        clientId: client.id,
+        authorities: cycleAuthorities,
+        periodHasRecords: reportData.metrics.length > 0,
+      });
+      const effectiveInitialChoiceFilter = ["visual_flow", "mixed"].includes(initialChoiceApplicability.profile)
+        ? initialChoiceFilter || null
+        : null;
       const queueFilteredMetrics = requestedQueueId
         ? reportData.metrics.filter(
             (item) => reportData.stateByWaId.get(item.conversation.waId)?.queueId === requestedQueueId
@@ -13697,7 +13705,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         authorities: cycleAuthorities,
         requestedUserId: reportScope.requestedUserId,
         participantFilter,
-        initialChoiceFilter: initialChoiceFilter || null,
+        initialChoiceFilter: effectiveInitialChoiceFilter,
       });
       const filteredMetrics = dedupe
         ? dedupeConversationReportMetrics(cycleSelection.filteredMetrics, reportData.leadIdentityByWaId)
@@ -13708,7 +13716,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         until: range.until,
         requestedUserId: reportScope.requestedUserId,
         allowedWaIds: Array.from(new Set(filteredMetrics.map((item) => item.conversation.waId))),
-        allowedCycleIds: reportScope.requestedUserId || participantFilter || initialChoiceFilter
+        allowedCycleIds: reportScope.requestedUserId || participantFilter || effectiveInitialChoiceFilter
           ? cycleSelection.eligibleCycleIds
           : null,
       });
@@ -13739,9 +13747,11 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           agentMessageActivity,
           automationChoices,
           cycleAuthorities,
+          initialChoiceApplicability,
           eligibleCycleKeys: cycleSelection.eligibleCycleKeys,
           participantFilter,
           initialChoiceFilter: initialChoiceFilter || null,
+          initialChoiceFilterApplied: effectiveInitialChoiceFilter,
           contactIdentityByConversationId: reportData.contactIdentityByConversationId,
         })
       );
@@ -13839,6 +13849,14 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         since: range.since,
         until: range.until,
       });
+      const initialChoiceApplicability = await resolveInitialChoiceApplicability(prisma, {
+        clientId: client.id,
+        authorities: cycleAuthorities,
+        periodHasRecords: reportData.metrics.length > 0,
+      });
+      const effectiveInitialChoiceFilter = ["visual_flow", "mixed"].includes(initialChoiceApplicability.profile)
+        ? initialChoiceFilter || null
+        : null;
       const queueFilteredMetrics = requestedQueueId
         ? reportData.metrics.filter(
             (item) => reportData.stateByWaId.get(item.conversation.waId)?.queueId === requestedQueueId
@@ -13851,7 +13869,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         authorities: cycleAuthorities,
         requestedUserId: reportScope.requestedUserId,
         participantFilter,
-        initialChoiceFilter: initialChoiceFilter || null,
+        initialChoiceFilter: effectiveInitialChoiceFilter,
       });
       const filteredMetrics = dedupe
         ? dedupeConversationReportMetrics(cycleSelection.filteredMetrics, reportData.leadIdentityByWaId)
@@ -13877,7 +13895,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           eligibleCycleKeys: cycleSelection.eligibleCycleKeys,
           requestedUserId: reportScope.requestedUserId,
           participantFilter,
-          initialChoiceFilter: initialChoiceFilter || null,
+          initialChoiceFilter: effectiveInitialChoiceFilter,
           contactIdentityByConversationId: reportData.contactIdentityByConversationId,
         })
       );
@@ -29367,13 +29385,15 @@ function buildConversationReportSummary(options: {
   agentMessageActivity: Array<{ userId: string; userName: string | null; outboundMessages: number }>;
   automationChoices: Map<string, ConversationReportAutomationChoice>;
   cycleAuthorities: Map<string, ConversationReportCycleAuthority>;
+  initialChoiceApplicability: InitialChoiceApplicability;
   eligibleCycleKeys: Set<string>;
   participantFilter: "automation" | null;
   initialChoiceFilter: string | null;
+  initialChoiceFilterApplied: string | null;
   contactIdentityByConversationId: Awaited<ReturnType<typeof loadCompletedServiceContacts>>;
 }) {
   const totalConversations = options.filteredMetrics.length;
-  const cycleScopedFilterActive = Boolean(options.requestedUserId || options.participantFilter || options.initialChoiceFilter);
+  const cycleScopedFilterActive = Boolean(options.requestedUserId || options.participantFilter || options.initialChoiceFilterApplied);
   const timingMetrics = cycleScopedFilterActive
     ? options.filteredMetrics.filter((item) => {
         const cycles = options.serviceCyclesByConversationId.get(item.conversationId) ?? [];
@@ -29497,7 +29517,7 @@ function buildConversationReportSummary(options: {
       if (cycle && !options.eligibleCycleKeys.has(reportCycleKey(item.conversationId, cycle.cycleId))) return [];
       if (options.requestedUserId && cycle && !authority?.humanUserIds.has(options.requestedUserId)) return [];
       if (options.participantFilter && authority?.automationProven !== true) return [];
-      if (options.initialChoiceFilter && authority?.operationalChoice?.optionIdentity !== options.initialChoiceFilter) return [];
+      if (options.initialChoiceFilterApplied && authority?.operationalChoice?.optionIdentity !== options.initialChoiceFilterApplied) return [];
       const classification: "mixed" | "insufficient" = authority?.automationProven && authority.humanUserIds.size > 0 ? "mixed" : "insufficient";
       if (classification === "mixed") automationClassification.mixed += 1;
       else automationClassification.insufficient += 1;
@@ -29531,6 +29551,7 @@ function buildConversationReportSummary(options: {
       departmentName: departmentBucket.departmentName,
       assignedUserIds: authority?.humanUserIds.size ? Array.from(authority.humanUserIds) : (cycles.length ? [] : runtimeState?.assignedUserIds ?? []),
       automationParticipation: classification,
+      automationProfiles: Array.from(authority?.automationProfiles ?? []).sort(),
       automationProven: authority?.automationProven === true,
       humanProven: (authority?.humanUserIds.size ?? 0) > 0,
       humanAssignmentCount: authority?.assignmentCount ?? 0,
@@ -29544,7 +29565,7 @@ function buildConversationReportSummary(options: {
       departmentChoice: displayedCycleId
         ? options.automationChoices.get(`${item.conversationId}:${displayedCycleId}`) ?? null
         : null,
-      initialChoiceEvidence: authority?.operationalChoice ? "proven" : "unavailable",
+      initialChoiceEvidence: initialChoiceEvidenceForAuthority(authority),
       }];
     });
   });
@@ -29568,6 +29589,9 @@ function buildConversationReportSummary(options: {
     queueId: options.requestedQueueId,
     participant: options.participantFilter,
     initialChoiceId: options.initialChoiceFilter,
+    initialChoiceFilterApplicable: ["visual_flow", "mixed"].includes(options.initialChoiceApplicability.profile),
+    initialChoiceFilterApplicability: options.initialChoiceApplicability.profile,
+    initialChoiceApplicabilityAuthority: options.initialChoiceApplicability.authority,
     generatedAt: dataAsOf,
     dataAsOf,
     totalConversations,
@@ -29724,6 +29748,7 @@ function buildConversationReportCsv(options: {
       "status",
       "automated",
       "automationParticipation",
+      "automationProfiles",
       "humanAssignmentCount",
       "humanTransferCount",
       "timingAuthority",
@@ -29769,6 +29794,7 @@ function buildConversationReportCsv(options: {
           csvCell(runtimeState?.status ?? (cycle?.closedAt || item.closedAt ? "CLOSED" : null)),
           csvCell(authority?.automationProven === true ? "true" : "false"),
           csvCell(classification),
+          csvCell(Array.from(authority?.automationProfiles ?? []).sort().join("|")),
           csvCell(authority?.assignmentCount ?? 0),
           csvCell(authority?.transferCount ?? 0),
           csvCell(cycleTimingAvailable ? "single_cycle_conversation_metric" : "conversation_metric_unavailable_per_cycle"),
@@ -29780,7 +29806,7 @@ function buildConversationReportCsv(options: {
           csvCell("optionIdentity" in (automationChoice ?? {}) ? (automationChoice as { optionIdentity?: string }).optionIdentity ?? null : null),
           csvCell("optionIdentityAuthority" in (automationChoice ?? {}) ? (automationChoice as { optionIdentityAuthority?: string }).optionIdentityAuthority ?? null : null),
           csvCell(automationChoice?.selectedAt ?? null),
-          csvCell(automationChoice ? "proven" : "unavailable"),
+          csvCell(initialChoiceEvidenceForAuthority(authority)),
           csvCell(departmentChoice?.optionLabel ?? null),
         ].join(",")];
       });
@@ -29797,6 +29823,7 @@ type ConversationReportAutomationChoice = {
 
 type ConversationReportCycleAuthority = {
   automationProven: boolean;
+  automationProfiles: Set<"AI_ORCHESTRATOR" | "VISUAL_FLOW">;
   humanUserIds: Set<string>;
   assignmentCount: number;
   transferCount: number;
@@ -29808,8 +29835,61 @@ type ConversationReportCycleAuthority = {
   } | null;
 };
 
+type InitialChoiceApplicability = {
+  profile: "visual_flow" | "ai_only" | "mixed" | "historical_authority_unavailable";
+  authority: "historical_cycle" | "current_configuration" | "unavailable";
+};
+
 function emptyConversationReportCycleAuthority(): ConversationReportCycleAuthority {
-  return { automationProven: false, humanUserIds: new Set(), assignmentCount: 0, transferCount: 0, operationalChoice: null };
+  return { automationProven: false, automationProfiles: new Set(), humanUserIds: new Set(), assignmentCount: 0, transferCount: 0, operationalChoice: null };
+}
+
+function classifyInitialChoiceApplicability(authorities: Map<string, ConversationReportCycleAuthority>) {
+  let visual = false;
+  let ai = false;
+  for (const authority of authorities.values()) {
+    visual ||= authority.automationProfiles.has("VISUAL_FLOW");
+    ai ||= authority.automationProfiles.has("AI_ORCHESTRATOR");
+  }
+  if (visual && ai) return "mixed" as const;
+  if (visual) return "visual_flow" as const;
+  if (ai) return "ai_only" as const;
+  return "historical_authority_unavailable" as const;
+}
+
+async function resolveInitialChoiceApplicability(
+  prisma: ReturnType<typeof getPrisma>,
+  params: {
+    clientId: string;
+    authorities: Map<string, ConversationReportCycleAuthority>;
+    periodHasRecords: boolean;
+  }
+): Promise<InitialChoiceApplicability> {
+  const historicalProfile = classifyInitialChoiceApplicability(params.authorities);
+  if (historicalProfile !== "historical_authority_unavailable") {
+    return { profile: historicalProfile, authority: "historical_cycle" };
+  }
+  // Current configuration can make the control applicable only when the
+  // selected period is genuinely empty. It never supplies historical choice
+  // evidence for records whose profile authority is absent.
+  if (!params.periodHasRecords) {
+    const currentVisualFlow = await prisma.chatbotFlow.findFirst({
+      where: { clientId: params.clientId, isActive: true, entryPoint: true },
+      select: { id: true },
+    });
+    if (currentVisualFlow) {
+      return { profile: "visual_flow", authority: "current_configuration" };
+    }
+  }
+  return { profile: historicalProfile, authority: "unavailable" };
+}
+
+function initialChoiceEvidenceForAuthority(authority: ConversationReportCycleAuthority | undefined) {
+  if (authority?.operationalChoice) return "proven" as const;
+  if (authority?.automationProfiles.size === 1 && authority.automationProfiles.has("AI_ORCHESTRATOR")) {
+    return "not_applicable" as const;
+  }
+  return "unavailable" as const;
 }
 
 function reportCycleKey(conversationId: string, cycleId: string) {
@@ -29900,6 +29980,18 @@ async function loadConversationReportCycleAuthorities(
     if (event.eventName === "chatbot.automation_participated.v1" || event.eventName === "chatbot.department_choice.accepted.v1") {
       authority.automationProven = true;
     }
+    if (event.eventName === "chatbot.automation_participated.v1") {
+      if (payload.automationProfile === "AI_ORCHESTRATOR" || payload.automationProfile === "VISUAL_FLOW") {
+        authority.automationProfiles.add(payload.automationProfile);
+      } else if (typeof payload.flowId === "string" && payload.flowId.trim()) {
+        // Participation records written before the explicit profile field were
+        // emitted only by the visual-flow consumer.
+        authority.automationProfiles.add("VISUAL_FLOW");
+      }
+    }
+    if (event.eventName === "chatbot.department_choice.accepted.v1" || event.eventName === "chatbot.operational_choice.accepted.v1") {
+      authority.automationProfiles.add("VISUAL_FLOW");
+    }
     if (event.eventName === "chatbot.operational_choice.accepted.v1" && !authority.operationalChoice) {
       const optionIdentity = typeof payload.optionIdentity === "string" ? payload.optionIdentity.trim() : "";
       const optionLabel = typeof payload.optionLabel === "string" ? payload.optionLabel.trim() : "";
@@ -29913,6 +30005,7 @@ async function loadConversationReportCycleAuthorities(
             : "historical_unknown",
         };
         authority.automationProven = true;
+        authority.automationProfiles.add("VISUAL_FLOW");
       }
     }
     if (event.eventName === "conversation.assigned" || event.eventName === "conversation.transferred") {
