@@ -689,6 +689,61 @@ test("deterministic qualification replies prove AI conversational participation 
   assert.equal(await prisma.event.count({ where: { clientId: fixture.client.id, eventName: "chatbot.automation_participated.v1" } }), 1);
 });
 
+test("a first AI-only inbound binds participation and report identity to the newly persisted conversation and cycle", async () => {
+  const fixture = await metaHandoffFixture("ai-first-contact-authority");
+  await configureConversationalFixture(fixture, {
+    aiAssistantIntentCatalog: [],
+    aiQualification: {
+      enabled: true,
+      slots: [{ key: "tipo", type: "enum", required: true, allowedValues: ["uso próprio", "revenda"], question: "Uso próprio ou revenda?" }],
+    },
+  });
+  await prisma.conversationRuntimeState.deleteMany({ where: { clientId: fixture.client.id } });
+  await prisma.conversation.deleteMany({ where: { clientId: fixture.client.id } });
+  assert.equal(await prisma.contactChannelIdentity.count({ where: { clientId: fixture.client.id } }), 0);
+  assert.equal(await prisma.contact.count({ where: { clientId: fixture.client.id } }), 0);
+  assert.equal(await prisma.lead.count({ where: { tenantId: fixture.client.id } }), 0);
+
+  const webhook = metaWebhook({ phoneNumberId: fixture.phoneNumberId, waId: fixture.waId, text: "Olá", timestamp: new Date() });
+  const beforeSends = sends;
+  await receiveWebhook(webhook, { requestId: "ai-first-contact-authority", route: "/webhook", method: "POST", rawBodyLength: 0 });
+  const participation = await waitForAutomationParticipation(fixture.client.id);
+  assert.ok(participation);
+  assert.equal(sends, beforeSends + 1);
+
+  const conversations = await prisma.conversation.findMany({ where: { clientId: fixture.client.id } });
+  assert.equal(conversations.length, 1);
+  const conversation = conversations[0]!;
+  const runtime = await prisma.conversationRuntimeState.findUniqueOrThrow({
+    where: { clientId_waId: { clientId: fixture.client.id, waId: fixture.waId } },
+  });
+  const cycle = (runtime.answers as Record<string, unknown>).operationalProtocol as Record<string, unknown>;
+  assert.equal(typeof cycle.cycleId, "string");
+  assert.equal(participation.conversationId, conversation.id);
+  assert.equal((participation.payloadJson as Record<string, unknown>).cycleId, cycle.cycleId);
+  assert.equal((participation.payloadJson as Record<string, unknown>).automationProfile, "AI_ORCHESTRATOR");
+  assert.equal(await prisma.event.count({ where: { clientId: fixture.client.id, eventName: "conversation.protocol.started" } }), 1);
+  assert.equal(await prisma.event.count({ where: { clientId: fixture.client.id, eventName: "chatbot.automation_participated.v1" } }), 1);
+  assert.equal(await prisma.contactChannelIdentity.count({
+    where: {
+      clientId: fixture.client.id,
+      provider: "meta",
+      channelAccountId: fixture.phoneNumberId,
+      externalUserHash: hashWhatsAppExternalUser(fixture.waId),
+    },
+  }), 1);
+  const reportContacts = await loadCompletedServiceContacts(prisma, fixture.client.id, [conversation.id]);
+  assert.equal(reportContacts.get(conversation.id)?.contactPhone, fixture.waId);
+  assert.equal(reportContacts.get(conversation.id)?.contactUnavailableReason, null);
+
+  await receiveWebhook(webhook, { requestId: "ai-first-contact-authority-replay", route: "/webhook", method: "POST", rawBodyLength: 0 });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert.equal(await prisma.conversation.count({ where: { clientId: fixture.client.id } }), 1);
+  assert.equal(await prisma.event.count({ where: { clientId: fixture.client.id, eventName: "conversation.protocol.started" } }), 1);
+  assert.equal(await prisma.event.count({ where: { clientId: fixture.client.id, eventName: "chatbot.automation_participated.v1" } }), 1);
+  assert.equal(sends, beforeSends + 1);
+});
+
 test("deterministic intent catalog replies prove AI conversational participation without invoking the generator", async () => {
   const fixture = await metaHandoffFixture("ai-intent-catalog-participation");
   await configureConversationalFixture(fixture, {
@@ -957,13 +1012,29 @@ test("a Meta inbound preserves the exact Web Session identity tuple selected by 
     },
   });
 
-  await receiveWebhook(metaWebhook({ phoneNumberId: fixture.phoneNumberId, waId: fixture.waId, text: "Mensagem híbrida", timestamp: new Date() }), { requestId: "hybrid-report-identity", route: "/webhook", method: "POST", rawBodyLength: 0 });
+  const previousShadowWrite = process.env.MULTICHANNEL_SHADOW_WRITE;
+  const previousShadowStrict = process.env.MULTICHANNEL_SHADOW_STRICT;
+  process.env.MULTICHANNEL_SHADOW_WRITE = "true";
+  process.env.MULTICHANNEL_SHADOW_STRICT = "true";
+  try {
+    await receiveWebhook(metaWebhook({ phoneNumberId: fixture.phoneNumberId, waId: fixture.waId, text: "Mensagem híbrida", timestamp: new Date() }), { requestId: "hybrid-report-identity", route: "/webhook", method: "POST", rawBodyLength: 0 });
+  } finally {
+    if (previousShadowWrite === undefined) delete process.env.MULTICHANNEL_SHADOW_WRITE;
+    else process.env.MULTICHANNEL_SHADOW_WRITE = previousShadowWrite;
+    if (previousShadowStrict === undefined) delete process.env.MULTICHANNEL_SHADOW_STRICT;
+    else process.env.MULTICHANNEL_SHADOW_STRICT = previousShadowStrict;
+  }
 
   const persistedConversation = await prisma.conversation.findUniqueOrThrow({ where: { id: conversation.id } });
   assert.equal(persistedConversation.waId, webWaId);
   assert.equal(persistedConversation.provider, "web_session");
   assert.equal(persistedConversation.channelAccountId, webAccountId);
   assert.equal(persistedConversation.externalUserHash, hashWhatsAppExternalUser(webWaId));
+  const persistedRuntime = await prisma.conversationRuntimeState.findUniqueOrThrow({
+    where: { clientId_waId: { clientId: fixture.client.id, waId: webWaId } },
+  });
+  assert.equal(persistedRuntime.provider, "web_session");
+  assert.equal(persistedRuntime.channelAccountId, webAccountId);
   assert.equal(await prisma.conversation.count({ where: { clientId: fixture.client.id } }), 1);
   assert.equal((await prisma.conversationMetrics.findUniqueOrThrow({ where: { conversationId: conversation.id } })).conversationId, conversation.id);
   const identity = await prisma.contactChannelIdentity.findFirstOrThrow({

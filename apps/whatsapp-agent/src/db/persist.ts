@@ -166,7 +166,7 @@ export async function persistConversationWindow(params: {
       requestId: params.requestId ?? "whatsapp-conversation-window",
       source: provider === "web_session" ? "whatsapp.web.conversation_window" : "whatsapp.conversation_window",
     });
-    return;
+    return null;
   }
   const isInboundAfterSoftDelete = Boolean(existing?.deletedAt && params.lastInboundAt);
   const isInboundAfterClosed = Boolean(
@@ -243,7 +243,7 @@ export async function persistConversationWindow(params: {
     },
     select: { id: true },
   });
-  if (isWhatsAppMultichannelShadowWriteEnabled()) {
+  if (isWhatsAppMultichannelShadowWriteEnabled() && provider === "meta") {
     await safeApplyWhatsAppMultichannelShadow({
       prisma,
       model: "Conversation",
@@ -406,6 +406,7 @@ export async function persistConversationWindow(params: {
       reason: "inbound_after_soft_delete",
     });
   }
+  return conversation.id;
 }
 
 export async function persistOutboundMessage(params: {

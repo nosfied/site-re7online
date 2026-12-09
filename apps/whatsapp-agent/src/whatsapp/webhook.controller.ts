@@ -1808,7 +1808,11 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
       return await storage.getConversation(state.waId, tenantClientKey) ?? currentState ?? state;
     }
     if (revision) nextState.runtimeWriteToken = revision;
-    if (tenantClientId && isWhatsAppMultichannelShadowWriteEnabled()) {
+    if (
+      tenantClientId &&
+      isWhatsAppMultichannelShadowWriteEnabled() &&
+      nextState.provider !== "web_session"
+    ) {
       const identity = buildWhatsAppMultichannelIdentity({ waId: nextState.waId, phoneNumberId });
       if (nextState.runtimeWriteToken && identity) {
         // This own identity projection must earn its receipt too: raw shadow SQL does not bump updatedAt.
@@ -2130,6 +2134,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
     await storage.saveIncomingMessage(record);
   };
 
+  const persistedConversationAuthorityIds = new Map<string, string>();
   const persistConversationSafe = async (state: {
     waId: string;
     windowIsOpen: boolean;
@@ -2163,7 +2168,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
         persistedIdentity.channelAccountId &&
         persistedIdentity.externalUserHash
       );
-      await persistConversationWindow({
+      const conversationId = await persistConversationWindow({
         clientId: tenantClientId,
         waId: state.waId,
         waIdCanonical: hasPersistedIdentityAuthority ? persistedIdentity?.waIdCanonical : undefined,
@@ -2182,6 +2187,9 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
         reopenClosed: state.reopenClosed,
         requestId: meta?.requestId,
       });
+      if (conversationId) {
+        persistedConversationAuthorityIds.set(state.waId, conversationId);
+      }
     } catch (error) {
       logger.error({
         event: "db.persist.error",
@@ -4021,6 +4029,14 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
         normalizedFrom,
         message.timestamp
       ));
+    if (!currentConversation.channel || !currentConversation.provider || !currentConversation.channelAccountId) {
+      currentConversation = {
+        ...currentConversation,
+        channel: currentConversation.channel ?? "whatsapp",
+        provider: currentConversation.provider ?? "meta",
+        channelAccountId: currentConversation.channelAccountId ?? phoneNumberId ?? null,
+      };
+    }
     const inboundDate = parseWebhookTimestampToDate(message.timestamp);
     const shouldResetClosedConversation = shouldResetClosedConversationForBotReentry({
       status: existingRuntimeForInbound?.status ?? null,
@@ -7150,7 +7166,11 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
       | "controlled_orchestrator_reply";
     let aiParticipationOutboundAuthority: AiConversationalParticipationSource | null = null;
     let aiParticipationPersisted = false;
-    const aiParticipationAuthority = { conversationId: directConversationForInbound?.id ?? null, cycle: activeCycleResult.cycle };
+    const aiParticipationAuthority = {
+      conversationId:
+        directConversationForInbound?.id ?? persistedConversationAuthorityIds.get(normalizedFrom) ?? null,
+      cycle: activeCycleResult.cycle,
+    };
     const persistCommittedAiParticipation = async (effectAuthority: "outbound_text_sent" | "orchestrator_state_committed") => {
       if (aiParticipationPersisted || !tenantClientId) return;
       if (effectAuthority === "outbound_text_sent" && (!aiAssistantResponded || !aiParticipationOutboundAuthority || replyType !== "text")) return;
