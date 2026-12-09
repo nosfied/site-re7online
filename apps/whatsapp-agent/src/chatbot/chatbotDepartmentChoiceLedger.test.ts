@@ -153,7 +153,7 @@ test("first operational choice is cycle scoped and later accepted choices cannot
   assert.equal(records.size, 2);
 });
 
-test("automation participation is durable once per service cycle", async () => {
+test("automation participation is durable once per profile and service cycle", async () => {
   const records = new Map<string, { id: string; data: Record<string, unknown> }>();
   const delegate = {
     findUnique: async (args: unknown) => records.get((args as { where: { clientId_eventName_requestId: { requestId: string } } }).where.clientId_eventName_requestId.requestId) ?? null,
@@ -167,8 +167,9 @@ test("automation participation is durable once per service cycle", async () => {
   const input = { eventDelegate: delegate, clientId: "tenant-a", conversationId: "conversation-a", waId: "5581999999999", waIdCanonical: "5581999999999", messageId: "message-a", inboundRequestId: "attempt-a", cycle: { cycleId: "cycle-a", protocol: "CVT-A" }, flowId: "flow-a", automationProfile: "VISUAL_FLOW" as const, observedAt: "2032-01-01T10:00:00.000Z" };
   assert.equal((await persistAutomationParticipation(input)).created, true);
   assert.equal((await persistAutomationParticipation({ ...input, messageId: "message-b" })).created, false);
+  assert.equal((await persistAutomationParticipation({ ...input, automationProfile: "AI_ORCHESTRATOR", messageId: "message-ai" })).created, true);
   assert.equal((await persistAutomationParticipation({ ...input, cycle: { cycleId: "cycle-b", protocol: "CVT-B" } })).created, true);
-  assert.equal(records.size, 2);
+  assert.equal(records.size, 3);
   const payload = records.values().next().value?.data.payloadJson as Record<string, unknown>;
   assert.equal(payload.automationProfile, "VISUAL_FLOW");
 });

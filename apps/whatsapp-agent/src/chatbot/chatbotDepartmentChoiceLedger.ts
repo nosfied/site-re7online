@@ -184,6 +184,7 @@ export async function persistAutomationParticipation(params: {
     params.clientId,
     params.conversationId ?? "conversation-unavailable",
     params.cycle.cycleId,
+    params.automationProfile,
   ].join(":");
   const unique = { clientId_eventName_requestId: { clientId: params.clientId, eventName: CHATBOT_AUTOMATION_PARTICIPATION_EVENT, requestId } };
   const existing = await params.eventDelegate.findUnique({ where: unique, select: { id: true } });

@@ -1,54 +1,35 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { persistWhatsappContactChannelIdentity } from "./whatsappContactIdentity.js";
+import { ContactChannelIdentityConflict, persistWhatsappContactChannelIdentity } from "./whatsappContactIdentity.js";
 
-test("WhatsApp identity continuity preserves the exact tenant/provider/account/hash tuple", async () => {
-  const calls: Array<Record<string, unknown>> = [];
-  const delegate = {
-    upsert: async (args: Record<string, unknown>) => {
-      calls.push(args);
-      return { id: "identity-a" };
+function fixture(initial: Record<string, unknown> | null = null) {
+  let row = initial;
+  return { read: () => row, delegate: {
+    findUnique: async () => row as { id: string; contactId: string | null; lastSeenAt: Date } | null,
+    create: async ({ data }: { data: Record<string, unknown> }) => { row = { id: "identity-1", ...data }; return { id: "identity-1" }; },
+    updateMany: async ({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+      if (!row || (where.id && where.id !== row.id)) return { count: 0 };
+      if (where.contactId === null && row.contactId !== null && row.contactId !== undefined) return { count: 0 };
+      const temporal = where.lastSeenAt as { lte?: Date } | undefined;
+      if (temporal?.lte && row.lastSeenAt instanceof Date && row.lastSeenAt > temporal.lte) return { count: 0 };
+      row = { ...row, ...data }; return { count: 1 };
     },
-  };
-  const base = {
-    delegate,
-    clientId: "tenant-a",
-    contactId: null,
-    provider: "meta" as const,
-    channelAccountId: "account-a",
-    externalUserHash: "hash-a",
-    externalUserRef: null,
-    legacyWaId: "5584999999999",
-    seenAt: new Date("2032-01-01T10:00:00.000Z"),
-  };
-  await persistWhatsappContactChannelIdentity(base);
-  await persistWhatsappContactChannelIdentity({ ...base, seenAt: new Date("2032-01-01T10:01:00.000Z") });
-  assert.equal(calls.length, 2);
-  const first = calls[0] as { where: { clientId_channel_provider_channelAccountId_externalUserHash: Record<string, unknown> }; create: Record<string, unknown>; update: Record<string, unknown> };
-  assert.deepEqual(first.where.clientId_channel_provider_channelAccountId_externalUserHash, {
-    clientId: "tenant-a",
-    channel: "whatsapp",
-    provider: "meta",
-    channelAccountId: "account-a",
-    externalUserHash: "hash-a",
-  });
-  assert.equal(first.create.contactId, null);
-  assert.equal("contactId" in first.update, false);
-});
+  } };
+}
+const base = { clientId: "tenant-a", contactId: null, provider: "meta" as const, channelAccountId: "account-a", externalUserHash: "hash-a", externalUserRef: "ref-new", legacyWaId: "5584999999999", seenAt: new Date("2032-01-01T10:00:00.000Z") };
 
-test("a proven Web Session contact is linked without changing the channel tuple", async () => {
-  let captured: Record<string, unknown> | null = null;
-  await persistWhatsappContactChannelIdentity({
-    delegate: { upsert: async (args: unknown) => { captured = args as Record<string, unknown>; return { id: "identity-b" }; } },
-    clientId: "tenant-b",
-    contactId: "contact-b",
-    provider: "web_session",
-    channelAccountId: "account-b",
-    externalUserHash: "hash-b",
-    externalUserRef: "5584999999998",
-    legacyWaId: "5584999999998",
-    seenAt: new Date("2032-01-02T10:00:00.000Z"),
-  });
-  assert.equal((captured as { create?: Record<string, unknown> } | null)?.create?.contactId, "contact-b");
-  assert.equal((captured as { update?: Record<string, unknown> } | null)?.update?.contactId, "contact-b");
+test("WhatsApp identity creates the exact tenant/provider/account/hash tuple", async () => {
+  const f = fixture(); const result = await persistWhatsappContactChannelIdentity({ ...base, delegate: f.delegate });
+  assert.equal(result.id, "identity-1"); assert.equal(f.read()?.contactId, null); assert.equal((f.read()?.lastSeenAt as Date).toISOString(), base.seenAt.toISOString());
+});
+test("delayed identity evidence cannot regress refs or lastSeenAt", async () => {
+  const f = fixture({ id: "identity-1", contactId: null, lastSeenAt: new Date("2032-01-01T11:00:00.000Z"), externalUserRef: "ref-current", legacyWaId: "current" });
+  await persistWhatsappContactChannelIdentity({ ...base, delegate: f.delegate, seenAt: new Date("2032-01-01T10:00:00.000Z"), externalUserRef: "ref-old", legacyWaId: "old" });
+  assert.equal((f.read()?.lastSeenAt as Date).toISOString(), "2032-01-01T11:00:00.000Z"); assert.equal(f.read()?.externalUserRef, "ref-current");
+});
+test("empty ownership may be filled but divergent Contact reassignment is denied", async () => {
+  const f = fixture({ id: "identity-1", contactId: null, lastSeenAt: base.seenAt });
+  await persistWhatsappContactChannelIdentity({ ...base, delegate: f.delegate, provider: "web_session", contactId: "contact-a" });
+  await assert.rejects(persistWhatsappContactChannelIdentity({ ...base, delegate: f.delegate, provider: "web_session", contactId: "contact-b" }), ContactChannelIdentityConflict);
+  assert.equal(f.read()?.contactId, "contact-a");
 });

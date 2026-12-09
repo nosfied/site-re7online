@@ -440,6 +440,7 @@ export type ConversationReportResponse = {
   participant?: "automation" | null;
   initialChoiceId?: string | null;
   initialChoiceFilterApplicable?: boolean;
+  initialChoiceFilterApplicability?: "visual_flow" | "ai_only" | "mixed" | "historical_authority_unavailable";
   generatedAt?: string;
   dataAsOf?: string;
   totalConversations: number;

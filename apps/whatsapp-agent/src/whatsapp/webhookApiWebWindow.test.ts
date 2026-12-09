@@ -16,6 +16,8 @@ process.env.WHATSAPP_WEB_WORKER_CONTROL_URL = "http://worker.invalid";
 process.env.CONV_STATE_READ_SOURCE = "postgres";
 process.env.CONV_STATE_JSON_WRITE_ENABLED = "false";
 process.env.STORAGE_MODE = "postgres";
+process.env.AI_ASSISTANT_ENABLED = "true";
+process.env.WHATSAPP_AI_ENABLED = "true";
 
 type PrismaHandle = Awaited<ReturnType<typeof import("../db.js")["getPrisma"]>>;
 
@@ -567,6 +569,38 @@ test("accepted Meta handoff keeps the late-inbound fence and records a sanitized
   assert.equal((failure.payloadJson as Record<string, unknown>).idempotencyKey, idempotencyKey);
 });
 
+test("AI participation remains bound to the execution cycle when a successor cycle wins the runtime CAS", async () => {
+  const fixture = await metaHandoffFixture("ai-cycle-authority");
+  const operational = await prisma.tenantOperationalConfig.findUniqueOrThrow({ where: { clientId: fixture.client.id } });
+  const config = operational.config as Record<string, unknown>;
+  const aiConfig = config.aiAssistantConfig as Record<string, unknown>;
+  await prisma.tenantOperationalConfig.update({
+    where: { clientId: fixture.client.id },
+    data: { config: { ...config, aiAssistantConfig: { ...aiConfig, aiAssistantMaxReplies: 0, aiBusinessContext: "Synthetic business context", aiAssistantAllowedTopics: ["informações"], aiAssistantFallbackMessage: "Posso ajudar com informações.", aiAssistantHandoffPrompt: "Deseja falar com uma pessoa?" } } as Prisma.InputJsonValue },
+  });
+  await prisma.conversationRuntimeState.update({ where: { clientId_waId: { clientId: fixture.client.id, waId: fixture.waId } }, data: { answers: {} } });
+  let executionCycleId: string | null = null;
+  const successorCycle = { protocol: "CVT-SUCCESSOR001", cycleId: `successor-${crypto.randomUUID()}`, issuedAt: new Date(Date.now() + 1_000).toISOString(), source: "concurrent_test" };
+  setWebhookControllerTestHooks({
+    beforeAiParticipationPersistence: async ({ clientId, waId, cycleId }: { clientId: string; waId: string; cycleId: string }) => {
+      if (clientId !== fixture.client.id || waId !== fixture.waId || executionCycleId) return;
+      const runtime = await prisma.conversationRuntimeState.findUniqueOrThrow({ where: { clientId_waId: { clientId, waId } }, select: { answers: true } });
+      executionCycleId = cycleId;
+      await prisma.conversationRuntimeState.update({ where: { clientId_waId: { clientId, waId } }, data: { answers: { ...(runtime.answers as Record<string, unknown>), operationalProtocol: successorCycle } as Prisma.InputJsonValue } });
+    },
+  });
+  try {
+    await receiveWebhook(metaWebhook({ phoneNumberId: fixture.phoneNumberId, waId: fixture.waId, text: "Preciso de informações", timestamp: new Date() }), { requestId: "ai-cycle-authority", route: "/webhook", method: "POST", rawBodyLength: 0 });
+    let participation = await prisma.event.findFirst({ where: { clientId: fixture.client.id, eventName: "chatbot.automation_participated.v1" } });
+    for (let attempt = 0; attempt < 50 && !participation; attempt += 1) { await new Promise((resolve) => setTimeout(resolve, 20)); participation = await prisma.event.findFirst({ where: { clientId: fixture.client.id, eventName: "chatbot.automation_participated.v1" } }); }
+    assert.ok(executionCycleId); assert.ok(participation);
+    assert.equal(participation.conversationId, (await prisma.conversation.findUniqueOrThrow({ where: { clientId_waId: { clientId: fixture.client.id, waId: fixture.waId } } })).id);
+    assert.equal((participation.payloadJson as Record<string, unknown>).automationProfile, "AI_ORCHESTRATOR");
+    assert.equal((participation.payloadJson as Record<string, unknown>).cycleId, executionCycleId);
+    assert.notEqual((participation.payloadJson as Record<string, unknown>).cycleId, successorCycle.cycleId);
+  } finally { clearWebhookControllerTestHooks(); }
+});
+
 test("API to WEB handler keeps chatbot node recoverable when window closes before provider", async () => {
   const f = await fixture("closed");
   const beforeSends = sends;
@@ -851,4 +885,10 @@ test("Meta inbound confirms a department choice only after the committed runtime
   });
   assert.equal(channelIdentity.contactId, null);
   assert.equal(channelIdentity.legacyWaId, f.waId);
+  await prisma.contactChannelIdentity.delete({ where: { id: channelIdentity.id } });
+  await receiveWebhook(payload, { requestId: "api-web-department-choice-commit-replay", route: "/webhook", method: "POST", rawBodyLength: 0 });
+  assert.equal(await prisma.contactChannelIdentity.count({ where: { clientId: f.client.id, provider: "meta", channelAccountId: f.phoneNumberId } }), 1);
+  assert.equal(await prisma.inboundMessage.count({ where: { clientId: f.client.id } }), 1);
+  assert.equal(await prisma.event.count({ where: { clientId: f.client.id, eventName: "chatbot.automation_participated.v1" } }), 1);
+  assert.equal(await prisma.event.count({ where: { clientId: f.client.id, eventName: "chatbot.operational_choice.accepted.v1" } }), 1);
 });

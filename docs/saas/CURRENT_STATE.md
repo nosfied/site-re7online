@@ -562,12 +562,32 @@ inbound WhatsApp usa a tupla exata `tenant + channel + provider + account +
 externalUserHash`: Web Session preserva o Contact comprovado e Meta Cloud passa
 a materializar `ContactChannelIdentity` sem inventar Contact ou Lead.
 
+O fechamento R1 preserva múltiplos perfis legítimos no mesmo ciclo: a
+idempotência inclui `automationProfile`, enquanto o consumidor continua contando
+um único ciclo e apresenta o conjunto de perfis comprovados. Na rota AI, a
+autoridade de conversa/ciclo é capturada antes do efeito assíncrono e permanece
+imutável até a persistência posterior ao envio; handoff sem resposta, negativa
+do guardião e falha de envio não criam participação positiva.
+
+As materializações de identidade Meta Cloud e Web Session compartilham o mesmo
+lock consultivo tenant/identidade usado pela anonimização. A tupla existente não
+pode ser silenciosamente reatribuída a outro Contact, `lastSeenAt` é monotônico e
+replay Meta repara uma identidade ausente a partir do inbound durável sem repetir
+inbound, billing, automação ou handoff. Conversa anonimizada continua sendo uma
+negativa limpa, inclusive sob concorrência.
+
 Na interface, a seção agregada **Escolhas iniciais comprovadas** deixa de ser
 exposta. A escolha operacional por ciclo continua no detalhe e no ledger. O
 filtro correspondente só aparece quando a autoridade histórica do recorte prova
 `VISUAL_FLOW`; filtros residuais são descartados quando o perfil não é aplicável.
 CSV e impressão seguem o mesmo recorte e não reintroduzem a distribuição
 agregada removida.
+
+A API distingue nominalmente quatro estados de aplicabilidade:
+`visual_flow`, `ai_only`, `mixed` e `historical_authority_unavailable`. Assim,
+resultado visual vazio não é confundido com ausência de autoridade histórica;
+recortes AI-only não fabricam escolha inicial e recortes mistos aplicam o filtro
+somente às autoridades visuais comprovadas.
 
 Reconciliação histórica continua **plano apenas**: antes de qualquer backfill,
 enumerar por tenant, período e ciclo os eventos de handoff/IA sem conversa ou

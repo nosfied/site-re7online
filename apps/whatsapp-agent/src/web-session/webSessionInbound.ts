@@ -17,6 +17,7 @@ import {
   persistFirstOperationalChoice,
 } from "../chatbot/chatbotDepartmentChoiceLedger.js";
 import { persistWhatsappContactChannelIdentity } from "../channels/whatsappContactIdentity.js";
+import { withHybridConversationIdentityLock } from "../channels/hybridConversationIdentityLock.js";
 import { resolveInitialContactLifecycle } from "../contacts/contactLifecycle.js";
 import { reactivateOperationallyExcludedContactIfNeeded } from "../contacts/contactOperationalExclusion.js";
 import { resolveDepartmentAwareHandoff } from "../chatbot/departmentAwareHandoff.js";
@@ -2287,8 +2288,8 @@ async function handleWebSessionSatisfactionInbound(params: {
   return { handled: true as const, state };
 }
 
-async function ensureWebSessionContactIdentity(params: {
-  prisma: PrismaClient;
+async function ensureWebSessionContactIdentityUnlocked(params: {
+  prisma: PrismaClient | Prisma.TransactionClient;
   message: NormalizedWebSessionInboundMessage;
   consentRequired: boolean;
 }) {
@@ -2468,10 +2469,31 @@ async function ensureWebSessionContactIdentity(params: {
     requestId: `web-session-contact-reactivation:${params.message.channelAccountDbId}:${params.message.externalMessageId}`,
     source: "web_session_inbound",
   });
+  return { leadId: lead.id, contactId: contact.id };
+}
+
+async function ensureWebSessionContactIdentity(params: {
+  prisma: PrismaClient;
+  message: NormalizedWebSessionInboundMessage;
+  consentRequired: boolean;
+}) {
+  const result = await withHybridConversationIdentityLock(
+    params.prisma,
+    { clientId: params.message.clientId, waId: params.message.senderCanonical },
+    async (tx) => {
+      const conversation = await tx.conversation.findUnique({
+        where: { clientId_waId: { clientId: params.message.clientId, waId: params.message.sender } },
+        select: { id: true, anonymizedAt: true },
+      });
+      if (conversation?.anonymizedAt) return null;
+      return ensureWebSessionContactIdentityUnlocked({ ...params, prisma: tx });
+    }
+  );
+  if (!result) return;
   await recordCrmConversationContactOrigin({
     clientId: params.message.clientId,
-    leadId: lead.id,
-    contactId: contact.id,
+    leadId: result.leadId,
+    contactId: result.contactId,
     waId: params.message.sender,
     waIdCanonical: params.message.senderCanonical,
     requestId: `web-session-contact-origin:${params.message.channelAccountDbId}:${params.message.externalMessageId}`,
@@ -2480,7 +2502,7 @@ async function ensureWebSessionContactIdentity(params: {
 }
 
 async function resolveSingleWebSessionInboundContactCandidate(
-  prisma: PrismaClient,
+  prisma: PrismaClient | Prisma.TransactionClient,
   params: {
     clientId: string;
     identityCandidates: string[];

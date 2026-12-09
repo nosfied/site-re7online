@@ -9574,8 +9574,15 @@ test("conversation reports separate human message activity from assignment metri
       conversationId: conversationA.id,
       requestId: `${prefix}-automation-participation-report`,
       eventName: "chatbot.automation_participated.v1",
-      payloadJson: { schemaVersion: 1, flowId: "flow-report", cycleId: `${prefix}-cycle-report-a`, protocol: "CVT-REPORTA00001" },
+      payloadJson: { schemaVersion: 1, flowId: "flow-report", automationProfile: "VISUAL_FLOW", cycleId: `${prefix}-cycle-report-a`, protocol: "CVT-REPORTA00001" },
       createdAt: new Date("2030-02-01T08:04:00.000Z"),
+    }, {
+      clientId: businessClientId,
+      conversationId: conversationA.id,
+      requestId: `${prefix}-ai-automation-participation-report-a`,
+      eventName: "chatbot.automation_participated.v1",
+      payloadJson: { schemaVersion: 1, flowId: null, automationProfile: "AI_ORCHESTRATOR", cycleId: `${prefix}-cycle-report-a`, protocol: "CVT-REPORTA00001" },
+      createdAt: new Date("2030-02-01T08:04:10.000Z"),
     }, {
       clientId: businessClientId,
       conversationId: conversationA.id,
@@ -9643,6 +9650,7 @@ test("conversation reports separate human message activity from assignment metri
     participationEvidence: { automationProven: number; humanProven: number; bothProven: number; automationWithoutHumanEvidence: number; humanWithoutAutomationEvidence: number; neitherProven: number };
     initialChoiceDistribution: Array<{ optionIdentity: string; optionLabel: string; optionIdentityAuthority: string; cycles: number }>;
     initialChoiceFilterApplicable: boolean;
+    initialChoiceFilterApplicability: string;
     conversations: Array<{ conversationId: string; contactPhone: string | null; automationProfiles: string[]; initialChoiceEvidence: string; automationParticipation: string; automationProven: boolean; humanProven: boolean; humanAssignmentCount: number; humanTransferCount: number; automationChoice: { optionIdentity?: string; optionLabel: string; selectedAt: string } | null }>;
   }>(
     "GET",
@@ -9665,7 +9673,7 @@ test("conversation reports separate human message activity from assignment metri
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.automationProven, true);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.humanProven, true);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationC.id)?.automationProven, true);
-  assert.deepEqual(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.automationProfiles, ["VISUAL_FLOW"]);
+  assert.deepEqual(response.body.conversations.find((item) => item.conversationId === conversationA.id)?.automationProfiles, ["AI_ORCHESTRATOR", "VISUAL_FLOW"]);
   assert.deepEqual(response.body.conversations.find((item) => item.conversationId === conversationC.id)?.automationProfiles, ["AI_ORCHESTRATOR"]);
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationC.id)?.initialChoiceEvidence, "not_applicable");
   assert.equal(response.body.conversations.find((item) => item.conversationId === conversationC.id)?.humanProven, false);
@@ -9679,6 +9687,7 @@ test("conversation reports separate human message activity from assignment metri
     cycles: 1,
   }]);
   assert.equal(response.body.initialChoiceFilterApplicable, true);
+  assert.equal(response.body.initialChoiceFilterApplicability, "mixed");
   assert.equal(response.body.participationEvidence.automationProven, 2);
   assert.equal(response.body.participationEvidence.humanProven, 1);
   assert.equal(response.body.participationEvidence.automationWithoutHumanEvidence, 1);
@@ -9725,6 +9734,7 @@ test("conversation reports separate human message activity from assignment metri
     ok: true;
     initialChoiceId: string | null;
     initialChoiceFilterApplicable: boolean;
+    initialChoiceFilterApplicability: string;
     totalCycles: number;
     conversations: Array<{ conversationId: string; initialChoiceEvidence: string }>;
   }>(
@@ -9735,20 +9745,38 @@ test("conversation reports separate human message activity from assignment metri
   assert.equal(aiOnlyWithResidualChoice.status, 200, JSON.stringify(aiOnlyWithResidualChoice.body));
   assert.equal(aiOnlyWithResidualChoice.body.initialChoiceId, "a".repeat(64));
   assert.equal(aiOnlyWithResidualChoice.body.initialChoiceFilterApplicable, false);
+  assert.equal(aiOnlyWithResidualChoice.body.initialChoiceFilterApplicability, "ai_only");
   assert.equal(aiOnlyWithResidualChoice.body.totalCycles, 1);
   assert.deepEqual(aiOnlyWithResidualChoice.body.conversations.map((item) => ({
     conversationId: item.conversationId,
     initialChoiceEvidence: item.initialChoiceEvidence,
   })), [{ conversationId: conversationC.id, initialChoiceEvidence: "not_applicable" }]);
 
-  const choiceFiltered = await request<{ ok: true; totalCycles: number; conversations: Array<{ conversationId: string }> }>(
+  const choiceFiltered = await request<{ ok: true; totalCycles: number; initialChoiceFilterApplicability: string; conversations: Array<{ conversationId: string }> }>(
     "GET",
     `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&initialChoiceId=${"a".repeat(64)}`,
     businessAdmin
   );
   assert.equal(choiceFiltered.status, 200, JSON.stringify(choiceFiltered.body));
+  assert.equal(choiceFiltered.body.initialChoiceFilterApplicability, "mixed");
   assert.equal(choiceFiltered.body.totalCycles, 1);
   assert.deepEqual(choiceFiltered.body.conversations.map((item) => item.conversationId), [conversationA.id]);
+
+  const choiceWithNoResult = await request<{ ok: true; totalCycles: number; initialChoiceFilterApplicable: boolean; initialChoiceFilterApplicability: string }>(
+    "GET", `/app/reports/conversations?from=${periodFrom.toISOString()}&to=${periodTo.toISOString()}&initialChoiceId=${"b".repeat(64)}`, businessAdmin
+  );
+  assert.equal(choiceWithNoResult.status, 200, JSON.stringify(choiceWithNoResult.body));
+  assert.equal(choiceWithNoResult.body.totalCycles, 0);
+  assert.equal(choiceWithNoResult.body.initialChoiceFilterApplicable, true);
+  assert.equal(choiceWithNoResult.body.initialChoiceFilterApplicability, "mixed");
+
+  const noHistoricalAuthority = await request<{ ok: true; totalCycles: number; initialChoiceFilterApplicable: boolean; initialChoiceFilterApplicability: string }>(
+    "GET", "/app/reports/conversations?from=2040-01-01T00:00:00.000Z&to=2040-01-02T00:00:00.000Z", businessAdmin
+  );
+  assert.equal(noHistoricalAuthority.status, 200, JSON.stringify(noHistoricalAuthority.body));
+  assert.equal(noHistoricalAuthority.body.totalCycles, 0);
+  assert.equal(noHistoricalAuthority.body.initialChoiceFilterApplicable, false);
+  assert.equal(noHistoricalAuthority.body.initialChoiceFilterApplicability, "historical_authority_unavailable");
 
   await prisma.event.createMany({ data: [{
     clientId: businessClientId, conversationId: conversationA.id, requestId: `${prefix}-protocol-close-report-a`,

@@ -13685,7 +13685,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         since: range.since,
         until: range.until,
       });
-      const effectiveInitialChoiceFilter = hasVisualFlowAuthority(cycleAuthorities)
+      const effectiveInitialChoiceFilter = ["visual_flow", "mixed"].includes(classifyInitialChoiceApplicability(cycleAuthorities))
         ? initialChoiceFilter || null
         : null;
       const queueFilteredMetrics = requestedQueueId
@@ -13843,7 +13843,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         since: range.since,
         until: range.until,
       });
-      const effectiveInitialChoiceFilter = hasVisualFlowAuthority(cycleAuthorities)
+      const effectiveInitialChoiceFilter = ["visual_flow", "mixed"].includes(classifyInitialChoiceApplicability(cycleAuthorities))
         ? initialChoiceFilter || null
         : null;
       const queueFilteredMetrics = requestedQueueId
@@ -29577,7 +29577,8 @@ function buildConversationReportSummary(options: {
     queueId: options.requestedQueueId,
     participant: options.participantFilter,
     initialChoiceId: options.initialChoiceFilter,
-    initialChoiceFilterApplicable: hasVisualFlowAuthority(options.cycleAuthorities),
+    initialChoiceFilterApplicable: ["visual_flow", "mixed"].includes(classifyInitialChoiceApplicability(options.cycleAuthorities)),
+    initialChoiceFilterApplicability: classifyInitialChoiceApplicability(options.cycleAuthorities),
     generatedAt: dataAsOf,
     dataAsOf,
     totalConversations,
@@ -29825,8 +29826,17 @@ function emptyConversationReportCycleAuthority(): ConversationReportCycleAuthori
   return { automationProven: false, automationProfiles: new Set(), humanUserIds: new Set(), assignmentCount: 0, transferCount: 0, operationalChoice: null };
 }
 
-function hasVisualFlowAuthority(authorities: Map<string, ConversationReportCycleAuthority>) {
-  return Array.from(authorities.values()).some((authority) => authority.automationProfiles.has("VISUAL_FLOW"));
+function classifyInitialChoiceApplicability(authorities: Map<string, ConversationReportCycleAuthority>) {
+  let visual = false;
+  let ai = false;
+  for (const authority of authorities.values()) {
+    visual ||= authority.automationProfiles.has("VISUAL_FLOW");
+    ai ||= authority.automationProfiles.has("AI_ORCHESTRATOR");
+  }
+  if (visual && ai) return "mixed" as const;
+  if (visual) return "visual_flow" as const;
+  if (ai) return "ai_only" as const;
+  return "historical_authority_unavailable" as const;
 }
 
 function initialChoiceEvidenceForAuthority(authority: ConversationReportCycleAuthority | undefined) {
