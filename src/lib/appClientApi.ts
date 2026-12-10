@@ -720,85 +720,6 @@ export type AppCampaignAudienceSplitPlan = {
   sourceDescription: string;
 };
 
-export type AppMetaCostPreview = {
-  source: "campaign" | "manual_campaign_send" | "inbox_template" | "canned_reply" | "inbox_text" | "unknown";
-  messageKind: "template" | "canned_reply" | "free_text" | "unknown";
-  metaCategory: "service" | "utility" | "marketing" | "authentication" | "unknown";
-  country: "BR" | "unknown";
-  recipientCount: number;
-  eligibleCount: number;
-  blockedCount: number;
-  unitCostUsd: number | null;
-  estimatedCostUsd: number | null;
-  estimatedBillable: boolean | "unknown";
-  unknownCostCount: number;
-  billingRule: string;
-  rateCardVersion: string;
-  windowOpenAtSend: boolean | "unknown";
-  policyMode: "alert_only" | "block_at_limit" | null;
-  monthlyLimitUsd: number | null;
-  currentMonthUsageUsd: number | null;
-  projectedMonthUsageUsd: number | null;
-  usagePercentAfterSend: number | null;
-  warningLevel: "none" | "info" | "warning" | "danger";
-  notes: string[];
-};
-
-export type AppMetaUsageReportBucket = {
-  deliveredBillableCount: number;
-  deliveredEstimatedCostUsd: number;
-  billableUnknownCostCount: number;
-  sentPendingCount: number;
-  failedCount: number;
-  nonBillableCount: number;
-  totalOutboundWithUsage: number;
-};
-
-export type AppMetaUsageMonthlyReport = {
-  ok: true;
-  reportType: "meta_usage_monthly";
-  tenantKey: string | null;
-  tenantName: string | null;
-  month: string;
-  generatedAt: string;
-  currency: "USD";
-  rateCardVersion: string;
-  isEstimate: true;
-  disclaimer: string;
-  summary: {
-    totalOutboundWithUsage: number;
-    deliveredBillableCount: number;
-    deliveredEstimatedCostUsd: number;
-    billableUnknownCostCount: number;
-    sentPendingCount: number;
-    failedCount: number;
-    nonBillableCount: number;
-    unknownCategoryCount: number;
-    currentPolicyMode: "alert_only" | "block_at_limit";
-    policyEnabled: boolean;
-    monthlyLimitUsd: number | null;
-    monthlyMessageLimit: number | null;
-    usagePercentUsd: number | null;
-    usagePercentMessages: number | null;
-    thresholdReached: number | null;
-    limitExceeded: boolean;
-  };
-  byCategory: Record<string, AppMetaUsageReportBucket>;
-  bySource: Record<string, AppMetaUsageReportBucket>;
-  byStatus: Record<string, AppMetaUsageReportBucket>;
-  policy: {
-    enabled: boolean;
-    mode: "alert_only" | "block_at_limit";
-    monthlyLimitUsd: number | null;
-    monthlyMessageLimit: number | null;
-    alertThresholds: number[];
-    includeEstimatedSent: boolean;
-    includeDeliveredOnly: boolean;
-    source: "db" | "default";
-  };
-  notes: string[];
-};
-
 export type AppReceptiveSessionMonthlyReport = {
   ok: true;
   reportType: "receptive_sessions_monthly";
@@ -806,9 +727,6 @@ export type AppReceptiveSessionMonthlyReport = {
   tenantName: string | null;
   month: string;
   generatedAt: string;
-  currency: string | null;
-  unitPrice: number | null;
-  total: number | null;
   contractualAuthority: AppContractualMeasurementAuthority;
   summary: {
     sessionCount: number;
@@ -834,8 +752,6 @@ export type AppActiveMessageBillingReport = {
   from: string;
   to: string;
   generatedAt: string;
-  unitPrice: string | null;
-  currency: string;
   contractualAuthority: AppContractualMeasurementAuthority;
   summary: {
     campaigns: number;
@@ -848,7 +764,6 @@ export type AppActiveMessageBillingReport = {
     blocked: number;
     optOut: number;
     billableDelivered: number;
-    total: string | null;
   };
   rows: Array<{
     campaignName: string;
@@ -864,16 +779,19 @@ export type AppActiveMessageBillingReport = {
     blocked: number;
     optOut: number;
     billableDelivered: number;
-    unitPrice: string | null;
-    total: string | null;
   }>;
   notes: string[];
 };
 
 export type AppContractualMeasurementAuthority = {
-  quantityEvidence: "technical_ledger";
-  contractualEquivalence: "not_proven";
-  priceAuthority: "not_configured";
+  quantityEvidence: "technical_ledger" | "contractual_read_model";
+  contractualEquivalence: "not_proven" | "proven" | "insufficient";
+  competenceState?: "open" | "snapshot" | "closed";
+  availability?: "available" | "not_proven" | "evidence_insufficient";
+  detailAvailability?: "available" | "historical_detail_unavailable";
+  snapshotSha256?: string;
+  sessionRule?: "historical_fixed_anchor" | "rolling_24h";
+  receptionTimestamp?: "inbound_message_created_at";
 };
 
 export type AppSessionAuditStatus = "OPEN" | "CLOSED" | "EXPIRED";
@@ -5060,48 +4978,6 @@ export async function fetchAppCampaignAudiencePreview(
   }
   const suffix = params.toString() ? `?${params.toString()}` : "";
   return requestAppJson(session, `/app/campaigns/audience-preview${suffix}`);
-}
-
-export async function fetchAppMetaUsagePreview(
-  session: AppSession,
-  payload: {
-    source: "campaign" | "manual_campaign_send" | "inbox_template" | "canned_reply" | "inbox_text";
-    messageKind: "template" | "canned_reply" | "free_text";
-    templateId?: string | null;
-    templateCategory?: string | null;
-    recipientCount?: number | null;
-    eligibleCount?: number | null;
-    blockedCount?: number | null;
-    windowOpenAtSend?: boolean | "unknown" | null;
-    country?: "BR" | "unknown" | null;
-  }
-): Promise<{ ok: true; preview: AppMetaCostPreview }> {
-  return requestAppJson(session, "/app/usage/meta/preview", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export async function fetchAppMetaUsageMonthlyReport(
-  session: AppSession,
-  month?: string | null
-): Promise<AppMetaUsageMonthlyReport> {
-  const params = new URLSearchParams();
-  if (month?.trim()) params.set("month", month.trim());
-  const suffix = params.toString() ? `?${params.toString()}` : "";
-  return requestAppJson(session, `/app/usage/meta/report${suffix}`);
-}
-
-export async function downloadAppMetaUsageMonthlyReportCsv(
-  session: AppSession,
-  month?: string | null
-) {
-  const params = new URLSearchParams();
-  if (month?.trim()) params.set("month", month.trim());
-  const suffix = params.toString() ? `?${params.toString()}` : "";
-  return requestAppBlob(session, `/app/usage/meta/report.csv${suffix}`, {
-    timeoutMs: 20000,
-  });
 }
 
 export async function fetchAppReceptiveSessionMonthlyReport(

@@ -2,11 +2,21 @@
 
 ## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
 
-**`PRIORIDADE FUNCIONAL 1 / RELEASE 9B1B DEPLOYED 3/3 /
-REPORTING_ACCEPTANCE_PARTIAL / ADMINISTRATIVE_RETENTION_CLOSED /
-SAVECOUNT 1 / MARKER DEPLOYED / LOCK ABSENT / REFINAMENTO PENDENTE`.**
+**`PRIORIDADE FUNCIONAL 1 / PRODUÇÃO D3C32FE1 3/3 PRESERVADA /
+AUTORIDADE CONTRATUAL R1 IMPLEMENTADA LOCALMENTE / REVIEW PENDING /
+NOT DEPLOYED`.**
 
-O PR #483 foi integrado no target
+Estado vigente em 10/12/2026: a simplificação CSV/PDF e os relatórios incrementais
+foram implantados e homologados; não permanecem como refinamento pendente. A
+frente ativa é a autoridade contratual única CRA-PR. A candidata local preserva
+setembro=15 e outubro=208 sob fechamentos autenticados e preços da competência,
+aplica rolling 24h desde novembro, inclui inbound genuíno `management_only`, usa
+`InboundMessage.createdAt`, a primeira entrega/leitura imutável e equivalência
+fail-closed, e separa projeção quantitativa tenant-safe da memória financeira
+interna RE7. Golden novembro: 221/256; revisão independente, integração,
+implantação e aceite contratual continuam pendentes e distintos.
+
+Fotografia histórica: o PR #483 foi integrado no target
 `9b1b0fa757015d81b88f1ae6ef2917cd79d6be66`, tree
 `91023b3c447b9a6c684abd2b559317973f52391a`, e a release integral 9B1B está
 ativa 3/3. A 95FD permanece retorno imediato protegido e sua closure histórica
@@ -18,11 +28,11 @@ marker autenticado, lock ausente e retirement zero-action. O journal produtivo
 histórico conserva literalmente `DEPLOYED_RETENTION_INCOMPLETE`, enquanto a
 closure administrativa posterior encerrou builder e control plane sem reescrevê-lo.
 
-O próximo refinamento funcional é simplificar cada aba ativa para exatamente uma
+O refinamento funcional então proposto foi concluído: cada aba ativa possui exatamente uma
 ação **Exportar CSV** e uma **Imprimir / Salvar PDF**, ambas integrais sobre o
 recorte filtrado e independentes da paginação, preservando a saída consolidada.
-Devem ser removidos controles redundantes por tabela, card, distribuição, detalhe
-ou seção. Esse delta ainda não está implementado.
+Os controles redundantes por tabela, card, distribuição, detalhe ou seção foram
+removidos e o delta foi implantado/homologado na linhagem 71432FDD/D3C32FE1.
 
 ### Precedente 95FD encerrado
 

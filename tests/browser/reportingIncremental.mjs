@@ -81,8 +81,10 @@ const satisfactionReport = {
 };
 const sessionItems = Array.from({ length: 137 }, (_, index) => ({ id: `session-${index + 1}`, userId: user.id, userName: user.name, role: 'ADMIN', loginAt: generatedAt, endedAt: null, endReason: null, endReasonLabel: 'Em aberto', status: 'OPEN', statusLabel: 'Aberta', durationObservedSec: 60 + index, lastSeenAt: generatedAt }));
 const sessionReport = { ok: true, periodFrom: conversationReport.periodFrom, periodTo: conversationReport.periodTo, userId: null, role: null, status: null, page: 1, limit: 25, total: 137, totalPages: 6, items: sessionItems.slice(0, 25), notes: [] };
-const receptiveReport = { ok: true, reportType: 'receptive_sessions_monthly', tenantKey: user.clientId, tenantName: 'Tenant Fixture', month: '2026-12', generatedAt, currency: 'BRL', unitPrice: 456.785, total: 913.57, contractualAuthority: { quantityEvidence: 'technical_ledger', contractualEquivalence: 'not_proven', priceAuthority: 'not_configured' }, summary: { sessionCount: 2, evidenceCount: 2, channel: 'whatsapp', channelName: 'WhatsApp', windowHours: 24 }, rows: [{ sessionStartedAt: '2026-12-01T10:00:00.000Z', sessionEndsAt: '2026-12-02T10:00:00.000Z', channel: 'whatsapp', channelName: 'WhatsApp', maskedContact: '***0101' }, { sessionStartedAt: '2026-12-03T10:00:00.000Z', sessionEndsAt: '2026-12-04T10:00:00.000Z', channel: 'whatsapp', channelName: 'WhatsApp', maskedContact: '***0202' }], notes: [] };
-const activeReport = { ok: true, reportType: 'active_message_billing', month: '2026-12', from: '2026-12-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z', generatedAt, unitPrice: null, currency: 'BRL', contractualAuthority: { quantityEvidence: 'technical_ledger', contractualEquivalence: 'not_proven', priceAuthority: 'not_configured' }, summary: { campaigns: 1, processed: 10, sent: 9, delivered: 7, read: 1, failed: 1, rejected: 0, blocked: 0, optOut: 0, billableDelivered: 8, total: null }, rows: [{ campaignName: 'Campanha Fixture', template: 'utility_fixture', category: 'UTILITY', firstActivityAt: generatedAt, processed: 10, sent: 9, delivered: 7, read: 1, failed: 1, rejected: 0, blocked: 0, optOut: 0, billableDelivered: 8, unitPrice: null, total: null }], notes: [] };
+const contractualSnapshot = 'a'.repeat(64);
+const contractualAuthority = { quantityEvidence: 'contractual_read_model', contractualEquivalence: 'proven', competenceState: 'closed', availability: 'available', detailAvailability: 'available', snapshotSha256: contractualSnapshot, sessionRule: 'historical_fixed_anchor', receptionTimestamp: 'inbound_message_created_at' };
+const receptiveReport = { ok: true, reportType: 'receptive_sessions_monthly', tenantKey: user.clientId, tenantName: 'Tenant Fixture', month: '2026-12', generatedAt, contractualAuthority, summary: { sessionCount: 2, evidenceCount: 2, channel: 'whatsapp', channelName: 'WhatsApp', windowHours: 24 }, rows: [{ sessionStartedAt: '2026-12-01T10:00:00.000Z', sessionEndsAt: '2026-12-02T10:00:00.000Z', channel: 'whatsapp', channelName: 'WhatsApp', maskedContact: '***0101' }, { sessionStartedAt: '2026-12-03T10:00:00.000Z', sessionEndsAt: '2026-12-04T10:00:00.000Z', channel: 'whatsapp', channelName: 'WhatsApp', maskedContact: '***0202' }], notes: [] };
+const activeReport = { ok: true, reportType: 'active_message_billing', month: '2026-12', from: '2026-12-01T00:00:00.000Z', to: '2027-01-01T00:00:00.000Z', generatedAt, contractualAuthority, summary: { campaigns: 1, processed: 10, sent: 9, delivered: 7, read: 1, failed: 1, rejected: 0, blocked: 0, optOut: 0, billableDelivered: 8 }, rows: [{ campaignName: 'Campanha Fixture', template: 'utility_fixture', category: 'UTILITY', firstActivityAt: generatedAt, processed: 10, sent: 9, delivered: 7, read: 1, failed: 1, rejected: 0, blocked: 0, optOut: 0, billableDelivered: 8 }], notes: [] };
 let mutateSessionReadback = false;
 let sessionReadCount = 0;
 let oversizedOutput = false;
@@ -97,6 +99,7 @@ let conversationExactReadCount = 0;
 let evolvedConversationSnapshot = false;
 let evolvedSatisfactionSnapshot = false;
 let visualAuthorityAvailable = true;
+let measurementEquivalence = 'proven';
 let syntheticRelativeNowMs = Date.parse('2026-12-05T11:00:00.000Z');
 const resolveSyntheticConversationPeriod = searchParams => {
   const from = searchParams.get('from');
@@ -227,8 +230,8 @@ try {
         const changed = mutateSessionReadback && sessionReadCount >= 2;
         return await fulfill(requestId, { ...sessionReport, page, limit, totalPages: Math.max(1, Math.ceil(sessionItems.length / limit)), items: changed && page === 1 ? items.map((item, index) => index === 0 ? { ...item, status: 'CLOSED', statusLabel: 'Encerrada' } : item) : items });
       }
-      if (route === '/app/usage/receptive-sessions/report') { if (slowMeasurementRead) await sleep(500); return await fulfill(requestId, receptiveReport); }
-      if (route === '/app/usage/active-messages/report') { if (slowMeasurementRead) await sleep(500); return await fulfill(requestId, activeReport); }
+      if (route === '/app/usage/receptive-sessions/report') { if (slowMeasurementRead) await sleep(500); return await fulfill(requestId, { ...receptiveReport, contractualAuthority: { ...contractualAuthority, contractualEquivalence: measurementEquivalence, availability: measurementEquivalence === 'proven' ? 'available' : measurementEquivalence === 'insufficient' ? 'evidence_insufficient' : 'not_proven' } }); }
+      if (route === '/app/usage/active-messages/report') { if (slowMeasurementRead) await sleep(500); return await fulfill(requestId, { ...activeReport, contractualAuthority: { ...contractualAuthority, contractualEquivalence: measurementEquivalence, availability: measurementEquivalence === 'proven' ? 'available' : measurementEquivalence === 'insufficient' ? 'evidence_insufficient' : 'not_proven' } }); }
       if (route === '/app/usage/receptive-sessions/report.csv') return await fulfill(requestId, 'inicio,fim,canal,contato\n2026-12-01,2026-12-02,WhatsApp,***0101\n2026-12-03,2026-12-04,WhatsApp,***0202', 'text/csv');
       if (route === '/app/usage/active-messages/report.csv') return await fulfill(requestId, 'campanha,template,processadas,entregues,valor\nCampanha Fixture,utility_fixture,10,8,Nao configurado', 'text/csv');
       if (route === '/app/reports/conversations/export') return await fulfill(requestId, [
@@ -394,16 +397,16 @@ try {
 
   await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Medição')).click();return true})()`);
   await until(() => evaluate(`document.body?.innerText.includes('Campanha Fixture')`), 'measurement tab');
+  assert.equal(await evaluate(`document.body.innerText.includes('Sessões receptivas faturáveis') && document.body.innerText.includes('Mensagens Utility faturáveis')`), true);
   await assertSingleActiveOutputPair('measurement exposes one CSV/print pair');
   await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
   await until(() => fs.existsSync(path.join(downloadDir, 'medicao-completa.csv')), 'measurement complete csv');
   const measurementCsv = fs.readFileSync(path.join(downloadDir, 'medicao-completa.csv'), 'utf8');
-  assert.match(measurementCsv, /Indicador consolidado/); assert.match(measurementCsv, /not_proven/); assert.match(measurementCsv, /not_configured/); assert.match(measurementCsv, /Campanha Fixture/); assert.match(measurementCsv, /Subtotal — sessões receptivas/);
-  assert.equal(measurementCsv.match(/913\.57/g)?.length, 1, 'aggregate receptive total must appear only in the consolidated indicator');
-  assert.equal(measurementCsv.match(/Indisponível por sessão/g)?.length, 2, 'each receptive row must reject an unsupported individual value');
+  assert.match(measurementCsv, /Indicador consolidado/); assert.match(measurementCsv, /Autoridade contratual comprovada/); assert.match(measurementCsv, /Campanha Fixture/); assert.match(measurementCsv, /Subtotal — sessões receptivas/);
+  assert.doesNotMatch(measurementCsv, /not_configured|913\.57|456\.785|Indisponível por sessão|unitPrice|currency|priceAuthority/);
   assert.match(measurementCsv, /\*\*\*0101/);
   const measurementPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'measurement print');
-  assert.match(measurementPrint.text, /Sessões receptivas/i); assert.match(measurementPrint.text, /\*\*\*0101/); assert.match(measurementPrint.text, /Campanha Fixture/);
+  assert.match(measurementPrint.text, /Sessões receptivas/i); assert.match(measurementPrint.text, /\*\*\*0101/); assert.match(measurementPrint.text, /Campanha Fixture/); assert.doesNotMatch(measurementPrint.text, /913\.57|456\.785|not_configured/);
   slowMeasurementRead = true;
   await evaluate(`(()=>{const input=document.querySelector('input[type="month"]');const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(input,'2026-11');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
   await sleep(120);
@@ -411,6 +414,13 @@ try {
   assert.equal(measurementGuardState.internal, 0); assert.equal(measurementGuardState.buttons.length, 2); assert(measurementGuardState.buttons.every(button => button.disabled), JSON.stringify(measurementGuardState));
   slowMeasurementRead = false;
   await until(() => evaluate(`!document.body.innerText.includes('Carregando autoridades de medição')`), 'measurement reload complete');
+  measurementEquivalence = 'insufficient';
+  await evaluate(`(()=>{const input=document.querySelector('input[type="month"]');const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(input,'2026-10');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => evaluate(`document.body.innerText.includes('Evidência insuficiente') && document.body.innerText.includes('Indisponível')`), 'measurement insufficient');
+  assert.equal(await evaluate(`document.body.innerText.includes('Sessões receptivas faturáveis') || document.body.innerText.includes('Mensagens Utility faturáveis')`), false);
+  measurementEquivalence = 'not_proven';
+  await evaluate(`(()=>{const input=document.querySelector('input[type="month"]');const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(input,'2026-09');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => evaluate(`document.body.innerText.includes('Equivalência contratual não comprovada') && document.body.innerText.includes('Indisponível')`), 'measurement not proven');
   pass('measurement single complete output preserves both authorities and stays disabled during reload');
 
   await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Satisfação')).click();return true})()`);

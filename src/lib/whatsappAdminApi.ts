@@ -490,6 +490,40 @@ export type ConversationReportResponse = {
   notes?: string[];
 };
 
+export type AdminContractualMeasurementReport = {
+  ok: true;
+  reportType: "contractual_measurement";
+  clientId: string;
+  tenantKey: string;
+  month: string;
+  from: string;
+  to: string;
+  generatedAt: string;
+  authority: {
+    timezone: string;
+    receptionTimestamp: "inbound_message_created_at";
+    sessionRule: "historical_fixed_anchor" | "rolling_24h";
+    rollingEffectiveMonth: string;
+    evidenceCompleteFrom: string;
+    channel: "whatsapp";
+    competenceState: "open" | "snapshot" | "closed";
+    contractualEquivalence: "proven" | "insufficient";
+    evidenceIssues: string[];
+  };
+  receptiveSessions: { quantity: number; insufficientIdentityEvidence: number; rows: unknown[] };
+  utilityMessages: { quantity: number; insufficientEvidence: number; duplicateEvidence: number; rows: unknown[] };
+  financial: {
+    currency: string;
+    monthlyLicense: string;
+    receptiveSessionUnitPrice: string;
+    receptiveSessionSubtotal: string;
+    utilityMessageUnitPrice: string;
+    utilityMessageSubtotal: string;
+    exactTotal: string;
+    roundedTotal: string;
+  } | null;
+};
+
 export type OpsMetricLabels = Record<string, string>;
 
 export type OpsCounterMetric = {
@@ -1723,6 +1757,14 @@ export async function fetchConversationReport(
     query.set("departmentId", params.departmentId);
   }
   return requestJson(connection, `/admin/reports/conversations?${query.toString()}`);
+}
+
+export async function fetchAdminContractualMeasurement(
+  connection: AdminConnection,
+  params: { clientKey: string; month: string }
+): Promise<AdminContractualMeasurementReport> {
+  const query = new URLSearchParams({ clientKey: params.clientKey, month: params.month });
+  return requestJson(connection, `/admin/reports/contractual-measurement?${query.toString()}`);
 }
 
 export async function fetchOpsMetrics(

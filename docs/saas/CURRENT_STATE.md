@@ -1,5 +1,78 @@
 # Estado canônico do Converta
 
+## CRA-PR — autoridade contratual de medição candidata — 10/12/2026
+
+**`CONTRACTUAL_DECISIONS_APPROVED / R4_IMPLEMENTED_LOCALLY / REVIEW_PENDING /
+NOT_DEPLOYED / PRODUCTION_D3C32FE1_PRESERVED`.** A candidata na frente exclusiva
+`feat/cra-pr-contractual-metering-20261210` estabelece um único read model
+tenant-scoped para quantidades contratuais e duas projeções: a gerencial entrega
+somente canal lógico WhatsApp, sessões receptivas e mensagens Utility; a interna
+RE7, protegida por superadmin, acrescenta preços, licença, subtotais, total exato,
+arredondamento e evidência técnica. Valores financeiros, provider, transport e
+identificadores internos não são serializados para API, CSV, impressão/PDF ou
+navegador do tenant, inclusive administradores do tenant.
+
+A autoridade receptiva usa `InboundMessage.createdAt`, identidade canônica e
+deduplicação somente por identidade lógica persistida pelos produtores; conflito,
+anonimização ou identidade não comprovada interrompem a equivalência, sem heurística
+por telefone. A janela rolling de 24 horas vale a partir de novembro/2026. Inbound genuíno do usuário
+continua elegível mesmo quando `management_only`; somente evidência sintética,
+interna ou callback técnico é excluída por essa classificação. Setembro/2026 e
+outubro/2026 permanecem fechados sob a autoridade histórica fixed-anchor em 15 e
+208 sessões por autoridades de fechamento SHA-bound e preços da própria competência;
+aplicar rolling retrospectivamente a setembro produz 13 e não reescreve o
+fechamento. A mensagem Utility exige campanha real, template e categoria históricos,
+aceite do provider como instante efetivo de envio, primeiro evento imutável
+delivery/read, último inbound
+canônico estritamente anterior e janela maior ou igual a 24 horas, com negativas
+para test-send direto ou aninhado, Marketing, duplicidade, opt-out anterior e
+evidência insuficiente. Leitura posterior não desloca a competência da primeira
+entrega reconhecida; `OutboundMessage.createdAt` e status final mutável não são
+substitutos de evidência de entrega.
+
+A reconciliação somente leitura preservada autenticou novembro em 221 sessões e
+256 mensagens Utility. A fixture sanitizada reproduz os mesmos quantitativos e a
+memória interna `150 + 221 × 0.0050 + 256 × 0.0444167 = 162.4756752`, com total
+monetário 162.48; fixture não é homologação produtiva. Não há migration nem
+backfill: o read model usa evidência persistida existente e consultas temporalmente
+limitadas pelas autoridades de cobertura. A equivalência pode ser `insufficient`;
+nesse estado nenhuma memória financeira definitiva é publicada. O produtor interno
+da configuração schema 2 preserva propriedades preexistentes, autentica tenant,
+JSON anterior, vigências, coberturas, preços e fechamentos, mas nenhum request foi
+materializado em produção. A ativação futura exige autorização produtiva própria.
+Na R2, sessões e Item 4 passaram a consumir o mesmo universo normalizado de
+inbounds; entregas conhecidas sem instante imutável e eventos contraditórios
+degradam a equivalência, e retries lógicos não mudam de competência. Os indicadores
+operacionais de campanha continuam derivados do agregador já homologado, enriquecidos
+somente pela unidade contratual. A projeção tenant-facing trata explicitamente
+`proven`, `not_proven` e `insufficient`; competências fechadas exportam a quantidade
+consolidada mesmo sem fabricar linhas históricas. A futura configuração exige
+request, autorização externa `AUTHORIZE_ONCE`, CAS, lock, readback e receipt durável;
+update ordinário não pode retirar fechamentos, enquanto retificação usa ação e
+autoridade de supersessão próprias. Nenhum documento foi materializado em produção.
+Na R3, o agregador operacional reutilizado recebe os limites da competência em
+`America/Fortaleza` e observa callbacks pelo instante imutável de delivery, sem
+alterar seus consumidores UTC legados. Inconsistências anteriores só bloqueiam a
+competência quando podem influenciar sua borda de 24 horas; entrega conhecida sem
+instante bloqueia apenas o intervalo demonstrável entre aceite e observação. A ação
+`CLOSE_COMPETENCE` acrescenta exatamente um fechamento ligado à fotografia canônica,
+preserva byte semanticamente os anteriores e mantém retificação separada. A sequência
+initialize → apuração → autorização → fechamento → readback → reapuração foi provada
+em ambiente isolado. Na R4, a fotografia de fechamento passou a vincular também o
+tenant, a autoridade financeira completa, a vigência e o SHA dos preços, moeda,
+licença, preços unitários, subtotais e total; quantidades iguais com preços distintos,
+tenant distinto, competência aberta e fotografia filtrada por campanha são negativas.
+O escopo `monthly_unfiltered` integra request e validação do consumidor; relatórios
+filtrados permanecem consultáveis, mas não fecham a competência. Evidências descartadas são
+consideradas enquanto puderem alcançar a competência por renovações rolling sucessivas
+ou influenciar Utility aceita antes e entregue dentro dela, sem bloquear inconsistência
+histórica irrelevante. A cadeia física INITIALIZE → apuração → autorização →
+CLOSE_COMPETENCE → persistência/readback → reapuração, replay negado e substituição
+ordinária de fechamento negada foi exercitada no PostgreSQL local isolado. Retificação
+excepcional conserva no receipt o conteúdo integral da autoridade substituída, não
+somente seu hash. Próxima ação: revisão arquitetural independente da R4 no mesmo
+PR; nenhum deploy foi iniciado.
+
 ## D3C32FE1 — produção integral 3/3 e retenção administrativa encerradas — 10/12/2026
 
 **`DEPLOYED_3_OF_3 / HUMAN_ACCEPTANCE_7_OF_7 / PERMANENT_ACCEPTANCE_14_OF_14 /

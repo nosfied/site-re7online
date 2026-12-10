@@ -1689,3 +1689,112 @@ continuam pendentes. Restart com guarda aberta não ensaiado, incertezas antigas
 não encerradas. Próxima validação owner exige audiência/destinatários controlados
 e revisão de template/variáveis antes de qualquer envio. 6683 CLOSED, Telegram e
 DELIVERED/READ separados; histórico owner PASS preservado.
+## Autoridade contratual de medição e runbook mensal — 10/12/2026
+
+Estado: `IMPLEMENTED_LOCALLY / INDEPENDENT_REVIEW_PENDING / NOT_DEPLOYED`.
+
+### Autoridades
+
+- Canal contratual: WhatsApp, sem distinção financeira por transporte.
+- Recepção: primeira persistência legítima em `InboundMessage.createdAt`; o
+  timestamp do provider é evidência complementar e não substitui valor ausente.
+- Identidade: canônica tenant-scoped. A unicidade `(clientId,messageId)` impede
+  retry da mesma chave; espelhamento cross-provider só é colapsado por identidade
+  lógica persistida pelo produtor. Conflito, anonimização ou equivalência não
+  comprovada interrompem o fechamento; não se deduz duplicidade por telefone,
+  conteúdo ou proximidade temporal.
+- Os produtores atuais não publicam `logicalMessageId`, `canonicalMessageId` ou
+  `mirrorOfMessageId` como contrato geral. Quando uma dessas autoridades explícitas
+  existir, os dois consumidores usam a mesma normalização e negam seu vínculo a
+  contatos distintos; sem ela, não se inventa equivalência cross-provider. O
+  shadow write multicanal enriquece a mesma linha persistida e não cria outro inbound.
+- Item 3: fixed-anchor somente para competências fechadas antes de 2026-11;
+  rolling 24h desde novembro. Intervalo `<24h` renova, `>=24h` abre sessão; a
+  competência é a do início em `America/Fortaleza` e a troca de transporte não
+  abre unidade.
+- `management_only` não é exclusão financeira. Consentimento genuíno do usuário
+  pode iniciar/renovar; sintético, interno e callback técnico não podem.
+- Item 4: campanha real, TEMPLATE Utility histórico, não test-send direto ou
+  aninhado, aceite persistido como `sentAt`, primeiro delivery/read imutável e
+  janela histórica fora de 24h. O último inbound deve
+  ser estritamente anterior ao envio. Ausência comprovada é outside; identidade,
+  instante ou cobertura insuficientes são `insufficientEvidence`.
+- Na fotografia por campanha, `sent`, `delivered` e `read` são estados finais
+  mutuamente exclusivos por outbound; `read` não é somado novamente a
+  `delivered`. `rejected` é subconjunto diagnóstico de `failed`. `blocked` e
+  `optOut` são contadores cumulativos da campanha e não devem ser interpretados
+  como partição aritmética dos outbounds processados.
+- O universo de campanhas e seus estados vêm do agregador operacional existente:
+  campanha antiga sem atividade fica fora, atividade na competência a inclui e
+  campanha criada/cancelada na competência permanece visível mesmo sem outbound.
+  O medidor contratual substitui somente `billableDelivered` e nunca os demais
+  indicadores operacionais.
+- Preços, vigências, coberturas e fechamentos autenticados ficam em
+  `TenantOperationalConfig.config.contractualMeasurement` schema 2. Setembro=15 e
+  outubro=208 são lidos da autoridade durável com preço da competência, não
+  recalculados nem codificados no algoritmo. Ausência preserva o relatório legado
+  sanitizado; autoridade presente inválida nega sem fallback silencioso.
+
+### Confidencialidade e RBAC
+
+O endpoint tenant-facing recebe somente quantidades, contato mascarado, campanha,
+template, categoria e autoridade gerencial. Preço unitário, licença, subtotais,
+total, custo Meta, provider, transport e IDs internos são removidos antes da
+serialização e também dos CSVs e HTML de impressão. Administrador do tenant não
+possui acesso financeiro. A rota interna
+`GET /admin/reports/contractual-measurement` exige superadmin e é a única projeção
+que acrescenta memória financeira e distinção técnica; ambas as projeções derivam
+do mesmo resultado canônico.
+
+### Runbook mensal
+
+1. Autenticar tenant, competência, timezone, vigência e configuração contratual;
+   parar diante de configuração ausente, contraditória ou sem autoridade.
+2. Congelar `from/to` da competência e gerar uma única fotografia canônica.
+3. Conferir primeira entrega persistida, evidência insuficiente, duplicidade,
+   identidade e cobertura completa da janela anterior; não faturar `unknown` nem
+   apresentar memória financeira quando a equivalência for insuficiente.
+4. Comparar quantidades da projeção tenant e interna; qualquer divergência é
+   negativa, não ajuste manual.
+5. Gerar CSV/HTML tenant-safe e memória financeira interna a partir da mesma
+   fotografia. CSV e impressão distinguem total consolidado de detalhe disponível;
+   competências fechadas sem linhas continuam exibindo o total autenticado.
+   Arredondar somente o total monetário final.
+6. Preservar relatório, filtros, competência, data da fotografia e evidência de
+   revisão. Solicitar aceite contratual CRA-PR separado do aceite funcional.
+7. Emitir NF ou executar reconciliação/backfill somente sob autorização própria.
+   Eventos tardios ou competência já fechada exigem resolução administrativa,
+   nunca reescrita silenciosa.
+
+Goldens sanitizados: setembro 15/0 e outubro 208/0 são fechamentos históricos;
+rolling retrospectivo de setembro seria 13 e não os substitui. Novembro vigente
+é 221/256. Memória interna esperada: `150 + 1.1050 + 11.3706752 =
+162.4756752`, monetário `162.48`. A reconciliação read-only produtiva existente
+autenticou 221/256; os testes sintéticos comprovam regras, não aceite produtivo.
+
+Não há schema/migration nem backfill necessário: a classificação é read-only
+sobre evidência persistida. O produtor/consumer interno de configuração foi
+preparado com intent e autorização externa distintos, `AUTHORIZE_ONCE`, CAS sobre
+o JSON tenant-scoped, lock, readback, receipt durável e preservação das demais
+propriedades. `UPDATE_OPEN` não pode mudar fechamentos ou o timezone que os
+interpreta; `RECTIFY_CLOSED` exige autoridade específica de supersessão e conserva
+a cronologia e o conteúdo integral da autoridade substituída no receipt.
+`CLOSE_COMPETENCE` acrescenta uma única competência somente a partir de fotografia
+canônica `snapshot/proven`, preserva integralmente os fechamentos anteriores e
+vincula tenant, competência, autoridade financeira, vigência e SHA dos preços,
+moeda, licença, preços unitários, subtotais, total e SHA da fotografia ao request,
+autorização externa, CAS, lock, receipt e readback. Fotografia de outro tenant,
+competência aberta, preços divergentes com os mesmos quantitativos ou fotografia
+filtrada por campanha são negativas. O escopo `monthly_unfiltered` é selado no
+request e revalidado pelo consumidor; consultas filtradas continuam legítimas,
+mas não constituem autoridade para fechamento mensal.
+Evidência descartada permanece relevante quando uma cadeia rolling sucessiva alcançar
+a competência ou quando anteceder em menos de 24h uma Utility aceita antes e entregue
+dentro dela; inconsistência histórica sem influência financeira não bloqueia
+indefinidamente. O agregador operacional recebe os limites contratuais explícitos e
+usa `deliveredAt` imutável nessa composição; consumidores legados mantêm o recorte
+UTC anterior. A composição do consumer foi exercitada fisicamente em PostgreSQL
+isolado: initialize, apuração, autorização, fechamento, persistência, readback,
+reapuração, replay negado e substituição ordinária de fechamento negada. Nenhuma
+configuração foi materializada em produção. Configuração e implantação futuras são
+mutações separadas e continuam não autorizadas nesta candidata.

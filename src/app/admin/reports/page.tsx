@@ -8,12 +8,14 @@ import { FeedbackToast, usePausableFeedbackAutoDismiss } from "@/components/ui/F
 import { isSelectableDepartment } from "@/lib/departments";
 import {
   AdminClientItem,
+  AdminContractualMeasurementReport,
   AdminDepartmentItem,
   AdminUserItem,
   ConversationReportRange,
   ConversationReportResponse,
   exportConversationReportCsv,
   fetchAdminClients,
+  fetchAdminContractualMeasurement,
   fetchConversationReport,
   fetchDepartments,
   fetchUsers,
@@ -57,6 +59,9 @@ export default function AdminReportsPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [report, setReport] = useState<ConversationReportResponse | null>(null);
+  const [billingMonth, setBillingMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [contractualReport, setContractualReport] = useState<AdminContractualMeasurementReport | null>(null);
+  const [contractualStatus, setContractualStatus] = useState<"idle" | "loading" | "missing" | "invalid" | "insufficient" | "ready" | "error">("idle");
   const selectableDepartments = useMemo(
     () => departments.filter(isSelectableDepartment),
     [departments]
@@ -142,6 +147,20 @@ export default function AdminReportsPage() {
     };
   }, [clientKey, connection, range, userId, departmentId]);
 
+  useEffect(() => {
+    setContractualReport(null);
+    if (!connection.baseUrl || !connection.adminToken || !clientKey) { setContractualStatus("idle"); return; }
+    let cancelled = false;
+    setContractualStatus("loading");
+    fetchAdminContractualMeasurement(connection, { clientKey, month: billingMonth })
+      .then((response) => { if (!cancelled) { setContractualReport(response);
+        setContractualStatus(response.authority.contractualEquivalence === "proven" ? "ready" : "insufficient"); } })
+      .catch((err: { message?: string }) => { if (!cancelled) { const message = err.message ?? "";
+        setContractualStatus(message.includes("not_configured") ? "missing"
+          : message.includes("config_invalid") ? "invalid" : "error"); } });
+    return () => { cancelled = true; };
+  }, [billingMonth, clientKey, connection]);
+
   const userNameById = useMemo(
     () => new Map(users.map((item) => [item.id, item.name])),
     [users]
@@ -217,7 +236,8 @@ export default function AdminReportsPage() {
               <select
                 className="rounded-md border border-white/20 bg-re7-navy/80 px-3 py-2 text-white outline-none focus:border-re7-sky"
                 value={clientKey}
-                onChange={(event) => setClientKey(event.target.value)}
+                onChange={(event) => { setContractualReport(null);
+                  setContractualStatus(event.target.value ? "loading" : "idle"); setClientKey(event.target.value); }}
               >
                 <option value="">Selecione...</option>
                 {clients.map((item) => (
@@ -275,6 +295,38 @@ export default function AdminReportsPage() {
               </select>
             </label>
           </div>
+        </section>
+
+        <section className="rounded-xl border border-white/10 bg-white/5 p-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold">Medição contratual interna RE7</h2>
+              <p className="mt-1 text-xs text-white/55">Memória financeira restrita a identidades internas autorizadas.</p>
+            </div>
+            <label className="grid gap-1 text-xs text-white/70">
+              Competência
+              <input type="month" value={billingMonth} onChange={(event) => { setContractualReport(null);
+                setContractualStatus("loading"); setBillingMonth(event.target.value); }}
+                className="rounded-md border border-white/20 bg-re7-navy/80 px-3 py-2 text-white" />
+            </label>
+          </div>
+          {contractualReport && contractualReport.financial ? (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <p className="sm:col-span-2 xl:col-span-4 text-xs text-white/60">
+                {contractualReport.authority.competenceState === "closed" ? "Competência fechada por autoridade autenticada."
+                  : contractualReport.authority.competenceState === "open" ? "Competência aberta; fotografia sujeita a eventos posteriores."
+                    : "Fotografia de apuração ainda não encerrada por autoridade de fechamento."}
+              </p>
+              <article><p className="text-xs text-white/50">Sessões receptivas</p><p className="text-xl font-semibold">{contractualReport.receptiveSessions.quantity}</p><p className="text-xs text-white/55">{contractualReport.financial.receptiveSessionUnitPrice} {contractualReport.financial.currency}/un.</p></article>
+              <article><p className="text-xs text-white/50">Utility faturáveis</p><p className="text-xl font-semibold">{contractualReport.utilityMessages.quantity}</p><p className="text-xs text-white/55">{contractualReport.financial.utilityMessageUnitPrice} {contractualReport.financial.currency}/un.</p></article>
+              <article><p className="text-xs text-white/50">Licença mensal</p><p className="text-xl font-semibold">{contractualReport.financial.monthlyLicense} {contractualReport.financial.currency}</p></article>
+              <article><p className="text-xs text-white/50">Total monetário</p><p className="text-xl font-semibold">{contractualReport.financial.roundedTotal} {contractualReport.financial.currency}</p><p className="text-xs text-white/55">Exato: {contractualReport.financial.exactTotal}</p></article>
+            </div>
+          ) : <p className="mt-4 text-sm text-white/55">{{ idle: "Selecione tenant e competência.",
+            loading: "Carregando a fotografia selecionada...", missing: "Configuração contratual ausente.",
+            invalid: "Configuração contratual inválida; valores financeiros indisponíveis.",
+            insufficient: "Evidência insuficiente; a apuração não pode ser apresentada como financeira definitiva.",
+            ready: "Apuração válida.", error: "Falha ao carregar a apuração contratual." }[contractualStatus]}</p>}
         </section>
 
         {loading ? <p className="text-sm text-white/70">Carregando relatorio...</p> : null}

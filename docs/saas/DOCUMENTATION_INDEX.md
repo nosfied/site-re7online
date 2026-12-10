@@ -10,6 +10,18 @@
 
 ## Snapshot vigente e política de não retrabalho
 
+- [CRA-PR: autoridade contratual de medição candidata](CURRENT_STATE.md#cra-pr--autoridade-contratual-de-medição-candidata--10122026)
+  — decisões contratuais aprovadas, correções R2 locais em revisão e não
+  implantada. Um único read model alimenta projeção quantitativa tenant-safe e
+  memória financeira/técnica interna superadmin. Rolling 24h vigora desde
+  novembro/2026; setembro 15 e outubro 208 permanecem fechados por fixed-anchor.
+  Confidencialidade financeira é geral e abrange API, UI, CSV e impressão/PDF;
+  os três estados de equivalência são explícitos e fechamentos sem detalhe preservam
+  seu total consolidado. Configuração futura exige autoridade externa e impede
+  alteração ordinária de competências fechadas.
+  O runbook mensal e as condições de parada estão nas
+  [notas CRA-PR](../bids/2026/cra-pr/READINESS_NOTES.md#autoridade-contratual-de-medição-e-runbook-mensal--10122026).
+
 - [D3C32FE1: produção integral e retenção administrativa encerradas](CURRENT_STATE.md#d3c32fe1--produção-integral-33-e-retenção-administrativa-encerradas--10122026)
   — API, frontend e worker D3C32FE1 ativos, aceite humano 7/7, evidência
   permanente 14/14, `saveCount=1`, retirement zero-action concluído e lock
@@ -86,6 +98,14 @@
   obrigatória 3/3 pela dependência compartilhada do worker. PDF continua sendo
   HTML + impressão do navegador, sem nova infraestrutura, e separa uso CRA-PR
   confirmado pelo Owner de aceite contratual/evidência operacional granular.
+  A candidata contratual R4 de 10/12 permanece não implantada: utiliza primeira entrega
+  imutável, identidade/cobertura fail-closed e fechamentos/preços autenticados por
+  competência; compõe o agregador existente com timezone contratual explícito e
+  oferece fechamento mensal ordinário ligado à fotografia canônica e à autoridade
+  financeira/tenant integral, sem reescrever fechamentos anteriores. Influência temporal
+  cobre cadeias rolling e Utility aceita antes da competência; a composição do consumer
+  foi exercitada em PostgreSQL isolado. Configuração schema 2 e implantação exigem
+  autoridades próprias.
   A subseção [Evolução incremental integrada na 9B1B](CURRENT_STATE.md#evolução-incremental-de-relatórios-integrada-na-9b1b--05122026)
   registra o ledger prospectivo de primeira escolha,
   composição dos filtros no mesmo ciclo, separação das métricas por ciclo e por

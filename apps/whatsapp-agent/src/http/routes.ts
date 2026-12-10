@@ -280,11 +280,7 @@ import {
   updateTrainingContentAdmin,
   type TrainingFileUpload,
 } from "../training/trainingContentAdmin.js";
-import { buildMetaCostPreview, type MetaCostPreviewInput } from "../billing/metaUsagePreview.js";
-import {
-  buildActiveMessageBillingReport,
-  parseActiveMessageBillingMonth,
-} from "../billing/activeMessageBillingReport.js";
+import { buildActiveMessageBillingReport, parseActiveMessageBillingMonth } from "../billing/activeMessageBillingReport.js";
 import {
   buildMonthlyReceptiveSessionCsvFileName,
   buildMonthlyReceptiveSessionReport,
@@ -292,13 +288,14 @@ import {
 import {
   buildTenantActiveMessageCsv,
   buildTenantReceptiveSessionCsv,
+  projectCanonicalActiveMessageReport,
+  projectCanonicalReceptiveSessionReport,
   projectTenantActiveMessageReport,
   projectTenantReceptiveSessionReport,
 } from "../reports/tenantBillingReportProjection.js";
+import { buildContractualMeasurementReport } from "../billing/contractualMeasurement.js";
 import {
-  getTenantMetaUsageSummary,
   parseMetaUsageMonth,
-  resolveTenantMetaUsagePolicy,
 } from "../billing/metaUsageSummary.js";
 import {
   applyBalancedQueueAssignment,
@@ -16095,8 +16092,8 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         return;
       }
       json(res, 403, httpError(
-        "internal_provider_costs_forbidden",
-        "Provider cost summaries are restricted to internal Re7 administration"
+        "internal_financial_data_forbidden",
+        "Financial data is restricted to internal Re7 administration"
       ));
     } catch (error) {
       logger.error({
@@ -16121,8 +16118,8 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         return;
       }
       json(res, 403, httpError(
-        "internal_provider_costs_forbidden",
-        "Provider cost reports are restricted to internal Re7 administration"
+        "internal_financial_data_forbidden",
+        "Financial data is restricted to internal Re7 administration"
       ));
     } catch (error) {
       logger.error({
@@ -16162,16 +16159,16 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         json(res, 403, httpError("client_inactive", "Client inactive"));
         return;
       }
-      const internalReport = await buildMonthlyReceptiveSessionReport({
-        prisma,
-        clientId: client.id,
-        tenantKey: client.clientKey,
-        tenantName: client.clientKey,
-        month,
-        unitPrice: null,
-        currency: null,
-      });
-      const report = projectTenantReceptiveSessionReport(internalReport);
+      let report;
+      try {
+        const internalReport = await buildContractualMeasurementReport({ prisma, clientId: client.id,
+          tenantKey: client.clientKey, month });
+        report = projectCanonicalReceptiveSessionReport(internalReport);
+      } catch (error) {
+        if ((error as Error).message !== "contractual_measurement_not_configured") throw error;
+        report = projectTenantReceptiveSessionReport(await buildMonthlyReceptiveSessionReport({ prisma,
+          clientId: client.id, tenantKey: client.clientKey, tenantName: client.name, month }));
+      }
       if (pathname.endsWith(".csv") || query.format === "csv") {
         const csv = buildTenantReceptiveSessionCsv(report);
         res.statusCode = 200;
@@ -16188,6 +16185,11 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
       }
       json(res, 200, report);
     } catch (error) {
+      if ((error as Error).message.startsWith("contractual_measurement_config_invalid:")) {
+        json(res, 409, httpError("contractual_measurement_config_invalid",
+          "Contractual measurement is temporarily unavailable"));
+        return;
+      }
       logger.error({
         event: "app.usage.receptive_sessions.report.error",
         message: (error as Error).message,
@@ -16232,15 +16234,18 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         endpoint: pathname,
         requestId,
       }))) return;
-      const internalReport = await buildActiveMessageBillingReport({
-        prisma,
-        clientId: client.id,
-        month,
-        campaignId: typeof query.campaignId === "string" ? query.campaignId : null,
-        unitPrice: null,
-        currency: "BRL",
-      });
-      const report = projectTenantActiveMessageReport(internalReport);
+      let report;
+      try {
+        const campaignId = typeof query.campaignId === "string" ? query.campaignId.trim() || null : null;
+        const internalReport = await buildContractualMeasurementReport({ prisma, clientId: client.id,
+          tenantKey: client.clientKey, month, campaignId });
+        report = projectCanonicalActiveMessageReport(internalReport);
+      } catch (error) {
+        if ((error as Error).message !== "contractual_measurement_not_configured") throw error;
+        report = projectTenantActiveMessageReport(await buildActiveMessageBillingReport({ prisma,
+          clientId: client.id, month,
+          campaignId: typeof query.campaignId === "string" ? query.campaignId.trim() || null : null }));
+      }
       if (pathname.endsWith(".csv") || query.format === "csv") {
         const csv = buildTenantActiveMessageCsv(report);
         res.statusCode = 200;
@@ -16254,6 +16259,11 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
       }
       json(res, 200, report);
     } catch (error) {
+      if ((error as Error).message.startsWith("contractual_measurement_config_invalid:")) {
+        json(res, 409, httpError("contractual_measurement_config_invalid",
+          "Contractual measurement is temporarily unavailable"));
+        return;
+      }
       logger.error({
         event: "app.usage.active_messages.report.error",
         message: (error as Error).message,
@@ -16265,87 +16275,16 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
   }
 
   if (req.method === "POST" && pathname === "/app/usage/meta/preview") {
-    const prisma = getPrisma();
     const clientAuth = requireClientAuth(req, res);
     if (!clientAuth) return;
-    try {
-      const body = await readJsonBody(req, res);
-      if (!body) return;
-      const sourceRaw = String(body.source ?? "unknown");
-      const messageKindRaw = String(body.messageKind ?? "unknown");
-      const source = normalizeMetaPreviewSource(sourceRaw);
-      const messageKind = normalizeMetaPreviewMessageKind(messageKindRaw);
-      if (source === "unknown" || messageKind === "unknown") {
-        json(res, 400, httpError("invalid_preview_input", "Invalid preview input"));
-        return;
-      }
-      const client = await getScopedClientById(prisma, clientAuth.clientId);
-      if (!client) {
-        json(res, 404, httpError("client_not_found", "Client not found"));
-        return;
-      }
-      if (client.status !== "ACTIVE") {
-        json(res, 403, httpError("client_inactive", "Client inactive"));
-        return;
-      }
-
-      const templateId = typeof body.templateId === "string" ? body.templateId.trim() : "";
-      let templateCategory: string | null = null;
-      let templateName: string | null = null;
-      if (templateId) {
-        const template = await prisma.template.findFirst({
-          where: { id: templateId, clientId: client.id },
-          select: {
-            id: true,
-            name: true,
-            category: true,
-            status: true,
-          },
-        });
-        if (!template) {
-          json(res, 404, httpError("template_not_found", "Template not found"));
-          return;
-        }
-        templateCategory = template.category ?? null;
-        templateName = template.name;
-      } else if (typeof body.templateCategory === "string") {
-        templateCategory = body.templateCategory;
-      }
-
-      const policy = await resolveTenantMetaUsagePolicy({ prisma, clientId: client.id });
-      const month = parseMetaUsageMonth(null);
-      const summary =
-        isAdminOrSupervisorRole(clientAuth.role) && month
-          ? await getTenantMetaUsageSummary({
-              prisma,
-              clientId: client.id,
-              tenantKey: client.clientKey,
-              month,
-              policy,
-            })
-          : null;
-      const preview = buildMetaCostPreview({
-        source,
-        messageKind,
-        templateCategory,
-        templateName,
-        recipientCount: normalizeMetaPreviewCount(body.recipientCount),
-        eligibleCount: normalizeMetaPreviewCount(body.eligibleCount),
-        blockedCount: normalizeMetaPreviewCount(body.blockedCount),
-        windowOpenAtSend: normalizeMetaPreviewWindow(body.windowOpenAtSend),
-        country: body.country === "unknown" ? "unknown" : "BR",
-        policy: isAdminOrSupervisorRole(clientAuth.role) ? policy : null,
-        summary,
-      } satisfies MetaCostPreviewInput);
-      json(res, 200, { ok: true, preview });
-    } catch (error) {
-      logger.error({
-        event: "app.usage.meta.preview.error",
-        message: (error as Error).message,
-        requestId,
-      });
-      json(res, 500, httpError("server_error", "Server error"));
-    }
+    json(
+      res,
+      403,
+      httpError(
+        "internal_financial_data_forbidden",
+        "Dados financeiros internos são restritos à administração interna RE7."
+      )
+    );
     return;
   }
 
@@ -18616,6 +18555,41 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           requestId,
         });
         json(res, 500, { error: "server_error" });
+      }
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/admin/reports/contractual-measurement") {
+      if (requireSuperadmin()) return;
+      try {
+        const clientKey = await getScopedClientKey();
+        if (!clientKey) return;
+        const month = parseMetaUsageMonth(typeof query.month === "string" ? query.month : null);
+        if (!month) {
+          json(res, 400, httpError("invalid_month", "Month must use YYYY-MM format"));
+          return;
+        }
+        const client = await prisma.client.findUnique({ where: { clientKey }, select: { id: true, clientKey: true } });
+        if (!client) {
+          json(res, 404, httpError("client_not_found", "Client not found"));
+          return;
+        }
+        const report = await buildContractualMeasurementReport({ prisma, clientId: client.id,
+          tenantKey: client.clientKey, month });
+        json(res, 200, report);
+      } catch (error) {
+        const message = (error as Error).message;
+        if (message === "contractual_measurement_not_configured") {
+          json(res, 409, httpError(message, "Contractual measurement is not configured for this tenant"));
+          return;
+        }
+        if (message.startsWith("contractual_measurement_config_invalid:")) {
+          json(res, 409, httpError("contractual_measurement_config_invalid",
+            "Contractual measurement configuration is invalid; financial output is unavailable"));
+          return;
+        }
+        logger.error({ event: "admin.reports.contractual_measurement.error", message, requestId });
+        json(res, 500, httpError("server_error", "Server error"));
       }
       return;
     }
@@ -34291,41 +34265,6 @@ function blockPlatformSupportOperationalAction(
       `Modo de suporte permite diagnostico administrativo, mas nao permite ${action}.`
     )
   );
-}
-
-function normalizeMetaPreviewSource(value: string) {
-  switch (value) {
-    case "campaign":
-    case "manual_campaign_send":
-    case "inbox_template":
-    case "canned_reply":
-    case "inbox_text":
-      return value;
-    default:
-      return "unknown";
-  }
-}
-
-function normalizeMetaPreviewMessageKind(value: string) {
-  switch (value) {
-    case "template":
-    case "canned_reply":
-    case "free_text":
-      return value;
-    default:
-      return "unknown";
-  }
-}
-
-function normalizeMetaPreviewCount(value: unknown) {
-  const parsed = Number(value ?? 0);
-  return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
-}
-
-function normalizeMetaPreviewWindow(value: unknown) {
-  if (value === true || value === "true") return true;
-  if (value === false || value === "false") return false;
-  return "unknown";
 }
 
 function canManageAnyConversation(role: string | null | undefined) {

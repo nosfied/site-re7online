@@ -224,22 +224,38 @@ export async function buildActiveMessageBillingReport(params: {
   unitPrice?: string | number | null;
   currency?: string | null;
   now?: Date;
+  range?: { from: Date; to: Date };
+  eventObservationRange?: { from: Date; to: Date };
 }): Promise<ActiveMessageBillingReport> {
-  const range = monthRange(params.month);
+  const range = params.range ?? monthRange(params.month);
+  const eventRange = params.eventObservationRange ?? range;
+  const usesDeliveryAuthority = Boolean(params.range && params.eventObservationRange);
   const price = parsePrice(params.unitPrice);
   const billingEvents = await params.prisma.event.findMany({
     where: {
       clientId: params.clientId,
       eventName: ACTIVE_MESSAGE_DELIVERED_EVENT_TYPE,
-      createdAt: { gte: range.from, lt: range.to },
+      createdAt: { gte: eventRange.from, lt: eventRange.to },
     },
     orderBy: { createdAt: "asc" },
     select: { id: true, messageId: true, payloadJson: true, createdAt: true },
   });
+  const deliveryActivityEvents = await params.prisma.event.findMany({
+    where: { clientId: params.clientId, eventName: "meta.usage.updated",
+      createdAt: { gte: eventRange.from, lt: eventRange.to } },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, messageId: true, payloadJson: true, createdAt: true },
+  });
+  const inActivityRange = (event: EventRow) => {
+    if (!usesDeliveryAuthority) return true;
+    const deliveredAt = parseDate(getRaw(event.payloadJson).deliveredAt);
+    return Boolean(deliveredAt && deliveredAt >= range.from && deliveredAt < range.to);
+  };
+  const activityEvents = [...billingEvents, ...deliveryActivityEvents].filter(inActivityRange);
   const eventCampaignIds = new Set(
-    billingEvents.map((event) => parsePayloadCampaignId(event.payloadJson)).filter((value): value is string => Boolean(value))
+    activityEvents.map((event) => parsePayloadCampaignId(event.payloadJson)).filter((value): value is string => Boolean(value))
   );
-  const eventMessageIds = billingEvents
+  const eventMessageIds = activityEvents
     .map((event) => event.messageId)
     .filter((value): value is string => Boolean(value));
   const outboundMessages = await params.prisma.outboundMessage.findMany({
@@ -264,9 +280,12 @@ export async function buildActiveMessageBillingReport(params: {
     campaignIds.add(params.campaignId);
   }
   const campaigns =
-    campaignIds.size > 0
+    campaignIds.size > 0 || !params.campaignId
       ? await params.prisma.campaign.findMany({
-          where: { clientId: params.clientId, id: { in: Array.from(campaignIds) } },
+          where: { clientId: params.clientId,
+            ...(params.campaignId
+              ? { id: params.campaignId }
+              : { OR: [{ id: { in: Array.from(campaignIds) } }, { createdAt: { gte: range.from, lt: range.to } }] }) },
           select: {
             id: true,
             name: true,
@@ -279,8 +298,9 @@ export async function buildActiveMessageBillingReport(params: {
         })
       : [];
   const campaignById = new Map(campaigns.map((campaign) => [campaign.id, campaign]));
+  for (const campaign of campaigns) campaignIds.add(campaign.id);
   const billableByCampaign = new Map<string, number>();
-  for (const event of billingEvents) {
+  for (const event of billingEvents.filter(inActivityRange)) {
     const campaignId = parsePayloadCampaignId(event.payloadJson);
     if (!campaignId || !campaignById.has(campaignId)) continue;
     billableByCampaign.set(campaignId, (billableByCampaign.get(campaignId) ?? 0) + 1);

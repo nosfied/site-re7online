@@ -1,6 +1,6 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-10T16:04:42Z",
+  "updatedAtUtc": "2026-12-10T18:35:00Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
   "integralD3c32fe1Active20261210": {
     "state": "DEPLOYED_3_OF_3_OPERATIONALLY_CLOSED_ADMINISTRATIVE_RETENTION_CLOSED_SAVECOUNT_1_LOCK_ABSENT_PRODUCTION_PRESERVED",
@@ -1054,7 +1054,7 @@
     "genericImmutableAuthorityTransformation": "FORBIDDEN_USE_REAL_PRODUCER_AND_CONSUMER_CANONICALIZATION",
     "stableEvidencePolicy": "REOPEN_BY_SHA_DO_NOT_REBUILD",
     "temporalObservationPolicy": "RECAPTURE_ONLY_AT_REAL_CONSUMER_BOUNDARY",
-    "nextFront": "CRA_PR_CONTRACTUAL_RECONCILIATION",
+    "nextFront": "CRA_PR_CONTRACTUAL_MEASUREMENT_INDEPENDENT_REVIEW",
     "independentAssumptionProof": {
       "date": "2026-12-10",
       "agent": "/root/assumption_proof_d3",
@@ -3498,8 +3498,55 @@
     "humanAcceptance": "OWNER_7_PASS_0_FAIL_0_NOT_TESTED",
     "craPrContractualAcceptance": "NOT_INFERRED"
   },
+  "craPrContractualMeasurementCandidate20261210": {
+    "state": "CONTRACTUAL_R4_IMPLEMENTED_LOCALLY_REVIEW_PENDING_NOT_DEPLOYED",
+    "baseline": "9e091b993c7c5d3e9257609cf467a086e0fd3fd5",
+    "productionSelectionPreserved": "D3C32FE1_3_OF_3",
+    "singleCountingAuthority": true,
+    "tenantProjection": "QUANTITIES_ONLY_NO_FINANCIAL_NO_PROVIDER_NO_TRANSPORT_NO_INTERNAL_IDS",
+    "internalProjection": "SUPERADMIN_FINANCIAL_AND_TECHNICAL",
+    "receptionTimestampAuthority": "InboundMessage.createdAt",
+    "deliveryTimestampAuthority": "FIRST_IMMUTABLE_PERSISTED_DELIVERY_OR_READ_EVENT",
+    "contractualEquivalence": "EVIDENCE_DERIVED_FAIL_CLOSED",
+    "identityDeduplication": "SINGLE_NORMALIZED_INBOUND_UNIVERSE_EXPLICIT_PERSISTED_LOGICAL_IDENTITY_ONLY_NO_PHONE_HEURISTICS",
+    "producerQualification": "CURRENT_PRODUCERS_GUARANTEE_TENANT_MESSAGE_ID_UNIQUENESS_BUT_NO_GENERAL_CROSS_PROVIDER_LOGICAL_ID",
+    "deliveryCoverage": "KNOWN_WITHOUT_IMMUTABLE_TIME_AND_CONTRADICTION_FAIL_CLOSED",
+    "operationalCampaignAuthority": "EXISTING_ACTIVE_MESSAGE_AGGREGATOR_ENRICHED_ONLY_WITH_CONTRACTUAL_QUANTITY",
+    "rollingEffectiveMonth": "2026-11",
+    "historicalClosures": {"2026-09": 15, "2026-10": 208},
+    "historicalClosureAuthority": "AUTHENTICATED_TENANT_SCOPED_SCHEMA_2_WITH_COMPETENCE_PRICES",
+    "configurationProducer": "EXTERNAL_AUTHORIZE_ONCE_REQUEST_CAS_LOCK_READBACK_RECEIPT_PREPARED_NOT_MATERIALIZED",
+    "closedCompetenceProtection": "ORDINARY_UPDATE_IMMUTABLE_RECTIFICATION_REQUIRES_DISTINCT_SUPERSESSION_AUTHORITY",
+    "monthlyClosure": "CLOSE_COMPETENCE_ADDS_ONE_CANONICAL_SNAPSHOT_PRESERVES_ALL_PRIOR_CLOSURES",
+    "temporalComposition": "CONTRACT_TIMEZONE_RANGE_WITH_IMMUTABLE_DELIVERY_TIMESTAMP_LEGACY_UTC_CONSUMERS_UNCHANGED",
+    "priorEvidenceInfluence": "ROLLING_CHAIN_AND_PRE_COMPETENCE_ACCEPTED_UTILITY_FAIL_CLOSED_ONLY_WHEN_FINANCIALLY_RELEVANT",
+    "closureSnapshotBinding": "TENANT_COMPETENCE_FINANCIAL_PRICE_AUTHORITY_CURRENCY_LICENSE_UNIT_PRICES_SUBTOTALS_TOTAL",
+    "closureSnapshotScope": "MONTHLY_UNFILTERED_REQUEST_AND_CONSUMER_BOUND_FILTERED_REPORTS_REMAIN_QUERYABLE",
+    "closureNegativeCases": ["OTHER_TENANT", "DIVERGENT_PRICES_SAME_QUANTITIES", "OPEN_COMPETENCE", "CAMPAIGN_FILTERED_SNAPSHOT"],
+    "physicalPostgresClosureProof": "INITIALIZE_MEASURE_AUTHORIZE_CLOSE_PERSIST_READBACK_REMEASURE_REPLAY_DENIED_PRIOR_CLOSURE_REPLACEMENT_DENIED",
+    "exceptionalRectificationCustody": "FULL_SUPERSEDED_CLOSURE_CONTENT_IN_DURABLE_RECEIPT",
+    "tenantEquivalenceStates": ["proven", "not_proven", "insufficient"],
+    "closedExports": "CONSOLIDATED_QUANTITY_PRESERVED_DETAIL_AVAILABILITY_EXPLICIT",
+    "historicalSeptemberRollingComparison": 13,
+    "novemberReadOnlyAuthenticated": {"receptiveSessions": 221, "utilityMessages": 256},
+    "novemberSyntheticGolden": {
+      "receptiveSessions": 221,
+      "utilityMessages": 256,
+      "monthlyLicense": "150",
+      "receptiveSubtotal": "1.1050",
+      "utilitySubtotal": "11.3706752",
+      "exactTotal": "162.4756752",
+      "roundedTotal": "162.48"
+    },
+    "schemaChanged": false,
+    "migrationRequired": false,
+    "backfillRequired": false,
+    "productionMutationAuthorized": false,
+    "deployed": false,
+    "craPrContractualAcceptance": "PENDING"
+  },
   "updatedAtDate": "2026-12-10",
-  "updatedAtUtcScope": "D3C32FE1_DEPLOYED_3_OF_3_ADMINISTRATIVE_RETENTION_CLOSED",
+  "updatedAtUtcScope": "CRA_PR_CONTRACTUAL_MEASUREMENT_R4_CANDIDATE_REVIEW_PENDING_PRODUCTION_D3_PRESERVED",
   "lastOperationalChange": {
     "state": "DEPLOYED_3_OF_3_OPERATIONALLY_CLOSED_ADMINISTRATIVE_RETENTION_CLOSED_LOCK_ABSENT_SAVECOUNT_1",
     "front": "D3C32FE1_NOMINAL_V2_DEPLOYMENT",
@@ -3522,7 +3569,7 @@
       "targetCommit": "7f8870f42d2992d6b246de8d08524413f24111d6"
     },
     "repeatBuildInstallActivationOrRetirement": false,
-    "nextFront": "CRA_PR_CONTRACTUAL_RECONCILIATION"
+    "nextFront": "CRA_PR_CONTRACTUAL_MEASUREMENT_INDEPENDENT_REVIEW"
   },
   "currentVerifiedSnapshot20261113": {
     "status": "DEPLOYED_RETENTION_INCOMPLETE_WITH_SUCCESSFUL_BUILDER_CLOSURE",

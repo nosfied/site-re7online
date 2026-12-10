@@ -170,6 +170,27 @@ function formatScore(value?: number | null) {
   }).format(value);
 }
 
+type ContractualMetricKind = "receptive" | "utility";
+type ContractualEquivalence = "proven" | "not_proven" | "insufficient";
+
+function contractualMetricPresentation(kind: ContractualMetricKind, quantity: number | null | undefined,
+  equivalence: ContractualEquivalence | null | undefined) {
+  const subject = kind === "receptive" ? "Sessões receptivas" : "Mensagens Utility";
+  if (equivalence === "proven") return { label: `${subject} faturáveis`, value: quantity ?? 0,
+    detail: "Autoridade contratual comprovada.", stateLabel: "comprovada" };
+  if (equivalence === "insufficient") return { label: `${subject} — evidência insuficiente`, value: "Indisponível",
+    detail: "Evidência insuficiente; nenhuma quantidade financeira definitiva é apresentada.", stateLabel: "evidência insuficiente" };
+  return { label: `${subject} — equivalência não comprovada`, value: "Indisponível",
+    detail: "Equivalência contratual não comprovada.", stateLabel: "não comprovada" };
+}
+
+function contractualSnapshotsMatch(receptive: AppReceptiveSessionMonthlyReport,
+  active: AppActiveMessageBillingReport) {
+  const left = receptive.contractualAuthority.snapshotSha256;
+  const right = active.contractualAuthority.snapshotSha256;
+  return left || right ? Boolean(left && right && left === right) : true;
+}
+
 function getSlaOperational(report: ConversationReportResponse | null) {
   return (
     report?.slaOperational ?? {
@@ -639,6 +660,12 @@ export default function AppReportsPage() {
   const [billingMonth, setBillingMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [receptiveSessionReport, setReceptiveSessionReport] = useState<AppReceptiveSessionMonthlyReport | null>(null);
   const [activeMessageReport, setActiveMessageReport] = useState<AppActiveMessageBillingReport | null>(null);
+  const receptiveContractualPresentation = contractualMetricPresentation("receptive",
+    receptiveSessionReport?.summary.sessionCount,
+    receptiveSessionReport?.contractualAuthority.contractualEquivalence);
+  const utilityContractualPresentation = contractualMetricPresentation("utility",
+    activeMessageReport?.summary.billableDelivered,
+    activeMessageReport?.contractualAuthority.contractualEquivalence);
   const [measurementLoading, setMeasurementLoading] = useState(false);
 
   const handleUnauthorized = useCallback(() => {
@@ -738,6 +765,12 @@ export default function AppReportsPage() {
       fetchAppActiveMessageBillingReport(session, billingMonth),
     ]).then(([receptiveResult, activeResult]) => {
       if (cancelled) return;
+      if (receptiveResult.status === "fulfilled" && activeResult.status === "fulfilled" &&
+        !contractualSnapshotsMatch(receptiveResult.value, activeResult.value)) {
+        setReceptiveSessionReport(null); setActiveMessageReport(null);
+        setError("A medição mudou entre as leituras. Atualize para obter uma fotografia coerente.");
+        return;
+      }
       setReceptiveSessionReport(receptiveResult.status === "fulfilled" ? receptiveResult.value : null);
       setActiveMessageReport(activeResult.status === "fulfilled" ? activeResult.value : null);
       const rejected = [receptiveResult, activeResult].filter((item) => item.status === "rejected");
@@ -1400,6 +1433,9 @@ export default function AppReportsPage() {
           fetchAppReceptiveSessionMonthlyReport(session, billingMonth),
           fetchAppActiveMessageBillingReport(session, billingMonth),
         ]);
+        if (!contractualSnapshotsMatch(completeReceptiveSessionReport, completeActiveMessageReport)) {
+          throw new Error("contractual_measurement_snapshot_changed");
+        }
       }
     } catch (err) {
       popup.close();
@@ -1626,13 +1662,17 @@ export default function AppReportsPage() {
       5,
       "Nenhum resultado por setor no período selecionado."
     );
+    const receptiveContractual = contractualMetricPresentation("receptive",
+      completeReceptiveSessionReport?.summary.sessionCount,
+      completeReceptiveSessionReport?.contractualAuthority.contractualEquivalence);
+    const utilityContractual = contractualMetricPresentation("utility",
+      completeActiveMessageReport?.summary.billableDelivered,
+      completeActiveMessageReport?.contractualAuthority.contractualEquivalence);
     const measurementRows = printTableRows(
       [
         ["Conversas operacionais", report.totalConversations, "Autoridade operacional do período"],
-        ["Evidências técnicas de sessões receptivas", completeReceptiveSessionReport?.summary.sessionCount ?? "Indisponível", completeReceptiveSessionReport?.contractualAuthority.contractualEquivalence === "not_proven" ? "Equivalência contratual não comprovada" : "Autoridade contratual disponível"],
-        ["Evidências técnicas de mensagens ativas", completeActiveMessageReport?.summary.billableDelivered ?? "Indisponível", completeActiveMessageReport?.contractualAuthority.contractualEquivalence === "not_proven" ? "Equivalência contratual não comprovada" : "Autoridade contratual disponível"],
-        ["Valor contratual receptivo", completeReceptiveSessionReport?.total ?? "Não configurado", "Não inferido"],
-        ["Valor contratual ativo", completeActiveMessageReport?.summary.total ?? "Não configurado", "Não inferido"],
+        [receptiveContractual.label, receptiveContractual.value, receptiveContractual.detail],
+        [utilityContractual.label, utilityContractual.value, utilityContractual.detail],
       ],
       3
     );
@@ -1646,9 +1686,11 @@ export default function AppReportsPage() {
     const activeMeasurementRows = printTableRows(
       (completeActiveMessageReport?.rows ?? []).map((item) => [
         item.campaignName, item.template, item.category ?? "Não classificada", item.processed,
-        item.delivered + item.read, item.billableDelivered, item.total ?? "Não configurado",
+        item.delivered + item.read,
+        completeActiveMessageReport?.contractualAuthority.contractualEquivalence === "proven"
+          ? item.billableDelivered : "Indisponível",
       ]),
-      7,
+      6,
       "Nenhuma evidência ativa para a competência."
     );
     const executiveCards = printMetricCards([
@@ -1888,8 +1930,8 @@ export default function AppReportsPage() {
               <h3 class="label" style="margin-top:14px;">Sessões receptivas</h3>
               <table><thead><tr><th>Início</th><th>Fim</th><th>Canal</th><th>Contato</th></tr></thead><tbody>${receptiveMeasurementRows}</tbody></table>
               <h3 class="label" style="margin-top:14px;">Campanhas e mensagens ativas</h3>
-              <table><thead><tr><th>Campanha</th><th>Template</th><th>Categoria</th><th>Processadas</th><th>Entregues</th><th>Evidências técnicas</th><th>Valor contratual</th></tr></thead><tbody>${activeMeasurementRows}</tbody></table>
-              <div class="note">As quantidades exibidas são evidências técnicas dos ledgers. Equivalência contratual não comprovada e preços não configurados não são inferidos.</div>
+              <table><thead><tr><th>Campanha</th><th>Template</th><th>Categoria</th><th>Processadas</th><th>Entregues</th><th>Unidades contratuais</th></tr></thead><tbody>${activeMeasurementRows}</tbody></table>
+              <div class="note">As quantidades e a equivalência exibidas provêm da autoridade indicada em cada recorte. Valores financeiros internos não integram esta saída gerencial.</div>
             </section>
 
             <section class="section print-scope print-scope-sessions">
@@ -2055,15 +2097,24 @@ export default function AppReportsPage() {
     if (activeTab === "sessions") return handleExportSessions();
     if (activeTab === "satisfaction") return handleExportSatisfaction();
     if (activeTab === "measurement") {
+      const receptiveContractual = contractualMetricPresentation("receptive",
+        receptiveSessionReport?.summary.sessionCount,
+        receptiveSessionReport?.contractualAuthority.contractualEquivalence);
+      const utilityContractual = contractualMetricPresentation("utility",
+        activeMessageReport?.summary.billableDelivered,
+        activeMessageReport?.contractualAuthority.contractualEquivalence);
       const rows: ReportOutputCell[][] = [
-        ["Indicador consolidado", "Conversas operacionais", report?.totalConversations ?? "Indisponível", "Autoridade operacional do período", "", "", "", ""],
-        ["Indicador consolidado", "Sessões receptivas", receptiveSessionReport?.summary.sessionCount ?? "Indisponível", receptiveSessionReport?.contractualAuthority.contractualEquivalence ?? "Indisponível", "", "", receptiveSessionReport?.total ?? "Não configurado", receptiveSessionReport?.contractualAuthority.priceAuthority ?? "Indisponível"],
-        ["Indicador consolidado", "Mensagens ativas", activeMessageReport?.summary.billableDelivered ?? "Indisponível", activeMessageReport?.contractualAuthority.contractualEquivalence ?? "Indisponível", "", "", activeMessageReport?.summary.total ?? "Não configurado", activeMessageReport?.contractualAuthority.priceAuthority ?? "Indisponível"],
-        ...(receptiveSessionReport?.rows ?? []).map((item) => ["Sessão receptiva", formatDateTime(item.sessionStartedAt), formatDateTime(item.sessionEndsAt), item.channelName, item.maskedContact ?? "Anonimizado", "", "Indisponível por sessão", receptiveSessionReport?.contractualAuthority.priceAuthority ?? "Indisponível"]),
-        ...(activeMessageReport?.rows ?? []).map((item) => ["Mensagem ativa", item.campaignName, item.template, item.category ?? "Não classificada", item.processed, item.delivered + item.read, item.total ?? "Não configurado", activeMessageReport?.contractualAuthority.priceAuthority ?? "Indisponível"]),
+        ["Indicador consolidado", "Conversas operacionais", report?.totalConversations ?? "Indisponível", "Autoridade operacional do período", "", ""],
+        ["Indicador consolidado", receptiveContractual.label, receptiveContractual.value, receptiveContractual.detail, "", ""],
+        ["Indicador consolidado", utilityContractual.label, utilityContractual.value, utilityContractual.detail, "", ""],
+        ...(receptiveSessionReport?.rows ?? []).map((item) => ["Sessão receptiva", formatDateTime(item.sessionStartedAt), formatDateTime(item.sessionEndsAt), item.channelName, item.maskedContact ?? "Anonimizado", ""]),
+        ...(activeMessageReport?.rows ?? []).map((item) => ["Mensagem ativa", item.campaignName, item.template,
+          item.category ?? "Não classificada", item.processed,
+          activeMessageReport?.contractualAuthority.contractualEquivalence === "proven"
+            ? item.billableDelivered : "Indisponível"]),
       ];
-      return exportReportRows("medicao-completa.csv", ["Autoridade", "Referência 1", "Referência 2", "Classificação / equivalência", "Processadas / contato", "Entregues / evidências", "Valor contratual", "Autoridade de preço"], rows,
-        outputContext("Medição — sessões receptivas e mensagens ativas", rows.length, { period: `Competência ${billingMonth}`, dataReference: [receptiveSessionReport?.generatedAt, activeMessageReport?.generatedAt].filter(Boolean).map(formatDateTime).join(" / ") || "Indisponível", independent: true, totalLabel: "linhas gerenciais", subtotals: [{ label: "indicadores consolidados", value: 3 }, { label: "sessões receptivas", value: receptiveSessionReport?.rows.length ?? 0 }, { label: "campanhas/mensagens ativas", value: activeMessageReport?.rows.length ?? 0 }], limitations: ["Equivalência contratual e preço somente quando comprovados pela autoridade de origem."] }));
+      return exportReportRows("medicao-completa.csv", ["Autoridade", "Referência 1", "Referência 2", "Classificação / equivalência", "Processadas / contato", "Entregues / unidades"], rows,
+        outputContext("Medição — sessões receptivas e mensagens ativas", rows.length, { period: `Competência ${billingMonth}`, dataReference: [receptiveSessionReport?.generatedAt, activeMessageReport?.generatedAt].filter(Boolean).map(formatDateTime).join(" / ") || "Indisponível", independent: true, totalLabel: "linhas gerenciais", subtotals: [{ label: "indicadores consolidados", value: 3 }, { label: "sessões receptivas", value: receptiveSessionReport?.rows.length ?? 0 }, { label: "campanhas/mensagens ativas", value: activeMessageReport?.rows.length ?? 0 }] }));
     }
     if (!report) return;
     if (activeTab === "conversations") return handleExportConversations();
@@ -3138,13 +3189,15 @@ export default function AppReportsPage() {
             {measurementLoading ? <p className="text-sm text-white/65">Carregando autoridades de medição...</p> : null}
             <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <KpiCard label="Conversas operacionais" value={report?.totalConversations ?? "-"} tone="info" detail="Recorte operacional selecionado acima." />
-              <KpiCard label="Evidências técnicas de sessões receptivas" value={receptiveSessionReport?.summary.sessionCount ?? "-"} tone="neutral" detail={receptiveSessionReport?.contractualAuthority.contractualEquivalence === "not_proven" ? "Equivalência contratual não comprovada." : "Autoridade contratual disponível."} />
-              <KpiCard label="Evidências técnicas de mensagens ativas" value={activeMessageReport?.summary.billableDelivered ?? "-"} tone="neutral" detail={activeMessageReport?.contractualAuthority.contractualEquivalence === "not_proven" ? "Equivalência contratual não comprovada." : "Autoridade contratual disponível."} />
+              <KpiCard label={receptiveContractualPresentation.label} value={receptiveContractualPresentation.value} tone="neutral" detail={receptiveContractualPresentation.detail} />
+              <KpiCard label={utilityContractualPresentation.label} value={utilityContractualPresentation.value} tone="neutral" detail={utilityContractualPresentation.detail} />
             </section>
             <div className="grid gap-4 xl:grid-cols-2">
               {[
-                { kind: "receptive" as const, title: "Sessões receptivas", report: receptiveSessionReport, detail: receptiveSessionReport ? `${receptiveSessionReport.summary.sessionCount} evidências técnicas · equivalência contratual ${receptiveSessionReport.contractualAuthority.contractualEquivalence === "not_proven" ? "não comprovada" : "comprovada"} · preço ${receptiveSessionReport.contractualAuthority.priceAuthority === "not_configured" ? "não configurado" : "configurado"}` : "Autoridade indisponível" },
-                { kind: "active" as const, title: "Mensagens ativas", report: activeMessageReport, detail: activeMessageReport ? `${activeMessageReport.summary.billableDelivered} evidências técnicas · equivalência contratual ${activeMessageReport.contractualAuthority.contractualEquivalence === "not_proven" ? "não comprovada" : "comprovada"} · preço ${activeMessageReport.contractualAuthority.priceAuthority === "not_configured" ? "não configurado" : "configurado"}` : "Autoridade indisponível" },
+                { kind: "receptive" as const, title: receptiveContractualPresentation.label, report: receptiveSessionReport,
+                  detail: receptiveSessionReport ? `${receptiveContractualPresentation.value} · ${receptiveContractualPresentation.detail}` : "Autoridade indisponível" },
+                { kind: "active" as const, title: utilityContractualPresentation.label, report: activeMessageReport,
+                  detail: activeMessageReport ? `${utilityContractualPresentation.value} · ${utilityContractualPresentation.detail}` : "Autoridade indisponível" },
               ].map((item) => (
                 <section key={item.kind} className="report-section rounded-xl border border-white/10 bg-white/5 p-4">
                   <h2 className="text-sm font-semibold">{item.title}</h2>
@@ -3156,16 +3209,16 @@ export default function AppReportsPage() {
               {activeMessageReport?.rows.length ? (
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[900px] text-sm">
-                    <thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Campanha</th><th className="px-3 py-2">Template</th><th className="px-3 py-2">Categoria</th><th className="px-3 py-2 text-right">Processadas</th><th className="px-3 py-2 text-right">Entregues</th><th className="px-3 py-2 text-right">Evidências técnicas</th><th className="px-3 py-2 text-right">Valor contratual</th></tr></thead>
+                    <thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Campanha</th><th className="px-3 py-2">Template</th><th className="px-3 py-2">Categoria</th><th className="px-3 py-2 text-right">Processadas</th><th className="px-3 py-2 text-right">Entregues</th><th className="px-3 py-2 text-right">Unidades contratuais</th></tr></thead>
                     <tbody>{activeMessageReport.rows.map((item) => (
-                      <tr key={`${item.campaignName}:${item.template}`} className="border-t border-white/10"><td className="px-3 py-2">{item.campaignName}</td><td className="px-3 py-2">{item.template}</td><td className="px-3 py-2">{item.category ?? "Não classificada"}</td><td className="px-3 py-2 text-right">{item.processed}</td><td className="px-3 py-2 text-right">{item.delivered + item.read}</td><td className="px-3 py-2 text-right">{item.billableDelivered}</td><td className="px-3 py-2 text-right">{item.total ?? "Não configurado"}</td></tr>
+                      <tr key={`${item.campaignName}:${item.template}`} className="border-t border-white/10"><td className="px-3 py-2">{item.campaignName}</td><td className="px-3 py-2">{item.template}</td><td className="px-3 py-2">{item.category ?? "Não classificada"}</td><td className="px-3 py-2 text-right">{item.processed}</td><td className="px-3 py-2 text-right">{item.delivered + item.read}</td><td className="px-3 py-2 text-right">{activeMessageReport.contractualAuthority.contractualEquivalence === "proven" ? item.billableDelivered : "Indisponível"}</td></tr>
                     ))}</tbody>
                   </table>
                 </div>
               ) : <EmptyState>Nenhuma unidade de mensagem ativa disponível para o mês selecionado.</EmptyState>}
             </ReportSection>
             <section className="report-info-panel rounded-lg border border-amber-300/20 bg-amber-500/10 p-3 text-sm text-amber-50">
-              Nenhuma política de billing foi alterada. As quantidades são evidências técnicas; equivalência contratual não comprovada e preços ausentes não são inferidos.
+              Nenhuma política de billing foi alterada. A tela apresenta somente quantidades e autoridades aplicáveis; valores financeiros permanecem restritos à administração interna RE7.
             </section>
           </>
         ) : null}
