@@ -80,12 +80,13 @@ type NormalizedInbound = { source: any; identity: string; at: Date; logicalKey: 
 
 function normalizeInbounds(rows: any[], range: { from: Date; to: Date }) {
   const candidates: NormalizedInbound[] = [];
-  let insufficientIdentityEvidence = 0, resolvedDuplicateEvidence = 0, unresolvedConflictEvidence = 0;
+  let resolvedDuplicateEvidence = 0;
+  const identityInsufficientAt: Date[] = [], discardedConflicts: NormalizedInbound[] = [];
   const influences = (at: Date) => at >= new Date(range.from.getTime() - DAY_MS) && at < range.to;
   for (const row of rows) {
     if (!eligibleInbound(row)) continue;
     const at = asDate(row.createdAt); if (!at) continue;
-    const key = identity(row); if (!key) { if (influences(at)) insufficientIdentityEvidence += 1; continue; }
+    const key = identity(row); if (!key) { identityInsufficientAt.push(at); continue; }
     candidates.push({ source: row, identity: key, at, logicalKey: logicalInboundKey(row) });
   }
   candidates.sort((a, b) => a.at.getTime() - b.at.getTime() || text(a.source.id).localeCompare(text(b.source.id)));
@@ -101,14 +102,28 @@ function normalizeInbounds(rows: any[], range: { from: Date; to: Date }) {
   for (const row of candidates) {
     const explicitConflict = record(row.source.rawPayload).logicalMessageConflict === true;
     if (explicitConflict || conflicting.has(row.logicalKey)) {
-      if (influences(row.at)) unresolvedConflictEvidence += 1;
+      discardedConflicts.push(row);
       continue;
     }
     const key = `${row.identity}:${row.logicalKey}`;
     if (seen.has(key)) { resolvedDuplicateEvidence += 1; continue; }
     seen.add(key); normalized.push(row);
   }
-  return { rows: normalized, insufficientIdentityEvidence, resolvedDuplicateEvidence, unresolvedConflictEvidence };
+  const conflictInfluencesSession = (conflict: NormalizedInbound) => {
+    if (influences(conflict.at)) return true;
+    let cursor = conflict.at.getTime();
+    for (const row of normalized.filter((item) => item.identity === conflict.identity && item.at > conflict.at)) {
+      if (row.at.getTime() - cursor >= DAY_MS) break;
+      cursor = row.at.getTime();
+      if (cursor >= range.from.getTime() - DAY_MS) return true;
+    }
+    return false;
+  };
+  return { rows: normalized,
+    insufficientIdentityEvidence: identityInsufficientAt.filter(influences).length,
+    resolvedDuplicateEvidence,
+    unresolvedConflictEvidence: discardedConflicts.filter(conflictInfluencesSession).length,
+    identityInsufficientAt, discardedConflicts };
 }
 
 function buildSessions(normalized: ReturnType<typeof normalizeInbounds>, rule: ContractualSessionRow["authority"], month: string, timeZone: string) {
@@ -143,7 +158,7 @@ function moneyText(units: bigint) { const fraction = (units % MONEY_SCALE).toStr
   return fraction ? `${units / MONEY_SCALE}.${fraction}` : (units / MONEY_SCALE).toString(); }
 function roundedMoney(units: bigint) { const cents = (units * 100n + MONEY_SCALE / 2n) / MONEY_SCALE;
   return `${cents / 100n}.${String(cents % 100n).padStart(2, "0")}`; }
-function financial(prices: ContractualPrices, receptive: number, utility: number): Financial {
+export function calculateContractualFinancial(prices: ContractualPrices, receptive: number, utility: number): Financial {
   const receptiveSubtotal = parseMoney(prices.receptiveSessionUnitPrice) * BigInt(receptive);
   const utilitySubtotal = parseMoney(prices.utilityMessageUnitPrice) * BigInt(utility);
   const exactTotal = parseMoney(prices.monthlyLicense) + receptiveSubtotal + utilitySubtotal;
@@ -250,6 +265,7 @@ export async function buildContractualMeasurementReport(params: { prisma: any; c
     blocked: campaign.blocked, optOut: campaign.optOut, billableDelivered: 0 });
   let insufficientEvidence = 0, duplicateEvidence = 0, noPriorInboundProven = 0, insideWindow = 0;
   const issues = new Set<EvidenceIssue>(), seenProvider = new Set<string>(), seenLogical = new Set<string>();
+  const financiallyRelevantDiscarded = new Set<string>();
   for (const outbound of outbounds) {
     const messageEvents = eventMap.get(text(outbound.messageId)) ?? [];
     const delivery = deliveryEvidence(messageEvents);
@@ -288,6 +304,17 @@ export async function buildContractualMeasurementReport(params: { prisma: any; c
     if (monthAt(delivery.first.at, config.timezone) !== params.month) continue;
     const canonicalIdentity = identity(outbound);
     if (!canonicalIdentity) { insufficientEvidence += 1; issues.add("identity_insufficient"); continue; }
+    normalizedInbounds.identityInsufficientAt.forEach((at, index) => {
+      if (at < acceptedRow.at && acceptedRow.at.getTime() - at.getTime() < DAY_MS) {
+        financiallyRelevantDiscarded.add(`identity:${index}`); issues.add("identity_insufficient");
+      }
+    });
+    normalizedInbounds.discardedConflicts.forEach((item, index) => {
+      if (item.identity === canonicalIdentity && item.at < acceptedRow.at &&
+          acceptedRow.at.getTime() - item.at.getTime() < DAY_MS) {
+        financiallyRelevantDiscarded.add(`conflict:${index}`); issues.add("message_identity_conflict");
+      }
+    });
     if (new Date(config.coverage.inboundCompleteFrom).getTime() > acceptedRow.at.getTime() - DAY_MS) {
       insufficientEvidence += 1; issues.add("temporal_insufficient"); continue;
     }
@@ -302,6 +329,8 @@ export async function buildContractualMeasurementReport(params: { prisma: any; c
   }
   if (sessions.insufficientIdentityEvidence) issues.add("identity_insufficient");
   if (sessions.unresolvedConflictEvidence) issues.add("message_identity_conflict");
+  sessions.insufficientIdentityEvidence += Array.from(financiallyRelevantDiscarded).filter((item) => item.startsWith("identity:")).length;
+  sessions.unresolvedConflictEvidence += Array.from(financiallyRelevantDiscarded).filter((item) => item.startsWith("conflict:")).length;
   if (new Date(config.coverage.sessionBoundaryProvenAt).getTime() > range.from.getTime() - DAY_MS) issues.add("temporal_insufficient");
   const prices = selectContractualPrices(config, params.month); if (!prices) issues.add("price_authority_missing");
   const campaignRows = Array.from(rows.values()).sort((a, b) => a.campaignName.localeCompare(b.campaignName));
@@ -321,7 +350,7 @@ export async function buildContractualMeasurementReport(params: { prisma: any; c
       unresolvedConflictEvidence: sessions.unresolvedConflictEvidence },
     utilityMessages: { quantity: utility, rows: campaignRows, insufficientEvidence, duplicateEvidence,
       noPriorInboundProven, insideWindow },
-    financial: equivalence === "proven" && prices ? financial(prices, sessions.rows.length, utility) : null };
+    financial: equivalence === "proven" && prices ? calculateContractualFinancial(prices, sessions.rows.length, utility) : null };
 }
 
 function closedReport(params: { clientId: string; tenantKey: string; month: string }, compatibility: "schema_2" | "schema_1",
@@ -343,7 +372,7 @@ function closedReport(params: { clientId: string; tenantKey: string; month: stri
       resolvedDuplicateEvidence: 0, unresolvedConflictEvidence: 0 },
     utilityMessages: { quantity: utilityMessages, rows: campaignRows, insufficientEvidence: 0, duplicateEvidence: 0,
       noPriorInboundProven: 0, insideWindow: 0 },
-    financial: campaignId ? null : financial(closure.prices, closure.receptiveSessions, closure.utilityMessages) };
+    financial: campaignId ? null : calculateContractualFinancial(closure.prices, closure.receptiveSessions, closure.utilityMessages) };
 }
 
 export function projectTenantContractualMeasurement(report: ContractualMeasurementReport) {

@@ -1778,10 +1778,20 @@ preparado com intent e autorização externa distintos, `AUTHORIZE_ONCE`, CAS so
 o JSON tenant-scoped, lock, readback, receipt durável e preservação das demais
 propriedades. `UPDATE_OPEN` não pode mudar fechamentos ou o timezone que os
 interpreta; `RECTIFY_CLOSED` exige autoridade específica de supersessão e conserva
-a cronologia no receipt. `CLOSE_COMPETENCE` acrescenta uma única competência somente
-a partir de fotografia canônica `snapshot/proven`, preserva integralmente os
-fechamentos anteriores e vincula seu SHA ao request, autorização externa, CAS,
-lock, receipt e readback. O agregador operacional recebe os limites contratuais
-explícitos e usa `deliveredAt` imutável nessa composição; consumidores legados
-mantêm o recorte UTC anterior. Nenhuma configuração foi materializada. Configuração e implantação futuras são
+a cronologia e o conteúdo integral da autoridade substituída no receipt.
+`CLOSE_COMPETENCE` acrescenta uma única competência somente a partir de fotografia
+canônica `snapshot/proven`, preserva integralmente os fechamentos anteriores e
+vincula tenant, competência, autoridade financeira, vigência e SHA dos preços,
+moeda, licença, preços unitários, subtotais, total e SHA da fotografia ao request,
+autorização externa, CAS, lock, receipt e readback. Fotografia de outro tenant,
+competência aberta ou preços divergentes com os mesmos quantitativos são negativas.
+Evidência descartada permanece relevante quando uma cadeia rolling sucessiva alcançar
+a competência ou quando anteceder em menos de 24h uma Utility aceita antes e entregue
+dentro dela; inconsistência histórica sem influência financeira não bloqueia
+indefinidamente. O agregador operacional recebe os limites contratuais explícitos e
+usa `deliveredAt` imutável nessa composição; consumidores legados mantêm o recorte
+UTC anterior. A composição do consumer foi exercitada fisicamente em PostgreSQL
+isolado: initialize, apuração, autorização, fechamento, persistência, readback,
+reapuração, replay negado e substituição ordinária de fechamento negada. Nenhuma
+configuração foi materializada em produção. Configuração e implantação futuras são
 mutações separadas e continuam não autorizadas nesta candidata.

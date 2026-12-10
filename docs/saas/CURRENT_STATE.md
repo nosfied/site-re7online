@@ -2,7 +2,7 @@
 
 ## CRA-PR — autoridade contratual de medição candidata — 10/12/2026
 
-**`CONTRACTUAL_DECISIONS_APPROVED / R3_IMPLEMENTED_LOCALLY / REVIEW_PENDING /
+**`CONTRACTUAL_DECISIONS_APPROVED / R4_IMPLEMENTED_LOCALLY / REVIEW_PENDING /
 NOT_DEPLOYED / PRODUCTION_D3C32FE1_PRESERVED`.** A candidata na frente exclusiva
 `feat/cra-pr-contractual-metering-20261210` estabelece um único read model
 tenant-scoped para quantidades contratuais e duas projeções: a gerencial entrega
@@ -58,7 +58,17 @@ instante bloqueia apenas o intervalo demonstrável entre aceite e observação. 
 `CLOSE_COMPETENCE` acrescenta exatamente um fechamento ligado à fotografia canônica,
 preserva byte semanticamente os anteriores e mantém retificação separada. A sequência
 initialize → apuração → autorização → fechamento → readback → reapuração foi provada
-em ambiente isolado. Próxima ação: revisão arquitetural independente da R3 no mesmo
+em ambiente isolado. Na R4, a fotografia de fechamento passou a vincular também o
+tenant, a autoridade financeira completa, a vigência e o SHA dos preços, moeda,
+licença, preços unitários, subtotais e total; quantidades iguais com preços distintos,
+tenant distinto e competência aberta são negativas. Evidências descartadas são
+consideradas enquanto puderem alcançar a competência por renovações rolling sucessivas
+ou influenciar Utility aceita antes e entregue dentro dela, sem bloquear inconsistência
+histórica irrelevante. A cadeia física INITIALIZE → apuração → autorização →
+CLOSE_COMPETENCE → persistência/readback → reapuração, replay negado e substituição
+ordinária de fechamento negada foi exercitada no PostgreSQL local isolado. Retificação
+excepcional conserva no receipt o conteúdo integral da autoridade substituída, não
+somente seu hash. Próxima ação: revisão arquitetural independente da R4 no mesmo
 PR; nenhum deploy foi iniciado.
 
 ## D3C32FE1 — produção integral 3/3 e retenção administrativa encerradas — 10/12/2026

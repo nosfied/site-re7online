@@ -472,6 +472,26 @@ test("prior identity conflict blocks only the competence it can influence", asyn
   assert.equal(irrelevantDecember.authority.evidenceIssues.includes("message_identity_conflict"), false);
 });
 
+test("discarded evidence follows a rolling renewal chain and a pre-competence accepted Utility", async () => {
+  const person = "5584999555555";
+  const chain = [
+    inbound("chain-conflict-a", person, "2026-11-27T10:00:00Z", "meta", { canonicalMessageId: "chain-conflict" }),
+    inbound("chain-conflict-b", "5584999666666", "2026-11-27T10:01:00Z", "web_session", { canonicalMessageId: "chain-conflict" }),
+    inbound("chain-1", person, "2026-11-28T05:00:00Z"), inbound("chain-2", person, "2026-11-29T00:00:00Z"),
+    inbound("chain-3", person, "2026-11-29T19:00:00Z"), inbound("chain-4", person, "2026-11-30T14:00:00Z"),
+    inbound("pre-send-a", person, "2026-11-29T12:00:00Z", "meta", { canonicalMessageId: "pre-send-conflict" }),
+    inbound("pre-send-b", "5584999777777", "2026-11-29T12:01:00Z", "web_session", { canonicalMessageId: "pre-send-conflict" }),
+  ];
+  const row = outbound("pre-competence", person); row.createdAt = new Date("2026-11-29T20:00:00Z");
+  const report = await buildContractualMeasurementReport({ prisma: fixture({ inbounds: chain, outbounds: [row],
+    events: [accepted(row.messageId, "2026-11-29T20:00:00Z"),
+      status(row.messageId, "2026-12-01T04:00:00Z", "delivered")], campaigns: [campaign()] }),
+    clientId: "cra", tenantKey: "cra-pr", month: "2026-12", now: new Date("2026-12-10T12:00:00Z") });
+  assert.equal(report.authority.contractualEquivalence, "insufficient");
+  assert.ok(report.authority.evidenceIssues.includes("message_identity_conflict"));
+  assert.ok(report.receptiveSessions.unresolvedConflictEvidence >= 2);
+});
+
 test("ordinary monthly closure composes initialize, measurement, authorization, readback and replay denial", async () => {
   let stored: any = { inboxVisibilityPolicy: "shared" };
   const tx: any = { $queryRaw: async () => [{ id: "config-row" }], tenantOperationalConfig: {
@@ -494,6 +514,15 @@ test("ordinary monthly closure composes initialize, measurement, authorization, 
     utilityMessages: report.utilityMessages.quantity, campaignBreakdown: report.utilityMessages.rows,
     prices: candidate.pricePeriods[0] };
   candidate.closedCompetencies.push({ ...closeValue, authoritySha256: contractualClosureAuthoritySha256(closeValue) });
+  assert.throws(() => prepareContractualMeasurementConfigRequest({ clientId: "another-tenant", action: "CLOSE_COMPETENCE",
+    currentConfig: stored, contractualMeasurement: candidate, closureReport: report }), /inadmissible/);
+  const divergentPrices = structuredClone(candidate);
+  const changedPrices = prices("changed-price", "2026-11");
+  divergentPrices.closedCompetencies[divergentPrices.closedCompetencies.length - 1].prices = changedPrices;
+  const divergentClosure = divergentPrices.closedCompetencies[divergentPrices.closedCompetencies.length - 1];
+  divergentClosure.authoritySha256 = contractualClosureAuthoritySha256(divergentClosure);
+  assert.throws(() => prepareContractualMeasurementConfigRequest({ clientId: "cra", action: "CLOSE_COMPETENCE",
+    currentConfig: stored, contractualMeasurement: divergentPrices, closureReport: report }), /mismatch/);
   assert.throws(() => prepareContractualMeasurementConfigRequest({ clientId: "cra", action: "CLOSE_COMPETENCE",
     currentConfig: stored, contractualMeasurement: candidate,
     closureReport: { ...report, authority: { ...report.authority, competenceState: "open" } } }), /inadmissible/);
@@ -520,4 +549,19 @@ test("ordinary monthly closure composes initialize, measurement, authorization, 
   await assert.rejects(consumeContractualMeasurementConfigRequest({ prisma, request: close.request,
     requestSha256: close.sha256, authorization: closeAuth.authorization, authorizationSha256: closeAuth.sha256 }),
   /stale|consumed/);
+
+  const rectified: any = structuredClone(stored.contractualMeasurement);
+  const superseded = structuredClone(rectified.closedCompetencies[0]);
+  rectified.closedCompetencies[0] = closure("2026-09", 14, 0);
+  const rectify = prepareContractualMeasurementConfigRequest({ clientId: "cra", action: "RECTIFY_CLOSED",
+    currentConfig: stored, contractualMeasurement: rectified,
+    supersededClosureAuthorities: [superseded.authoritySha256] });
+  const rectifyAuth = prepareContractualMeasurementConfigAuthorization({ request: rectify.request,
+    requestSha256: rectify.sha256, authorizationId: "owner-rectify-2026-09", owner: "Owner da Converta" });
+  await consumeContractualMeasurementConfigRequest({ prisma, request: rectify.request,
+    requestSha256: rectify.sha256, authorization: rectifyAuth.authorization,
+    authorizationSha256: rectifyAuth.sha256 });
+  const rectificationReceipt = stored.contractualMeasurementConfigReceipts.at(-1);
+  assert.equal(rectificationReceipt.action, "RECTIFY_CLOSED");
+  assert.deepEqual(rectificationReceipt.supersededClosures, [superseded]);
 });
