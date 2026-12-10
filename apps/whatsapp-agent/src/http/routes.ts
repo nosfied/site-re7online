@@ -16185,6 +16185,11 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
       }
       json(res, 200, report);
     } catch (error) {
+      if ((error as Error).message.startsWith("contractual_measurement_config_invalid:")) {
+        json(res, 409, httpError("contractual_measurement_config_invalid",
+          "Contractual measurement is temporarily unavailable"));
+        return;
+      }
       logger.error({
         event: "app.usage.receptive_sessions.report.error",
         message: (error as Error).message,
@@ -16231,13 +16236,15 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
       }))) return;
       let report;
       try {
+        const campaignId = typeof query.campaignId === "string" ? query.campaignId.trim() || null : null;
         const internalReport = await buildContractualMeasurementReport({ prisma, clientId: client.id,
-          tenantKey: client.clientKey, month });
+          tenantKey: client.clientKey, month, campaignId });
         report = projectCanonicalActiveMessageReport(internalReport);
       } catch (error) {
         if ((error as Error).message !== "contractual_measurement_not_configured") throw error;
         report = projectTenantActiveMessageReport(await buildActiveMessageBillingReport({ prisma,
-          clientId: client.id, month }));
+          clientId: client.id, month,
+          campaignId: typeof query.campaignId === "string" ? query.campaignId.trim() || null : null }));
       }
       if (pathname.endsWith(".csv") || query.format === "csv") {
         const csv = buildTenantActiveMessageCsv(report);
@@ -16252,6 +16259,11 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
       }
       json(res, 200, report);
     } catch (error) {
+      if ((error as Error).message.startsWith("contractual_measurement_config_invalid:")) {
+        json(res, 409, httpError("contractual_measurement_config_invalid",
+          "Contractual measurement is temporarily unavailable"));
+        return;
+      }
       logger.error({
         event: "app.usage.active_messages.report.error",
         message: (error as Error).message,
@@ -18569,6 +18581,11 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         const message = (error as Error).message;
         if (message === "contractual_measurement_not_configured") {
           json(res, 409, httpError(message, "Contractual measurement is not configured for this tenant"));
+          return;
+        }
+        if (message.startsWith("contractual_measurement_config_invalid:")) {
+          json(res, 409, httpError("contractual_measurement_config_invalid",
+            "Contractual measurement configuration is invalid; financial output is unavailable"));
           return;
         }
         logger.error({ event: "admin.reports.contractual_measurement.error", message, requestId });

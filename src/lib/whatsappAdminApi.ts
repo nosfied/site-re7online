@@ -506,7 +506,9 @@ export type AdminContractualMeasurementReport = {
     rollingEffectiveMonth: string;
     evidenceCompleteFrom: string;
     channel: "whatsapp";
-    contractualEquivalence: "proven";
+    competenceState: "open" | "snapshot" | "closed";
+    contractualEquivalence: "proven" | "insufficient";
+    evidenceIssues: string[];
   };
   receptiveSessions: { quantity: number; insufficientIdentityEvidence: number; rows: unknown[] };
   utilityMessages: { quantity: number; insufficientEvidence: number; duplicateEvidence: number; rows: unknown[] };
@@ -519,7 +521,7 @@ export type AdminContractualMeasurementReport = {
     utilityMessageSubtotal: string;
     exactTotal: string;
     roundedTotal: string;
-  };
+  } | null;
 };
 
 export type OpsMetricLabels = Record<string, string>;

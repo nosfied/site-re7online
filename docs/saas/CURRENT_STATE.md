@@ -13,23 +13,34 @@ identificadores internos não são serializados para API, CSV, impressão/PDF ou
 navegador do tenant, inclusive administradores do tenant.
 
 A autoridade receptiva usa `InboundMessage.createdAt`, identidade canônica e
-janela rolling de 24 horas a partir de novembro/2026. Inbound genuíno do usuário
+deduplicação somente por identidade lógica persistida pelos produtores; conflito,
+anonimização ou identidade não comprovada interrompem a equivalência, sem heurística
+por telefone. A janela rolling de 24 horas vale a partir de novembro/2026. Inbound genuíno do usuário
 continua elegível mesmo quando `management_only`; somente evidência sintética,
 interna ou callback técnico é excluída por essa classificação. Setembro/2026 e
 outubro/2026 permanecem fechados sob a autoridade histórica fixed-anchor em 15 e
-208 sessões; aplicar rolling retrospectivamente a setembro produz 13 e não
-reescreve o fechamento. A mensagem Utility exige campanha real, template Utility,
-aceite do provider como instante efetivo de envio, delivery/read, último inbound
+208 sessões por autoridades de fechamento SHA-bound e preços da própria competência;
+aplicar rolling retrospectivamente a setembro produz 13 e não reescreve o
+fechamento. A mensagem Utility exige campanha real, template e categoria históricos,
+aceite do provider como instante efetivo de envio, primeiro evento imutável
+delivery/read, último inbound
 canônico estritamente anterior e janela maior ou igual a 24 horas, com negativas
-para test-send, Marketing, duplicidade, opt-out anterior e evidência insuficiente.
+para test-send direto ou aninhado, Marketing, duplicidade, opt-out anterior e
+evidência insuficiente. Leitura posterior não desloca a competência da primeira
+entrega reconhecida; `OutboundMessage.createdAt` e status final mutável não são
+substitutos de evidência de entrega.
 
 A reconciliação somente leitura preservada autenticou novembro em 221 sessões e
 256 mensagens Utility. A fixture sanitizada reproduz os mesmos quantitativos e a
 memória interna `150 + 221 × 0.0050 + 256 × 0.0444167 = 162.4756752`, com total
 monetário 162.48; fixture não é homologação produtiva. Não há migration nem
-backfill: o read model usa evidência persistida existente. A ativação futura exige
-configuração tenant-scoped com vigência e autorização produtiva própria. Próxima
-ação: revisão arquitetural independente da candidata; nenhum deploy foi iniciado.
+backfill: o read model usa evidência persistida existente e consultas temporalmente
+limitadas pelas autoridades de cobertura. A equivalência pode ser `insufficient`;
+nesse estado nenhuma memória financeira definitiva é publicada. O produtor interno
+da configuração schema 2 preserva propriedades preexistentes, autentica tenant,
+JSON anterior, vigências, coberturas, preços e fechamentos, mas nenhum request foi
+materializado em produção. A ativação futura exige autorização produtiva própria.
+Próxima ação: revisão arquitetural independente da R1 no mesmo PR; nenhum deploy foi iniciado.
 
 ## D3C32FE1 — produção integral 3/3 e retenção administrativa encerradas — 10/12/2026
 

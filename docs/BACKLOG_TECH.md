@@ -3,16 +3,17 @@
 ## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
 
 **`PRIORIDADE FUNCIONAL 1 / PRODUÇÃO D3C32FE1 3/3 PRESERVADA /
-AUTORIDADE CONTRATUAL IMPLEMENTADA LOCALMENTE / REVIEW PENDING /
+AUTORIDADE CONTRATUAL R1 IMPLEMENTADA LOCALMENTE / REVIEW PENDING /
 NOT DEPLOYED`.**
 
 Estado vigente em 10/12/2026: a simplificação CSV/PDF e os relatórios incrementais
 foram implantados e homologados; não permanecem como refinamento pendente. A
 frente ativa é a autoridade contratual única CRA-PR. A candidata local preserva
-setembro=15 e outubro=208 sob fixed-anchor histórico, aplica rolling 24h desde
-novembro, inclui inbound genuíno `management_only`, usa
-`InboundMessage.createdAt` e separa projeção quantitativa tenant-safe da memória
-financeira interna RE7. Golden novembro: 221/256; revisão independente, integração,
+setembro=15 e outubro=208 sob fechamentos autenticados e preços da competência,
+aplica rolling 24h desde novembro, inclui inbound genuíno `management_only`, usa
+`InboundMessage.createdAt`, a primeira entrega/leitura imutável e equivalência
+fail-closed, e separa projeção quantitativa tenant-safe da memória financeira
+interna RE7. Golden novembro: 221/256; revisão independente, integração,
 implantação e aceite contratual continuam pendentes e distintos.
 
 Fotografia histórica: o PR #483 foi integrado no target

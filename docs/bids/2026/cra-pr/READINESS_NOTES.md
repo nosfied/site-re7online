@@ -1699,16 +1699,19 @@ Estado: `IMPLEMENTED_LOCALLY / INDEPENDENT_REVIEW_PENDING / NOT_DEPLOYED`.
 - Recepção: primeira persistência legítima em `InboundMessage.createdAt`; o
   timestamp do provider é evidência complementar e não substitui valor ausente.
 - Identidade: canônica tenant-scoped. A unicidade `(clientId,messageId)` impede
-  retry do mesmo inbound; não se presume duplicidade cross-provider por conteúdo
-  ou proximidade temporal.
+  retry da mesma chave; espelhamento cross-provider só é colapsado por identidade
+  lógica persistida pelo produtor. Conflito, anonimização ou equivalência não
+  comprovada interrompem o fechamento; não se deduz duplicidade por telefone,
+  conteúdo ou proximidade temporal.
 - Item 3: fixed-anchor somente para competências fechadas antes de 2026-11;
   rolling 24h desde novembro. Intervalo `<24h` renova, `>=24h` abre sessão; a
   competência é a do início em `America/Fortaleza` e a troca de transporte não
   abre unidade.
 - `management_only` não é exclusão financeira. Consentimento genuíno do usuário
   pode iniciar/renovar; sintético, interno e callback técnico não podem.
-- Item 4: campanha real, TEMPLATE Utility, não test-send, aceite persistido como
-  `sentAt`, delivery/read e janela histórica fora de 24h. O último inbound deve
+- Item 4: campanha real, TEMPLATE Utility histórico, não test-send direto ou
+  aninhado, aceite persistido como `sentAt`, primeiro delivery/read imutável e
+  janela histórica fora de 24h. O último inbound deve
   ser estritamente anterior ao envio. Ausência comprovada é outside; identidade,
   instante ou cobertura insuficientes são `insufficientEvidence`.
 - Na fotografia por campanha, `sent`, `delivered` e `read` são estados finais
@@ -1716,9 +1719,11 @@ Estado: `IMPLEMENTED_LOCALLY / INDEPENDENT_REVIEW_PENDING / NOT_DEPLOYED`.
   `delivered`. `rejected` é subconjunto diagnóstico de `failed`. `blocked` e
   `optOut` são contadores cumulativos da campanha e não devem ser interpretados
   como partição aritmética dos outbounds processados.
-- Preços e vigências ficam em `TenantOperationalConfig.config.contractualMeasurement`.
-  Ausência de configuração não vira preço zero: tenants sem autoridade preservam
-  o relatório legado sanitizado.
+- Preços, vigências, coberturas e fechamentos autenticados ficam em
+  `TenantOperationalConfig.config.contractualMeasurement` schema 2. Setembro=15 e
+  outubro=208 são lidos da autoridade durável com preço da competência, não
+  recalculados nem codificados no algoritmo. Ausência preserva o relatório legado
+  sanitizado; autoridade presente inválida nega sem fallback silencioso.
 
 ### Confidencialidade e RBAC
 
@@ -1736,8 +1741,9 @@ do mesmo resultado canônico.
 1. Autenticar tenant, competência, timezone, vigência e configuração contratual;
    parar diante de configuração ausente, contraditória ou sem autoridade.
 2. Congelar `from/to` da competência e gerar uma única fotografia canônica.
-3. Conferir evidência insuficiente, duplicidade, identidade e cobertura de
-   `campaign.message.provider_accepted`; não faturar `unknown`.
+3. Conferir primeira entrega persistida, evidência insuficiente, duplicidade,
+   identidade e cobertura completa da janela anterior; não faturar `unknown` nem
+   apresentar memória financeira quando a equivalência for insuficiente.
 4. Comparar quantidades da projeção tenant e interna; qualquer divergência é
    negativa, não ajuste manual.
 5. Gerar CSV/HTML tenant-safe e memória financeira interna a partir da mesma
@@ -1755,5 +1761,7 @@ rolling retrospectivo de setembro seria 13 e não os substitui. Novembro vigente
 autenticou 221/256; os testes sintéticos comprovam regras, não aceite produtivo.
 
 Não há schema/migration nem backfill necessário: a classificação é read-only
-sobre evidência persistida. A configuração e implantação futuras são mutações
-separadas e continuam não autorizadas nesta candidata.
+sobre evidência persistida. O produtor/consumer interno de configuração foi
+preparado com CAS sobre o JSON tenant-scoped e preservação das demais propriedades;
+nenhuma configuração foi materializada. Configuração e implantação futuras são
+mutações separadas e continuam não autorizadas nesta candidata.

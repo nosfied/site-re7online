@@ -18,7 +18,9 @@ export type TenantActiveMessageReport = Omit<ActiveMessageBillingReport, "rows" 
 
 export type TenantContractualMeasurementAuthority = {
   quantityEvidence: "technical_ledger" | "contractual_read_model";
-  contractualEquivalence: "not_proven" | "proven";
+  contractualEquivalence: "not_proven" | "proven" | "insufficient";
+  competenceState?: "open" | "snapshot" | "closed";
+  availability?: "available" | "evidence_insufficient";
   sessionRule?: "historical_fixed_anchor" | "rolling_24h";
   receptionTimestamp?: "inbound_message_created_at";
 };
@@ -83,9 +85,14 @@ export function projectCanonicalReceptiveSessionReport(report: ContractualMeasur
       channel: "whatsapp", channelName: "WhatsApp", windowHours: 24 },
     rows: report.receptiveSessions.rows.map((row) => ({ sessionStartedAt: row.sessionStartedAt,
       sessionEndsAt: row.sessionEndsAt, maskedContact: row.maskedContact, channel: "whatsapp", channelName: "WhatsApp" })),
-    contractualAuthority: { quantityEvidence: "contractual_read_model", contractualEquivalence: "proven",
+    contractualAuthority: { quantityEvidence: "contractual_read_model",
+      contractualEquivalence: report.authority.contractualEquivalence,
+      competenceState: report.authority.competenceState,
+      availability: report.authority.contractualEquivalence === "proven" ? "available" : "evidence_insufficient",
       sessionRule: report.authority.sessionRule, receptionTimestamp: report.authority.receptionTimestamp },
-    notes: ["A quantidade usa a autoridade contratual única do canal lógico WhatsApp.",
+    notes: [report.authority.contractualEquivalence === "proven"
+      ? "A quantidade usa a autoridade contratual única do canal lógico WhatsApp."
+      : "A apuração possui evidência insuficiente e não constitui quantitativo financeiro definitivo.",
       "A recepção contratual corresponde à primeira persistência legítima e imutável de InboundMessage.createdAt.",
       "Valores financeiros e distinções técnicas de transporte são restritos à administração interna RE7."],
   };
@@ -103,8 +110,13 @@ export function projectCanonicalActiveMessageReport(report: ContractualMeasureme
     { campaigns: 0, processed: 0, sent: 0, delivered: 0, read: 0, failed: 0, rejected: 0, blocked: 0, optOut: 0, billableDelivered: 0 });
   return { ok: true, reportType: "active_message_billing", month: report.month, from: report.from, to: report.to,
     generatedAt: report.generatedAt, summary, rows,
-    contractualAuthority: { quantityEvidence: "contractual_read_model", contractualEquivalence: "proven" },
-    notes: ["Unidades contratuais usam campanha real, template Utility, delivery/read confirmado e janela histórica.",
+    contractualAuthority: { quantityEvidence: "contractual_read_model",
+      contractualEquivalence: report.authority.contractualEquivalence,
+      competenceState: report.authority.competenceState,
+      availability: report.authority.contractualEquivalence === "proven" ? "available" : "evidence_insufficient" },
+    notes: [report.authority.contractualEquivalence === "proven"
+      ? "Unidades contratuais usam campanha real, template Utility, delivery/read confirmado e janela histórica."
+      : "A apuração possui evidência insuficiente e não constitui quantitativo financeiro definitivo.",
       "Valores financeiros e distinções técnicas de transporte são restritos à administração interna RE7."],
   };
 }

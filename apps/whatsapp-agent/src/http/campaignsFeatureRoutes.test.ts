@@ -8510,10 +8510,10 @@ test("canonical contractual measurement shares quantities while financial memory
     ? previous.config as Record<string, unknown> : {};
   await prisma.tenantOperationalConfig.upsert({ where: { clientId: businessClientId },
     update: { config: { ...base, contractualMeasurement: { schemaVersion: 1, timezone: "America/Fortaleza",
-      rollingEffectiveMonth: "2032-11", evidenceCompleteFrom: "2032-11-01T00:00:00.000Z", currency: "BRL",
+      rollingEffectiveMonth: "2032-11", evidenceCompleteFrom: "2032-10-01T00:00:00.000Z", currency: "BRL",
       monthlyLicense: "150", receptiveSessionUnitPrice: "0.0050", utilityMessageUnitPrice: "0.0444167" } } },
     create: { clientId: businessClientId, config: { contractualMeasurement: { schemaVersion: 1,
-      timezone: "America/Fortaleza", rollingEffectiveMonth: "2032-11", evidenceCompleteFrom: "2032-11-01T00:00:00.000Z",
+      timezone: "America/Fortaleza", rollingEffectiveMonth: "2032-11", evidenceCompleteFrom: "2032-10-01T00:00:00.000Z",
       currency: "BRL", monthlyLicense: "150", receptiveSessionUnitPrice: "0.0050", utilityMessageUnitPrice: "0.0444167" } } } });
   const template = await prisma.template.create({ data: { clientId: businessClientId,
     name: `contractual_utility_${safeTemplatePrefix}`, category: "UTILITY", language: "pt_BR", status: "approved", content: "Aviso" } });
@@ -8534,12 +8534,32 @@ test("canonical contractual measurement shares quantities while financial memory
   await prisma.event.create({ data: { clientId: businessClientId, waId: "5584999899999", waIdCanonical: "5584999899999",
     messageId, requestId: `${prefix}.contractual.accepted`, eventName: "campaign.message.provider_accepted",
     payloadJson: { acceptedAt: "2032-11-10T10:00:00-03:00" }, createdAt: new Date("2032-11-10T13:00:00Z") } });
+  await prisma.event.create({ data: { clientId: businessClientId, waId: "5584999899999", waIdCanonical: "5584999899999",
+    messageId, requestId: `${prefix}.contractual.delivery`, eventName: "meta.usage.updated",
+    payloadJson: { deliveredAt: "2032-11-10T10:05:00-03:00", deliveryStatus: "delivered",
+      campaignId: campaign.id, source: "campaign", metaCategory: "utility", templateName: template.name },
+    createdAt: new Date("2032-11-10T13:05:00Z") } });
 
   try {
     const tenantReceptive = await request<{ summary: { sessionCount: number } }>("GET", `/app/usage/receptive-sessions/report?month=${month}`, businessAdmin);
     const tenantActive = await request<{ summary: { billableDelivered: number } }>("GET", `/app/usage/active-messages/report?month=${month}`, businessAdmin);
+    const tenantCampaign = await request<{ summary: { billableDelivered: number; campaigns: number } }>("GET",
+      `/app/usage/active-messages/report?month=${month}&campaignId=${campaign.id}`, businessAdmin);
+    const tenantMissingCampaign = await request<{ summary: { billableDelivered: number; campaigns: number } }>("GET",
+      `/app/usage/active-messages/report?month=${month}&campaignId=foreign-campaign`, businessAdmin);
+    const tenantCampaignCsv = await requestText("GET",
+      `/app/usage/active-messages/report.csv?month=${month}&campaignId=${campaign.id}`, businessAdmin);
     assert.equal(tenantReceptive.status, 200);
     assert.equal(tenantActive.status, 200);
+    assert.equal(tenantCampaign.status, 200);
+    assert.equal(tenantCampaign.body.summary.billableDelivered, 1);
+    assert.equal(tenantCampaign.body.summary.campaigns, 1);
+    assert.equal(tenantMissingCampaign.status, 200);
+    assert.equal(tenantMissingCampaign.body.summary.billableDelivered, 0);
+    assert.equal(tenantMissingCampaign.body.summary.campaigns, 0);
+    assert.equal(tenantCampaignCsv.status, 200);
+    assert.match(tenantCampaignCsv.text, new RegExp(`${prefix} Contractual Utility`));
+    assert.match(tenantCampaignCsv.text, /,1,contractual_read_model,proven/);
     const tenantPayload = JSON.stringify({ receptive: tenantReceptive.body, active: tenantActive.body });
     for (const forbidden of ["monthlyLicense", "UnitPrice", "Subtotal", "exactTotal", "roundedTotal", "\"provider\":", "\"transport\":", "\"campaignId\":", "0.0444167", "150.0494167"]) {
       assert.equal(tenantPayload.includes(forbidden), false, forbidden);
@@ -8553,6 +8573,15 @@ test("canonical contractual measurement shares quantities while financial memory
     assert.equal(internal.body.utilityMessages.quantity, tenantActive.body.summary.billableDelivered);
     assert.equal(internal.body.financial.exactTotal, "150.0494167");
     assert.deepEqual(internal.body.receptiveSessions.rows[0].providers, ["web_session"]);
+
+    await prisma.tenantOperationalConfig.update({ where: { clientId: businessClientId },
+      data: { config: { ...base, contractualMeasurement: { schemaVersion: 2 } } } });
+    const invalidTenant = await request<ErrorPayload>("GET", `/app/usage/active-messages/report?month=${month}`, businessAdmin);
+    const invalidInternal = await requestSuperadmin<ErrorPayload>("GET",
+      `/admin/reports/contractual-measurement?clientKey=${prefix}-business&month=${month}`);
+    assert.equal(invalidTenant.status, 409);
+    assert.equal(invalidInternal.status, 409);
+    assert.equal(JSON.stringify(invalidTenant.body).includes("monthlyLicense"), false);
   } finally {
     if (previous) await prisma.tenantOperationalConfig.update({ where: { clientId: businessClientId }, data: { config: previous.config as Prisma.InputJsonValue } });
     else await prisma.tenantOperationalConfig.deleteMany({ where: { clientId: businessClientId } });
