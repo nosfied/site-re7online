@@ -1,5 +1,29 @@
 # Ciclo de vida dos artefatos de implantação
 
+## Snapshot D3C32FE1 — 10/12/2026
+
+A release `immutable-d3c32fe1-external-20261209T234502Z` está selecionada 3/3.
+Activation, acceptance humano 7/7, evidência permanente 14/14, finalize nominal
+V2, `saveCount=1`, marker e retirement zero-action estão concluídos; o lock está
+ausente. O journal `32eed630…e061a` preserva literalmente
+`DEPLOYED_RETENTION_INCOMPLETE`.
+
+A closure do builder não começou. O helper V4 negou antes da intent em
+`DURABLE_DISPOSABLE_ADMISSION_BINDING`, pois a capacity física
+`2e617802…fdbf` preserva JSON histórico não canônico, embora sua projeção
+canônica `de829115…f4fba` e o conteúdo semântico sejam os esperados pelo admission
+`5d359a20…3d0c`. Lifecycle `479f7459…5594`, export receipt
+`d026a5f8…17d3` e sucessão V4 `0fd0812d…2216` permanecem byte-exatos.
+
+A resolução mínima reutiliza o lifecycle, o observador privilegiado, a instalação
+e a sucessão existentes. Uma continuação explícita autentica integralmente a
+capacity histórica, sua projeção, admission, lifecycle e export `SUCCESS`; mudança
+de bytes, semântica, paths, identidade física, geração ou target nega. A sucessão
+V5 é encadeada à V4 preservada em documento distinto. Para novas gerações, a
+admission rejeita capacity não canônica antes de `OPEN` e alocação; a exceção não
+é um novo procedimento nominal. O request de consume do control plane
+`5e88d90c…f252` e sua árvore `f5809555…5a30` continuam autoridades independentes.
+
 ## Snapshot 9B1B — 06/12/2026
 
 A release `immutable-9b1b0fa7-external-20261205T213545Z` está selecionada 3/3.

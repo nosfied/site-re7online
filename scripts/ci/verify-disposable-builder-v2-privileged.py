@@ -20,6 +20,9 @@ POLICY = ROOT / "scripts/release-assets/disposable-builder-root-policy.v1.json"
 V3_COMMIT = "f78f5bc4201ee03353fe6a3ec10aad8a154e9883"
 V3_HELPER_SHA = "a234a141a08397599c263d341bcb9dd448a5e4c5f4d5ef57ae515557dbaf87a1"
 V3_INSTALLER_SHA = "ca562def0151e0b56c45ba6046b8e0003f18ef3beda4f8c8587a68f85ce2af2f"
+V4_COMMIT = "d3c32fe1c84eb3d55f57a184c2172c9b8f2a8164"
+V4_HELPER_SHA = "49c5f6f04bb4bcc6c76b008cbc6b52d93616779b44e0bbf46a18c07cd2ffdd74"
+V4_INSTALLER_SHA = "e51d7cfb55dc37275cf74898d913aca8f7bb777ab85032d502a0e31d57cb44b4"
 
 
 def canonical(value) -> bytes:
@@ -83,22 +86,39 @@ def install_helper(base: Path) -> tuple[dict, dict]:
 
     v4_root = base / "v4-install-authorities"; v4_root.mkdir(mode=0o700)
     v4_installer = v4_root / INSTALLER.name; v4_helper = v4_root / HELPER.name
-    shutil.copyfile(INSTALLER, v4_installer); shutil.copyfile(HELPER, v4_helper)
-    v4_installer.chmod(0o600); v4_helper.chmod(0o600)
+    write(v4_installer, git("show", f"{V4_COMMIT}:scripts/{INSTALLER.name}"))
+    write(v4_helper, git("show", f"{V4_COMMIT}:scripts/{HELPER.name}"))
+    assert digest(v4_installer.read_bytes()) == V4_INSTALLER_SHA
+    assert digest(v4_helper.read_bytes()) == V4_HELPER_SHA
     second = run("sudo", "-n", "/usr/bin/python3", "-B", str(v4_installer))
     v4_report = json.loads(second.stdout)
     assert v4_report["kind"] == "DISPOSABLE_BUILDER_DURABLE_PROC_V4_INSTALLATION"
     assert v4_report["state"] == "UPGRADED"
     assert v4_report["sudoersChanged"] is False
+
+    v5_root = base / "v5-install-authorities"; v5_root.mkdir(mode=0o700)
+    v5_installer = v5_root / INSTALLER.name; v5_helper = v5_root / HELPER.name
+    shutil.copyfile(INSTALLER, v5_installer); shutil.copyfile(HELPER, v5_helper)
+    v5_installer.chmod(0o600); v5_helper.chmod(0o600)
+    third = run("sudo", "-n", "/usr/bin/python3", "-B", str(v5_installer))
+    v5_report = json.loads(third.stdout)
+    assert v5_report["kind"] == "DISPOSABLE_BUILDER_DURABLE_PROC_V5_INSTALLATION"
+    assert v5_report["state"] == "UPGRADED"
+    assert v5_report["sudoersChanged"] is False
     assert sudoers_projection() == before
-    report_path = base / "helper-v4-installation.private.json"
-    write(report_path, second.stdout)
-    return v3_report, {**v4_report, "reportPath": str(report_path),
-                       "reportSha256": digest(second.stdout)}
+    report_path = base / "helper-v5-installation.private.json"
+    write(report_path, third.stdout)
+    return v3_report, {**v5_report, "reportPath": str(report_path),
+                       "reportSha256": digest(third.stdout)}
 
 
 def invoke(*args: str, check: bool = True) -> subprocess.CompletedProcess:
     return run("/usr/bin/python3", "-B", str(LIFECYCLE), *args, check=check)
+
+
+def invoke_historical(lifecycle: Path, *args: str,
+                      check: bool = True) -> subprocess.CompletedProcess:
+    return run("/usr/bin/python3", "-B", str(lifecycle), *args, check=check)
 
 
 def main() -> None:
@@ -142,7 +162,8 @@ def main() -> None:
     capacity_path = custody / "capacity-contract.private.json"
     capacity = {"schemaVersion": 1, "targetCommit": target, "releaseId": generation,
                 "filesystemPath": str(root)}
-    capacity_sha = write(capacity_path, capacity)
+    capacity_sha = write(
+        capacity_path, (json.dumps(capacity, sort_keys=True, indent=2) + "\n").encode())
     admission_path = custody / "admission/admission-report.private.json"
     admission = {"schemaVersion": 1, "result": "P00_AGGREGATE_ADMISSION_PASS",
                  "generationId": generation, "releaseId": generation, "targetCommit": target,
@@ -176,13 +197,39 @@ def main() -> None:
     exported = json.loads(invoke("export", *common, "--lifecycle-sha256", lifecycle_sha,
         "--export-request", str(export_request), "--export-request-sha256", export_sha).stdout)
     lifecycle_sha = exported["lifecycleSha256"]
+    continuation = json.loads(invoke(
+        "materialize-authority-continuation", *common,
+        "--lifecycle-sha256", lifecycle_sha,
+        "--admission-report", str(admission_path),
+        "--admission-report-sha256", admission_sha).stdout)
+    continuation_path = custody / "disposable-builder.authority-continuation.private.json"
+
+    # Reproduce the D3 boundary with the historical consumer itself: its V4
+    # succession remains immutable while the current consumer seals a distinct
+    # V5 succession over it.  This is deliberately not a synthetic succession.
+    historical_controls = base / "historical-d3-controls"
+    historical_lifecycle = historical_controls / LIFECYCLE.name
+    write(historical_lifecycle, git("show", f"{V4_COMMIT}:scripts/{LIFECYCLE.name}"), 0o644)
+    write(historical_controls / "preparation_artifact_lifecycle.py",
+          git("show", f"{V4_COMMIT}:scripts/preparation_artifact_lifecycle.py"), 0o644)
+    predecessor = json.loads(invoke_historical(
+        historical_lifecycle, "materialize-closure-succession", *common,
+        "--lifecycle-sha256", lifecycle_sha,
+        "--historical-executor", str(historical_executor),
+        "--historical-executor-sha256", historical_executor_sha,
+        "--admission-report", str(admission_path),
+        "--admission-report-sha256", admission_sha).stdout)
     succession = json.loads(invoke(
         "materialize-closure-succession", *common, "--lifecycle-sha256", lifecycle_sha,
         "--historical-executor", str(historical_executor),
         "--historical-executor-sha256", historical_executor_sha,
         "--admission-report", str(admission_path),
         "--admission-report-sha256", admission_sha).stdout)
-    succession_path = custody / "disposable-builder.closure-succession.private.json"
+    succession_path = Path(succession["closureSuccessionPath"])
+    predecessor_path = custody / "disposable-builder.closure-succession.private.json"
+    assert predecessor_path.read_bytes() == canonical(json.loads(predecessor_path.read_bytes()))
+    assert digest(predecessor_path.read_bytes()) == predecessor["closureSuccessionSha256"]
+    assert succession_path.name == "disposable-builder.closure-succession-v2.private.json"
     report_path = Path(installation["reportPath"])
     observer_args = ["--process-observer", "/usr/local/libexec/re7online/capacity-proc-observer.py",
                      "--process-observer-sha256", installation["helper"]["sha256"],
@@ -190,6 +237,9 @@ def main() -> None:
                      "--process-observer-installation-report-sha256", installation["reportSha256"],
                      "--admission-report", str(admission_path),
                      "--admission-report-sha256", admission_sha,
+                     "--authority-continuation", str(continuation_path),
+                     "--authority-continuation-sha256",
+                     continuation["authorityContinuationSha256"],
                      "--closure-succession", str(succession_path),
                      "--closure-succession-sha256", succession["closureSuccessionSha256"]]
     prepared = json.loads(invoke("prepare", *common, "--lifecycle-sha256", lifecycle_sha,
@@ -220,10 +270,12 @@ def main() -> None:
     assert before_replay == {path: digest(path.read_bytes()) for path in before_replay}
     print(canonical({"state": "V2_PRIVILEGED_CLOSURE_PASS",
         "v3HelperSha256": v3_report["helper"]["sha256"],
-        "v4HelperSha256": installation["helper"]["sha256"],
-        "v4InstallerSha256": installation["installerSha256"],
+        "v5HelperSha256": installation["helper"]["sha256"],
+        "v5InstallerSha256": installation["installerSha256"],
         "contractSha256": contract_sha, "admissionSha256": admission_sha,
         "capacitySha256": capacity_sha, "intentSha256": prepared["intentSha256"],
+        "capacityCanonicalProjectionSha256": digest(canonical(capacity)),
+        "authorityContinuationSha256": continuation["authorityContinuationSha256"],
         "closureSuccessionSha256": succession["closureSuccessionSha256"],
         "terminalReceiptSha256": digest(receipt_path.read_bytes()),
         "journalSha256": digest(journal_path.read_bytes()),

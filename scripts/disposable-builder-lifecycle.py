@@ -51,9 +51,9 @@ PRIVILEGED_OBSERVER_SHA256 = "f154dcfebc3d767cbb319dc2c30cf2b125c178401af3775c4d
 DURABLE_PRIVILEGED_OBSERVER_COMMAND = "collect-disposable-builder-durable-v1"
 # Updated after the successor helper and installer are finalized. Keeping the
 # command literal means the installed sudoers rule does not broaden.
-DURABLE_PRIVILEGED_OBSERVER_SHA256 = "49c5f6f04bb4bcc6c76b008cbc6b52d93616779b44e0bbf46a18c07cd2ffdd74"
-DURABLE_PRIVILEGED_INSTALLER_SHA256 = "e51d7cfb55dc37275cf74898d913aca8f7bb777ab85032d502a0e31d57cb44b4"
-DURABLE_PRIVILEGED_INSTALLATION_KIND = "DISPOSABLE_BUILDER_DURABLE_PROC_V4_INSTALLATION"
+DURABLE_PRIVILEGED_OBSERVER_SHA256 = "3d4d8953279c090aedaf45e933c9060cc0c81fa966dfc11f8b2ae995629f042e"
+DURABLE_PRIVILEGED_INSTALLER_SHA256 = "1deb8bfe45e5f454c8960fd14640df991a48cb933c5203c4b693927d40e17116"
+DURABLE_PRIVILEGED_INSTALLATION_KIND = "DISPOSABLE_BUILDER_DURABLE_PROC_V5_INSTALLATION"
 DURABLE_ROOT_POLICY_SHA256 = "405d613026ce4b65c665f6bd9bdc07d14abc562489460d0417a96878307f4f8c"
 DURABLE_ROOT_CLASS = "DURABLE_LOCAL_EXPLICIT_LIFECYCLE_RETIREMENT"
 DURABLE_ROOT_RETENTION = "PRESERVE_ACROSS_BOOT_UNTIL_EXPLICIT_LIFECYCLE_RETIREMENT"
@@ -1174,9 +1174,16 @@ def validate_export_receipt(contract: dict[str, Any], expected: str) -> dict[str
 
 
 AUTHORITY_CONTINUATION_KIND = "DISPOSABLE_BUILDER_AUTHORITY_CONTINUATION_V1"
+CAPACITY_AUTHORITY_CONTINUATION_KIND = (
+    "DISPOSABLE_BUILDER_CAPACITY_AUTHORITY_CONTINUATION_V1")
 AUTHORITY_CONTINUATION_NAME = "disposable-builder.authority-continuation.private.json"
 AUTHORITY_RECORD_KEYS = {"path", "sha256", "device", "inode", "uid", "gid", "mode", "size"}
 CLOSURE_SUCCESSION_NAME = "disposable-builder.closure-succession.private.json"
+CLOSURE_SUCCESSION_V2_NAME = "disposable-builder.closure-succession-v2.private.json"
+V4_PRIVILEGED_OBSERVER_SHA256 = "49c5f6f04bb4bcc6c76b008cbc6b52d93616779b44e0bbf46a18c07cd2ffdd74"
+V4_PRIVILEGED_INSTALLER_SHA256 = "e51d7cfb55dc37275cf74898d913aca8f7bb777ab85032d502a0e31d57cb44b4"
+V4_PRIVILEGED_INSTALLATION_KIND = "DISPOSABLE_BUILDER_DURABLE_PROC_V4_INSTALLATION"
+V4_LIFECYCLE_SHA256 = "969468c89da5fe07889d5a50aa5093d38ce4ef7d52f3404fdd42d52ef5e2f503"
 
 
 def authority_continuation_path(contract: dict[str, Any]) -> Path:
@@ -1184,29 +1191,20 @@ def authority_continuation_path(contract: dict[str, Any]) -> Path:
 
 
 def materialize_authority_continuation(args: argparse.Namespace) -> dict[str, Any]:
-    """Seal an explicit bridge for an already-exported non-canonical contract."""
+    """Seal the applicable historical authority without replacing its bytes."""
     contract, contract_raw = contract_from_args(args)
     lifecycle, lifecycle_raw = read_lifecycle(contract, args.lifecycle_sha256)
     canonical_contract = canonical(contract)
-    require(contract_raw != canonical_contract, "disposable_authority_continuation_not_required")
+    receipt_path = Path(contract["custodyRoot"]) / "disposable-builder.export-receipt.private.json"
     require(lifecycle.get("contractSha256") == digest(contract_raw) and
             lifecycle.get("state") == "EXPORTED" and
             lifecycle.get("event") == "AUTHORITY_EXPORTED" and
-            lifecycle.get("outcome") == "FAILED" and
             is_digest(lifecycle.get("exportReceiptSha256")),
             "disposable_authority_continuation_lifecycle")
-    receipt_path = Path(contract["custodyRoot"]) / "disposable-builder.export-receipt.private.json"
     receipt = validate_export_receipt(contract, lifecycle["exportReceiptSha256"])
-    require(receipt.get("outcome") == "FAILED" and
-            receipt.get("contractSha256") == digest(contract_raw),
-            "disposable_authority_continuation_export")
-    value = {
-        "schemaVersion": 1, "kind": AUTHORITY_CONTINUATION_KIND,
-        "state": "SEALED_FOR_PRIVILEGED_OBSERVER",
+    common = {
+        "schemaVersion": 1, "state": "SEALED_FOR_PRIVILEGED_OBSERVER",
         "generationId": contract["generationId"], "targetCommit": contract["targetCommit"],
-        "historicalContract": file_authority(
-            args.contract, digest(contract_raw), "disposable_authority_contract"),
-        "canonicalProjectionSha256": digest(canonical_contract),
         "lifecycle": file_authority(
             lifecycle_path(contract), digest(lifecycle_raw), "disposable_authority_lifecycle"),
         "exportReceipt": file_authority(
@@ -1214,14 +1212,54 @@ def materialize_authority_continuation(args: argparse.Namespace) -> dict[str, An
         "observerCommand": DURABLE_PRIVILEGED_OBSERVER_COMMAND,
         "automaticSubstitution": False,
     }
+    if contract_raw != canonical_contract:
+        require(lifecycle.get("outcome") == "FAILED" and
+                receipt.get("outcome") == "FAILED" and
+                receipt.get("contractSha256") == digest(contract_raw),
+                "disposable_authority_continuation_export")
+        value = {**common, "kind": AUTHORITY_CONTINUATION_KIND,
+            "historicalContract": file_authority(
+                args.contract, digest(contract_raw), "disposable_authority_contract"),
+            "canonicalProjectionSha256": digest(canonical_contract)}
+        historical_key = "historicalContractSha256"
+        historical_sha = digest(contract_raw)
+    else:
+        require(contract.get("schemaVersion") == 2 and
+                lifecycle.get("outcome") == "SUCCESS" and
+                receipt.get("outcome") == "SUCCESS" and
+                receipt.get("contractSha256") == digest(contract_raw),
+                "disposable_capacity_continuation_lifecycle")
+        admission = closure_admission_authority(args, contract, contract_raw, lifecycle)
+        require(isinstance(admission, dict), "disposable_capacity_continuation_admission")
+        capacity_path = Path(contract["custodyRoot"]) / "capacity-contract.private.json"
+        capacity, capacity_raw = stable_json(
+            capacity_path, admission["capacityContract"]["sha256"],
+            "disposable_capacity_continuation_capacity")
+        report_path = Path(contract["custodyRoot"]) / "admission/admission-report.private.json"
+        report, report_raw = stable_json(
+            report_path, admission["report"]["sha256"],
+            "disposable_capacity_continuation_admission")
+        require(canonical(report) == report_raw and capacity_raw != canonical(capacity),
+                "disposable_capacity_continuation_not_required")
+        value = {**common, "kind": CAPACITY_AUTHORITY_CONTINUATION_KIND,
+            "releaseId": contract["releaseId"],
+            "contract": file_authority(
+                args.contract, digest(contract_raw), "disposable_capacity_continuation_contract"),
+            "admissionReport": file_authority(
+                report_path, digest(report_raw), "disposable_capacity_continuation_admission"),
+            "historicalCapacity": file_authority(
+                capacity_path, digest(capacity_raw), "disposable_capacity_continuation_capacity"),
+            "canonicalProjectionSha256": digest(canonical(capacity))}
+        historical_key = "historicalCapacitySha256"
+        historical_sha = digest(capacity_raw)
     raw = canonical(value); output = authority_continuation_path(contract)
     if output.exists() or output.is_symlink():
         stable_bytes(output, digest(raw), "disposable_authority_continuation", mode=0o600)
     else:
         exclusive_bytes(output, raw, "disposable_authority_continuation")
     return {"state": value["state"], "authorityContinuationSha256": digest(raw),
-            "historicalContractSha256": digest(contract_raw),
-            "canonicalProjectionSha256": digest(canonical_contract)}
+            historical_key: historical_sha,
+            "canonicalProjectionSha256": value["canonicalProjectionSha256"]}
 
 
 def load_authority_continuation(args: argparse.Namespace, contract: dict[str, Any],
@@ -1230,31 +1268,59 @@ def load_authority_continuation(args: argparse.Namespace, contract: dict[str, An
     path = getattr(args, "authority_continuation", None)
     expected = getattr(args, "authority_continuation_sha256", None)
     canonical_contract = canonical(contract)
-    if contract_raw == canonical_contract:
+    capacity_variant = False
+    capacity_raw = b""
+    capacity: dict[str, Any] = {}
+    if contract_raw == canonical_contract and contract.get("schemaVersion") == 2:
+        admission = closure_admission_authority(args, contract, contract_raw, lifecycle)
+        require(isinstance(admission, dict), "disposable_capacity_continuation_admission")
+        capacity, capacity_raw = stable_json(
+            Path(contract["custodyRoot"]) / "capacity-contract.private.json",
+            admission["capacityContract"]["sha256"],
+            "disposable_capacity_continuation_capacity")
+        capacity_variant = capacity_raw != canonical(capacity)
+    if contract_raw == canonical_contract and not capacity_variant:
         require(path is None and expected is None,
                 "disposable_authority_continuation_unexpected")
         return None
     require(path == authority_continuation_path(contract) and is_digest(expected),
             "disposable_authority_continuation_required")
     value, raw = stable_json(path, expected, "disposable_authority_continuation")
-    required = {"schemaVersion", "kind", "state", "generationId", "targetCommit",
-                "historicalContract", "canonicalProjectionSha256", "lifecycle",
-                "exportReceipt", "observerCommand", "automaticSubstitution"}
+    required = ({"schemaVersion", "kind", "state", "generationId", "targetCommit",
+                 "releaseId", "contract", "admissionReport", "historicalCapacity",
+                 "canonicalProjectionSha256", "lifecycle", "exportReceipt",
+                 "observerCommand", "automaticSubstitution"}
+                if capacity_variant else
+                {"schemaVersion", "kind", "state", "generationId", "targetCommit",
+                 "historicalContract", "canonicalProjectionSha256", "lifecycle",
+                 "exportReceipt", "observerCommand", "automaticSubstitution"})
     require(set(value) == required and value.get("schemaVersion") == 1 and
-            value.get("kind") == AUTHORITY_CONTINUATION_KIND and
+            value.get("kind") == (CAPACITY_AUTHORITY_CONTINUATION_KIND
+                                  if capacity_variant else AUTHORITY_CONTINUATION_KIND) and
             value.get("state") == "SEALED_FOR_PRIVILEGED_OBSERVER" and
             value.get("generationId") == contract["generationId"] and
             value.get("targetCommit") == contract["targetCommit"] and
-            value.get("canonicalProjectionSha256") == digest(canonical_contract) and
+            value.get("canonicalProjectionSha256") == digest(
+                canonical(capacity) if capacity_variant else canonical_contract) and
             value.get("observerCommand") == DURABLE_PRIVILEGED_OBSERVER_COMMAND and
             value.get("automaticSubstitution") is False,
             "disposable_authority_continuation_schema")
-    bindings = (
+    bindings = ((
+        ("contract", args.contract, digest(contract_raw)),
+        ("admissionReport", Path(contract["custodyRoot"]) /
+         "admission/admission-report.private.json", lifecycle.get("admission", {}).get(
+             "reportSha256")),
+        ("historicalCapacity", Path(contract["custodyRoot"]) /
+         "capacity-contract.private.json", digest(capacity_raw)),
+        ("lifecycle", lifecycle_path(contract), digest(lifecycle_raw)),
+        ("exportReceipt", Path(contract["custodyRoot"]) /
+         "disposable-builder.export-receipt.private.json", lifecycle.get("exportReceiptSha256")),
+    ) if capacity_variant else (
         ("historicalContract", args.contract, digest(contract_raw)),
         ("lifecycle", lifecycle_path(contract), digest(lifecycle_raw)),
         ("exportReceipt", Path(contract["custodyRoot"]) /
          "disposable-builder.export-receipt.private.json", lifecycle.get("exportReceiptSha256")),
-    )
+    ))
     for key, authority_path, authority_sha in bindings:
         item = value.get(key)
         require(isinstance(item, dict) and set(item) == AUTHORITY_RECORD_KEYS and
@@ -1264,13 +1330,56 @@ def load_authority_continuation(args: argparse.Namespace, contract: dict[str, An
                                "disposable_authority_continuation_binding") == item,
                 "disposable_authority_continuation_binding")
     require(lifecycle.get("contractSha256") == digest(contract_raw) and
-            lifecycle.get("state") == "EXPORTED" and lifecycle.get("outcome") == "FAILED",
+            lifecycle.get("state") == "EXPORTED" and
+            lifecycle.get("outcome") == ("SUCCESS" if capacity_variant else "FAILED") and
+            (not capacity_variant or value.get("releaseId") == contract.get("releaseId")),
             "disposable_authority_continuation_lifecycle")
     return value, raw
 
 
-def closure_succession_path(contract: dict[str, Any]) -> Path:
-    return Path(contract["custodyRoot"]) / CLOSURE_SUCCESSION_NAME
+def closure_succession_path(contract: dict[str, Any], *, successor: bool = False) -> Path:
+    return Path(contract["custodyRoot"]) / (
+        CLOSURE_SUCCESSION_V2_NAME if successor else CLOSURE_SUCCESSION_NAME)
+
+
+def _validate_closure_succession_value(
+        value: dict[str, Any], raw: bytes, contract: dict[str, Any], contract_raw: bytes,
+        lifecycle: dict[str, Any], lifecycle_raw: bytes, admission: dict[str, Any] | None,
+        *, helper_sha: str, installer_sha: str, installation_kind: str,
+        successor: Path | None = None, successor_sha: str | None = None) -> None:
+    required = {"schemaVersion", "kind", "state", "generationId", "releaseId",
+                "targetCommit", "contractSha256", "lifecycleSha256",
+                "historicalExecutor", "successorExecutor", "admission",
+                "helperSha256", "installerSha256", "installationKind",
+                "automaticSubstitution"}
+    require(set(value) == required and canonical(value) == raw and
+            value.get("schemaVersion") == 1 and
+            value.get("kind") == "DISPOSABLE_BUILDER_V2_CLOSURE_SUCCESSION_V1" and
+            value.get("state") == "SEALED_FOR_V2_PRIVILEGED_CLOSURE" and
+            value.get("generationId") == contract["generationId"] and
+            value.get("releaseId") == contract["releaseId"] and
+            value.get("targetCommit") == contract["targetCommit"] and
+            value.get("contractSha256") == digest(contract_raw) and
+            value.get("lifecycleSha256") == digest(lifecycle_raw) and
+            value.get("helperSha256") == helper_sha and
+            value.get("installerSha256") == installer_sha and
+            value.get("installationKind") == installation_kind and
+            value.get("automaticSubstitution") is False and
+            value.get("admission") == admission,
+            "disposable_closure_succession_binding")
+    historical = Path(contract["custodyRoot"]) / "execution-controls/disposable-builder-lifecycle.py"
+    historical_item = value.get("historicalExecutor")
+    successor_item = value.get("successorExecutor")
+    successor_path = successor or Path(str(successor_item.get("path", "")))
+    require(successor_sha is None or successor_item.get("sha256") == successor_sha,
+            "disposable_closure_succession_executor")
+    for item, authority_path, mode in (
+            (historical_item, historical, 0o600), (successor_item, successor_path, 0o644)):
+        require(isinstance(item, dict) and set(item) == AUTHORITY_RECORD_KEYS and
+                item.get("path") == str(authority_path) and
+                file_authority(authority_path, item.get("sha256", ""),
+                               "disposable_closure_succession_executor", mode=mode) == item,
+                "disposable_closure_succession_executor")
 
 
 def load_closure_succession(args: argparse.Namespace, contract: dict[str, Any],
@@ -1282,41 +1391,50 @@ def load_closure_succession(args: argparse.Namespace, contract: dict[str, Any],
         require(path is None and expected is None,
                 "disposable_closure_succession_unexpected")
         return None
-    require(path == closure_succession_path(contract) and is_digest(expected),
+    nominal_path = closure_succession_path(contract)
+    successor_path = closure_succession_path(contract, successor=True)
+    require(path in {nominal_path, successor_path} and is_digest(expected),
             "disposable_closure_succession_required")
     value, raw = stable_json(path, expected, "disposable_closure_succession")
-    required = {"schemaVersion", "kind", "state", "generationId", "releaseId",
-                "targetCommit", "contractSha256", "lifecycleSha256",
-                "historicalExecutor", "successorExecutor", "admission",
-                "helperSha256", "installerSha256", "installationKind",
-                "automaticSubstitution"}
-    require(set(value) == required and value.get("schemaVersion") == 1 and
-            value.get("kind") == "DISPOSABLE_BUILDER_V2_CLOSURE_SUCCESSION_V1" and
-            value.get("state") == "SEALED_FOR_V2_PRIVILEGED_CLOSURE" and
-            value.get("generationId") == contract["generationId"] and
-            value.get("releaseId") == contract["releaseId"] and
-            value.get("targetCommit") == contract["targetCommit"] and
-            value.get("contractSha256") == digest(contract_raw) and
-            value.get("lifecycleSha256") == digest(lifecycle_raw) and
-            value.get("helperSha256") == DURABLE_PRIVILEGED_OBSERVER_SHA256 and
-            value.get("installerSha256") == DURABLE_PRIVILEGED_INSTALLER_SHA256 and
-            value.get("installationKind") == DURABLE_PRIVILEGED_INSTALLATION_KIND and
+    admission = closure_admission_authority(args, contract, contract_raw, lifecycle)
+    if path == nominal_path:
+        _validate_closure_succession_value(
+            value, raw, contract, contract_raw, lifecycle, lifecycle_raw, admission,
+            helper_sha=DURABLE_PRIVILEGED_OBSERVER_SHA256,
+            installer_sha=DURABLE_PRIVILEGED_INSTALLER_SHA256,
+            installation_kind=DURABLE_PRIVILEGED_INSTALLATION_KIND,
+            successor=Path(__file__).resolve())
+        return value, raw
+    required_v2 = {"schemaVersion", "kind", "state", "predecessorSuccession",
+                   "successorSuccession", "automaticSubstitution"}
+    require(set(value) == required_v2 and canonical(value) == raw and
+            value.get("schemaVersion") == 1 and
+            value.get("kind") == "DISPOSABLE_BUILDER_V2_CLOSURE_SUCCESSION_V2" and
+            value.get("state") == "SEALED_FOR_PRIVILEGED_HELPER_SUCCESSION" and
             value.get("automaticSubstitution") is False,
             "disposable_closure_succession_binding")
-    historical = (Path(contract["custodyRoot"]) /
-                  "execution-controls/disposable-builder-lifecycle.py")
-    successor = Path(__file__).resolve()
-    bindings = (("historicalExecutor", historical, 0o600),
-                ("successorExecutor", successor, 0o644))
-    for key, authority_path, mode in bindings:
-        item = value.get(key)
-        require(isinstance(item, dict) and set(item) == AUTHORITY_RECORD_KEYS and
-                item.get("path") == str(authority_path) and
-                file_authority(authority_path, item.get("sha256", ""),
-                               "disposable_closure_succession_executor", mode=mode) == item,
-                "disposable_closure_succession_executor")
-    admission = closure_admission_authority(args, contract, contract_raw, lifecycle)
-    require(value.get("admission") == admission, "disposable_closure_succession_admission")
+    predecessor_raw = stable_bytes(
+        nominal_path, value.get("predecessorSuccession", {}).get("sha256", ""),
+        "disposable_closure_succession_predecessor", mode=0o600)
+    require(value.get("predecessorSuccession") == file_authority(
+        nominal_path, digest(predecessor_raw), "disposable_closure_succession_predecessor"),
+        "disposable_closure_succession_predecessor")
+    predecessor = json.loads(predecessor_raw)
+    _validate_closure_succession_value(
+        predecessor, predecessor_raw, contract, contract_raw, lifecycle, lifecycle_raw, admission,
+        helper_sha=V4_PRIVILEGED_OBSERVER_SHA256,
+        installer_sha=V4_PRIVILEGED_INSTALLER_SHA256,
+        installation_kind=V4_PRIVILEGED_INSTALLATION_KIND,
+        successor_sha=V4_LIFECYCLE_SHA256)
+    successor_value = value.get("successorSuccession")
+    require(isinstance(successor_value, dict), "disposable_closure_succession_binding")
+    successor_raw = canonical(successor_value)
+    _validate_closure_succession_value(
+        successor_value, successor_raw, contract, contract_raw, lifecycle, lifecycle_raw, admission,
+        helper_sha=DURABLE_PRIVILEGED_OBSERVER_SHA256,
+        installer_sha=DURABLE_PRIVILEGED_INSTALLER_SHA256,
+        installation_kind=DURABLE_PRIVILEGED_INSTALLATION_KIND,
+        successor=Path(__file__).resolve())
     return value, raw
 
 
@@ -1353,12 +1471,35 @@ def materialize_closure_succession(args: argparse.Namespace) -> dict[str, Any]:
              "installerSha256": DURABLE_PRIVILEGED_INSTALLER_SHA256,
              "installationKind": DURABLE_PRIVILEGED_INSTALLATION_KIND,
              "automaticSubstitution": False}
-    raw = canonical(value); output = closure_succession_path(contract)
-    if output.exists() or output.is_symlink():
-        stable_bytes(output, digest(raw), "disposable_closure_succession", mode=0o600)
+    raw = canonical(value); nominal = closure_succession_path(contract)
+    if not nominal.exists() and not nominal.is_symlink():
+        exclusive_bytes(nominal, raw, "disposable_closure_succession")
+        output = nominal; output_raw = raw; output_state = value["state"]
     else:
-        exclusive_bytes(output, raw, "disposable_closure_succession")
-    return {"state": value["state"], "closureSuccessionSha256": digest(raw),
+        predecessor_value, predecessor_raw = stable_json(
+            nominal, calculate_stable_hash(nominal, "disposable_closure_succession_predecessor"),
+            "disposable_closure_succession_predecessor")
+        _validate_closure_succession_value(
+            predecessor_value, predecessor_raw, contract, contract_raw, lifecycle, lifecycle_raw,
+            admission, helper_sha=V4_PRIVILEGED_OBSERVER_SHA256,
+            installer_sha=V4_PRIVILEGED_INSTALLER_SHA256,
+            installation_kind=V4_PRIVILEGED_INSTALLATION_KIND,
+            successor_sha=V4_LIFECYCLE_SHA256)
+        successor_value = {"schemaVersion": 1,
+            "kind": "DISPOSABLE_BUILDER_V2_CLOSURE_SUCCESSION_V2",
+            "state": "SEALED_FOR_PRIVILEGED_HELPER_SUCCESSION",
+            "predecessorSuccession": file_authority(
+                nominal, digest(predecessor_raw), "disposable_closure_succession_predecessor"),
+            "successorSuccession": value, "automaticSubstitution": False}
+        output_raw = canonical(successor_value)
+        output = closure_succession_path(contract, successor=True)
+        if output.exists() or output.is_symlink():
+            stable_bytes(output, digest(output_raw), "disposable_closure_succession", mode=0o600)
+        else:
+            exclusive_bytes(output, output_raw, "disposable_closure_succession")
+        output_state = successor_value["state"]
+    return {"state": output_state, "closureSuccessionSha256": digest(output_raw),
+            "closureSuccessionPath": str(output),
             "successorExecutorSha256": successor_sha}
 
 
@@ -2214,6 +2355,9 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument("--historical-executor-sha256", required=True)
             command.add_argument("--admission-report", type=Path, required=True)
             command.add_argument("--admission-report-sha256", required=True)
+        if name == "materialize-authority-continuation":
+            command.add_argument("--admission-report", type=Path)
+            command.add_argument("--admission-report-sha256")
         if name == "execute":
             command.add_argument("--retirement-recovery-authorization", type=Path)
             command.add_argument("--retirement-recovery-authorization-sha256")

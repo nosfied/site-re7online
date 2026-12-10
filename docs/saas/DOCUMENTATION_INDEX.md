@@ -10,8 +10,19 @@
 
 ## Snapshot vigente e política de não retrabalho
 
+- [D3C32FE1: produção integral encerrada operacionalmente; retenção administrativa pendente](CURRENT_STATE.md#d3c32fe1--produção-integral-33-encerrada-operacionalmente-retenção-administrativa-pendente--10122026)
+  — API, frontend e worker D3C32FE1 ativos, aceite humano 7/7, evidência
+  permanente 14/14, `saveCount=1`, retirement zero-action concluído e lock
+  ausente. O builder permanece exportado e sem intent por negativa pré-efeito
+  `DURABLE_DISPOSABLE_ADMISSION_BINDING`: a capacity histórica não canônica é
+  preservada byte-exata, e a correção em revisão sela continuidade explícita
+  sem substituir sua autoridade. Para novas gerações, capacity não canônica é
+  negada na admission antes de `OPEN` e alocação. O consume do control plane
+  permanece preparado e independente; nenhuma closure foi executada.
+
 - [Frontend-only 71432FDD: implantação e retenção administrativa encerradas](CURRENT_STATE.md#frontend-only-71432fdd--implantação-e-retenção-administrativa-encerradas--08122026)
-  — frontend 71432FDD ativo, API/worker 9B1B preservados, acceptance humano 7/7,
+  — fotografia histórica anterior à D3C32FE1: frontend 71432FDD ativo,
+  API/worker 9B1B preservados, acceptance humano 7/7,
   evidência permanente 14/14, `saveCount=1`, dump e marker autenticados. O journal
   histórico conserva `DEPLOYED_RETENTION_INCOMPLETE`, enquanto a resolução schema 4
   posterior autenticou retirement zero-action, receipt complementar e lock ausente.

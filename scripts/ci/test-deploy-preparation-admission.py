@@ -814,6 +814,18 @@ class AdmissionTests(unittest.TestCase):
         self.assertTrue(any(item.startswith("capacityContract:json_invalid")
                             for item in denied_capacity_report["errors"]))
         self.assertFalse(Path(concatenated_value["finalRoot"]).exists())
+        formatted = self.private / "capacity-v4-formatted.private.json"
+        formatted.write_text(json.dumps(capacity, sort_keys=True, indent=2) + "\n")
+        formatted.chmod(0o600)
+        formatted_value = dict(v4)
+        formatted_value["finalRoot"] = str(self.private / "denied-formatted-capacity")
+        formatted_value["capacityContract"] = {
+            "path": str(formatted),
+            "sha256": hashlib.sha256(formatted.read_bytes()).hexdigest()}
+        denied_formatted, denied_formatted_report = self.run_request(formatted_value)
+        self.assertEqual(denied_formatted.returncode, 2)
+        self.assertIn("capacityContract:canonical", denied_formatted_report["errors"])
+        self.assertFalse(Path(formatted_value["finalRoot"]).exists())
         bad_root = dict(v4); bad_root["finalRoot"] = str(self.private / "denied-builder-root")
         bad_root["consumerReleasesRoot"] = str(self.base / "releases")
         denied_root, denied_root_report = self.run_request(bad_root)
