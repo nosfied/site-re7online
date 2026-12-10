@@ -822,16 +822,18 @@ A governança efetiva está em
 Nada nesta seção altera a produção descrita abaixo ou concede autorização
 operacional.
 
-## Precedente histórico A+B — ativa e aceita em 29/11/2026, hoje frontend e retorno da API
+<a id="precedente-histórico-ab--ativa-e-aceita-em-29112026-hoje-frontend-e-retorno-da-api"></a>
+
+## Precedente histórico A+B — fotografia aceita de 29/11/2026, posteriormente superada
 
 **`A_B_DEPLOYED / ACCEPTED / RETENTION_CLOSED / PRODUCTION_PRESERVED`.** API e
 frontend usavam `immutable-5c67aee4-external-20261125T211634Z`; o worker ED74 foi
 preservado e o rollback durável #444 continua instalado e protegido. O primeiro
 cutover durável terminou com aggregate CB-only 17/17 verificado, nove aceites
-humanos e quatro complementos técnicos PASS. O registro verificável vigente é
+humanos e quatro complementos técnicos PASS. O registro verificável dessa fotografia é
 [CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json](releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json).
 
-Readback vigente: target `5c67aee49ace8d16a4f69b6c7a4379bfa92a1f56`,
+Readback registrado naquela fotografia: target `5c67aee49ace8d16a4f69b6c7a4379bfa92a1f56`,
 API `/opt/re7online/current/api`, frontend `/opt/re7online/current/frontend`,
 API entry SHA-256 `304ef14eb3db321a4380af768534750ac0a6823438bdae6fb3cb265b5d11bff1`,
 BUILD_ID `CLHGA2Frg9voBv6HPHPX3`, marker DEPLOYED
@@ -841,7 +843,7 @@ frontend `fork_mode` e dump PM2 atual
 O dump predecessor preservado é
 `02402c127c328f088a36d2663b547297f0f4a337a5324ce63611d58236e43ade`.
 
-A raiz `/opt/re7online/runtime-data/inbox-read-state` está vigente com aggregate
+A raiz `/opt/re7online/runtime-data/inbox-read-state` foi registrada com aggregate
 CB-only 17/17 verificado. Persistência durável e atribuição humana estão
 implantadas e aceitas; o aceite consolidado separa nove verificações humanas de
 quatro complementos técnicos. O backup P1 V2 possui snapshot real
@@ -1131,7 +1133,9 @@ aberta e replay checks não efetivamente invocados na homologação real. Detalh
 e limites estão na
 [consolidação definitiva](../reviews/CONVERTA_EXTERNAL_BUILDER_CONSOLIDATION_2026-11-17.md).
 
-## Precedente ED74 — histórica em API/frontend e hoje retorno do worker — 17/11/2026
+<a id="precedente-ed74--histórica-em-apifrontend-e-hoje-retorno-do-worker--17112026"></a>
+
+## Precedente ED74 — fotografia histórica de 17/11/2026, posteriormente superada
 
 **DEPLOYED_RETENTION_INCOMPLETE / PRODUCTION HEALTHY / BUILDER ROOT EXTERNALLY
 ABSENT.** Esta entrada é a fotografia terminal de 17/11 e foi superada pela 41D
@@ -1154,7 +1158,7 @@ provavelmente durante o reboot/limpeza de `/tmp`; a custódia está preservada e
 registro Git órfão foi regularizado. A classificação correta é
 `ROOT_EXTERNALLY_ABSENT / CAPACITY_UNATTRIBUTED / CUSTODY_PRESERVED`, nunca
 `SANITIZED/CLOSURE_RECORDED`. Não há retirada física restante comprovada nem
-bytes retiravéis autorizados na VPS. A autoridade ativa é
+bytes retiravéis autorizados na VPS. A autoridade histórica preservada é
 [INBOX_ED74C483_2026-11-17_DEPLOYED_RETENTION_INCOMPLETE.json](releases/INBOX_ED74C483_2026-11-17_DEPLOYED_RETENTION_INCOMPLETE.json).
 
 ## Incidente histórico da primeira transação 3/3 — 15/11/2026 (SUPERADO)

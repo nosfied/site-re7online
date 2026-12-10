@@ -147,7 +147,7 @@ Precedentes orientam a solução; não são comandos para repetição:
 - `71432fdd`: referência prioritária frontend-only, com AF_UNIX relativo,
   acceptance permanente e retorno 9B1B; as recuperações schemas 3/4 permanecem
   excepcionais;
-- `d3c32fe1`: seleção produtiva integral 3/3 vigente e terminal; comprova a rota
+- `d3c32fe1`: precedente integral 3/3 terminal de 10/12/2026; comprova a rota
   nominal V2, helper V5 e closure administrativa, preservando a continuidade
   V4→V5 apenas como recuperação histórica excepcional;
 - PR #464: enforcement permanente do Inbox;
