@@ -10,15 +10,15 @@
 
 ## Snapshot vigente e política de não retrabalho
 
-- [D3C32FE1: produção integral encerrada operacionalmente; retenção administrativa pendente](CURRENT_STATE.md#d3c32fe1--produção-integral-33-encerrada-operacionalmente-retenção-administrativa-pendente--10122026)
+- [D3C32FE1: produção integral e retenção administrativa encerradas](CURRENT_STATE.md#d3c32fe1--produção-integral-33-e-retenção-administrativa-encerradas--10122026)
   — API, frontend e worker D3C32FE1 ativos, aceite humano 7/7, evidência
   permanente 14/14, `saveCount=1`, retirement zero-action concluído e lock
-  ausente. O builder permanece exportado e sem intent por negativa pré-efeito
-  `DURABLE_DISPOSABLE_ADMISSION_BINDING`: a capacity histórica não canônica é
-  preservada byte-exata, e a correção em revisão sela continuidade explícita
-  sem substituir sua autoridade. Para novas gerações, capacity não canônica é
-  negada na admission antes de `OPEN` e alocação. O consume do control plane
-  permanece preparado e independente; nenhuma closure foi executada.
+  ausente. O PR #496 preservou byte-exata a capacity histórica não canônica,
+  integrou prevenção antes de `OPEN` e continuidade explícita V4→V5. O builder
+  terminou `SANITIZED/CLOSURE_RECORDED`, com receipt `22eee3d9…8ebf`, 2/2
+  comandos, raiz e registro Git ausentes, 3.394.949.120 bytes e 92.208 inodes
+  recuperados e custódia exportada preservada. O control plane já estava
+  terminalmente encerrado e não foi consumido novamente.
 
 - [Frontend-only 71432FDD: implantação e retenção administrativa encerradas](CURRENT_STATE.md#frontend-only-71432fdd--implantação-e-retenção-administrativa-encerradas--08122026)
   — fotografia histórica anterior à D3C32FE1: frontend 71432FDD ativo,

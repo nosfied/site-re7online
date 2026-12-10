@@ -1,9 +1,9 @@
 # Estado canônico do Converta
 
-## D3C32FE1 — produção integral 3/3 encerrada operacionalmente; retenção administrativa pendente — 10/12/2026
+## D3C32FE1 — produção integral 3/3 e retenção administrativa encerradas — 10/12/2026
 
 **`DEPLOYED_3_OF_3 / HUMAN_ACCEPTANCE_7_OF_7 / PERMANENT_ACCEPTANCE_14_OF_14 /
-SAVECOUNT_1 / LOCK_ABSENT / ADMINISTRATIVE_RETENTION_PENDING / PRODUCTION_PRESERVED`.**
+SAVECOUNT_1 / LOCK_ABSENT / ADMINISTRATIVE_RETENTION_CLOSED / PRODUCTION_PRESERVED`.**
 A release `immutable-d3c32fe1-external-20261209T234502Z`, target
 `d3c32fe1c84eb3d55f57a184c2172c9b8f2a8164`, está selecionada em API,
 frontend e worker. Os retornos imediatos permanecem, por componente, API/worker
@@ -12,8 +12,9 @@ marker e o retirement zero-action estão concluídos; o lock está ausente. O
 journal histórico `32eed630f806127f723bfcf8b3f862c6aada98325109f0de0de04642393e061a`
 conserva literalmente `DEPLOYED_RETENTION_INCOMPLETE` e não deve ser reescrito.
 
-A dívida restante é exclusivamente administrativa. O builder exportado preserva
-contrato, admission, lifecycle, export receipt e custódia, mas o contrato físico
+A retenção administrativa foi encerrada sem reescrever o journal produtivo. O
+builder exportado preserva contrato, admission, lifecycle, export receipt e
+custódia; o contrato físico
 de capacidade `2e617802d94b23ab63ca320fab799fbfb4b457840be28b0767400aaed022fdbf`
 foi serializado fora da forma canônica cuja projeção é
 `de829115913ee10a5619e98a9f01a1decdd9b3715d1d8dbaa4411a7a987f4fba`.
@@ -22,13 +23,23 @@ publicação da intent ou de qualquer efeito. A sucessão V4
 `0fd0812d8335db380ac9fdf24a930c93a1eca97e283853624d7c62e556152216`
 e todas as autoridades históricas permanecem byte-exatas.
 
-A correção versionada em revisão não substitui esses bytes: sela uma continuação
-explícita, fechada à capacity histórica, ao admission report `5d359a20…3d0c`, ao
-lifecycle `479f7459…5594` e ao export receipt `d026a5f8…17d3`, e encadeia a
-sucessão privilegiada sem sobrescrever a V4. Para novas gerações, a admission
-nega capacity não canônica antes de `OPEN` e antes de alocação. O request de
-consume do control plane `5e88d90c…f252` e a árvore física `f5809555…5a30`
-continuam preparados e independentes; nenhuma closure foi executada nesta frente.
+O PR #496 integrou a correção preventiva e a continuidade excepcional fechada à
+capacity histórica, ao admission report `5d359a20…3d0c`, ao lifecycle
+`479f7459…5594` e ao export receipt `d026a5f8…17d3`, sem substituir seus bytes.
+A continuidade `956d2a51…9b9e`, a sucessão V4→V5 `094f5304…959c` e o helper V5
+`3d4d8953…42e` permitiram o prepare e o execute únicos. O builder terminou
+`SANITIZED/CLOSURE_RECORDED`, com lifecycle `c4e92856…e045`, journal
+`e3cfe5fd…e20d` e receipt `22eee3d9…8ebf`: 2/2 comandos concluídos, raiz,
+worktree e registro Git ausentes, 3.394.949.120 bytes e 92.208 inodes
+recuperados, locks livres e custódia exportada preservada. A causa foi a
+transformação genérica de autoridade imutável com canonicalização parcial; para
+novas gerações, a admission agora nega capacity não canônica antes de `OPEN` e
+alocação.
+
+O control plane D3 já estava `SANITIZED/CLOSURE_RECORDED` no readback anterior ao
+execute do builder e não foi consumido novamente. Sua árvore física histórica
+`f5809555…5a30`, lifecycle terminal `4aa2b147…19ca`, receipt operacional
+`fd389aa2…b180` e receipt terminal `cd3a0da1…23fe` permanecem custodiados.
 
 ## Frontend-only 71432FDD — implantação e retenção administrativa encerradas — 08/12/2026
 
