@@ -1784,7 +1784,10 @@ canônica `snapshot/proven`, preserva integralmente os fechamentos anteriores e
 vincula tenant, competência, autoridade financeira, vigência e SHA dos preços,
 moeda, licença, preços unitários, subtotais, total e SHA da fotografia ao request,
 autorização externa, CAS, lock, receipt e readback. Fotografia de outro tenant,
-competência aberta ou preços divergentes com os mesmos quantitativos são negativas.
+competência aberta, preços divergentes com os mesmos quantitativos ou fotografia
+filtrada por campanha são negativas. O escopo `monthly_unfiltered` é selado no
+request e revalidado pelo consumidor; consultas filtradas continuam legítimas,
+mas não constituem autoridade para fechamento mensal.
 Evidência descartada permanece relevante quando uma cadeia rolling sucessiva alcançar
 a competência ou quando anteceder em menos de 24h uma Utility aceita antes e entregue
 dentro dela; inconsistência histórica sem influência financeira não bloqueia

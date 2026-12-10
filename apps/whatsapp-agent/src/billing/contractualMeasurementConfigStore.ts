@@ -11,7 +11,7 @@ const record = (value: unknown): Record<string, unknown> => value && typeof valu
 export type ContractualMeasurementConfigAction = "INITIALIZE" | "UPDATE_OPEN" | "CLOSE_COMPETENCE" | "RECTIFY_CLOSED";
 type ClosureEvidence = { reportSha256: string; month: string; competenceState: "snapshot";
   contractualEquivalence: "proven"; clientId: string; closureAuthoritySha256: string;
-  priceAuthoritySha256: string; financialSha256: string };
+  reportScope: "monthly_unfiltered"; priceAuthoritySha256: string; financialSha256: string };
 export type ContractualMeasurementConfigRequest = {
   schemaVersion: 2;
   kind: "CONVERTA_CONTRACTUAL_MEASUREMENT_CONFIG_V2";
@@ -40,7 +40,7 @@ function closureAuthorities(value: unknown) {
 }
 
 function closureReportSha256(report: ContractualMeasurementReport) {
-  return hash(`${canonical({ month: report.month, from: report.from, to: report.to,
+  return hash(`${canonical({ month: report.month, from: report.from, to: report.to, campaignId: report.campaignId,
     authority: { timezone: report.authority.timezone, sessionRule: report.authority.sessionRule,
       competenceState: report.authority.competenceState,
       contractualEquivalence: report.authority.contractualEquivalence },
@@ -53,7 +53,8 @@ function closureEvidence(candidate: ReturnType<typeof readContractualMeasurement
   report: ContractualMeasurementReport | undefined, clientId: string): ClosureEvidence | null {
   if (!report) return null;
   if (candidate.state !== "valid" || report.authority.competenceState !== "snapshot" ||
-      report.authority.contractualEquivalence !== "proven" || report.clientId !== clientId || !report.financial) {
+      report.authority.contractualEquivalence !== "proven" || report.clientId !== clientId ||
+      report.campaignId !== null || !report.financial) {
     throw new Error("contractual_measurement_close_report_inadmissible");
   }
   const closure = candidate.config.closedCompetencies.find((item) => item.month === report.month);
@@ -68,7 +69,7 @@ function closureEvidence(candidate: ReturnType<typeof readContractualMeasurement
   }
   return { reportSha256: closureReportSha256(report), month: report.month, competenceState: "snapshot",
     contractualEquivalence: "proven", clientId, closureAuthoritySha256: closure.authoritySha256,
-    priceAuthoritySha256: closure.prices.authoritySha256,
+    reportScope: "monthly_unfiltered", priceAuthoritySha256: closure.prices.authoritySha256,
     financialSha256: hash(`${canonical(report.financial)}\n`) };
 }
 
@@ -173,6 +174,7 @@ export async function consumeContractualMeasurementConfigRequest(input: {
           after.length !== before.length + 1 || added[0].month !== evidence.month ||
           added[0].authoritySha256 !== evidence.closureAuthoritySha256 ||
           evidence.clientId !== input.request.clientId ||
+          evidence.reportScope !== "monthly_unfiltered" ||
           added[0].prices.authoritySha256 !== evidence.priceAuthoritySha256 ||
           hash(`${canonical(calculateContractualFinancial(added[0].prices, added[0].receptiveSessions,
             added[0].utilityMessages))}\n`) !== evidence.financialSha256 ||

@@ -61,7 +61,9 @@ initialize → apuração → autorização → fechamento → readback → reap
 em ambiente isolado. Na R4, a fotografia de fechamento passou a vincular também o
 tenant, a autoridade financeira completa, a vigência e o SHA dos preços, moeda,
 licença, preços unitários, subtotais e total; quantidades iguais com preços distintos,
-tenant distinto e competência aberta são negativas. Evidências descartadas são
+tenant distinto, competência aberta e fotografia filtrada por campanha são negativas.
+O escopo `monthly_unfiltered` integra request e validação do consumidor; relatórios
+filtrados permanecem consultáveis, mas não fecham a competência. Evidências descartadas são
 consideradas enquanto puderem alcançar a competência por renovações rolling sucessivas
 ou influenciar Utility aceita antes e entregue dentro dela, sem bloquear inconsistência
 histórica irrelevante. A cadeia física INITIALIZE → apuração → autorização →

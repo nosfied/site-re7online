@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import test from "node:test";
 import { buildContractualMeasurementReport, projectTenantContractualMeasurement } from "./contractualMeasurement.js";
 import { contractualClosureAuthoritySha256, contractualPriceAuthoritySha256,
-  readContractualMeasurementConfig } from "./contractualMeasurementAuthority.js";
+  canonical, readContractualMeasurementConfig } from "./contractualMeasurementAuthority.js";
 import { prepareContractualMeasurementConfigAuthorization,
   prepareContractualMeasurementConfigRequest, consumeContractualMeasurementConfigRequest }
   from "./contractualMeasurementConfigStore.js";
@@ -492,6 +493,35 @@ test("discarded evidence follows a rolling renewal chain and a pre-competence ac
   assert.ok(report.receptiveSessions.unresolvedConflictEvidence >= 2);
 });
 
+test("monthly closure rejects a campaign-filtered snapshot and preserves the integral route", async () => {
+  const first = outbound("scope-a", "5584999000001", "campaign-a");
+  const second = outbound("scope-b", "5584999000002", "campaign-b");
+  const prisma = fixture({ outbounds: [first, second], campaigns: [campaign("campaign-a"), campaign("campaign-b")],
+    events: [accepted(first.messageId, "2026-11-15T15:00:00Z"),
+      status(first.messageId, "2026-11-15T15:05:00Z", "delivered", { campaignId: "campaign-a" }),
+      accepted(second.messageId, "2026-11-15T16:00:00Z"),
+      status(second.messageId, "2026-11-15T16:05:00Z", "delivered", { campaignId: "campaign-b" })] });
+  const full = await buildContractualMeasurementReport({ prisma, clientId: "cra", tenantKey: "cra-pr",
+    month: "2026-11", now: new Date("2026-12-10T12:00:00Z") });
+  const filtered = await buildContractualMeasurementReport({ prisma, clientId: "cra", tenantKey: "cra-pr",
+    month: "2026-11", campaignId: "campaign-a", now: new Date("2026-12-10T12:00:00Z") });
+  assert.equal(full.utilityMessages.quantity, 2);
+  assert.equal(filtered.utilityMessages.quantity, 1);
+  assert.equal(filtered.campaignId, "campaign-a");
+  const closeWith = (report: typeof full) => {
+    const candidate: any = structuredClone(config.contractualMeasurement);
+    const value = { month: report.month, closedAt: "2026-12-10T12:00:00.000Z", authorityId: "scope-close",
+      sessionRule: report.authority.sessionRule, receptiveSessions: report.receptiveSessions.quantity,
+      utilityMessages: report.utilityMessages.quantity, campaignBreakdown: report.utilityMessages.rows,
+      prices: candidate.pricePeriods[0] };
+    candidate.closedCompetencies.push({ ...value, authoritySha256: contractualClosureAuthoritySha256(value) });
+    return prepareContractualMeasurementConfigRequest({ clientId: "cra", action: "CLOSE_COMPETENCE",
+      currentConfig: config, contractualMeasurement: candidate, closureReport: report });
+  };
+  assert.throws(() => closeWith(filtered), /close_report_inadmissible/);
+  assert.equal(closeWith(full).request.closureEvidence?.reportScope, "monthly_unfiltered");
+});
+
 test("ordinary monthly closure composes initialize, measurement, authorization, readback and replay denial", async () => {
   let stored: any = { inboxVisibilityPolicy: "shared" };
   const tx: any = { $queryRaw: async () => [{ id: "config-row" }], tenantOperationalConfig: {
@@ -537,6 +567,14 @@ test("ordinary monthly closure composes initialize, measurement, authorization, 
     authorizationSha256: replacementAuth.sha256 }), /close_competence_authority/);
   const close = prepareContractualMeasurementConfigRequest({ clientId: "cra", action: "CLOSE_COMPETENCE",
     currentConfig: stored, contractualMeasurement: candidate, closureReport: report });
+  const alteredScope: any = structuredClone(close.request);
+  alteredScope.closureEvidence.reportScope = "campaign_filtered";
+  const alteredScopeSha = crypto.createHash("sha256").update(`${canonical(alteredScope)}\n`).digest("hex");
+  const alteredScopeAuth = prepareContractualMeasurementConfigAuthorization({ request: alteredScope,
+    requestSha256: alteredScopeSha, authorizationId: "owner-invalid-filtered-scope", owner: "Owner da Converta" });
+  await assert.rejects(consumeContractualMeasurementConfigRequest({ prisma, request: alteredScope,
+    requestSha256: alteredScopeSha, authorization: alteredScopeAuth.authorization,
+    authorizationSha256: alteredScopeAuth.sha256 }), /close_competence_authority/);
   const closeAuth = prepareContractualMeasurementConfigAuthorization({ request: close.request,
     requestSha256: close.sha256, authorizationId: "owner-close-2026-11", owner: "Owner da Converta" });
   const receipt = await consumeContractualMeasurementConfigRequest({ prisma, request: close.request,
