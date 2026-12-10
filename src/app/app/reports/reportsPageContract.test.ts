@@ -44,7 +44,7 @@ test("each active report tab exposes one integral CSV/native print pair while co
   assert.ok(pageSource.includes('["Atendimentos concluídos", item.name'));
   assert.ok(pageSource.includes("receptiveMeasurementRows"));
   assert.ok(pageSource.includes("activeMeasurementRows"));
-  assert.ok(pageSource.includes('"Indisponível por sessão"'));
+  assert.ok(!pageSource.includes('"Indisponível por sessão"'));
   assert.ok(!pageSource.includes('item.maskedContact ?? "Anonimizado", "", receptiveSessionReport?.total'));
   assert.ok(!pageSource.includes(">CSV completo</button>"));
   assert.ok(!pageSource.includes(">CSV receptivo</button>"));
@@ -99,7 +99,7 @@ test("tenant management surface is transport neutral and hides provider internal
   assert.ok(!pageSource.includes("Custo Meta estimado"));
   assert.ok(!pageSource.includes("metaEstimatedCostUsd"));
   assert.ok(!pageSource.includes("fetchAppMetaUsageMonthlyReport"));
-  assert.ok(pageSource.includes("não configurado"));
+  assert.ok(!pageSource.includes("não configurado"));
   assert.ok(pageSource.includes("Nenhuma política de billing foi alterada."));
   assert.ok(!pageSource.includes('>Código interno</th>'));
   assert.ok(pageSource.includes("Conversas atribuídas — detalhamento"));

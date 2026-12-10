@@ -1689,3 +1689,71 @@ continuam pendentes. Restart com guarda aberta não ensaiado, incertezas antigas
 não encerradas. Próxima validação owner exige audiência/destinatários controlados
 e revisão de template/variáveis antes de qualquer envio. 6683 CLOSED, Telegram e
 DELIVERED/READ separados; histórico owner PASS preservado.
+## Autoridade contratual de medição e runbook mensal — 10/12/2026
+
+Estado: `IMPLEMENTED_LOCALLY / INDEPENDENT_REVIEW_PENDING / NOT_DEPLOYED`.
+
+### Autoridades
+
+- Canal contratual: WhatsApp, sem distinção financeira por transporte.
+- Recepção: primeira persistência legítima em `InboundMessage.createdAt`; o
+  timestamp do provider é evidência complementar e não substitui valor ausente.
+- Identidade: canônica tenant-scoped. A unicidade `(clientId,messageId)` impede
+  retry do mesmo inbound; não se presume duplicidade cross-provider por conteúdo
+  ou proximidade temporal.
+- Item 3: fixed-anchor somente para competências fechadas antes de 2026-11;
+  rolling 24h desde novembro. Intervalo `<24h` renova, `>=24h` abre sessão; a
+  competência é a do início em `America/Fortaleza` e a troca de transporte não
+  abre unidade.
+- `management_only` não é exclusão financeira. Consentimento genuíno do usuário
+  pode iniciar/renovar; sintético, interno e callback técnico não podem.
+- Item 4: campanha real, TEMPLATE Utility, não test-send, aceite persistido como
+  `sentAt`, delivery/read e janela histórica fora de 24h. O último inbound deve
+  ser estritamente anterior ao envio. Ausência comprovada é outside; identidade,
+  instante ou cobertura insuficientes são `insufficientEvidence`.
+- Na fotografia por campanha, `sent`, `delivered` e `read` são estados finais
+  mutuamente exclusivos por outbound; `read` não é somado novamente a
+  `delivered`. `rejected` é subconjunto diagnóstico de `failed`. `blocked` e
+  `optOut` são contadores cumulativos da campanha e não devem ser interpretados
+  como partição aritmética dos outbounds processados.
+- Preços e vigências ficam em `TenantOperationalConfig.config.contractualMeasurement`.
+  Ausência de configuração não vira preço zero: tenants sem autoridade preservam
+  o relatório legado sanitizado.
+
+### Confidencialidade e RBAC
+
+O endpoint tenant-facing recebe somente quantidades, contato mascarado, campanha,
+template, categoria e autoridade gerencial. Preço unitário, licença, subtotais,
+total, custo Meta, provider, transport e IDs internos são removidos antes da
+serialização e também dos CSVs e HTML de impressão. Administrador do tenant não
+possui acesso financeiro. A rota interna
+`GET /admin/reports/contractual-measurement` exige superadmin e é a única projeção
+que acrescenta memória financeira e distinção técnica; ambas as projeções derivam
+do mesmo resultado canônico.
+
+### Runbook mensal
+
+1. Autenticar tenant, competência, timezone, vigência e configuração contratual;
+   parar diante de configuração ausente, contraditória ou sem autoridade.
+2. Congelar `from/to` da competência e gerar uma única fotografia canônica.
+3. Conferir evidência insuficiente, duplicidade, identidade e cobertura de
+   `campaign.message.provider_accepted`; não faturar `unknown`.
+4. Comparar quantidades da projeção tenant e interna; qualquer divergência é
+   negativa, não ajuste manual.
+5. Gerar CSV/HTML tenant-safe e memória financeira interna a partir da mesma
+   fotografia. Arredondar somente o total monetário final.
+6. Preservar relatório, filtros, competência, data da fotografia e evidência de
+   revisão. Solicitar aceite contratual CRA-PR separado do aceite funcional.
+7. Emitir NF ou executar reconciliação/backfill somente sob autorização própria.
+   Eventos tardios ou competência já fechada exigem resolução administrativa,
+   nunca reescrita silenciosa.
+
+Goldens sanitizados: setembro 15/0 e outubro 208/0 são fechamentos históricos;
+rolling retrospectivo de setembro seria 13 e não os substitui. Novembro vigente
+é 221/256. Memória interna esperada: `150 + 1.1050 + 11.3706752 =
+162.4756752`, monetário `162.48`. A reconciliação read-only produtiva existente
+autenticou 221/256; os testes sintéticos comprovam regras, não aceite produtivo.
+
+Não há schema/migration nem backfill necessário: a classificação é read-only
+sobre evidência persistida. A configuração e implantação futuras são mutações
+separadas e continuam não autorizadas nesta candidata.

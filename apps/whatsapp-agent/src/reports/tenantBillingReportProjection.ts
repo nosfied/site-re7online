@@ -1,35 +1,37 @@
 import type { ActiveMessageBillingReport } from "../billing/activeMessageBillingReport.js";
 import type { MonthlyReceptiveSessionReport } from "../billing/receptiveSessionReport.js";
+import type { ContractualMeasurementReport } from "../billing/contractualMeasurement.js";
 
-export type TenantReceptiveSessionReport = Omit<MonthlyReceptiveSessionReport, "summary" | "rows" | "notes"> & {
+export type TenantReceptiveSessionReport = Omit<MonthlyReceptiveSessionReport, "summary" | "rows" | "notes" | "currency" | "unitPrice" | "total"> & {
   summary: Pick<MonthlyReceptiveSessionReport["summary"], "sessionCount" | "evidenceCount" | "windowHours"> & { channel: "whatsapp"; channelName: "WhatsApp" };
   rows: Array<Pick<MonthlyReceptiveSessionReport["rows"][number], "sessionStartedAt" | "sessionEndsAt" | "maskedContact"> & { channel: "whatsapp"; channelName: "WhatsApp" }>;
   notes: string[];
   contractualAuthority: TenantContractualMeasurementAuthority;
 };
 
-export type TenantActiveMessageReport = Omit<ActiveMessageBillingReport, "rows" | "notes"> & {
-  rows: Array<Omit<ActiveMessageBillingReport["rows"][number], "campaignId" | "metaEstimatedCostUsd">>;
+export type TenantActiveMessageReport = Omit<ActiveMessageBillingReport, "rows" | "notes" | "unitPrice" | "currency" | "summary"> & {
+  summary: Omit<ActiveMessageBillingReport["summary"], "total">;
+  rows: Array<Omit<ActiveMessageBillingReport["rows"][number], "campaignId" | "metaEstimatedCostUsd" | "unitPrice" | "total">>;
   notes: string[];
   contractualAuthority: TenantContractualMeasurementAuthority;
 };
 
 export type TenantContractualMeasurementAuthority = {
-  quantityEvidence: "technical_ledger";
-  contractualEquivalence: "not_proven";
-  priceAuthority: "not_configured";
+  quantityEvidence: "technical_ledger" | "contractual_read_model";
+  contractualEquivalence: "not_proven" | "proven";
+  sessionRule?: "historical_fixed_anchor" | "rolling_24h";
+  receptionTimestamp?: "inbound_message_created_at";
 };
 
 const UNCONFIGURED_CONTRACTUAL_AUTHORITY: TenantContractualMeasurementAuthority = {
   quantityEvidence: "technical_ledger",
   contractualEquivalence: "not_proven",
-  priceAuthority: "not_configured",
 };
 
 export function projectTenantReceptiveSessionReport(report: MonthlyReceptiveSessionReport): TenantReceptiveSessionReport {
   return {
     ok: true, reportType: report.reportType, tenantKey: report.tenantKey, tenantName: report.tenantName,
-    month: report.month, generatedAt: report.generatedAt, currency: report.currency, unitPrice: report.unitPrice, total: report.total,
+    month: report.month, generatedAt: report.generatedAt,
     summary: { sessionCount: report.summary.sessionCount, evidenceCount: report.summary.evidenceCount, channel: "whatsapp", channelName: "WhatsApp", windowHours: report.summary.windowHours },
     rows: report.rows.map((row) => ({ sessionStartedAt: row.sessionStartedAt, sessionEndsAt: row.sessionEndsAt, maskedContact: row.maskedContact, channel: "whatsapp", channelName: "WhatsApp" })),
     contractualAuthority: UNCONFIGURED_CONTRACTUAL_AUTHORITY,
@@ -39,13 +41,20 @@ export function projectTenantReceptiveSessionReport(report: MonthlyReceptiveSess
 
 export function projectTenantActiveMessageReport(report: ActiveMessageBillingReport): TenantActiveMessageReport {
   return {
-    ...report,
+    ok: true, reportType: report.reportType, month: report.month, from: report.from, to: report.to,
+    generatedAt: report.generatedAt,
     rows: report.rows.map((source) => {
       const row = { ...source } as Partial<typeof source>;
       delete row.campaignId;
       delete row.metaEstimatedCostUsd;
+      delete row.unitPrice;
+      delete row.total;
       return row as TenantActiveMessageReport["rows"][number];
     }),
+    summary: { campaigns: report.summary.campaigns, processed: report.summary.processed, sent: report.summary.sent,
+      delivered: report.summary.delivered, read: report.summary.read, failed: report.summary.failed,
+      rejected: report.summary.rejected, blocked: report.summary.blocked, optOut: report.summary.optOut,
+      billableDelivered: report.summary.billableDelivered },
     contractualAuthority: UNCONFIGURED_CONTRACTUAL_AUTHORITY,
     notes: ["A quantidade técnica usa delivery/read confirmado e categoria aplicável.", "A equivalência dessa quantidade com a medição contratual depende de autoridade contratual específica e permanece não comprovada.", "Custos e identificadores internos do provedor não integram relatórios gerenciais do tenant.", "Preço contratual ausente permanece não configurado."],
   };
@@ -57,11 +66,45 @@ function csvCell(value: string | number | null | undefined) {
 }
 
 export function buildTenantReceptiveSessionCsv(report: TenantReceptiveSessionReport) {
-  const rows: Array<Array<string | number | null>> = [["sessionStartedAt", "sessionEndsAt", "channel", "maskedContact", "quantityEvidence", "contractualEquivalence", "priceAuthority", "unitPrice", "currency"], ...report.rows.map((row) => [row.sessionStartedAt, row.sessionEndsAt, row.channelName, row.maskedContact, report.contractualAuthority.quantityEvidence, report.contractualAuthority.contractualEquivalence, report.contractualAuthority.priceAuthority, report.unitPrice, report.currency])];
+  const rows: Array<Array<string | number | null>> = [["sessionStartedAt", "sessionEndsAt", "channel", "maskedContact", "quantityEvidence", "contractualEquivalence"], ...report.rows.map((row) => [row.sessionStartedAt, row.sessionEndsAt, row.channelName, row.maskedContact, report.contractualAuthority.quantityEvidence, report.contractualAuthority.contractualEquivalence])];
   return `${rows.map((row) => row.map(csvCell).join(",")).join("\n")}\n`;
 }
 
 export function buildTenantActiveMessageCsv(report: TenantActiveMessageReport) {
-  const rows: Array<Array<string | number | null>> = [["campaign", "template", "category", "processed", "sent", "delivered", "read", "failed", "rejected", "blocked", "optOut", "technicalDeliveredEvidence", "quantityEvidence", "contractualEquivalence", "priceAuthority", "unitPrice", "total"], ...report.rows.map((row) => [row.campaignName, row.template, row.category, row.processed, row.sent, row.delivered, row.read, row.failed, row.rejected, row.blocked, row.optOut, row.billableDelivered, report.contractualAuthority.quantityEvidence, report.contractualAuthority.contractualEquivalence, report.contractualAuthority.priceAuthority, row.unitPrice, row.total])];
+  const rows: Array<Array<string | number | null>> = [["campaign", "template", "category", "processed", "sent", "delivered", "read", "failed", "rejected", "blocked", "optOut", "contractualUtilityMessages", "quantityEvidence", "contractualEquivalence"], ...report.rows.map((row) => [row.campaignName, row.template, row.category, row.processed, row.sent, row.delivered, row.read, row.failed, row.rejected, row.blocked, row.optOut, row.billableDelivered, report.contractualAuthority.quantityEvidence, report.contractualAuthority.contractualEquivalence])];
   return `${rows.map((row) => row.map(csvCell).join(",")).join("\n")}\n`;
+}
+
+export function projectCanonicalReceptiveSessionReport(report: ContractualMeasurementReport): TenantReceptiveSessionReport {
+  return {
+    ok: true, reportType: "receptive_sessions_monthly", tenantKey: report.tenantKey, tenantName: report.tenantKey,
+    month: report.month, generatedAt: report.generatedAt,
+    summary: { sessionCount: report.receptiveSessions.quantity, evidenceCount: report.receptiveSessions.rows.length,
+      channel: "whatsapp", channelName: "WhatsApp", windowHours: 24 },
+    rows: report.receptiveSessions.rows.map((row) => ({ sessionStartedAt: row.sessionStartedAt,
+      sessionEndsAt: row.sessionEndsAt, maskedContact: row.maskedContact, channel: "whatsapp", channelName: "WhatsApp" })),
+    contractualAuthority: { quantityEvidence: "contractual_read_model", contractualEquivalence: "proven",
+      sessionRule: report.authority.sessionRule, receptionTimestamp: report.authority.receptionTimestamp },
+    notes: ["A quantidade usa a autoridade contratual única do canal lógico WhatsApp.",
+      "A recepção contratual corresponde à primeira persistência legítima e imutável de InboundMessage.createdAt.",
+      "Valores financeiros e distinções técnicas de transporte são restritos à administração interna RE7."],
+  };
+}
+
+export function projectCanonicalActiveMessageReport(report: ContractualMeasurementReport): TenantActiveMessageReport {
+  const rows = report.utilityMessages.rows.map((row) => ({ campaignName: row.campaignName, template: row.template,
+    category: row.category, firstActivityAt: null, processed: row.processed, sent: row.sent,
+    delivered: row.delivered, read: row.read, failed: row.failed, rejected: row.rejected,
+    blocked: row.blocked, optOut: row.optOut, billableDelivered: row.billableDelivered }));
+  const summary = rows.reduce((acc, row) => ({ campaigns: acc.campaigns + 1, processed: acc.processed + row.processed,
+    sent: acc.sent + row.sent, delivered: acc.delivered + row.delivered, read: acc.read + row.read,
+    failed: acc.failed + row.failed, rejected: acc.rejected + row.rejected, blocked: acc.blocked + row.blocked,
+    optOut: acc.optOut + row.optOut, billableDelivered: acc.billableDelivered + row.billableDelivered }),
+    { campaigns: 0, processed: 0, sent: 0, delivered: 0, read: 0, failed: 0, rejected: 0, blocked: 0, optOut: 0, billableDelivered: 0 });
+  return { ok: true, reportType: "active_message_billing", month: report.month, from: report.from, to: report.to,
+    generatedAt: report.generatedAt, summary, rows,
+    contractualAuthority: { quantityEvidence: "contractual_read_model", contractualEquivalence: "proven" },
+    notes: ["Unidades contratuais usam campanha real, template Utility, delivery/read confirmado e janela histórica.",
+      "Valores financeiros e distinções técnicas de transporte são restritos à administração interna RE7."],
+  };
 }

@@ -8,12 +8,14 @@ import { FeedbackToast, usePausableFeedbackAutoDismiss } from "@/components/ui/F
 import { isSelectableDepartment } from "@/lib/departments";
 import {
   AdminClientItem,
+  AdminContractualMeasurementReport,
   AdminDepartmentItem,
   AdminUserItem,
   ConversationReportRange,
   ConversationReportResponse,
   exportConversationReportCsv,
   fetchAdminClients,
+  fetchAdminContractualMeasurement,
   fetchConversationReport,
   fetchDepartments,
   fetchUsers,
@@ -57,6 +59,8 @@ export default function AdminReportsPage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [report, setReport] = useState<ConversationReportResponse | null>(null);
+  const [billingMonth, setBillingMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [contractualReport, setContractualReport] = useState<AdminContractualMeasurementReport | null>(null);
   const selectableDepartments = useMemo(
     () => departments.filter(isSelectableDepartment),
     [departments]
@@ -141,6 +145,15 @@ export default function AdminReportsPage() {
       cancelled = true;
     };
   }, [clientKey, connection, range, userId, departmentId]);
+
+  useEffect(() => {
+    if (!connection.baseUrl || !connection.adminToken || !clientKey) return;
+    let cancelled = false;
+    fetchAdminContractualMeasurement(connection, { clientKey, month: billingMonth })
+      .then((response) => { if (!cancelled) setContractualReport(response); })
+      .catch(() => { if (!cancelled) setContractualReport(null); });
+    return () => { cancelled = true; };
+  }, [billingMonth, clientKey, connection]);
 
   const userNameById = useMemo(
     () => new Map(users.map((item) => [item.id, item.name])),
@@ -275,6 +288,28 @@ export default function AdminReportsPage() {
               </select>
             </label>
           </div>
+        </section>
+
+        <section className="rounded-xl border border-white/10 bg-white/5 p-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold">Medição contratual interna RE7</h2>
+              <p className="mt-1 text-xs text-white/55">Memória financeira restrita a identidades internas autorizadas.</p>
+            </div>
+            <label className="grid gap-1 text-xs text-white/70">
+              Competência
+              <input type="month" value={billingMonth} onChange={(event) => setBillingMonth(event.target.value)}
+                className="rounded-md border border-white/20 bg-re7-navy/80 px-3 py-2 text-white" />
+            </label>
+          </div>
+          {contractualReport ? (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <article><p className="text-xs text-white/50">Sessões receptivas</p><p className="text-xl font-semibold">{contractualReport.receptiveSessions.quantity}</p><p className="text-xs text-white/55">{contractualReport.financial.receptiveSessionUnitPrice} {contractualReport.financial.currency}/un.</p></article>
+              <article><p className="text-xs text-white/50">Utility faturáveis</p><p className="text-xl font-semibold">{contractualReport.utilityMessages.quantity}</p><p className="text-xs text-white/55">{contractualReport.financial.utilityMessageUnitPrice} {contractualReport.financial.currency}/un.</p></article>
+              <article><p className="text-xs text-white/50">Licença mensal</p><p className="text-xl font-semibold">{contractualReport.financial.monthlyLicense} {contractualReport.financial.currency}</p></article>
+              <article><p className="text-xs text-white/50">Total monetário</p><p className="text-xl font-semibold">{contractualReport.financial.roundedTotal} {contractualReport.financial.currency}</p><p className="text-xs text-white/55">Exato: {contractualReport.financial.exactTotal}</p></article>
+            </div>
+          ) : <p className="mt-4 text-sm text-white/55">Sem autoridade contratual configurada para esta competência/tenant.</p>}
         </section>
 
         {loading ? <p className="text-sm text-white/70">Carregando relatorio...</p> : null}

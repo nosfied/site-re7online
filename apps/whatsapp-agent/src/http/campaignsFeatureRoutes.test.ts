@@ -8005,7 +8005,7 @@ test("meta usage summary is tenant scoped, role protected and sanitized", async 
   for (const auth of [businessAdmin, businessSupervisor, overrideAdmin]) {
     const denied = await request<ErrorPayload>("GET", "/app/usage/meta/summary?month=2026-08", auth);
     assert.equal(denied.status, 403);
-    assert.equal(getErrorCode(denied.body), "internal_provider_costs_forbidden");
+    assert.equal(getErrorCode(denied.body), "internal_financial_data_forbidden");
   }
   const businessAlerts = await prisma.event.findMany({
     where: {
@@ -8027,97 +8027,30 @@ test("meta usage summary is tenant scoped, role protected and sanitized", async 
   );
 });
 
-test("meta usage cost preview validates tenant template and returns sanitized estimate", async () => {
-  const template = await prisma.template.create({
-    data: {
-      clientId: businessClientId,
-      name: `usage_preview_${safeTemplatePrefix}`,
-      category: "MARKETING",
-      language: "pt_BR",
-      status: "approved",
-      content: "Aviso {{1}}",
-    },
-  });
-  const otherTemplate = await prisma.template.create({
-    data: {
-      clientId: overrideClientId,
-      name: `usage_preview_other_${safeTemplatePrefix}`,
-      category: "UTILITY",
-      language: "pt_BR",
-      status: "approved",
-      content: "Outro",
-    },
-  });
-
+test("meta usage cost preview is restricted to internal RE7 administration", async () => {
   const unauth = await requestUnauth<ErrorPayload>("POST", "/app/usage/meta/preview", {
     source: "campaign",
     messageKind: "template",
-    templateId: template.id,
     recipientCount: 1,
   });
   assert.equal(unauth.status, 401);
   assert.equal(getErrorCode(unauth.body), "missing_token");
 
-  const response = await request<{
-    ok: true;
-    preview: {
-      source: string;
-      messageKind: string;
-      metaCategory: string;
-      recipientCount: number;
-      eligibleCount: number;
-      blockedCount: number;
-      unitCostUsd: number | null;
-      estimatedCostUsd: number | null;
-      warningLevel: string;
-      notes: string[];
-    };
-  }>("POST", "/app/usage/meta/preview?clientId=malicious", businessAgent, {
-    source: "campaign",
-    messageKind: "template",
-    templateId: template.id,
-    recipientCount: 12,
-    eligibleCount: 10,
-    blockedCount: 2,
-    windowOpenAtSend: "unknown",
-  });
-  assert.equal(response.status, 200, JSON.stringify(response.body));
-  assert.equal(response.body.ok, true);
-  assert.equal(response.body.preview.metaCategory, "marketing");
-  assert.equal(response.body.preview.unitCostUsd, 0.0625);
-  assert.equal(response.body.preview.estimatedCostUsd, 0.625);
-  assert.equal(response.body.preview.blockedCount, 2);
-  assert.equal(response.body.preview.warningLevel, "warning");
-  assert.equal(response.body.preview.notes.some((note) => note.includes("Marketing")), true);
-  const serialized = JSON.stringify(response.body);
-  assert.equal(serialized.includes("5584999999999"), false);
-  assert.equal(serialized.includes("bodyText"), false);
-  assert.equal(serialized.includes("rawPayload"), false);
-  assert.equal(serialized.includes("token"), false);
-
-  const crossTenant = await request<ErrorPayload>("POST", "/app/usage/meta/preview", businessAdmin, {
-    source: "campaign",
-    messageKind: "template",
-    templateId: otherTemplate.id,
-    recipientCount: 1,
-    eligibleCount: 1,
-  });
-  assert.equal(crossTenant.status, 404);
-  assert.equal(getErrorCode(crossTenant.body), "template_not_found");
-
-  const service = await request<{
-    ok: true;
-    preview: { metaCategory: string; unitCostUsd: number | null; estimatedCostUsd: number | null; notes: string[] };
-  }>("POST", "/app/usage/meta/preview", businessAgent, {
-    source: "canned_reply",
-    messageKind: "canned_reply",
-    recipientCount: 1,
-    eligibleCount: 1,
-  });
-  assert.equal(service.status, 200, JSON.stringify(service.body));
-  assert.equal(service.body.preview.metaCategory, "service");
-  assert.equal(JSON.stringify(service.body).includes("grátis"), false);
-  assert.equal(JSON.stringify(service.body).includes("gratuito"), false);
+  for (const auth of [businessAgent, businessAdmin, businessSupervisor, overrideAdmin]) {
+    const denied = await request<ErrorPayload>("POST", "/app/usage/meta/preview?clientId=malicious", auth, {
+      source: "campaign",
+      messageKind: "template",
+      recipientCount: 12,
+      unitCostUsd: 999,
+      estimatedCostUsd: 999,
+    });
+    assert.equal(denied.status, 403, JSON.stringify(denied.body));
+    assert.equal(getErrorCode(denied.body), "internal_financial_data_forbidden");
+    const serialized = JSON.stringify(denied.body);
+    for (const forbidden of ["unitCostUsd", "estimatedCostUsd", "currency", "rateCardVersion", "provider"]) {
+      assert.equal(serialized.includes(forbidden), false, forbidden);
+    }
+  }
 });
 
 test("meta usage monthly report exposes sanitized JSON and CSV", async () => {
@@ -8218,7 +8151,7 @@ test("meta usage monthly report exposes sanitized JSON and CSV", async () => {
   for (const auth of [businessAdmin, businessSupervisor, overrideAdmin]) {
     const denied = await request<ErrorPayload>("GET", `/app/usage/meta/report?month=${reportMonth}`, auth);
     assert.equal(denied.status, 403);
-    assert.equal(getErrorCode(denied.body), "internal_provider_costs_forbidden");
+    assert.equal(getErrorCode(denied.body), "internal_financial_data_forbidden");
   }
   const csv = await requestText("GET", `/app/usage/meta/report.csv?month=${reportMonth}`, businessSupervisor);
   assert.equal(csv.status, 403);
@@ -8284,9 +8217,7 @@ test("receptive sessions monthly report is tenant scoped, role protected and CSV
   const report = await request<{
     ok: true;
     reportType: string;
-    unitPrice: number | null;
-    total: number | null;
-    contractualAuthority: { quantityEvidence: string; contractualEquivalence: string; priceAuthority: string };
+    contractualAuthority: { quantityEvidence: string; contractualEquivalence: string };
     summary: { sessionCount: number; evidenceCount: number; channel: string; channelName: string };
     rows: Array<{ maskedContact: string | null; channelName: string }>;
   }>(
@@ -8300,12 +8231,9 @@ test("receptive sessions monthly report is tenant scoped, role protected and CSV
   assert.equal(report.body.summary.evidenceCount, 1);
   assert.equal(report.body.summary.channel, "whatsapp");
   assert.equal(report.body.summary.channelName, "WhatsApp");
-  assert.equal(report.body.unitPrice, null);
-  assert.equal(report.body.total, null);
   assert.deepEqual(report.body.contractualAuthority, {
     quantityEvidence: "technical_ledger",
     contractualEquivalence: "not_proven",
-    priceAuthority: "not_configured",
   });
   assert.equal(report.body.rows[0]?.maskedContact, "***7777");
   assert.equal(report.body.rows[0]?.channelName, "WhatsApp");
@@ -8313,6 +8241,7 @@ test("receptive sessions monthly report is tenant scoped, role protected and CSV
   assert.equal(serialized.includes("5584999997777"), false);
   assert.equal(serialized.includes("Nao deve aparecer"), false);
   assert.equal(serialized.includes("rawPayload"), false);
+  assert.equal(/unitPrice|total|currency|priceAuthority/.test(serialized), false);
 
   const otherTenant = await request<typeof report.body>(
     "GET",
@@ -8333,14 +8262,15 @@ test("receptive sessions monthly report is tenant scoped, role protected and CSV
   assert.match(csv.contentType ?? "", /text\/csv/);
   assert.match(
     csv.text,
-    /^sessionStartedAt,sessionEndsAt,channel,maskedContact,quantityEvidence,contractualEquivalence,priceAuthority,unitPrice,currency\n/
+    /^sessionStartedAt,sessionEndsAt,channel,maskedContact,quantityEvidence,contractualEquivalence\n/
   );
-  assert.match(csv.text, /technical_ledger,not_proven,not_configured/);
+  assert.match(csv.text, /technical_ledger,not_proven/);
   assert.match(csv.text, /2026-11-01T10:00:00.000Z/);
   assert.equal(csv.text.includes("meta_cloud"), false);
   assert.equal(csv.text.includes(`${prefix}.wamid.1`), false);
   assert.equal(csv.text.includes("5584999997777"), false);
   assert.equal(csv.text.includes("Nao deve aparecer"), false);
+  assert.equal(/unitPrice|total|currency|priceAuthority/.test(csv.text), false);
 });
 
 test("active message billing report is tenant scoped, role protected and CSV ready", async () => {
@@ -8522,9 +8452,7 @@ test("active message billing report is tenant scoped, role protected and CSV rea
   const report = await request<{
     ok: true;
     reportType: string;
-    unitPrice: string | null;
-    currency: string;
-    summary: { campaigns: number; billableDelivered: number; total: string | null; optOut: number };
+    summary: { campaigns: number; billableDelivered: number; optOut: number };
     rows: Array<{
       sent: number;
       delivered: number;
@@ -8533,7 +8461,6 @@ test("active message billing report is tenant scoped, role protected and CSV rea
       rejected: number;
       optOut: number;
       billableDelivered: number;
-      total: string | null;
     }>;
   }>(
     "GET",
@@ -8542,11 +8469,8 @@ test("active message billing report is tenant scoped, role protected and CSV rea
   );
   assert.equal(report.status, 200, JSON.stringify(report.body));
   assert.equal(report.body.reportType, "active_message_billing");
-  assert.equal(report.body.unitPrice, null);
-  assert.equal(report.body.currency, "BRL");
   assert.equal(report.body.summary.campaigns, 1);
   assert.equal(report.body.summary.billableDelivered, 2);
-  assert.equal(report.body.summary.total, null);
   assert.equal(report.body.summary.optOut, 1);
   assert.equal(report.body.rows[0]?.sent, 0);
   assert.equal(report.body.rows[0]?.delivered, 1);
@@ -8555,11 +8479,11 @@ test("active message billing report is tenant scoped, role protected and CSV rea
   assert.equal(report.body.rows[0]?.rejected, 1);
   assert.equal(report.body.rows[0]?.optOut, 1);
   assert.equal(report.body.rows[0]?.billableDelivered, 2);
-  assert.equal(report.body.rows[0]?.total, null);
   const serialized = JSON.stringify(report.body);
   assert.equal(serialized.includes("5584999991111"), false);
   assert.equal(serialized.includes("Nao deve aparecer"), false);
   assert.equal(serialized.includes("rawPayload"), false);
+  assert.equal(/unitPrice|total|currency|priceAuthority/.test(serialized), false);
 
   const csv = await requestText(
     "GET",
@@ -8570,12 +8494,69 @@ test("active message billing report is tenant scoped, role protected and CSV rea
   assert.match(csv.contentType ?? "", /text\/csv/);
   assert.match(
     csv.text,
-    /^campaign,template,category,processed,sent,delivered,read,failed,rejected,blocked,optOut,technicalDeliveredEvidence,quantityEvidence,contractualEquivalence,priceAuthority,unitPrice,total\n/
+    /^campaign,template,category,processed,sent,delivered,read,failed,rejected,blocked,optOut,contractualUtilityMessages,quantityEvidence,contractualEquivalence\n/
   );
-  assert.match(csv.text, /Active Billing Campaign,cra_utility_notice,utility,6,0,1,1,1,1,1,1,2,technical_ledger,not_proven,not_configured,,/);
+  assert.match(csv.text, /Active Billing Campaign,cra_utility_notice,utility,6,0,1,1,1,1,1,1,2,technical_ledger,not_proven/);
   assert.equal(csv.text.includes("0.0300"), false);
   assert.equal(csv.text.includes("5584999991111"), false);
   assert.equal(csv.text.includes("Nao deve aparecer"), false);
+  assert.equal(/unitPrice|total|currency|priceAuthority/.test(csv.text), false);
+});
+
+test("canonical contractual measurement shares quantities while financial memory remains superadmin-only", async () => {
+  const month = "2032-11";
+  const previous = await prisma.tenantOperationalConfig.findUnique({ where: { clientId: businessClientId }, select: { config: true } });
+  const base = previous?.config && typeof previous.config === "object" && !Array.isArray(previous.config)
+    ? previous.config as Record<string, unknown> : {};
+  await prisma.tenantOperationalConfig.upsert({ where: { clientId: businessClientId },
+    update: { config: { ...base, contractualMeasurement: { schemaVersion: 1, timezone: "America/Fortaleza",
+      rollingEffectiveMonth: "2032-11", evidenceCompleteFrom: "2032-11-01T00:00:00.000Z", currency: "BRL",
+      monthlyLicense: "150", receptiveSessionUnitPrice: "0.0050", utilityMessageUnitPrice: "0.0444167" } } },
+    create: { clientId: businessClientId, config: { contractualMeasurement: { schemaVersion: 1,
+      timezone: "America/Fortaleza", rollingEffectiveMonth: "2032-11", evidenceCompleteFrom: "2032-11-01T00:00:00.000Z",
+      currency: "BRL", monthlyLicense: "150", receptiveSessionUnitPrice: "0.0050", utilityMessageUnitPrice: "0.0444167" } } } });
+  const template = await prisma.template.create({ data: { clientId: businessClientId,
+    name: `contractual_utility_${safeTemplatePrefix}`, category: "UTILITY", language: "pt_BR", status: "approved", content: "Aviso" } });
+  const campaign = await prisma.campaign.create({ data: { clientId: businessClientId, name: `${prefix} Contractual Utility`,
+    templateName: template.name, status: "completed", totalRecipients: 1, sentCount: 1, blockedCount: 0 } });
+  const identity = "5584999812345";
+  await prisma.inboundMessage.create({ data: { clientId: businessClientId, waId: identity, waIdCanonical: identity,
+    messageId: `${prefix}.contractual.inbound`, channel: "whatsapp", provider: "web_session", type: "TEXT",
+    bodyText: "consent", allowlistHit: true, rawPayload: { inboxVisibility: "management_only", inboxInteractionKind: "consent_positive" },
+    createdAt: new Date("2032-11-02T10:00:00-03:00") } });
+  const messageId = `campaign.${campaign.id}.contractual`;
+  await prisma.outboundMessage.create({ data: { clientId: businessClientId, waId: "5584999899999",
+    waIdCanonical: "5584999899999", messageId, metaMessageId: `${prefix}.contractual.wamid`, channel: "whatsapp",
+    provider: "meta", type: "TEMPLATE", templateName: template.name, status: "SENT",
+    rawPayload: { source: "campaign", campaignId: campaign.id, templateCategory: "utility",
+      metaStatus: { lastStatus: "delivered", lastStatusAt: "2032-11-10T10:05:00-03:00", pricingCategory: "utility" } },
+    createdAt: new Date("2032-11-10T10:00:00-03:00") } });
+  await prisma.event.create({ data: { clientId: businessClientId, waId: "5584999899999", waIdCanonical: "5584999899999",
+    messageId, requestId: `${prefix}.contractual.accepted`, eventName: "campaign.message.provider_accepted",
+    payloadJson: { acceptedAt: "2032-11-10T10:00:00-03:00" }, createdAt: new Date("2032-11-10T13:00:00Z") } });
+
+  try {
+    const tenantReceptive = await request<{ summary: { sessionCount: number } }>("GET", `/app/usage/receptive-sessions/report?month=${month}`, businessAdmin);
+    const tenantActive = await request<{ summary: { billableDelivered: number } }>("GET", `/app/usage/active-messages/report?month=${month}`, businessAdmin);
+    assert.equal(tenantReceptive.status, 200);
+    assert.equal(tenantActive.status, 200);
+    const tenantPayload = JSON.stringify({ receptive: tenantReceptive.body, active: tenantActive.body });
+    for (const forbidden of ["monthlyLicense", "UnitPrice", "Subtotal", "exactTotal", "roundedTotal", "\"provider\":", "\"transport\":", "\"campaignId\":", "0.0444167", "150.0494167"]) {
+      assert.equal(tenantPayload.includes(forbidden), false, forbidden);
+    }
+    const tenantAdminDenied = await requestAdmin<ErrorPayload>("GET", `/admin/reports/contractual-measurement?clientKey=${prefix}-business&month=${month}`);
+    assert.equal(tenantAdminDenied.status, 403);
+    const internal = await requestSuperadmin<{ receptiveSessions: { quantity: number; rows: Array<{ providers: string[] }> };
+      utilityMessages: { quantity: number }; financial: { exactTotal: string } }>("GET", `/admin/reports/contractual-measurement?clientKey=${prefix}-business&month=${month}`);
+    assert.equal(internal.status, 200, JSON.stringify(internal.body));
+    assert.equal(internal.body.receptiveSessions.quantity, tenantReceptive.body.summary.sessionCount);
+    assert.equal(internal.body.utilityMessages.quantity, tenantActive.body.summary.billableDelivered);
+    assert.equal(internal.body.financial.exactTotal, "150.0494167");
+    assert.deepEqual(internal.body.receptiveSessions.rows[0].providers, ["web_session"]);
+  } finally {
+    if (previous) await prisma.tenantOperationalConfig.update({ where: { clientId: businessClientId }, data: { config: previous.config as Prisma.InputJsonValue } });
+    else await prisma.tenantOperationalConfig.deleteMany({ where: { clientId: businessClientId } });
+  }
 });
 
 test("meta status webhook creates one active message billing event on delivered and not on read replay", async () => {

@@ -1,5 +1,36 @@
 # Estado canônico do Converta
 
+## CRA-PR — autoridade contratual de medição candidata — 10/12/2026
+
+**`CONTRACTUAL_DECISIONS_APPROVED / IMPLEMENTED_LOCALLY / REVIEW_PENDING /
+NOT_DEPLOYED / PRODUCTION_D3C32FE1_PRESERVED`.** A candidata na frente exclusiva
+`feat/cra-pr-contractual-metering-20261210` estabelece um único read model
+tenant-scoped para quantidades contratuais e duas projeções: a gerencial entrega
+somente canal lógico WhatsApp, sessões receptivas e mensagens Utility; a interna
+RE7, protegida por superadmin, acrescenta preços, licença, subtotais, total exato,
+arredondamento e evidência técnica. Valores financeiros, provider, transport e
+identificadores internos não são serializados para API, CSV, impressão/PDF ou
+navegador do tenant, inclusive administradores do tenant.
+
+A autoridade receptiva usa `InboundMessage.createdAt`, identidade canônica e
+janela rolling de 24 horas a partir de novembro/2026. Inbound genuíno do usuário
+continua elegível mesmo quando `management_only`; somente evidência sintética,
+interna ou callback técnico é excluída por essa classificação. Setembro/2026 e
+outubro/2026 permanecem fechados sob a autoridade histórica fixed-anchor em 15 e
+208 sessões; aplicar rolling retrospectivamente a setembro produz 13 e não
+reescreve o fechamento. A mensagem Utility exige campanha real, template Utility,
+aceite do provider como instante efetivo de envio, delivery/read, último inbound
+canônico estritamente anterior e janela maior ou igual a 24 horas, com negativas
+para test-send, Marketing, duplicidade, opt-out anterior e evidência insuficiente.
+
+A reconciliação somente leitura preservada autenticou novembro em 221 sessões e
+256 mensagens Utility. A fixture sanitizada reproduz os mesmos quantitativos e a
+memória interna `150 + 221 × 0.0050 + 256 × 0.0444167 = 162.4756752`, com total
+monetário 162.48; fixture não é homologação produtiva. Não há migration nem
+backfill: o read model usa evidência persistida existente. A ativação futura exige
+configuração tenant-scoped com vigência e autorização produtiva própria. Próxima
+ação: revisão arquitetural independente da candidata; nenhum deploy foi iniciado.
+
 ## D3C32FE1 — produção integral 3/3 e retenção administrativa encerradas — 10/12/2026
 
 **`DEPLOYED_3_OF_3 / HUMAN_ACCEPTANCE_7_OF_7 / PERMANENT_ACCEPTANCE_14_OF_14 /
