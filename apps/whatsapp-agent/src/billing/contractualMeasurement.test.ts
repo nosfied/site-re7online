@@ -429,3 +429,95 @@ test("absent config is distinct from corrupt existing authority", async () => {
   await assert.rejects(buildContractualMeasurementReport({ prisma: fixture({ config: { contractualMeasurement: { schemaVersion: 2 } } }),
     clientId: "x", tenantKey: "x", month: "2026-11" }), /config_invalid/);
 });
+
+test("contractual timezone controls the reused operational campaign universe at both monthly edges", async () => {
+  const inside = outbound("fortaleza-inside"), outside = outbound("fortaleza-outside");
+  inside.createdAt = new Date("2026-11-30T20:00:00Z"); outside.createdAt = new Date("2026-10-31T20:00:00Z");
+  const events = [accepted(inside.messageId, "2026-11-30T23:00:00Z"),
+    status(inside.messageId, "2026-12-01T01:30:00Z", "delivered"),
+    accepted(outside.messageId, "2026-11-01T01:00:00Z"),
+    status(outside.messageId, "2026-11-01T02:30:00Z", "delivered")];
+  const report = await buildContractualMeasurementReport({ prisma: fixture({ outbounds: [inside, outside], events,
+    campaigns: [campaign()] }), clientId: "cra", tenantKey: "cra-pr", month: "2026-11",
+    now: new Date("2026-12-10T12:00:00Z") });
+  assert.equal(report.utilityMessages.quantity, 1);
+  assert.equal(report.utilityMessages.rows.length, 1);
+  assert.equal(report.utilityMessages.rows[0].campaignId, "campaign-a");
+});
+
+test("temporally unknown late delivery affects only demonstrated candidate competences", async () => {
+  const known = outbound("late-unknown"); known.status = "DELIVERED";
+  const sentOnly = outbound("never-delivered");
+  const events = [accepted(known.messageId, "2026-11-30T20:00:00Z"),
+    accepted(sentOnly.messageId, "2026-11-30T20:01:00Z")];
+  const december = await buildContractualMeasurementReport({ prisma: fixture({ outbounds: [known, sentOnly], events,
+    campaigns: [campaign()] }), clientId: "cra", tenantKey: "cra-pr", month: "2026-12",
+    now: new Date("2026-12-10T12:00:00Z") });
+  assert.equal(december.authority.contractualEquivalence, "insufficient");
+  assert.equal(december.utilityMessages.insufficientEvidence, 1);
+  assert.ok(december.authority.evidenceIssues.includes("delivery_evidence_insufficient"));
+});
+
+test("prior identity conflict blocks only the competence it can influence", async () => {
+  const boundary = [
+    inbound("boundary-a", "5584999000001", "2026-12-01T02:00:00Z", "meta", { canonicalMessageId: "boundary-shared" }),
+    inbound("boundary-b", "5584999000002", "2026-12-01T02:01:00Z", "web_session", { canonicalMessageId: "boundary-shared" }),
+  ];
+  const december = await buildContractualMeasurementReport({ prisma: fixture({ inbounds: boundary }), clientId: "cra",
+    tenantKey: "cra-pr", month: "2026-12", now: new Date("2026-12-10T12:00:00Z") });
+  assert.ok(december.authority.evidenceIssues.includes("message_identity_conflict"));
+  const irrelevant = boundary.map((row) => ({ ...row, createdAt: new Date("2026-11-20T02:00:00Z") }));
+  const irrelevantDecember = await buildContractualMeasurementReport({ prisma: fixture({ inbounds: irrelevant }), clientId: "cra",
+    tenantKey: "cra-pr", month: "2026-12", now: new Date("2026-12-10T12:00:00Z") });
+  assert.equal(irrelevantDecember.authority.evidenceIssues.includes("message_identity_conflict"), false);
+});
+
+test("ordinary monthly closure composes initialize, measurement, authorization, readback and replay denial", async () => {
+  let stored: any = { inboxVisibilityPolicy: "shared" };
+  const tx: any = { $queryRaw: async () => [{ id: "config-row" }], tenantOperationalConfig: {
+    findUniqueOrThrow: async () => ({ config: stored }),
+    update: async ({ data }: any) => { stored = data.config; return { config: stored }; },
+  } };
+  const prisma: any = { $transaction: async (operation: any) => operation(tx) };
+  const initialize = prepareContractualMeasurementConfigRequest({ clientId: "cra", action: "INITIALIZE",
+    currentConfig: stored, contractualMeasurement: structuredClone(config.contractualMeasurement) });
+  const initializeAuth = prepareContractualMeasurementConfigAuthorization({ request: initialize.request,
+    requestSha256: initialize.sha256, authorizationId: "owner-initialize", owner: "Owner da Converta" });
+  await consumeContractualMeasurementConfigRequest({ prisma, request: initialize.request, requestSha256: initialize.sha256,
+    authorization: initializeAuth.authorization, authorizationSha256: initializeAuth.sha256 });
+  const report = await buildContractualMeasurementReport({ prisma: fixture({ config: stored }), clientId: "cra",
+    tenantKey: "cra-pr", month: "2026-11", now: new Date("2026-12-10T12:00:00Z") });
+  assert.equal(report.authority.competenceState, "snapshot"); assert.equal(report.authority.contractualEquivalence, "proven");
+  const candidate: any = structuredClone(stored.contractualMeasurement);
+  const closeValue = { month: report.month, closedAt: "2026-12-10T12:00:00.000Z", authorityId: "closure-2026-11",
+    sessionRule: report.authority.sessionRule, receptiveSessions: report.receptiveSessions.quantity,
+    utilityMessages: report.utilityMessages.quantity, campaignBreakdown: report.utilityMessages.rows,
+    prices: candidate.pricePeriods[0] };
+  candidate.closedCompetencies.push({ ...closeValue, authoritySha256: contractualClosureAuthoritySha256(closeValue) });
+  assert.throws(() => prepareContractualMeasurementConfigRequest({ clientId: "cra", action: "CLOSE_COMPETENCE",
+    currentConfig: stored, contractualMeasurement: candidate,
+    closureReport: { ...report, authority: { ...report.authority, competenceState: "open" } } }), /inadmissible/);
+  const replacingPrior = structuredClone(candidate);
+  replacingPrior.closedCompetencies[0] = closure("2026-09", 16, 0);
+  const replacement = prepareContractualMeasurementConfigRequest({ clientId: "cra", action: "CLOSE_COMPETENCE",
+    currentConfig: stored, contractualMeasurement: replacingPrior, closureReport: report });
+  const replacementAuth = prepareContractualMeasurementConfigAuthorization({ request: replacement.request,
+    requestSha256: replacement.sha256, authorizationId: "owner-invalid-replacement", owner: "Owner da Converta" });
+  await assert.rejects(consumeContractualMeasurementConfigRequest({ prisma, request: replacement.request,
+    requestSha256: replacement.sha256, authorization: replacementAuth.authorization,
+    authorizationSha256: replacementAuth.sha256 }), /close_competence_authority/);
+  const close = prepareContractualMeasurementConfigRequest({ clientId: "cra", action: "CLOSE_COMPETENCE",
+    currentConfig: stored, contractualMeasurement: candidate, closureReport: report });
+  const closeAuth = prepareContractualMeasurementConfigAuthorization({ request: close.request,
+    requestSha256: close.sha256, authorizationId: "owner-close-2026-11", owner: "Owner da Converta" });
+  const receipt = await consumeContractualMeasurementConfigRequest({ prisma, request: close.request,
+    requestSha256: close.sha256, authorization: closeAuth.authorization, authorizationSha256: closeAuth.sha256 });
+  assert.match(receipt.receiptSha256, /^[a-f0-9]{64}$/);
+  const readback = await buildContractualMeasurementReport({ prisma: fixture({ config: stored }), clientId: "cra",
+    tenantKey: "cra-pr", month: "2026-11", now: new Date("2027-01-10T12:00:00Z") });
+  assert.equal(readback.authority.competenceState, "closed");
+  assert.equal(readback.authority.closureAuthority?.authorityId, "closure-2026-11");
+  await assert.rejects(consumeContractualMeasurementConfigRequest({ prisma, request: close.request,
+    requestSha256: close.sha256, authorization: closeAuth.authorization, authorizationSha256: closeAuth.sha256 }),
+  /stale|consumed/);
+});

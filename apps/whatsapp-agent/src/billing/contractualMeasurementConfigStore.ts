@@ -2,12 +2,15 @@ import crypto from "node:crypto";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { withLockedTenantOperationalConfig } from "../config/tenantOperationalConfigStore.js";
 import { canonical, readContractualMeasurementConfig } from "./contractualMeasurementAuthority.js";
+import type { ContractualMeasurementReport } from "./contractualMeasurement.js";
 
 const hash = (value: string) => crypto.createHash("sha256").update(value).digest("hex");
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value)
   ? value as Record<string, unknown> : {};
 
-export type ContractualMeasurementConfigAction = "INITIALIZE" | "UPDATE_OPEN" | "RECTIFY_CLOSED";
+export type ContractualMeasurementConfigAction = "INITIALIZE" | "UPDATE_OPEN" | "CLOSE_COMPETENCE" | "RECTIFY_CLOSED";
+type ClosureEvidence = { reportSha256: string; month: string; competenceState: "snapshot";
+  contractualEquivalence: "proven"; closureAuthoritySha256: string };
 export type ContractualMeasurementConfigRequest = {
   schemaVersion: 2;
   kind: "CONVERTA_CONTRACTUAL_MEASUREMENT_CONFIG_V2";
@@ -16,6 +19,7 @@ export type ContractualMeasurementConfigRequest = {
   expectedCurrentConfigSha256: string;
   contractualMeasurement: Record<string, unknown>;
   supersededClosureAuthorities: string[];
+  closureEvidence: ClosureEvidence | null;
 };
 export type ContractualMeasurementConfigAuthorization = {
   schemaVersion: 1;
@@ -34,6 +38,32 @@ function closureAuthorities(value: unknown) {
   return read.config.closedCompetencies.map((item) => item.authoritySha256).sort();
 }
 
+function closureReportSha256(report: ContractualMeasurementReport) {
+  return hash(`${canonical({ month: report.month, from: report.from, to: report.to,
+    authority: { timezone: report.authority.timezone, sessionRule: report.authority.sessionRule,
+      competenceState: report.authority.competenceState,
+      contractualEquivalence: report.authority.contractualEquivalence },
+    receptiveSessions: report.receptiveSessions.quantity,
+    utilityMessages: { quantity: report.utilityMessages.quantity, rows: report.utilityMessages.rows },
+    financial: report.financial })}\n`);
+}
+
+function closureEvidence(candidate: ReturnType<typeof readContractualMeasurementConfig>,
+  report: ContractualMeasurementReport | undefined): ClosureEvidence | null {
+  if (!report) return null;
+  if (candidate.state !== "valid" || report.authority.competenceState !== "snapshot" ||
+      report.authority.contractualEquivalence !== "proven") throw new Error("contractual_measurement_close_report_inadmissible");
+  const closure = candidate.config.closedCompetencies.find((item) => item.month === report.month);
+  if (!closure || closure.sessionRule !== report.authority.sessionRule ||
+      closure.receptiveSessions !== report.receptiveSessions.quantity ||
+      closure.utilityMessages !== report.utilityMessages.quantity ||
+      canonical(closure.campaignBreakdown) !== canonical(report.utilityMessages.rows)) {
+    throw new Error("contractual_measurement_close_report_mismatch");
+  }
+  return { reportSha256: closureReportSha256(report), month: report.month, competenceState: "snapshot",
+    contractualEquivalence: "proven", closureAuthoritySha256: closure.authoritySha256 };
+}
+
 /** Produces the immutable intent. Owner authorization is a distinct document bound to its SHA. */
 export function prepareContractualMeasurementConfigRequest(input: {
   clientId: string;
@@ -41,6 +71,7 @@ export function prepareContractualMeasurementConfigRequest(input: {
   currentConfig: unknown;
   contractualMeasurement: Record<string, unknown>;
   supersededClosureAuthorities?: string[];
+  closureReport?: ContractualMeasurementReport;
 }) {
   const parsed = readContractualMeasurementConfig({ contractualMeasurement: input.contractualMeasurement });
   if (parsed.state !== "valid") throw new Error("contractual_measurement_config_request_invalid");
@@ -49,7 +80,10 @@ export function prepareContractualMeasurementConfigRequest(input: {
     kind: "CONVERTA_CONTRACTUAL_MEASUREMENT_CONFIG_V2", action: input.action, clientId: input.clientId,
     expectedCurrentConfigSha256: hash(canonical(input.currentConfig ?? {})),
     contractualMeasurement: input.contractualMeasurement,
-    supersededClosureAuthorities: [...(input.supersededClosureAuthorities ?? [])].sort() };
+    supersededClosureAuthorities: [...(input.supersededClosureAuthorities ?? [])].sort(),
+    closureEvidence: closureEvidence(parsed, input.closureReport) };
+  if (input.action === "CLOSE_COMPETENCE" && !request.closureEvidence) throw new Error("contractual_measurement_close_report_required");
+  if (input.action !== "CLOSE_COMPETENCE" && request.closureEvidence) throw new Error("contractual_measurement_close_report_unexpected");
   const bytes = `${canonical(request)}\n`;
   return { request, bytes, sha256: hash(bytes) };
 }
@@ -79,7 +113,7 @@ export async function consumeContractualMeasurementConfigRequest(input: {
   authorizationSha256: string;
 }) {
   if (input.request.schemaVersion !== 2 || input.request.kind !== "CONVERTA_CONTRACTUAL_MEASUREMENT_CONFIG_V2" ||
-      !["INITIALIZE", "UPDATE_OPEN", "RECTIFY_CLOSED"].includes(input.request.action) || !input.request.clientId) {
+      !["INITIALIZE", "UPDATE_OPEN", "CLOSE_COMPETENCE", "RECTIFY_CLOSED"].includes(input.request.action) || !input.request.clientId) {
     throw new Error("contractual_measurement_config_request_contract");
   }
   if (input.authorization.schemaVersion !== 1 ||
@@ -119,6 +153,22 @@ export async function consumeContractualMeasurementConfigRequest(input: {
     }
     if (input.request.action === "UPDATE_OPEN" && currentRead.state === "valid" && currentRead.config.closedCompetencies.length &&
       currentRead.config.timezone !== nextRead.config.timezone) throw new Error("contractual_measurement_config_closed_timezone_immutable");
+    if (input.request.action === "CLOSE_COMPETENCE") {
+      const evidence = input.request.closureEvidence;
+      const prior = currentRead.state === "valid" ? currentRead.config.closedCompetencies : [];
+      const added = nextRead.config.closedCompetencies.filter((item) => !before.includes(item.authoritySha256));
+      const preserved = prior.every((item) => nextRead.config.closedCompetencies.some((nextItem) =>
+        nextItem.authoritySha256 === item.authoritySha256 && canonical(nextItem) === canonical(item)));
+      const currentOpenAuthority = currentRead.state === "valid" ? { ...currentRead.config, closedCompetencies: [] } : null;
+      const nextOpenAuthority = { ...nextRead.config, closedCompetencies: [] };
+      if (currentRead.state !== "valid" || !evidence || !preserved || added.length !== 1 ||
+          after.length !== before.length + 1 || added[0].month !== evidence.month ||
+          added[0].authoritySha256 !== evidence.closureAuthoritySha256 ||
+          canonical(currentOpenAuthority) !== canonical(nextOpenAuthority) ||
+          !/^[a-f0-9]{64}$/.test(evidence.reportSha256)) {
+        throw new Error("contractual_measurement_config_close_competence_authority");
+      }
+    }
     if (input.request.action === "RECTIFY_CLOSED") {
       const removed = before.filter((sha) => !after.includes(sha));
       if (currentRead.state !== "valid" || canonical(before) === canonical(after) ||
@@ -131,7 +181,8 @@ export async function consumeContractualMeasurementConfigRequest(input: {
     const receipt = { schemaVersion: 1, kind: "CONVERTA_CONTRACTUAL_MEASUREMENT_CONFIG_CONSUMED_V1",
       requestSha256: input.requestSha256, authorizationSha256: input.authorizationSha256,
       authorizationId: input.authorization.authorizationId, action: input.request.action,
-      previousClosureAuthorities: before, resultingClosureAuthorities: after };
+      previousClosureAuthorities: before, resultingClosureAuthorities: after,
+      closureReportSha256: input.request.closureEvidence?.reportSha256 ?? null };
     const finalConfig = { ...next, contractualMeasurementConfigReceipts: [...receipts, receipt] };
     await tx.tenantOperationalConfig.update({ where: { clientId: input.request.clientId },
       data: { config: finalConfig as Prisma.InputJsonValue } });

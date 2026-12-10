@@ -98,9 +98,11 @@
   obrigatória 3/3 pela dependência compartilhada do worker. PDF continua sendo
   HTML + impressão do navegador, sem nova infraestrutura, e separa uso CRA-PR
   confirmado pelo Owner de aceite contratual/evidência operacional granular.
-  A candidata contratual R1 de 10/12 permanece local: utiliza primeira entrega
+  A candidata contratual R3 de 10/12 permanece não implantada: utiliza primeira entrega
   imutável, identidade/cobertura fail-closed e fechamentos/preços autenticados por
-  competência; configuração schema 2 e implantação exigem autoridades próprias.
+  competência; compõe o agregador existente com timezone contratual explícito e
+  oferece fechamento mensal ordinário ligado à fotografia canônica, sem reescrever
+  fechamentos anteriores. Configuração schema 2 e implantação exigem autoridades próprias.
   A subseção [Evolução incremental integrada na 9B1B](CURRENT_STATE.md#evolução-incremental-de-relatórios-integrada-na-9b1b--05122026)
   registra o ledger prospectivo de primeira escolha,
   composição dos filtros no mesmo ciclo, separação das métricas por ciclo e por

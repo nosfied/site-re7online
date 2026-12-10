@@ -2,7 +2,7 @@
 
 ## CRA-PR — autoridade contratual de medição candidata — 10/12/2026
 
-**`CONTRACTUAL_DECISIONS_APPROVED / R2_IMPLEMENTED_LOCALLY / REVIEW_PENDING /
+**`CONTRACTUAL_DECISIONS_APPROVED / R3_IMPLEMENTED_LOCALLY / REVIEW_PENDING /
 NOT_DEPLOYED / PRODUCTION_D3C32FE1_PRESERVED`.** A candidata na frente exclusiva
 `feat/cra-pr-contractual-metering-20261210` estabelece um único read model
 tenant-scoped para quantidades contratuais e duas projeções: a gerencial entrega
@@ -50,7 +50,16 @@ consolidada mesmo sem fabricar linhas históricas. A futura configuração exige
 request, autorização externa `AUTHORIZE_ONCE`, CAS, lock, readback e receipt durável;
 update ordinário não pode retirar fechamentos, enquanto retificação usa ação e
 autoridade de supersessão próprias. Nenhum documento foi materializado em produção.
-Próxima ação: revisão arquitetural independente da R2 no mesmo PR; nenhum deploy foi iniciado.
+Na R3, o agregador operacional reutilizado recebe os limites da competência em
+`America/Fortaleza` e observa callbacks pelo instante imutável de delivery, sem
+alterar seus consumidores UTC legados. Inconsistências anteriores só bloqueiam a
+competência quando podem influenciar sua borda de 24 horas; entrega conhecida sem
+instante bloqueia apenas o intervalo demonstrável entre aceite e observação. A ação
+`CLOSE_COMPETENCE` acrescenta exatamente um fechamento ligado à fotografia canônica,
+preserva byte semanticamente os anteriores e mantém retificação separada. A sequência
+initialize → apuração → autorização → fechamento → readback → reapuração foi provada
+em ambiente isolado. Próxima ação: revisão arquitetural independente da R3 no mesmo
+PR; nenhum deploy foi iniciado.
 
 ## D3C32FE1 — produção integral 3/3 e retenção administrativa encerradas — 10/12/2026
 

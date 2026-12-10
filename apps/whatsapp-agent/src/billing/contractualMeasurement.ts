@@ -78,13 +78,14 @@ function logicalInboundKey(row: any) { const raw = record(row.rawPayload);
 
 type NormalizedInbound = { source: any; identity: string; at: Date; logicalKey: string };
 
-function normalizeInbounds(rows: any[], month: string, timeZone: string) {
+function normalizeInbounds(rows: any[], range: { from: Date; to: Date }) {
   const candidates: NormalizedInbound[] = [];
   let insufficientIdentityEvidence = 0, resolvedDuplicateEvidence = 0, unresolvedConflictEvidence = 0;
+  const influences = (at: Date) => at >= new Date(range.from.getTime() - DAY_MS) && at < range.to;
   for (const row of rows) {
     if (!eligibleInbound(row)) continue;
     const at = asDate(row.createdAt); if (!at) continue;
-    const key = identity(row); if (!key) { if (monthAt(at, timeZone) === month) insufficientIdentityEvidence += 1; continue; }
+    const key = identity(row); if (!key) { if (influences(at)) insufficientIdentityEvidence += 1; continue; }
     candidates.push({ source: row, identity: key, at, logicalKey: logicalInboundKey(row) });
   }
   candidates.sort((a, b) => a.at.getTime() - b.at.getTime() || text(a.source.id).localeCompare(text(b.source.id)));
@@ -100,7 +101,7 @@ function normalizeInbounds(rows: any[], month: string, timeZone: string) {
   for (const row of candidates) {
     const explicitConflict = record(row.source.rawPayload).logicalMessageConflict === true;
     if (explicitConflict || conflicting.has(row.logicalKey)) {
-      if (monthAt(row.at, timeZone) === month) unresolvedConflictEvidence += 1;
+      if (influences(row.at)) unresolvedConflictEvidence += 1;
       continue;
     }
     const key = `${row.identity}:${row.logicalKey}`;
@@ -157,25 +158,28 @@ function state(range: { to: Date }, closure: ClosedContractualCompetence | null,
 
 function deliveryEvidence(events: any[]) {
   let unusable = false;
+  const observations: Date[] = [];
   const all = events.flatMap((event) => { const payload = record(event.payloadJson);
     const status = text(payload.deliveryStatus || payload.status).toLowerCase();
     if (!["billing.active_message.delivered", "meta.usage.updated"].includes(event.eventName)) return [];
     if (event.eventName === "meta.usage.updated" && !["delivered", "read"].includes(status)) return [];
     const at = asDate(payload.deliveredAt);
-    if (!at) { unusable = true; return []; }
+    if (!at) { unusable = true; const observed = asDate(event.createdAt); if (observed) observations.push(observed); return []; }
     const historicalPayload = event.eventName === "billing.active_message.delivered" && !text(payload.source)
       ? { ...payload, source: "campaign" } : payload;
     return at ? [{ at, status: status === "read" ? "read" : "delivered", payload: historicalPayload, event }] : [];
   }).sort((a, b) => a.at.getTime() - b.at.getTime() || text(a.event.id).localeCompare(text(b.event.id)));
-  if (!all.length) return { state: unusable ? "insufficient" as const : "absent" as const };
+  if (!all.length) return { state: unusable ? "insufficient" as const : "absent" as const, observations };
   const identities = new Set(all.map((item) => {
     const payload = item.payload;
     return [text(payload.campaignId), text(payload.templateName),
       text(payload.templateCategory || payload.metaCategory).toLowerCase(), text(payload.source)].join("|");
   }));
-  if (unusable || identities.size > 1) return { state: "contradictory" as const };
+  if (unusable || identities.size > 1) return { state: "contradictory" as const,
+    observations: [...observations, ...all.map((item) => item.at)] };
   return { state: "proven" as const, first: all[0],
-    latestStatus: all.some((item) => item.status === "read") ? "read" as const : "delivered" as const };
+    latestStatus: all.some((item) => item.status === "read") ? "read" as const : "delivered" as const,
+    observations: all.map((item) => item.at) };
 }
 
 export async function buildContractualMeasurementReport(params: { prisma: any; clientId: string; tenantKey: string;
@@ -197,10 +201,12 @@ export async function buildContractualMeasurementReport(params: { prisma: any; c
     orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, waId: true, waIdCanonical: true,
       messageId: true, externalMessageId: true, channel: true, provider: true, channelAccountId: true,
       createdAt: true, rawPayload: true } });
-  const normalizedInbounds = normalizeInbounds(inboundRows, params.month, config.timezone);
+  const normalizedInbounds = normalizeInbounds(inboundRows, range);
   const sessions = buildSessions(normalizedInbounds, rule, params.month, config.timezone);
   const operationalReport = await buildActiveMessageBillingReport({ prisma: params.prisma,
-    clientId: params.clientId, month: params.month, campaignId: selectedCampaignId, now });
+    clientId: params.clientId, month: params.month, campaignId: selectedCampaignId, now, range,
+    eventObservationRange: { from: new Date(config.coverage.deliveryEventsCompleteFrom),
+      to: now > range.to ? now : range.to } });
   const campaignById = new Map(operationalReport.rows.map((item) => [item.campaignId, item]));
   const coverageStart = new Date(config.coverage.deliveryEventsCompleteFrom);
   const deliveryObservationEnd = now > range.to ? now : range.to;
@@ -251,9 +257,11 @@ export async function buildContractualMeasurementReport(params: { prisma: any; c
       const acceptedRow = accepted.get(text(outbound.messageId));
       const raw = record(outbound.rawPayload), mutableStatus = text(record(raw.metaStatus).lastStatus || outbound.status).toLowerCase();
       const referenceAt = acceptedRow?.at ?? asDate(outbound.createdAt);
-      const attributable = Boolean(referenceAt && monthAt(referenceAt, config.timezone) === params.month);
       const deliveryKnown = ["delivered", "read"].includes(mutableStatus) || delivery.state !== "absent";
-      if (attributable && deliveryKnown) {
+      const upper = delivery.observations.length
+        ? new Date(Math.max(...delivery.observations.map((item) => item.getTime()))) : now;
+      const potentiallyAffected = Boolean(referenceAt && referenceAt < range.to && upper >= range.from);
+      if (potentiallyAffected && deliveryKnown) {
         insufficientEvidence += 1;
         issues.add(delivery.state === "contradictory"
           ? "delivery_evidence_contradictory" : "delivery_evidence_insufficient");

@@ -1778,5 +1778,10 @@ preparado com intent e autorização externa distintos, `AUTHORIZE_ONCE`, CAS so
 o JSON tenant-scoped, lock, readback, receipt durável e preservação das demais
 propriedades. `UPDATE_OPEN` não pode mudar fechamentos ou o timezone que os
 interpreta; `RECTIFY_CLOSED` exige autoridade específica de supersessão e conserva
-a cronologia no receipt. Nenhuma configuração foi materializada. Configuração e implantação futuras são
+a cronologia no receipt. `CLOSE_COMPETENCE` acrescenta uma única competência somente
+a partir de fotografia canônica `snapshot/proven`, preserva integralmente os
+fechamentos anteriores e vincula seu SHA ao request, autorização externa, CAS,
+lock, receipt e readback. O agregador operacional recebe os limites contratuais
+explícitos e usa `deliveredAt` imutável nessa composição; consumidores legados
+mantêm o recorte UTC anterior. Nenhuma configuração foi materializada. Configuração e implantação futuras são
 mutações separadas e continuam não autorizadas nesta candidata.
