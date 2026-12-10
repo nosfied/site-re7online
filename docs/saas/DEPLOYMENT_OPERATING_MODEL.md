@@ -1,16 +1,19 @@
 # Modelo operacional canônico de implantação do Converta
 
-**Status: CANÔNICO / API+FRONTEND+WORKER D3C32FE1 / SAVE ÚNICO / LOCK AUSENTE / RETENÇÃO ADMINISTRATIVA PENDENTE**
+**Status: CANÔNICO / API+FRONTEND+WORKER D3C32FE1 / SAVE ÚNICO / LOCK AUSENTE / RETENÇÃO ADMINISTRATIVA ENCERRADA**
 
 A seleção vigente é `immutable-d3c32fe1-external-20261209T234502Z` nos três
 componentes, com API/worker 9B1B e frontend 71432FDD como retornos imediatos. A
 rota nominal V2 terminou operacionalmente com acceptance humano 7/7, evidência
 permanente 14/14, `saveCount=1`, marker autenticado, retirement zero-action e
 lock ausente. O journal histórico `32eed630…e061a` permanece literalmente
-`DEPLOYED_RETENTION_INCOMPLETE`. A retenção administrativa do builder ainda não
-foi executada: a negativa pré-intent `DURABLE_DISPOSABLE_ADMISSION_BINDING`
-protegeu a capacity histórica não canônica. A continuidade excepcional em revisão
-preserva essa autoridade byte-exata e não integra a rota nominal de novas gerações.
+`DEPLOYED_RETENTION_INCOMPLETE`. A negativa pré-intent
+`DURABLE_DISPOSABLE_ADMISSION_BINDING` protegeu a capacity histórica não
+canônica. O PR #496 integrou a prevenção nominal e a continuidade excepcional
+fechada a essa autoridade. A closure posterior terminou
+`SANITIZED/CLOSURE_RECORDED`, com receipt `22eee3d9…8ebf`, raiz e registro Git
+ausentes, custódia preservada e 3.394.949.120 bytes / 92.208 inodes recuperados.
+O control plane D3 já estava terminalmente encerrado e não foi consumido novamente.
 
 Na fronteira nominal, admission report e capacity contract são autoridades
 conjuntas: a capacity deve estar semanticamente válida e em serialização canônica

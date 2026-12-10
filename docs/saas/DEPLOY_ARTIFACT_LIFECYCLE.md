@@ -8,21 +8,27 @@ V2, `saveCount=1`, marker e retirement zero-action estão concluídos; o lock es
 ausente. O journal `32eed630…e061a` preserva literalmente
 `DEPLOYED_RETENTION_INCOMPLETE`.
 
-A closure do builder não começou. O helper V4 negou antes da intent em
+A primeira tentativa de prepare com o helper V4 negou antes da intent em
 `DURABLE_DISPOSABLE_ADMISSION_BINDING`, pois a capacity física
 `2e617802…fdbf` preserva JSON histórico não canônico, embora sua projeção
 canônica `de829115…f4fba` e o conteúdo semântico sejam os esperados pelo admission
 `5d359a20…3d0c`. Lifecycle `479f7459…5594`, export receipt
 `d026a5f8…17d3` e sucessão V4 `0fd0812d…2216` permanecem byte-exatos.
 
-A resolução mínima reutiliza o lifecycle, o observador privilegiado, a instalação
-e a sucessão existentes. Uma continuação explícita autentica integralmente a
-capacity histórica, sua projeção, admission, lifecycle e export `SUCCESS`; mudança
-de bytes, semântica, paths, identidade física, geração ou target nega. A sucessão
-V5 é encadeada à V4 preservada em documento distinto. Para novas gerações, a
-admission rejeita capacity não canônica antes de `OPEN` e alocação; a exceção não
-é um novo procedimento nominal. O request de consume do control plane
-`5e88d90c…f252` e sua árvore `f5809555…5a30` continuam autoridades independentes.
+A resolução mínima reutilizou lifecycle, observador privilegiado, instalação e
+sucessão existentes. A continuação `956d2a51…9b9e` autenticou integralmente a
+capacity histórica, sua projeção, admission, lifecycle e export `SUCCESS`; a
+sucessão V5 `094f5304…959c` foi encadeada à V4 preservada. O execute único terminou
+com lifecycle `c4e92856…e045`, journal `e3cfe5fd…e20d` e receipt
+`22eee3d9…8ebf`: 2/2 comandos, 3.394.949.120 bytes e 92.208 inodes recuperados,
+raiz e registro Git ausentes, custódia exportada preservada e locks livres. Para
+novas gerações, a admission rejeita capacity não canônica antes de `OPEN` e
+alocação; a exceção histórica não é procedimento nominal.
+
+O control plane D3 já estava `SANITIZED/CLOSURE_RECORDED` e não foi consumido
+novamente. A árvore histórica `f5809555…5a30`, lifecycle terminal
+`4aa2b147…19ca`, receipt operacional `fd389aa2…b180` e receipt terminal
+`cd3a0da1…23fe` permanecem preservados.
 
 ## Snapshot 9B1B — 06/12/2026
 

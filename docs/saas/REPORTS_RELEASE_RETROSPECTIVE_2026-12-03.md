@@ -16,6 +16,17 @@ V4. O percurso nominal agora nega capacity não canônica na admission antes de
 e o consume independente do control plane não é condicionado artificialmente à
 closure do builder.
 
+O PR #496 integrou essa prevenção e a closure administrativa consumiu a
+continuidade `956d2a51…9b9e`, a sucessão V4→V5 `094f5304…959c` e o helper V5
+`3d4d8953…42e`. O resultado terminal foi lifecycle `c4e92856…e045`, journal
+`e3cfe5fd…e20d` e receipt `22eee3d9…8ebf`, com 2/2 comandos, raiz e registro Git
+ausentes, 3.394.949.120 bytes e 92.208 inodes recuperados e custódia exportada
+preservada. O journal produtivo histórico não foi reescrito. O control plane D3
+já estava `SANITIZED/CLOSURE_RECORDED` e não foi consumido novamente. A
+transformação genérica de autoridade imutável com canonicalização parcial fica
+registrada como causa; a continuidade excepcional é precedente de recuperação,
+não etapa nominal.
+
 ## Release 9B1B0FA7 — estado produtivo terminal e closure administrativa — 06/12/2026
 
 A evolução incremental do PR #483 foi integrada no target
