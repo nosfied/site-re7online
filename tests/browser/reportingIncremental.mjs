@@ -398,12 +398,11 @@ try {
   await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
   await until(() => fs.existsSync(path.join(downloadDir, 'medicao-completa.csv')), 'measurement complete csv');
   const measurementCsv = fs.readFileSync(path.join(downloadDir, 'medicao-completa.csv'), 'utf8');
-  assert.match(measurementCsv, /Indicador consolidado/); assert.match(measurementCsv, /not_proven/); assert.match(measurementCsv, /not_configured/); assert.match(measurementCsv, /Campanha Fixture/); assert.match(measurementCsv, /Subtotal — sessões receptivas/);
-  assert.equal(measurementCsv.match(/913\.57/g)?.length, 1, 'aggregate receptive total must appear only in the consolidated indicator');
-  assert.equal(measurementCsv.match(/Indisponível por sessão/g)?.length, 2, 'each receptive row must reject an unsupported individual value');
+  assert.match(measurementCsv, /Indicador consolidado/); assert.match(measurementCsv, /not_proven/); assert.match(measurementCsv, /Campanha Fixture/); assert.match(measurementCsv, /Subtotal — sessões receptivas/);
+  assert.doesNotMatch(measurementCsv, /not_configured|913\.57|456\.785|Indisponível por sessão|unitPrice|currency|priceAuthority/);
   assert.match(measurementCsv, /\*\*\*0101/);
   const measurementPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'measurement print');
-  assert.match(measurementPrint.text, /Sessões receptivas/i); assert.match(measurementPrint.text, /\*\*\*0101/); assert.match(measurementPrint.text, /Campanha Fixture/);
+  assert.match(measurementPrint.text, /Sessões receptivas/i); assert.match(measurementPrint.text, /\*\*\*0101/); assert.match(measurementPrint.text, /Campanha Fixture/); assert.doesNotMatch(measurementPrint.text, /913\.57|456\.785|not_configured/);
   slowMeasurementRead = true;
   await evaluate(`(()=>{const input=document.querySelector('input[type="month"]');const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(input,'2026-11');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
   await sleep(120);
