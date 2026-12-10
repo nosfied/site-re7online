@@ -103,8 +103,7 @@ function readPrice(value: unknown, reasons: string[], path: string): Contractual
       !decimal(candidate.utilityMessageUnitPrice)) {
     reasons.push(`${path}:schema`); return null;
   }
-  const { authoritySha256: _authoritySha256, ...payload } = candidate;
-  const expected = contractualPriceAuthoritySha256(payload);
+  const expected = contractualPriceAuthoritySha256(candidate);
   if (candidate.authoritySha256 !== expected) { reasons.push(`${path}:sha256`); return null; }
   return candidate;
 }
@@ -178,8 +177,7 @@ export function readContractualMeasurementConfig(value: unknown): ContractualCon
         candidate.campaignBreakdown.reduce((sum, entry) => sum + entry.billableDelivered, 0) !== candidate.utilityMessages) {
       reasons.push(`closedCompetencies[${index}]:schema`); return;
     }
-    const { authoritySha256: _authoritySha256, ...payload } = candidate;
-    const expected = contractualClosureAuthoritySha256(payload);
+    const expected = contractualClosureAuthoritySha256(candidate);
     if (candidate.authoritySha256 !== expected) { reasons.push(`closedCompetencies[${index}]:sha256`); return; }
     closedCompetencies.push(candidate);
   });
