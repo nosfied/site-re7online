@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { isAnonymizedMarker } from "../crm/crmWhatsappIdentity.js";
+import { buildActiveMessageBillingReport } from "./activeMessageBillingReport.js";
 import { readContractualMeasurementConfig, selectContractualPrices,
   type ClosedContractualCompetence, type ContractualMeasurementConfig,
   type ContractualPrices } from "./contractualMeasurementAuthority.js";
@@ -8,7 +9,8 @@ const DAY_MS = 86_400_000;
 const MONEY_SCALE = 10_000_000n;
 type JsonRecord = Record<string, unknown>;
 type EvidenceIssue = "identity_insufficient" | "temporal_insufficient" |
-  "delivery_evidence_insufficient" | "message_identity_conflict" | "price_authority_missing";
+  "delivery_evidence_insufficient" | "delivery_evidence_contradictory" |
+  "message_identity_conflict" | "price_authority_missing";
 
 export type ContractualSessionRow = { identity: string; maskedContact: string; sessionStartedAt: string;
   sessionEndsAt: string; lastInboundAt: string; inboundCount: number; providers: string[];
@@ -74,30 +76,61 @@ function logicalInboundKey(row: any) { const raw = record(row.rawPayload);
   const external = text(row.externalMessageId), provider = text(row.provider), account = text(row.channelAccountId);
   return external && provider && account ? `provider:${provider}:${account}:${external}` : `persisted:${text(row.messageId)}`; }
 
-function buildSessions(rows: any[], rule: ContractualSessionRow["authority"], month: string, timeZone: string) {
-  const states = new Map<string, ContractualSessionRow>(), completed: ContractualSessionRow[] = [], seen = new Set<string>();
+type NormalizedInbound = { source: any; identity: string; at: Date; logicalKey: string };
+
+function normalizeInbounds(rows: any[], month: string, timeZone: string) {
+  const candidates: NormalizedInbound[] = [];
   let insufficientIdentityEvidence = 0, resolvedDuplicateEvidence = 0, unresolvedConflictEvidence = 0;
   for (const row of rows) {
     if (!eligibleInbound(row)) continue;
     const at = asDate(row.createdAt); if (!at) continue;
     const key = identity(row); if (!key) { if (monthAt(at, timeZone) === month) insufficientIdentityEvidence += 1; continue; }
-    if (record(row.rawPayload).logicalMessageConflict === true) { if (monthAt(at, timeZone) === month) unresolvedConflictEvidence += 1; continue; }
-    const logical = `${key}:${logicalInboundKey(row)}`; if (seen.has(logical)) { resolvedDuplicateEvidence += 1; continue; } seen.add(logical);
+    candidates.push({ source: row, identity: key, at, logicalKey: logicalInboundKey(row) });
+  }
+  candidates.sort((a, b) => a.at.getTime() - b.at.getTime() || text(a.source.id).localeCompare(text(b.source.id)));
+  const identitiesByDeclaredKey = new Map<string, Set<string>>();
+  for (const row of candidates) {
+    if (!row.logicalKey.startsWith("declared:")) continue;
+    const identities = identitiesByDeclaredKey.get(row.logicalKey) ?? new Set<string>();
+    identities.add(row.identity); identitiesByDeclaredKey.set(row.logicalKey, identities);
+  }
+  const conflicting = new Set(Array.from(identitiesByDeclaredKey.entries())
+    .filter(([, identities]) => identities.size > 1).map(([key]) => key));
+  const normalized: NormalizedInbound[] = [], seen = new Set<string>();
+  for (const row of candidates) {
+    const explicitConflict = record(row.source.rawPayload).logicalMessageConflict === true;
+    if (explicitConflict || conflicting.has(row.logicalKey)) {
+      if (monthAt(row.at, timeZone) === month) unresolvedConflictEvidence += 1;
+      continue;
+    }
+    const key = `${row.identity}:${row.logicalKey}`;
+    if (seen.has(key)) { resolvedDuplicateEvidence += 1; continue; }
+    seen.add(key); normalized.push(row);
+  }
+  return { rows: normalized, insufficientIdentityEvidence, resolvedDuplicateEvidence, unresolvedConflictEvidence };
+}
+
+function buildSessions(normalized: ReturnType<typeof normalizeInbounds>, rule: ContractualSessionRow["authority"], month: string, timeZone: string) {
+  const states = new Map<string, ContractualSessionRow>(), completed: ContractualSessionRow[] = [];
+  for (const row of normalized.rows) {
+    const at = row.at, key = row.identity;
     const current = states.get(key);
     const boundary = current ? new Date(rule === "rolling_24h" ? current.lastInboundAt : current.sessionStartedAt).getTime() + DAY_MS : 0;
     if (!current || at.getTime() >= boundary) {
       if (current) completed.push(current);
       states.set(key, { identity: key, maskedContact: masked(key), sessionStartedAt: at.toISOString(),
         sessionEndsAt: new Date(at.getTime() + DAY_MS).toISOString(), lastInboundAt: at.toISOString(),
-        inboundCount: 1, providers: [row.provider], authority: rule });
+        inboundCount: 1, providers: [row.source.provider], authority: rule });
     } else { current.lastInboundAt = at.toISOString(); current.inboundCount += 1;
-      if (!current.providers.includes(row.provider)) current.providers.push(row.provider);
+      if (!current.providers.includes(row.source.provider)) current.providers.push(row.source.provider);
       if (rule === "rolling_24h") current.sessionEndsAt = new Date(at.getTime() + DAY_MS).toISOString(); }
   }
   completed.push(...states.values());
   return { rows: completed.filter((row) => monthAt(new Date(row.sessionStartedAt), timeZone) === month)
-    .sort((a, b) => a.sessionStartedAt.localeCompare(b.sessionStartedAt)), insufficientIdentityEvidence,
-    resolvedDuplicateEvidence, unresolvedConflictEvidence };
+    .sort((a, b) => a.sessionStartedAt.localeCompare(b.sessionStartedAt)),
+    insufficientIdentityEvidence: normalized.insufficientIdentityEvidence,
+    resolvedDuplicateEvidence: normalized.resolvedDuplicateEvidence,
+    unresolvedConflictEvidence: normalized.unresolvedConflictEvidence };
 }
 
 function campaignIdOf(row: any) { const direct = text(record(row.rawPayload).campaignId); if (direct) return direct;
@@ -123,16 +156,26 @@ function state(range: { to: Date }, closure: ClosedContractualCompetence | null,
   return closure ? "closed" as const : now < range.to ? "open" as const : "snapshot" as const; }
 
 function deliveryEvidence(events: any[]) {
+  let unusable = false;
   const all = events.flatMap((event) => { const payload = record(event.payloadJson);
     const status = text(payload.deliveryStatus || payload.status).toLowerCase();
     if (!["billing.active_message.delivered", "meta.usage.updated"].includes(event.eventName)) return [];
     if (event.eventName === "meta.usage.updated" && !["delivered", "read"].includes(status)) return [];
     const at = asDate(payload.deliveredAt);
+    if (!at) { unusable = true; return []; }
     const historicalPayload = event.eventName === "billing.active_message.delivered" && !text(payload.source)
       ? { ...payload, source: "campaign" } : payload;
     return at ? [{ at, status: status === "read" ? "read" : "delivered", payload: historicalPayload, event }] : [];
   }).sort((a, b) => a.at.getTime() - b.at.getTime() || text(a.event.id).localeCompare(text(b.event.id)));
-  return all.length ? { first: all[0], latestStatus: all.some((item) => item.status === "read") ? "read" as const : "delivered" as const } : null;
+  if (!all.length) return { state: unusable ? "insufficient" as const : "absent" as const };
+  const identities = new Set(all.map((item) => {
+    const payload = item.payload;
+    return [text(payload.campaignId), text(payload.templateName),
+      text(payload.templateCategory || payload.metaCategory).toLowerCase(), text(payload.source)].join("|");
+  }));
+  if (unusable || identities.size > 1) return { state: "contradictory" as const };
+  return { state: "proven" as const, first: all[0],
+    latestStatus: all.some((item) => item.status === "read") ? "read" as const : "delivered" as const };
 }
 
 export async function buildContractualMeasurementReport(params: { prisma: any; clientId: string; tenantKey: string;
@@ -147,19 +190,29 @@ export async function buildContractualMeasurementReport(params: { prisma: any; c
   const selectedCampaignId = text(params.campaignId) || null;
   if (closure) return closedReport(params, read.compatibility, config, range, now, closure, selectedCampaignId);
 
+  const requiredInboundStart = new Date(Math.min(Date.parse(config.coverage.inboundCompleteFrom),
+    Date.parse(config.coverage.sessionBoundaryProvenAt)));
   const inboundRows = await params.prisma.inboundMessage.findMany({ where: { clientId: params.clientId,
-    createdAt: { gte: new Date(config.coverage.sessionBoundaryProvenAt), lt: range.to } },
+    createdAt: { gte: requiredInboundStart, lt: range.to } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, waId: true, waIdCanonical: true,
       messageId: true, externalMessageId: true, channel: true, provider: true, channelAccountId: true,
       createdAt: true, rawPayload: true } });
-  const sessions = buildSessions(inboundRows, rule, params.month, config.timezone);
-  const campaigns = await params.prisma.campaign.findMany({ where: { clientId: params.clientId,
-    ...(selectedCampaignId ? { id: selectedCampaignId } : {}), createdAt: { lt: range.to } },
-    select: { id: true, name: true, templateName: true, totalRecipients: true, sentCount: true,
-      blockedCount: true, createdAt: true } });
-  const campaignById = new Map(campaigns.map((item: any) => [item.id, item]));
+  const normalizedInbounds = normalizeInbounds(inboundRows, params.month, config.timezone);
+  const sessions = buildSessions(normalizedInbounds, rule, params.month, config.timezone);
+  const operationalReport = await buildActiveMessageBillingReport({ prisma: params.prisma,
+    clientId: params.clientId, month: params.month, campaignId: selectedCampaignId, now });
+  const campaignById = new Map(operationalReport.rows.map((item) => [item.campaignId, item]));
+  const coverageStart = new Date(config.coverage.deliveryEventsCompleteFrom);
+  const deliveryObservationEnd = now > range.to ? now : range.to;
+  const seedDeliveryEvents = await params.prisma.event.findMany({ where: { clientId: params.clientId,
+    eventName: { in: ["meta.usage.updated", "billing.active_message.delivered"] },
+    createdAt: { gte: coverageStart, lt: deliveryObservationEnd } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { id: true, messageId: true, requestId: true, eventName: true, payloadJson: true,
+      createdAt: true, waIdCanonical: true } });
+  const deliveryMessageIds = Array.from(new Set(seedDeliveryEvents.map((event: any) => text(event.messageId)).filter(Boolean)));
   const outbounds = await params.prisma.outboundMessage.findMany({ where: { clientId: params.clientId, type: "TEMPLATE",
-    createdAt: { gte: new Date(config.coverage.deliveryEventsCompleteFrom), lt: range.to } },
+    OR: [{ createdAt: { gte: coverageStart, lt: range.to } },
+      ...(deliveryMessageIds.length ? [{ messageId: { in: deliveryMessageIds } }] : [])] },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { id: true, waId: true, waIdCanonical: true,
       messageId: true, metaMessageId: true, externalMessageId: true, status: true, templateName: true,
       createdAt: true, rawPayload: true } });
@@ -177,34 +230,36 @@ export async function buildContractualMeasurementReport(params: { prisma: any; c
     .map((event) => ({ event, at: asDate(record(event.payloadJson).acceptedAt) ?? asDate(event.createdAt) }))
     .filter((item): item is { event: any; at: Date } => Boolean(item.at)).sort((a, b) => a.at.getTime() - b.at.getTime())[0];
     if (first) accepted.set(messageId, { at: first.at, logicalKey: text(first.event.requestId) || messageId }); }
-  const inboundMap = new Map<string, any[]>();
-  for (const inbound of inboundRows) { if (!eligibleInbound(inbound)) continue; const key = identity(inbound); if (!key) continue;
-    const list = inboundMap.get(key) ?? []; list.push(inbound); inboundMap.set(key, list); }
+  const inboundMap = new Map<string, NormalizedInbound[]>();
+  for (const inbound of normalizedInbounds.rows) {
+    const list = inboundMap.get(inbound.identity) ?? []; list.push(inbound); inboundMap.set(inbound.identity, list); }
   const optOuts = await params.prisma.event.findMany({ where: { clientId: params.clientId,
     eventName: "campaign.recipient.opt_out_blocked", createdAt: { lt: range.to } }, orderBy: { createdAt: "asc" },
     select: { waIdCanonical: true, payloadJson: true, createdAt: true } });
   const rows = new Map<string, ContractualCampaignRow>();
-  for (const campaign of campaigns) rows.set(campaign.id, { campaignId: campaign.id, campaignName: campaign.name,
-    template: campaign.templateName, category: null, processed: campaign.totalRecipients, sent: 0, delivered: 0,
-    read: 0, failed: 0, rejected: 0, blocked: campaign.blockedCount,
-    optOut: optOuts.filter((event: any) => text(record(event.payloadJson).campaignId) === campaign.id).length,
-    billableDelivered: 0 });
+  for (const campaign of operationalReport.rows) rows.set(campaign.campaignId, {
+    campaignId: campaign.campaignId, campaignName: campaign.campaignName, template: campaign.template,
+    category: campaign.category, processed: campaign.processed, sent: campaign.sent,
+    delivered: campaign.delivered, read: campaign.read, failed: campaign.failed, rejected: campaign.rejected,
+    blocked: campaign.blocked, optOut: campaign.optOut, billableDelivered: 0 });
   let insufficientEvidence = 0, duplicateEvidence = 0, noPriorInboundProven = 0, insideWindow = 0;
   const issues = new Set<EvidenceIssue>(), seenProvider = new Set<string>(), seenLogical = new Set<string>();
   for (const outbound of outbounds) {
     const messageEvents = eventMap.get(text(outbound.messageId)) ?? [];
     const delivery = deliveryEvidence(messageEvents);
-    if (!delivery) {
+    if (delivery.state !== "proven") {
       const acceptedRow = accepted.get(text(outbound.messageId));
-      const hasUnusableDelivery = messageEvents.some((event) => event.eventName === "billing.active_message.delivered" ||
-        (event.eventName === "meta.usage.updated" && ["delivered", "read"].includes(
-          text(record(event.payloadJson).deliveryStatus || record(event.payloadJson).status).toLowerCase())));
-      if (acceptedRow && monthAt(acceptedRow.at, config.timezone) === params.month && hasUnusableDelivery) {
-        insufficientEvidence += 1; issues.add("delivery_evidence_insufficient");
+      const raw = record(outbound.rawPayload), mutableStatus = text(record(raw.metaStatus).lastStatus || outbound.status).toLowerCase();
+      const referenceAt = acceptedRow?.at ?? asDate(outbound.createdAt);
+      const attributable = Boolean(referenceAt && monthAt(referenceAt, config.timezone) === params.month);
+      const deliveryKnown = ["delivered", "read"].includes(mutableStatus) || delivery.state !== "absent";
+      if (attributable && deliveryKnown) {
+        insufficientEvidence += 1;
+        issues.add(delivery.state === "contradictory"
+          ? "delivery_evidence_contradictory" : "delivery_evidence_insufficient");
       }
       continue;
     }
-    if (monthAt(delivery.first.at, config.timezone) !== params.month) continue;
     const payload = delivery.first.payload;
     const campaignId = text(payload.campaignId) || campaignIdOf(outbound);
     if (!campaignId || !campaignById.has(campaignId)) continue;
@@ -212,7 +267,6 @@ export async function buildContractualMeasurementReport(params: { prisma: any; c
     const category = text(payload.templateCategory || payload.metaCategory).toLowerCase();
     const source = text(payload.source), template = text(payload.templateName);
     if (category) summary.category = category; if (template) summary.template = template;
-    if (delivery.latestStatus === "read") summary.read += 1; else summary.delivered += 1;
     const raw = record(outbound.rawPayload), usage = record(raw.metaUsage);
     if (raw.campaignTestSend === true || usage.campaignTestSend === true) continue;
     if (category !== "utility" || !["campaign", "manual_campaign_send"].includes(source) || !template) {
@@ -223,6 +277,7 @@ export async function buildContractualMeasurementReport(params: { prisma: any; c
     if (!providerId || !acceptedRow) { insufficientEvidence += 1; issues.add("delivery_evidence_insufficient"); continue; }
     if (seenProvider.has(providerId) || seenLogical.has(acceptedRow.logicalKey)) { duplicateEvidence += 1; continue; }
     seenProvider.add(providerId); seenLogical.add(acceptedRow.logicalKey);
+    if (monthAt(delivery.first.at, config.timezone) !== params.month) continue;
     const canonicalIdentity = identity(outbound);
     if (!canonicalIdentity) { insufficientEvidence += 1; issues.add("identity_insufficient"); continue; }
     if (new Date(config.coverage.inboundCompleteFrom).getTime() > acceptedRow.at.getTime() - DAY_MS) {
@@ -230,11 +285,11 @@ export async function buildContractualMeasurementReport(params: { prisma: any; c
     }
     if (optOuts.some((event: any) => text(event.waIdCanonical) === canonicalIdentity &&
       text(record(event.payloadJson).campaignId) === campaignId && event.createdAt <= acceptedRow.at)) continue;
-    const priorCandidates = (inboundMap.get(canonicalIdentity) ?? []).filter((item) => item.createdAt < acceptedRow.at)
-      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    const priorCandidates = (inboundMap.get(canonicalIdentity) ?? []).filter((item) => item.at < acceptedRow.at)
+      .sort((a, b) => a.at.getTime() - b.at.getTime());
     const prior = priorCandidates[priorCandidates.length - 1];
     if (!prior) { noPriorInboundProven += 1; summary.billableDelivered += 1; }
-    else if (acceptedRow.at.getTime() - prior.createdAt.getTime() >= DAY_MS) summary.billableDelivered += 1;
+    else if (acceptedRow.at.getTime() - prior.at.getTime() >= DAY_MS) summary.billableDelivered += 1;
     else insideWindow += 1;
   }
   if (sessions.insufficientIdentityEvidence) issues.add("identity_insufficient");

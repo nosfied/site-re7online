@@ -92,8 +92,12 @@ test("report outputs bind authority, managerial context and conservative partici
 test("tenant management surface is transport neutral and hides provider internals", () => {
   assert.ok(pageSource.includes('id: "measurement"'));
   assert.ok(pageSource.includes("Conversas operacionais"));
-  assert.ok(pageSource.includes("Evidências técnicas de sessões receptivas"));
-  assert.ok(pageSource.includes("Evidências técnicas de mensagens ativas"));
+  assert.ok(pageSource.includes('kind === "receptive" ? "Sessões receptivas" : "Mensagens Utility"'));
+  assert.ok(pageSource.includes('`${subject} faturáveis`'));
+  assert.ok(pageSource.includes("evidência insuficiente"));
+  assert.ok(pageSource.includes('equivalence === "proven"'));
+  assert.ok(pageSource.includes("contractualSnapshotsMatch"));
+  assert.ok(pageSource.includes("contractual_measurement_snapshot_changed"));
   assert.ok(pageSource.includes("Equivalência contratual não comprovada"));
   assert.ok(pageSource.includes("contractualAuthority"));
   assert.ok(!pageSource.includes("Custo Meta estimado"));

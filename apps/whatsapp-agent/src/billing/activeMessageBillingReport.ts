@@ -236,10 +236,17 @@ export async function buildActiveMessageBillingReport(params: {
     orderBy: { createdAt: "asc" },
     select: { id: true, messageId: true, payloadJson: true, createdAt: true },
   });
+  const deliveryActivityEvents = await params.prisma.event.findMany({
+    where: { clientId: params.clientId, eventName: "meta.usage.updated",
+      createdAt: { gte: range.from, lt: range.to } },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, messageId: true, payloadJson: true, createdAt: true },
+  });
+  const activityEvents = [...billingEvents, ...deliveryActivityEvents];
   const eventCampaignIds = new Set(
-    billingEvents.map((event) => parsePayloadCampaignId(event.payloadJson)).filter((value): value is string => Boolean(value))
+    activityEvents.map((event) => parsePayloadCampaignId(event.payloadJson)).filter((value): value is string => Boolean(value))
   );
-  const eventMessageIds = billingEvents
+  const eventMessageIds = activityEvents
     .map((event) => event.messageId)
     .filter((value): value is string => Boolean(value));
   const outboundMessages = await params.prisma.outboundMessage.findMany({
@@ -264,9 +271,12 @@ export async function buildActiveMessageBillingReport(params: {
     campaignIds.add(params.campaignId);
   }
   const campaigns =
-    campaignIds.size > 0
+    campaignIds.size > 0 || !params.campaignId
       ? await params.prisma.campaign.findMany({
-          where: { clientId: params.clientId, id: { in: Array.from(campaignIds) } },
+          where: { clientId: params.clientId,
+            ...(params.campaignId
+              ? { id: params.campaignId }
+              : { OR: [{ id: { in: Array.from(campaignIds) } }, { createdAt: { gte: range.from, lt: range.to } }] }) },
           select: {
             id: true,
             name: true,
@@ -279,6 +289,7 @@ export async function buildActiveMessageBillingReport(params: {
         })
       : [];
   const campaignById = new Map(campaigns.map((campaign) => [campaign.id, campaign]));
+  for (const campaign of campaigns) campaignIds.add(campaign.id);
   const billableByCampaign = new Map<string, number>();
   for (const event of billingEvents) {
     const campaignId = parsePayloadCampaignId(event.payloadJson);

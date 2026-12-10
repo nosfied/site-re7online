@@ -785,7 +785,11 @@ export type AppActiveMessageBillingReport = {
 
 export type AppContractualMeasurementAuthority = {
   quantityEvidence: "technical_ledger" | "contractual_read_model";
-  contractualEquivalence: "not_proven" | "proven";
+  contractualEquivalence: "not_proven" | "proven" | "insufficient";
+  competenceState?: "open" | "snapshot" | "closed";
+  availability?: "available" | "not_proven" | "evidence_insufficient";
+  detailAvailability?: "available" | "historical_detail_unavailable";
+  snapshotSha256?: string;
   sessionRule?: "historical_fixed_anchor" | "rolling_24h";
   receptionTimestamp?: "inbound_message_created_at";
 };

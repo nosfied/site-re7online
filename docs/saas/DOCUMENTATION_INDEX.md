@@ -11,11 +11,14 @@
 ## Snapshot vigente e política de não retrabalho
 
 - [CRA-PR: autoridade contratual de medição candidata](CURRENT_STATE.md#cra-pr--autoridade-contratual-de-medição-candidata--10122026)
-  — decisões contratuais aprovadas, implementação local em revisão e não
+  — decisões contratuais aprovadas, correções R2 locais em revisão e não
   implantada. Um único read model alimenta projeção quantitativa tenant-safe e
   memória financeira/técnica interna superadmin. Rolling 24h vigora desde
   novembro/2026; setembro 15 e outubro 208 permanecem fechados por fixed-anchor.
-  Confidencialidade financeira é geral e abrange API, UI, CSV e impressão/PDF.
+  Confidencialidade financeira é geral e abrange API, UI, CSV e impressão/PDF;
+  os três estados de equivalência são explícitos e fechamentos sem detalhe preservam
+  seu total consolidado. Configuração futura exige autoridade externa e impede
+  alteração ordinária de competências fechadas.
   O runbook mensal e as condições de parada estão nas
   [notas CRA-PR](../bids/2026/cra-pr/READINESS_NOTES.md#autoridade-contratual-de-medição-e-runbook-mensal--10122026).
 

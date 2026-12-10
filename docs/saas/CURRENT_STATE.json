@@ -3499,7 +3499,7 @@
     "craPrContractualAcceptance": "NOT_INFERRED"
   },
   "craPrContractualMeasurementCandidate20261210": {
-    "state": "CONTRACTUAL_R1_IMPLEMENTED_LOCALLY_REVIEW_PENDING_NOT_DEPLOYED",
+    "state": "CONTRACTUAL_R2_IMPLEMENTED_LOCALLY_REVIEW_PENDING_NOT_DEPLOYED",
     "baseline": "9e091b993c7c5d3e9257609cf467a086e0fd3fd5",
     "productionSelectionPreserved": "D3C32FE1_3_OF_3",
     "singleCountingAuthority": true,
@@ -3508,11 +3508,17 @@
     "receptionTimestampAuthority": "InboundMessage.createdAt",
     "deliveryTimestampAuthority": "FIRST_IMMUTABLE_PERSISTED_DELIVERY_OR_READ_EVENT",
     "contractualEquivalence": "EVIDENCE_DERIVED_FAIL_CLOSED",
-    "identityDeduplication": "PERSISTED_LOGICAL_IDENTITY_ONLY_NO_PHONE_HEURISTICS",
+    "identityDeduplication": "SINGLE_NORMALIZED_INBOUND_UNIVERSE_EXPLICIT_PERSISTED_LOGICAL_IDENTITY_ONLY_NO_PHONE_HEURISTICS",
+    "producerQualification": "CURRENT_PRODUCERS_GUARANTEE_TENANT_MESSAGE_ID_UNIQUENESS_BUT_NO_GENERAL_CROSS_PROVIDER_LOGICAL_ID",
+    "deliveryCoverage": "KNOWN_WITHOUT_IMMUTABLE_TIME_AND_CONTRADICTION_FAIL_CLOSED",
+    "operationalCampaignAuthority": "EXISTING_ACTIVE_MESSAGE_AGGREGATOR_ENRICHED_ONLY_WITH_CONTRACTUAL_QUANTITY",
     "rollingEffectiveMonth": "2026-11",
     "historicalClosures": {"2026-09": 15, "2026-10": 208},
     "historicalClosureAuthority": "AUTHENTICATED_TENANT_SCOPED_SCHEMA_2_WITH_COMPETENCE_PRICES",
-    "configurationProducer": "INTERNAL_CAS_REQUEST_PREPARED_NOT_MATERIALIZED",
+    "configurationProducer": "EXTERNAL_AUTHORIZE_ONCE_REQUEST_CAS_LOCK_READBACK_RECEIPT_PREPARED_NOT_MATERIALIZED",
+    "closedCompetenceProtection": "ORDINARY_UPDATE_IMMUTABLE_RECTIFICATION_REQUIRES_DISTINCT_SUPERSESSION_AUTHORITY",
+    "tenantEquivalenceStates": ["proven", "not_proven", "insufficient"],
+    "closedExports": "CONSOLIDATED_QUANTITY_PRESERVED_DETAIL_AVAILABILITY_EXPLICIT",
     "historicalSeptemberRollingComparison": 13,
     "novemberReadOnlyAuthenticated": {"receptiveSessions": 221, "utilityMessages": 256},
     "novemberSyntheticGolden": {
@@ -3532,7 +3538,7 @@
     "craPrContractualAcceptance": "PENDING"
   },
   "updatedAtDate": "2026-12-10",
-  "updatedAtUtcScope": "CRA_PR_CONTRACTUAL_MEASUREMENT_CANDIDATE_REVIEW_PENDING_PRODUCTION_D3_PRESERVED",
+  "updatedAtUtcScope": "CRA_PR_CONTRACTUAL_MEASUREMENT_R2_CANDIDATE_REVIEW_PENDING_PRODUCTION_D3_PRESERVED",
   "lastOperationalChange": {
     "state": "DEPLOYED_3_OF_3_OPERATIONALLY_CLOSED_ADMINISTRATIVE_RETENTION_CLOSED_LOCK_ABSENT_SAVECOUNT_1",
     "front": "D3C32FE1_NOMINAL_V2_DEPLOYMENT",

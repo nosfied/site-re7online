@@ -4,7 +4,9 @@ import test from "node:test";
 import { buildContractualMeasurementReport, projectTenantContractualMeasurement } from "./contractualMeasurement.js";
 import { contractualClosureAuthoritySha256, contractualPriceAuthoritySha256,
   readContractualMeasurementConfig } from "./contractualMeasurementAuthority.js";
-import { prepareContractualMeasurementConfigRequest } from "./contractualMeasurementConfigStore.js";
+import { prepareContractualMeasurementConfigAuthorization,
+  prepareContractualMeasurementConfigRequest, consumeContractualMeasurementConfigRequest }
+  from "./contractualMeasurementConfigStore.js";
 import { projectCanonicalActiveMessageReport, projectCanonicalReceptiveSessionReport,
   buildTenantActiveMessageCsv, buildTenantReceptiveSessionCsv } from "../reports/tenantBillingReportProjection.js";
 
@@ -41,7 +43,7 @@ function status(messageId: string, at: string, deliveryStatus: "delivered" | "re
     payloadJson: { deliveredAt: at, deliveryStatus, campaignId: "campaign-a", source: "campaign",
       metaCategory: "utility", templateName: "cra_utility", ...input } };
 }
-function outbound(id: string, identity = `558499${id.padStart(7, "0")}`, campaignId = "campaign-a", raw: Record<string, unknown> = {}) {
+function outbound(id: string, identity = `558499${id.padStart(7, "0")}`, campaignId = "campaign-a", raw: Record<string, unknown> = {}): any {
   return { id: `out-${id}`, waId: identity, waIdCanonical: identity, messageId: `campaign.${campaignId}.${id}`,
     metaMessageId: `wamid-${id}`, externalMessageId: null, status: "SENT", templateName: "cra_utility",
     createdAt: new Date("2026-11-15T15:00:00.000Z"), rawPayload: { source: "campaign", campaignId,
@@ -51,10 +53,29 @@ function campaign(id = "campaign-a") { return { id, name: id, templateName: "cra
   sentCount: 256, blockedCount: 0, createdAt: new Date("2026-11-01T03:00:00.000Z") }; }
 
 function matchesEvent(row: any, where: any) {
+  if (row.clientId && row.clientId !== where.clientId) return false;
   const eventName = where.eventName;
   if (typeof eventName === "string" && row.eventName !== eventName) return false;
   if (eventName?.in && !eventName.in.includes(row.eventName)) return false;
   if (where.messageId?.in && !where.messageId.in.includes(row.messageId)) return false;
+  if (where.createdAt?.gte && row.createdAt < where.createdAt.gte) return false;
+  if (where.createdAt?.lt && row.createdAt >= where.createdAt.lt) return false;
+  return true;
+}
+function matchesOutbound(row: any, where: any) {
+  if (row.clientId && row.clientId !== where.clientId) return false;
+  const range = (candidate: any) => (!candidate.createdAt?.gte || row.createdAt >= candidate.createdAt.gte) &&
+    (!candidate.createdAt?.lt || row.createdAt < candidate.createdAt.lt) &&
+    (!candidate.messageId?.in || candidate.messageId.in.includes(row.messageId));
+  return where.OR ? where.OR.some(range) : range(where);
+}
+function matchesCampaign(row: any, where: any) {
+  if (row.clientId && row.clientId !== where.clientId) return false;
+  if (typeof where.id === "string" && row.id !== where.id) return false;
+  if (where.id?.in && !where.id.in.includes(row.id)) return false;
+  if (where.OR && !where.OR.some((candidate: any) => matchesCampaign(row, candidate))) return false;
+  if (where.createdAt?.gte && row.createdAt < where.createdAt.gte) return false;
+  if (where.createdAt?.lt && row.createdAt >= where.createdAt.lt) return false;
   return true;
 }
 function fixture(input: { inbounds?: any[]; outbounds?: any[]; events?: any[]; campaigns?: any[]; config?: unknown }) {
@@ -62,12 +83,9 @@ function fixture(input: { inbounds?: any[]; outbounds?: any[]; events?: any[]; c
     tenantOperationalConfig: { findUnique: async () => input.config === null ? null : { config: input.config ?? config } },
     inboundMessage: { findMany: async ({ where }: any) => (input.inbounds ?? []).filter((row) =>
       row.createdAt >= where.createdAt.gte && row.createdAt < where.createdAt.lt).sort((a, b) => a.createdAt - b.createdAt) },
-    outboundMessage: { findMany: async ({ where }: any) => (input.outbounds ?? []).filter((row) =>
-      row.createdAt >= where.createdAt.gte && row.createdAt < where.createdAt.lt) },
-    event: { findMany: async ({ where }: any) => (input.events ?? []).filter((row) => matchesEvent(row, where) &&
-      (!where.createdAt?.lt || row.createdAt < where.createdAt.lt)) },
-    campaign: { findMany: async ({ where }: any) => (input.campaigns ?? []).filter((row) =>
-      (!where.id || row.id === where.id) && row.createdAt < where.createdAt.lt) },
+    outboundMessage: { findMany: async ({ where }: any) => (input.outbounds ?? []).filter((row) => matchesOutbound(row, where)) },
+    event: { findMany: async ({ where }: any) => (input.events ?? []).filter((row) => matchesEvent(row, where)) },
+    campaign: { findMany: async ({ where }: any) => (input.campaigns ?? []).filter((row) => matchesCampaign(row, where)) },
   };
 }
 
@@ -94,13 +112,49 @@ test("configuration distinguishes absent, invalid, legacy and authenticated sche
 
 test("internal config producer binds tenant and current JSON without exposing or replacing unrelated properties", () => {
   const current = { inboxVisibilityPolicy: "shared", chatbot: { enabled: true } };
-  const prepared = prepareContractualMeasurementConfigRequest({ clientId: "tenant-a",
-    authorizationId: "owner-cra-contract-v1", currentConfig: current,
+  const prepared = prepareContractualMeasurementConfigRequest({ clientId: "tenant-a", action: "INITIALIZE", currentConfig: current,
     contractualMeasurement: config.contractualMeasurement as unknown as Record<string, unknown> });
+  const authorization = prepareContractualMeasurementConfigAuthorization({ request: prepared.request,
+    requestSha256: prepared.sha256, authorizationId: "owner-cra-contract-v1", owner: "Owner da Converta" });
   assert.equal(prepared.request.clientId, "tenant-a");
+  assert.equal(authorization.authorization.requestSha256, prepared.sha256);
+  assert.notEqual(authorization.sha256, prepared.sha256);
   assert.match(prepared.sha256, /^[a-f0-9]{64}$/);
   assert.equal(prepared.bytes.includes("monthlyLicense"), true);
   assert.deepEqual(current, { inboxVisibilityPolicy: "shared", chatbot: { enabled: true } });
+});
+
+test("config consumer requires an external authority, preserves closures and publishes durable readback", async () => {
+  let stored: any = { ...structuredClone(config), inboxVisibilityPolicy: "shared" };
+  const tx: any = { $queryRaw: async () => [{ id: "config-row" }], tenantOperationalConfig: {
+    findUniqueOrThrow: async () => ({ config: stored }),
+    update: async ({ data }: any) => { stored = data.config; return { config: stored }; },
+  } };
+  const prisma: any = { $transaction: async (operation: any) => operation(tx) };
+  const prepared = prepareContractualMeasurementConfigRequest({ clientId: "tenant-a", action: "UPDATE_OPEN",
+    currentConfig: stored, contractualMeasurement: structuredClone(config.contractualMeasurement) });
+  const authorization = prepareContractualMeasurementConfigAuthorization({ request: prepared.request,
+    requestSha256: prepared.sha256, authorizationId: "owner-update-open-v1", owner: "Owner da Converta" });
+  await assert.rejects(consumeContractualMeasurementConfigRequest({ prisma, request: prepared.request,
+    requestSha256: prepared.sha256, authorization: { ...authorization.authorization, clientId: "tenant-b" },
+    authorizationSha256: authorization.sha256 }), /authorization_sha256|authorization_binding/);
+  const consumed = await consumeContractualMeasurementConfigRequest({ prisma, request: prepared.request,
+    requestSha256: prepared.sha256, authorization: authorization.authorization,
+    authorizationSha256: authorization.sha256 });
+  assert.equal(consumed.ok, true);
+  assert.equal(stored.inboxVisibilityPolicy, "shared");
+  assert.deepEqual(stored.contractualMeasurement.closedCompetencies, config.contractualMeasurement.closedCompetencies);
+  assert.equal(stored.contractualMeasurementConfigReceipts[0].authorizationId, "owner-update-open-v1");
+
+  const withoutClosures = structuredClone(config.contractualMeasurement);
+  withoutClosures.closedCompetencies = [];
+  const destructive = prepareContractualMeasurementConfigRequest({ clientId: "tenant-a", action: "UPDATE_OPEN",
+    currentConfig: stored, contractualMeasurement: withoutClosures });
+  const destructiveAuthorization = prepareContractualMeasurementConfigAuthorization({ request: destructive.request,
+    requestSha256: destructive.sha256, authorizationId: "owner-update-open-v2", owner: "Owner da Converta" });
+  await assert.rejects(consumeContractualMeasurementConfigRequest({ prisma, request: destructive.request,
+    requestSha256: destructive.sha256, authorization: destructiveAuthorization.authorization,
+    authorizationSha256: destructiveAuthorization.sha256 }), /closed_competence_immutable/);
 });
 
 test("authenticated closures preserve September 15 and October 208 independently of late data and current prices", async () => {
@@ -130,8 +184,10 @@ test("November golden remains 221/256 and tenant projections contain no finance 
     { exactTotal: "162.4756752", roundedTotal: "162.48" });
   const tenant = projectTenantContractualMeasurement(report);
   const receptive = projectCanonicalReceptiveSessionReport(report), active = projectCanonicalActiveMessageReport(report);
+  assert.equal(receptive.contractualAuthority.snapshotSha256, active.contractualAuthority.snapshotSha256);
   const serialized = JSON.stringify({ tenant, receptive, active });
   const csv = buildTenantReceptiveSessionCsv(receptive) + buildTenantActiveMessageCsv(active);
+  assert.match(csv, /consolidated,,,WhatsApp,,221,contractual_read_model,proven,available/);
   for (const forbidden of ["monthlyLicense", "priceAuthority", "exactTotal", "providers", "campaignId", "0.0444167", "162.48"]) {
     assert.equal(serialized.includes(forbidden), false, forbidden); assert.equal(csv.includes(forbidden), false, forbidden);
   }
@@ -139,6 +195,7 @@ test("November golden remains 221/256 and tenant projections contain no finance 
 
 test("first durable delivery fixes competence across later read, duplicates and out-of-order callbacks", async () => {
   const row = outbound("stable");
+  row.rawPayload = { ...row.rawPayload, metaStatus: { lastStatus: "read" } };
   const events = [accepted(row.messageId, "2026-12-01T02:50:00.000Z"),
     status(row.messageId, "2026-12-01T04:10:00.000Z", "read"),
     status(row.messageId, "2026-12-01T02:55:00.000Z", "delivered"),
@@ -153,6 +210,8 @@ test("first durable delivery fixes competence across later read, duplicates and 
 
 test("first qualifying read is authoritative and delivery month may differ from send month", async () => {
   const readOnly = outbound("read-only"), deliveredLater = outbound("delivered-later");
+  readOnly.rawPayload = { ...readOnly.rawPayload, metaStatus: { lastStatus: "read" } };
+  deliveredLater.rawPayload = { ...deliveredLater.rawPayload, metaStatus: { lastStatus: "delivered" } };
   const events = [accepted(readOnly.messageId, "2026-12-01T04:00:00.000Z"),
     status(readOnly.messageId, "2026-12-01T04:05:00.000Z", "read"),
     accepted(deliveredLater.messageId, "2026-12-01T02:50:00.000Z"),
@@ -260,6 +319,106 @@ test("historical event category wins over current template and direct/nested tes
   assert.equal(report.utilityMessages.quantity, 1); assert.equal(report.authority.contractualEquivalence, "insufficient");
   assert.equal(report.utilityMessages.rows[0]?.template, "cra_utility");
   assert.equal(report.financial, null);
+});
+
+test("known delivery without immutable time is insufficient while a message with no delivery is a legitimate zero", async () => {
+  const known = outbound("known-without-event"), sent = outbound("sent-only");
+  known.status = "DELIVERED";
+  const report = await buildContractualMeasurementReport({ prisma: fixture({ outbounds: [known, sent],
+    events: [accepted(known.messageId, "2026-11-15T15:00:00Z"), accepted(sent.messageId, "2026-11-15T15:01:00Z")],
+    campaigns: [campaign()] }), clientId: "cra", tenantKey: "cra-pr", month: "2026-11" });
+  assert.equal(report.utilityMessages.quantity, 0);
+  assert.equal(report.utilityMessages.insufficientEvidence, 1);
+  assert.deepEqual(report.authority.evidenceIssues, ["delivery_evidence_insufficient"]);
+});
+
+test("one normalized inbound universe prevents a mirrored inbound from renewing the financial window", async () => {
+  const person = "5584999333333";
+  const row = outbound("mirror-window", person);
+  row.createdAt = new Date("2026-11-02T13:00:00Z");
+  const report = await buildContractualMeasurementReport({ prisma: fixture({
+    inbounds: [inbound("original", person, "2026-11-01T11:00:00Z", "meta", { logicalMessageId: "same-inbound" }),
+      inbound("mirror", person, "2026-11-01T15:00:00Z", "web_session", { mirrorOfMessageId: "same-inbound" })],
+    outbounds: [row], events: [accepted(row.messageId, "2026-11-02T13:00:00Z"),
+      status(row.messageId, "2026-11-02T13:05:00Z", "delivered")], campaigns: [campaign()] }),
+    clientId: "cra", tenantKey: "cra-pr", month: "2026-11" });
+  assert.equal(report.receptiveSessions.resolvedDuplicateEvidence, 1);
+  assert.equal(report.utilityMessages.quantity, 1);
+  assert.equal(report.utilityMessages.insideWindow, 0);
+});
+
+test("a declared logical identity attached to distinct contacts is rejected without phone or time heuristics", async () => {
+  const report = await buildContractualMeasurementReport({ prisma: fixture({ inbounds: [
+    inbound("conflict-a", "5584999000001", "2026-11-03T12:00:00Z", "meta", { canonicalMessageId: "shared" }),
+    inbound("conflict-b", "5584999000002", "2026-11-03T12:01:00Z", "web_session", { canonicalMessageId: "shared" })] }),
+    clientId: "cra", tenantKey: "cra-pr", month: "2026-11" });
+  assert.equal(report.receptiveSessions.quantity, 0);
+  assert.equal(report.receptiveSessions.unresolvedConflictEvidence, 2);
+  assert.ok(report.authority.evidenceIssues.includes("message_identity_conflict"));
+});
+
+test("loaded coverage uses the earliest consumer boundary and includes an old outbound delivered in the competence", async () => {
+  const variant: any = structuredClone(config);
+  variant.contractualMeasurement.coverage.inboundCompleteFrom = "2026-08-01T03:00:00.000Z";
+  variant.contractualMeasurement.coverage.sessionBoundaryProvenAt = "2026-10-30T03:00:00.000Z";
+  const person = "5584999444444", row = outbound("old-outbound", person);
+  row.createdAt = new Date("2026-07-20T12:00:00Z");
+  const report = await buildContractualMeasurementReport({ prisma: fixture({ config: variant,
+    inbounds: [inbound("historical", person, "2026-10-31T10:00:00Z")], outbounds: [row],
+    events: [accepted(row.messageId, "2026-11-01T09:00:00Z"), status(row.messageId, "2026-11-01T09:05:00Z", "delivered")],
+    campaigns: [campaign()] }), clientId: "cra", tenantKey: "cra-pr", month: "2026-11" });
+  assert.equal(report.utilityMessages.insideWindow, 1);
+  assert.equal(report.utilityMessages.quantity, 0);
+  assert.equal(report.receptiveSessions.quantity, 0);
+});
+
+test("a logical retry delivered in a later competence is not counted twice", async () => {
+  const original = outbound("cross-month-original"), retry = outbound("cross-month-retry");
+  retry.createdAt = new Date("2026-12-01T12:00:00Z");
+  const logical = "provider-accepted:cross-month";
+  const events = [accepted(original.messageId, "2026-11-30T12:00:00Z", logical),
+    status(original.messageId, "2026-11-30T12:05:00Z", "delivered"),
+    accepted(retry.messageId, "2026-12-01T12:00:00Z", logical),
+    status(retry.messageId, "2026-12-01T12:05:00Z", "delivered")];
+  const november = await buildContractualMeasurementReport({ prisma: fixture({ outbounds: [original, retry], events,
+    campaigns: [campaign()] }), clientId: "cra", tenantKey: "cra-pr", month: "2026-11" });
+  const december = await buildContractualMeasurementReport({ prisma: fixture({ outbounds: [original, retry], events,
+    campaigns: [campaign()] }), clientId: "cra", tenantKey: "cra-pr", month: "2026-12" });
+  assert.equal(november.utilityMessages.quantity, 1);
+  assert.equal(december.utilityMessages.quantity, 0);
+  assert.equal(december.utilityMessages.duplicateEvidence, 1);
+});
+
+test("the operational campaign universe is preserved while contractual quantity enriches it", async () => {
+  const totals = [200, 200, 200, 200, 200, 187];
+  const campaigns = totals.map((total, index) => ({ ...campaign(`campaign-${index}`), totalRecipients: total,
+    createdAt: index === 0 ? new Date("2026-10-01T03:00:00Z") : new Date("2026-11-01T03:00:00Z") }));
+  const inactive = { ...campaign("old-inactive"), createdAt: new Date("2026-10-01T03:00:00Z") };
+  const foreign = { ...campaign("foreign"), clientId: "other", createdAt: new Date("2026-11-01T03:00:00Z") };
+  const outbounds = Array.from({ length: 256 }, (_, index) => outbound(`op-${index}`, undefined,
+    `campaign-${index % 5}`));
+  outbounds[0].rawPayload = { ...outbounds[0].rawPayload, metaStatus: { lastStatus: "failed", statusDetail: "rejected" } };
+  const events = outbounds.flatMap((row) => [accepted(row.messageId, "2026-11-15T15:00:00Z"),
+    status(row.messageId, "2026-11-15T15:05:00Z", "delivered", { campaignId: campaignIdFrom(row) })]);
+  const report = await buildContractualMeasurementReport({ prisma: fixture({ outbounds, events,
+    campaigns: [...campaigns, inactive, foreign] }), clientId: "cra", tenantKey: "cra-pr", month: "2026-11" });
+  assert.equal(report.utilityMessages.rows.length, 6);
+  assert.equal(report.utilityMessages.rows.reduce((sum, item) => sum + item.processed, 0), 1187);
+  assert.equal(report.utilityMessages.quantity, 256);
+  assert.equal(report.utilityMessages.rows.some((item) => item.campaignId === "old-inactive"), false);
+  assert.equal(report.utilityMessages.rows.reduce((sum, item) => sum + item.rejected, 0), 1);
+});
+
+test("closed competences export their consolidated quantity without fabricating detail rows", async () => {
+  for (const [month, expected] of [["2026-09", 15], ["2026-10", 208]] as const) {
+    const report = await buildContractualMeasurementReport({ prisma: fixture({}), clientId: "cra", tenantKey: "cra-pr", month });
+    const projection = projectCanonicalReceptiveSessionReport(report);
+    const csv = buildTenantReceptiveSessionCsv(projection);
+    assert.equal(projection.summary.sessionCount, expected);
+    assert.equal(projection.summary.evidenceCount, 0);
+    assert.equal(projection.contractualAuthority.detailAvailability, "historical_detail_unavailable");
+    assert.match(csv, new RegExp(`consolidated,,,WhatsApp,,${expected},contractual_read_model,proven,historical_detail_unavailable`));
+  }
 });
 
 function campaignIdFrom(row: any) { return row.rawPayload.campaignId; }

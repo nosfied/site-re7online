@@ -1,6 +1,8 @@
+import crypto from "node:crypto";
 import type { ActiveMessageBillingReport } from "../billing/activeMessageBillingReport.js";
 import type { MonthlyReceptiveSessionReport } from "../billing/receptiveSessionReport.js";
 import type { ContractualMeasurementReport } from "../billing/contractualMeasurement.js";
+import { canonical } from "../billing/contractualMeasurementAuthority.js";
 
 export type TenantReceptiveSessionReport = Omit<MonthlyReceptiveSessionReport, "summary" | "rows" | "notes" | "currency" | "unitPrice" | "total"> & {
   summary: Pick<MonthlyReceptiveSessionReport["summary"], "sessionCount" | "evidenceCount" | "windowHours"> & { channel: "whatsapp"; channelName: "WhatsApp" };
@@ -20,7 +22,9 @@ export type TenantContractualMeasurementAuthority = {
   quantityEvidence: "technical_ledger" | "contractual_read_model";
   contractualEquivalence: "not_proven" | "proven" | "insufficient";
   competenceState?: "open" | "snapshot" | "closed";
-  availability?: "available" | "evidence_insufficient";
+  availability?: "available" | "not_proven" | "evidence_insufficient";
+  detailAvailability?: "available" | "historical_detail_unavailable";
+  snapshotSha256?: string;
   sessionRule?: "historical_fixed_anchor" | "rolling_24h";
   receptionTimestamp?: "inbound_message_created_at";
 };
@@ -29,6 +33,20 @@ const UNCONFIGURED_CONTRACTUAL_AUTHORITY: TenantContractualMeasurementAuthority 
   quantityEvidence: "technical_ledger",
   contractualEquivalence: "not_proven",
 };
+
+function canonicalSnapshot(report: ContractualMeasurementReport) {
+  const value = { month: report.month, from: report.from, to: report.to,
+    authority: report.authority, receptiveSessions: { quantity: report.receptiveSessions.quantity,
+      rows: report.receptiveSessions.rows.map((row) => ({ maskedContact: row.maskedContact,
+        sessionStartedAt: row.sessionStartedAt, sessionEndsAt: row.sessionEndsAt,
+        lastInboundAt: row.lastInboundAt, inboundCount: row.inboundCount, authority: row.authority })) },
+    utilityMessages: { quantity: report.utilityMessages.quantity,
+      rows: report.utilityMessages.rows.map((row) => ({ campaignName: row.campaignName, template: row.template,
+        category: row.category, processed: row.processed, sent: row.sent, delivered: row.delivered,
+        read: row.read, failed: row.failed, rejected: row.rejected, blocked: row.blocked,
+        optOut: row.optOut, billableDelivered: row.billableDelivered })) } };
+  return crypto.createHash("sha256").update(canonical(value)).digest("hex");
+}
 
 export function projectTenantReceptiveSessionReport(report: MonthlyReceptiveSessionReport): TenantReceptiveSessionReport {
   return {
@@ -68,12 +86,19 @@ function csvCell(value: string | number | null | undefined) {
 }
 
 export function buildTenantReceptiveSessionCsv(report: TenantReceptiveSessionReport) {
-  const rows: Array<Array<string | number | null>> = [["sessionStartedAt", "sessionEndsAt", "channel", "maskedContact", "quantityEvidence", "contractualEquivalence"], ...report.rows.map((row) => [row.sessionStartedAt, row.sessionEndsAt, row.channelName, row.maskedContact, report.contractualAuthority.quantityEvidence, report.contractualAuthority.contractualEquivalence])];
+  const rows: Array<Array<string | number | null>> = [["rowType", "sessionStartedAt", "sessionEndsAt", "channel", "maskedContact", "contractualSessionQuantity", "quantityEvidence", "contractualEquivalence", "detailAvailability"],
+    ...report.rows.map((row) => ["evidence", row.sessionStartedAt, row.sessionEndsAt, row.channelName, row.maskedContact, "", report.contractualAuthority.quantityEvidence, report.contractualAuthority.contractualEquivalence, report.contractualAuthority.detailAvailability ?? "available"]),
+    ["consolidated", "", "", "WhatsApp", "", report.summary.sessionCount, report.contractualAuthority.quantityEvidence,
+      report.contractualAuthority.contractualEquivalence, report.contractualAuthority.detailAvailability ?? "available"]];
   return `${rows.map((row) => row.map(csvCell).join(",")).join("\n")}\n`;
 }
 
 export function buildTenantActiveMessageCsv(report: TenantActiveMessageReport) {
-  const rows: Array<Array<string | number | null>> = [["campaign", "template", "category", "processed", "sent", "delivered", "read", "failed", "rejected", "blocked", "optOut", "contractualUtilityMessages", "quantityEvidence", "contractualEquivalence"], ...report.rows.map((row) => [row.campaignName, row.template, row.category, row.processed, row.sent, row.delivered, row.read, row.failed, row.rejected, row.blocked, row.optOut, row.billableDelivered, report.contractualAuthority.quantityEvidence, report.contractualAuthority.contractualEquivalence])];
+  const rows: Array<Array<string | number | null>> = [["rowType", "campaign", "template", "category", "processed", "sent", "delivered", "read", "failed", "rejected", "blocked", "optOut", "contractualUtilityMessages", "quantityEvidence", "contractualEquivalence"],
+    ...report.rows.map((row) => ["campaign", row.campaignName, row.template, row.category, row.processed, row.sent, row.delivered, row.read, row.failed, row.rejected, row.blocked, row.optOut, row.billableDelivered, report.contractualAuthority.quantityEvidence, report.contractualAuthority.contractualEquivalence]),
+    ["consolidated", "", "", "", report.summary.processed, report.summary.sent, report.summary.delivered,
+      report.summary.read, report.summary.failed, report.summary.rejected, report.summary.blocked, report.summary.optOut,
+      report.summary.billableDelivered, report.contractualAuthority.quantityEvidence, report.contractualAuthority.contractualEquivalence]];
   return `${rows.map((row) => row.map(csvCell).join(",")).join("\n")}\n`;
 }
 
@@ -89,6 +114,9 @@ export function projectCanonicalReceptiveSessionReport(report: ContractualMeasur
       contractualEquivalence: report.authority.contractualEquivalence,
       competenceState: report.authority.competenceState,
       availability: report.authority.contractualEquivalence === "proven" ? "available" : "evidence_insufficient",
+      detailAvailability: report.authority.competenceState === "closed" && report.receptiveSessions.rows.length === 0
+        ? "historical_detail_unavailable" : "available",
+      snapshotSha256: canonicalSnapshot(report),
       sessionRule: report.authority.sessionRule, receptionTimestamp: report.authority.receptionTimestamp },
     notes: [report.authority.contractualEquivalence === "proven"
       ? "A quantidade usa a autoridade contratual única do canal lógico WhatsApp."
@@ -113,7 +141,8 @@ export function projectCanonicalActiveMessageReport(report: ContractualMeasureme
     contractualAuthority: { quantityEvidence: "contractual_read_model",
       contractualEquivalence: report.authority.contractualEquivalence,
       competenceState: report.authority.competenceState,
-      availability: report.authority.contractualEquivalence === "proven" ? "available" : "evidence_insufficient" },
+      availability: report.authority.contractualEquivalence === "proven" ? "available" : "evidence_insufficient",
+      snapshotSha256: canonicalSnapshot(report) },
     notes: [report.authority.contractualEquivalence === "proven"
       ? "Unidades contratuais usam campanha real, template Utility, delivery/read confirmado e janela histórica."
       : "A apuração possui evidência insuficiente e não constitui quantitativo financeiro definitivo.",

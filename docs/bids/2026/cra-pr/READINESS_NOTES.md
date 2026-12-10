@@ -1703,6 +1703,11 @@ Estado: `IMPLEMENTED_LOCALLY / INDEPENDENT_REVIEW_PENDING / NOT_DEPLOYED`.
   lógica persistida pelo produtor. Conflito, anonimização ou equivalência não
   comprovada interrompem o fechamento; não se deduz duplicidade por telefone,
   conteúdo ou proximidade temporal.
+- Os produtores atuais não publicam `logicalMessageId`, `canonicalMessageId` ou
+  `mirrorOfMessageId` como contrato geral. Quando uma dessas autoridades explícitas
+  existir, os dois consumidores usam a mesma normalização e negam seu vínculo a
+  contatos distintos; sem ela, não se inventa equivalência cross-provider. O
+  shadow write multicanal enriquece a mesma linha persistida e não cria outro inbound.
 - Item 3: fixed-anchor somente para competências fechadas antes de 2026-11;
   rolling 24h desde novembro. Intervalo `<24h` renova, `>=24h` abre sessão; a
   competência é a do início em `America/Fortaleza` e a troca de transporte não
@@ -1719,6 +1724,11 @@ Estado: `IMPLEMENTED_LOCALLY / INDEPENDENT_REVIEW_PENDING / NOT_DEPLOYED`.
   `delivered`. `rejected` é subconjunto diagnóstico de `failed`. `blocked` e
   `optOut` são contadores cumulativos da campanha e não devem ser interpretados
   como partição aritmética dos outbounds processados.
+- O universo de campanhas e seus estados vêm do agregador operacional existente:
+  campanha antiga sem atividade fica fora, atividade na competência a inclui e
+  campanha criada/cancelada na competência permanece visível mesmo sem outbound.
+  O medidor contratual substitui somente `billableDelivered` e nunca os demais
+  indicadores operacionais.
 - Preços, vigências, coberturas e fechamentos autenticados ficam em
   `TenantOperationalConfig.config.contractualMeasurement` schema 2. Setembro=15 e
   outubro=208 são lidos da autoridade durável com preço da competência, não
@@ -1747,7 +1757,9 @@ do mesmo resultado canônico.
 4. Comparar quantidades da projeção tenant e interna; qualquer divergência é
    negativa, não ajuste manual.
 5. Gerar CSV/HTML tenant-safe e memória financeira interna a partir da mesma
-   fotografia. Arredondar somente o total monetário final.
+   fotografia. CSV e impressão distinguem total consolidado de detalhe disponível;
+   competências fechadas sem linhas continuam exibindo o total autenticado.
+   Arredondar somente o total monetário final.
 6. Preservar relatório, filtros, competência, data da fotografia e evidência de
    revisão. Solicitar aceite contratual CRA-PR separado do aceite funcional.
 7. Emitir NF ou executar reconciliação/backfill somente sob autorização própria.
@@ -1762,6 +1774,9 @@ autenticou 221/256; os testes sintéticos comprovam regras, não aceite produtiv
 
 Não há schema/migration nem backfill necessário: a classificação é read-only
 sobre evidência persistida. O produtor/consumer interno de configuração foi
-preparado com CAS sobre o JSON tenant-scoped e preservação das demais propriedades;
-nenhuma configuração foi materializada. Configuração e implantação futuras são
+preparado com intent e autorização externa distintos, `AUTHORIZE_ONCE`, CAS sobre
+o JSON tenant-scoped, lock, readback, receipt durável e preservação das demais
+propriedades. `UPDATE_OPEN` não pode mudar fechamentos ou o timezone que os
+interpreta; `RECTIFY_CLOSED` exige autoridade específica de supersessão e conserva
+a cronologia no receipt. Nenhuma configuração foi materializada. Configuração e implantação futuras são
 mutações separadas e continuam não autorizadas nesta candidata.

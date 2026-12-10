@@ -8262,7 +8262,7 @@ test("receptive sessions monthly report is tenant scoped, role protected and CSV
   assert.match(csv.contentType ?? "", /text\/csv/);
   assert.match(
     csv.text,
-    /^sessionStartedAt,sessionEndsAt,channel,maskedContact,quantityEvidence,contractualEquivalence\n/
+    /^rowType,sessionStartedAt,sessionEndsAt,channel,maskedContact,contractualSessionQuantity,quantityEvidence,contractualEquivalence,detailAvailability\n/
   );
   assert.match(csv.text, /technical_ledger,not_proven/);
   assert.match(csv.text, /2026-11-01T10:00:00.000Z/);
@@ -8494,7 +8494,7 @@ test("active message billing report is tenant scoped, role protected and CSV rea
   assert.match(csv.contentType ?? "", /text\/csv/);
   assert.match(
     csv.text,
-    /^campaign,template,category,processed,sent,delivered,read,failed,rejected,blocked,optOut,contractualUtilityMessages,quantityEvidence,contractualEquivalence\n/
+    /^rowType,campaign,template,category,processed,sent,delivered,read,failed,rejected,blocked,optOut,contractualUtilityMessages,quantityEvidence,contractualEquivalence\n/
   );
   assert.match(csv.text, /Active Billing Campaign,cra_utility_notice,utility,6,0,1,1,1,1,1,1,2,technical_ledger,not_proven/);
   assert.equal(csv.text.includes("0.0300"), false);
