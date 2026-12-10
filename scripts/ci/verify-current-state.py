@@ -130,6 +130,7 @@ if record.get("recordType") == "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLO
         current_administrative = current.get("administrativeClosure", {})
         frontend_rollback = state.get("frontendOnly71432fddRollback20261207", {})
         frontend_active = state.get("frontendOnly71432fddActive20261208", {})
+        d3_active = state.get("integralD3c32fe1Active20261210", {})
         last_change = state.get("lastOperationalChange", {})
         frontend_active_valid = (
             last_change.get("state") ==
@@ -170,9 +171,39 @@ if record.get("recordType") == "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLO
                 frontend_active.get("originalControlPlane", {}).get(
                     "terminalReceiptSha256"),
             )))
+        d3_active_valid = (
+            state.get("currentSelectionAuthorityKey") ==
+            "integralD3c32fe1Active20261210" and
+            state.get("currentProductionSelection") == "D3C32FE1_3_OF_3" and
+            last_change.get("productionSelection") == "D3C32FE1_3_OF_3" and
+            last_change.get("releaseId") == d3_active.get("releaseId") and
+            last_change.get("targetCommit") == d3_active.get("targetCommit") and
+            last_change.get("journalSha256") == d3_active.get("journalSha256") and
+            last_change.get("saveCount") == 1 and
+            d3_active.get("saveCount") == 1 and d3_active.get("lockAbsent") is True and
+            d3_active.get("productionPreserved") is True and
+            d3_active.get("builderRetention", {}).get("state") ==
+            "PENDING_HISTORICAL_CAPACITY_AUTHORITY_CONTINUATION" and
+            d3_active.get("builderRetention", {}).get("intentPublished") is False and
+            d3_active.get("builderRetention", {}).get("effectAttempted") is False and
+            d3_active.get("controlPlaneConsume", {}).get("state") ==
+            "READY_INDEPENDENT_OF_BUILDER_CLOSURE" and
+            all(SHA.fullmatch(value or "") for value in (
+                d3_active.get("journalSha256"),
+                d3_active.get("builderRetention", {}).get("capacityPhysicalSha256"),
+                d3_active.get("builderRetention", {}).get(
+                    "capacityCanonicalProjectionSha256"),
+                d3_active.get("builderRetention", {}).get("admissionReportSha256"),
+                d3_active.get("builderRetention", {}).get("lifecycleSha256"),
+                d3_active.get("builderRetention", {}).get("exportReceiptSha256"),
+                d3_active.get("builderRetention", {}).get("closureSuccessionV4Sha256"),
+                d3_active.get("controlPlaneConsume", {}).get("requestSha256"),
+                d3_active.get("controlPlaneConsume", {}).get("physicalTreeSha256"),
+            )))
         current_change_valid = (
             last_change.get("state") == "RETENTION_CLOSURE_DOCUMENTED" or
             frontend_active_valid or
+            d3_active_valid or
             (last_change.get("state") ==
              "ROLLED_BACK_PRODUCTION_RESTORED_LOCK_DISPOSITION_PENDING_AUTHORIZATION" and
              last_change.get("transactionStateSha256") ==

@@ -1,5 +1,21 @@
 # Relatórios gerenciais — retrospectiva da geração 95FD82B9 e continuidade 9B1B0FA7
 
+## Complemento D3C32FE1 — prevenção da divergência da autoridade de capacidade — 10/12/2026
+
+A D3C32FE1 está ativa 3/3 e encerrada operacionalmente; esta nota não reabre a
+implantação. Na retenção administrativa, o helper V4 negou antes da intent porque
+o capacity contract físico preservado era semanticamente válido, porém não estava
+na serialização canônica exigida pelo consumidor privilegiado. A origem permitia
+que admission vinculasse o SHA físico sem negar essa diferença de bytes.
+
+A correção mínima mantém a autoridade histórica e sua projeção distintas: a
+continuação excepcional autentica ambas junto de admission, lifecycle, export
+`SUCCESS`, geração, target e identidade física, e a sucessão de helper preserva a
+V4. O percurso nominal agora nega capacity não canônica na admission antes de
+`OPEN` e alocação. A exceção histórica não deve ser reutilizada em novas gerações,
+e o consume independente do control plane não é condicionado artificialmente à
+closure do builder.
+
 ## Release 9B1B0FA7 — estado produtivo terminal e closure administrativa — 06/12/2026
 
 A evolução incremental do PR #483 foi integrada no target

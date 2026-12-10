@@ -1,7 +1,54 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-08T19:02:35Z",
+  "updatedAtUtc": "2026-12-10T12:07:40Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
+  "integralD3c32fe1Active20261210": {
+    "state": "DEPLOYED_3_OF_3_OPERATIONALLY_CLOSED_ADMINISTRATIVE_RETENTION_PENDING_SAVECOUNT_1_LOCK_ABSENT_PRODUCTION_PRESERVED",
+    "productionSelection": "D3C32FE1_3_OF_3",
+    "releaseId": "immutable-d3c32fe1-external-20261209T234502Z",
+    "targetCommit": "d3c32fe1c84eb3d55f57a184c2172c9b8f2a8164",
+    "components": {
+      "api": "immutable-d3c32fe1-external-20261209T234502Z",
+      "frontend": "immutable-d3c32fe1-external-20261209T234502Z",
+      "worker": "immutable-d3c32fe1-external-20261209T234502Z"
+    },
+    "immediateReturns": {
+      "api": "immutable-9b1b0fa7-external-20261205T213545Z",
+      "frontend": "immutable-71432fdd-external-20261207T133109Z",
+      "worker": "immutable-9b1b0fa7-external-20261205T213545Z"
+    },
+    "acceptance": {
+      "human": {"pass": 7, "fail": 0, "notTested": 0},
+      "permanentRequirements": {"pass": 14, "total": 14}
+    },
+    "saveCount": 1,
+    "journalState": "DEPLOYED_RETENTION_INCOMPLETE_HISTORICAL_LITERAL",
+    "journalSha256": "32eed630f806127f723bfcf8b3f862c6aada98325109f0de0de04642393e061a",
+    "pm2Dump": "VERIFIED_AUTHORITY_PRESERVED",
+    "deployedMarker": "VERIFIED_AUTHORITY_PRESERVED",
+    "retirementZeroAction": "COMPLETED_AUTHORITY_PRESERVED",
+    "lockAbsent": true,
+    "builderRetention": {
+      "state": "PENDING_HISTORICAL_CAPACITY_AUTHORITY_CONTINUATION",
+      "failurePredicate": "DURABLE_DISPOSABLE_ADMISSION_BINDING",
+      "intentPublished": false,
+      "authorizationConsumed": false,
+      "effectAttempted": false,
+      "capacityPhysicalSha256": "2e617802d94b23ab63ca320fab799fbfb4b457840be28b0767400aaed022fdbf",
+      "capacityCanonicalProjectionSha256": "de829115913ee10a5619e98a9f01a1decdd9b3715d1d8dbaa4411a7a987f4fba",
+      "admissionReportSha256": "5d359a201968af1d417ba56eb9f1ddb01bd07d222bb37a9578b9413179433d0c",
+      "lifecycleSha256": "479f74595eb694e899ce517301081dc256d12288a4eefe121d51fd82bd5c5594",
+      "exportReceiptSha256": "d026a5f8682e2a3ed20679d86afa9a870089b899a8da2e7f4a82796d22df17d3",
+      "closureSuccessionV4Sha256": "0fd0812d8335db380ac9fdf24a930c93a1eca97e283853624d7c62e556152216",
+      "historicalAuthoritiesPreserved": true
+    },
+    "controlPlaneConsume": {
+      "state": "READY_INDEPENDENT_OF_BUILDER_CLOSURE",
+      "requestSha256": "5e88d90c81cc24502a20b7fb29242b765c68056cab7e5f0e2837234126aff252",
+      "physicalTreeSha256": "f5809555b77e376bcb947d44a462895c25c332eb76322e6d2dccec5986ad5a30"
+    },
+    "productionPreserved": true
+  },
   "reportsRelease9b1b0fa7Active20261206": {
     "state": "DEPLOYED_ADMINISTRATIVE_RETENTION_CLOSED_SAVECOUNT_1_MARKER_DEPLOYED_LOCK_ABSENT_PRODUCTION_PRESERVED",
     "record": "docs/saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md",
@@ -81,6 +128,8 @@
     "productionPreserved": true
   },
   "frontendOnly71432fddActive20261208": {
+    "historicalSnapshot": true,
+    "supersededBy": "integralD3c32fe1Active20261210",
     "state": "FRONTEND_DEPLOYED_API_WORKER_9B1B_PRESERVED_SAVECOUNT_1_ADMINISTRATIVE_RETENTION_CLOSED_LOCK_ABSENT_PRODUCTION_PRESERVED",
     "productionSelection": "FRONTEND_71432FDD_API_WORKER_9B1B",
     "releaseId": "immutable-71432fdd-external-20261207T133109Z",
@@ -973,8 +1022,8 @@
   "activeOperationalRecord": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json",
   "activeApiDeploymentRecord": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json",
   "legacyActiveRecordPointerCompatibility": "PRESERVED_FOR_SCHEMA9_CONSUMERS_NOT_CURRENT_SELECTION_AUTHORITY",
-  "currentSelectionAuthorityKey": "frontendOnly71432fddActive20261208",
-  "currentProductionSelection": "FRONTEND_71432FDD_API_WORKER_9B1B",
+  "currentSelectionAuthorityKey": "integralD3c32fe1Active20261210",
+  "currentProductionSelection": "D3C32FE1_3_OF_3",
   "transitionAudit": {
     "state": "E0_PASS",
     "closureRecord": "docs/saas/releases/CONVERTA_E0_HISTORICAL_AUDIT_PROCESS_TERMINATION_2026-11-12.json",
@@ -3401,15 +3450,15 @@
     "craPrContractualAcceptance": "NOT_INFERRED"
   },
   "updatedAtDate": "2026-12-08",
-  "updatedAtUtcScope": "FRONTEND_ONLY_71432FDD_DEPLOYED_ADMINISTRATIVE_RETENTION_CLOSED",
+  "updatedAtUtcScope": "D3C32FE1_DEPLOYED_3_OF_3_ADMINISTRATIVE_RETENTION_PENDING",
   "lastOperationalChange": {
-    "state": "FRONTEND_DEPLOYED_ADMINISTRATIVE_RETENTION_CLOSED_LOCK_ABSENT_SAVECOUNT_1",
-    "front": "FRONTEND_ONLY_71432FDD_TERMINAL_CLOSURE",
+    "state": "DEPLOYED_3_OF_3_OPERATIONALLY_CLOSED_ADMINISTRATIVE_RETENTION_PENDING_LOCK_ABSENT_SAVECOUNT_1",
+    "front": "D3C32FE1_NOMINAL_V2_DEPLOYMENT",
     "record": "docs/saas/CURRENT_STATE.md",
-    "releaseId": "immutable-71432fdd-external-20261207T133109Z",
-    "targetCommit": "71432fddf35df6549bf1f2a654312262b8895d58",
-    "journalSha256": "2661d0707c76a52d07bfd0067258c4517584e6453d6d4699731b5291fbe2eb8c",
-    "productionSelection": "FRONTEND_71432FDD_API_WORKER_9B1B",
+    "releaseId": "immutable-d3c32fe1-external-20261209T234502Z",
+    "targetCommit": "d3c32fe1c84eb3d55f57a184c2172c9b8f2a8164",
+    "journalSha256": "32eed630f806127f723bfcf8b3f862c6aada98325109f0de0de04642393e061a",
+    "productionSelection": "D3C32FE1_3_OF_3",
     "saveCount": 1,
     "previousOperationalStatePreserved": {
       "front": "REPORTS_9B1B_TERMINAL_DEPLOYMENT_AND_ADMINISTRATIVE_RETENTION_CLOSURE",
@@ -3424,7 +3473,7 @@
       "targetCommit": "7f8870f42d2992d6b246de8d08524413f24111d6"
     },
     "repeatBuildInstallActivationOrRetirement": false,
-    "nextFront": "NO_OPERATIONAL_CONTINUATION_AUTHORIZED_SELECT_NEXT_FUNCTIONAL_OBJECTIVE_FROM_CANONICAL_BACKLOG"
+    "nextFront": "D3C32FE1_ADMINISTRATIVE_RETENTION_REQUIRES_INDEPENDENT_REVIEW_AND_SHA_BOUND_AUTHORIZATION"
   },
   "currentVerifiedSnapshot20261113": {
     "status": "DEPLOYED_RETENTION_INCOMPLETE_WITH_SUCCESSFUL_BUILDER_CLOSURE",

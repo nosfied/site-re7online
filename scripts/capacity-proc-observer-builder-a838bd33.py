@@ -132,6 +132,8 @@ DURABLE_ROOT_KEYS = {
     "worktrees", "outputs", "releases", "staging", "cache", "temporary", "auxiliary",
 }
 AUTHORITY_CONTINUATION_KIND = "DISPOSABLE_BUILDER_AUTHORITY_CONTINUATION_V1"
+CAPACITY_AUTHORITY_CONTINUATION_KIND = (
+    "DISPOSABLE_BUILDER_CAPACITY_AUTHORITY_CONTINUATION_V1")
 AUTHORITY_RECORD_KEYS = {"path", "sha256", "device", "inode", "uid", "gid", "mode", "size"}
 
 
@@ -200,7 +202,8 @@ def authority_file(value: Any, custody: Path, predicate: str,
 
 
 def durable_v2_admission(value: Any, contract: dict[str, Any], contract_raw: bytes,
-                         lifecycle: dict[str, Any], custody: Path) -> dict[str, str]:
+                         lifecycle: dict[str, Any], custody: Path
+                         ) -> tuple[dict[str, str], dict[str, Any], bytes]:
     """Authenticate the admission authorities that created one canonical V2 contract."""
     if not isinstance(value, dict) or set(value) != {"report", "capacityContract"}:
         refuse("DURABLE_DISPOSABLE_ADMISSION")
@@ -218,7 +221,7 @@ def durable_v2_admission(value: Any, contract: dict[str, Any], contract_raw: byt
     except json.JSONDecodeError:
         refuse("DURABLE_DISPOSABLE_ADMISSION")
     report_sha = digest(report_raw); capacity_sha = digest(capacity_raw)
-    if (canonical(report) != report_raw or canonical(capacity) != capacity_raw or
+    if (canonical(report) != report_raw or
             report.get("schemaVersion") != 1 or
             report.get("result") != "P00_AGGREGATE_ADMISSION_PASS" or
             report.get("generationId") != contract["generationId"] or
@@ -244,7 +247,7 @@ def durable_v2_admission(value: Any, contract: dict[str, Any], contract_raw: byt
             lifecycle.get("state") == "EXPORTED" and
             lifecycle.get("event") == "AUTHORITY_EXPORTED"):
         refuse("DURABLE_DISPOSABLE_ADMISSION_LIFECYCLE")
-    return expected
+    return expected, capacity, capacity_raw
 
 
 def process_stat(proc: Path) -> tuple[str, int, int]:
@@ -961,13 +964,19 @@ def durable_disposable_request(raw: bytes) -> dict[str, Any]:
     root = _closed_absolute_path(contract.get("disposableRoot"), "DURABLE_DISPOSABLE_ROOT")
     custody = _closed_absolute_path(contract.get("custodyRoot"), "DURABLE_DISPOSABLE_CUSTODY")
     repository = _closed_absolute_path(contract.get("repository"), "DURABLE_DISPOSABLE_REPOSITORY")
+    admission_capacity: dict[str, Any] = {}
+    admission_capacity_raw = b""
     if contract_v2:
-        durable_v2_admission(value.get("admission"), contract, contract_raw,
-                             lifecycle, custody)
-    if contract_raw == canonical_contract:
+        _admission_binding, admission_capacity, admission_capacity_raw = durable_v2_admission(
+            value.get("admission"), contract, contract_raw, lifecycle, custody)
+    capacity_variant = (contract_v2 and contract_raw == canonical_contract and
+                        admission_capacity_raw != canonical(admission_capacity))
+    if contract_raw == canonical_contract and not capacity_variant:
         if continuation_present:
             refuse("DURABLE_DISPOSABLE_CONTINUATION_UNEXPECTED")
-    else:
+    elif contract_raw != canonical_contract:
+        if contract_v2 and admission_capacity_raw != canonical(admission_capacity):
+            refuse("DURABLE_DISPOSABLE_ADMISSION_BINDING")
         if not continuation_present:
             refuse("DURABLE_DISPOSABLE_CONTINUATION_REQUIRED")
         try:
@@ -1015,6 +1024,76 @@ def durable_disposable_request(raw: bytes) -> dict[str, Any]:
                 lifecycle.get("exportReceiptSha256") != digest(receipt_raw) or
                 lifecycle.get("outcome") != "FAILED"):
             refuse("DURABLE_DISPOSABLE_CONTINUATION_EXPORT")
+    else:
+        if not continuation_present:
+            refuse("DURABLE_DISPOSABLE_CONTINUATION_REQUIRED")
+        try:
+            continuation_raw = value["authorityContinuation"].encode()
+            continuation = json.loads(continuation_raw)
+        except (AttributeError, UnicodeEncodeError, json.JSONDecodeError):
+            refuse("DURABLE_DISPOSABLE_CONTINUATION")
+        required = {"schemaVersion", "kind", "state", "generationId", "releaseId",
+                    "targetCommit", "contract", "admissionReport", "historicalCapacity",
+                    "canonicalProjectionSha256", "lifecycle", "exportReceipt",
+                    "observerCommand", "automaticSubstitution"}
+        if (not isinstance(continuation, dict) or set(continuation) != required or
+                canonical(continuation) != continuation_raw or
+                continuation.get("schemaVersion") != 1 or
+                continuation.get("kind") != CAPACITY_AUTHORITY_CONTINUATION_KIND or
+                continuation.get("state") != "SEALED_FOR_PRIVILEGED_OBSERVER" or
+                continuation.get("generationId") != generation or
+                continuation.get("releaseId") != contract.get("releaseId") or
+                continuation.get("targetCommit") != target or
+                continuation.get("canonicalProjectionSha256") !=
+                digest(canonical(admission_capacity)) or
+                continuation.get("observerCommand") != DURABLE_DISPOSABLE_COMMAND or
+                continuation.get("automaticSubstitution") is not False):
+            refuse("DURABLE_DISPOSABLE_CONTINUATION")
+        sealed_raw = authority_file(
+            value.get("authorityContinuationAuthority"), custody,
+            "DURABLE_DISPOSABLE_CONTINUATION_SEAL")
+        contract_authority = authority_file(
+            continuation.get("contract"), custody,
+            "DURABLE_DISPOSABLE_CONTINUATION_CONTRACT",
+            expected_path=custody / "disposable-builder.contract.private.json")
+        report_authority = authority_file(
+            continuation.get("admissionReport"), custody,
+            "DURABLE_DISPOSABLE_CONTINUATION_ADMISSION",
+            expected_path=custody / "admission/admission-report.private.json")
+        capacity_authority = authority_file(
+            continuation.get("historicalCapacity"), custody,
+            "DURABLE_DISPOSABLE_CONTINUATION_CAPACITY",
+            expected_path=custody / "capacity-contract.private.json")
+        observed_lifecycle_raw = authority_file(
+            continuation.get("lifecycle"), custody,
+            "DURABLE_DISPOSABLE_CONTINUATION_LIFECYCLE",
+            expected_path=custody / "disposable-builder.lifecycle.private.json")
+        receipt_raw = authority_file(
+            continuation.get("exportReceipt"), custody,
+            "DURABLE_DISPOSABLE_CONTINUATION_EXPORT",
+            expected_path=custody / "disposable-builder.export-receipt.private.json")
+        try:
+            report = json.loads(report_authority)
+            receipt = json.loads(receipt_raw)
+        except json.JSONDecodeError:
+            refuse("DURABLE_DISPOSABLE_CONTINUATION_AUTHORITY")
+        if (sealed_raw != continuation_raw or contract_authority != contract_raw or
+                capacity_authority != admission_capacity_raw or
+                canonical(report) != report_authority or
+                report.get("builderContract") != {
+                    "path": str(custody / "disposable-builder.contract.private.json"),
+                    "sha256": digest(contract_raw)} or
+                report.get("capacityContract") != {
+                    "path": str(custody / "capacity-contract.private.json"),
+                    "sha256": digest(admission_capacity_raw)} or
+                observed_lifecycle_raw != lifecycle_raw or
+                canonical(receipt) != receipt_raw or
+                receipt.get("generationId") != generation or
+                receipt.get("contractSha256") != digest(contract_raw) or
+                receipt.get("outcome") != "SUCCESS" or
+                lifecycle.get("exportReceiptSha256") != digest(receipt_raw) or
+                lifecycle.get("outcome") != "SUCCESS"):
+            refuse("DURABLE_DISPOSABLE_CONTINUATION_AUTHORITY")
     root_storage = lifecycle.get("rootStorage")
     if (not isinstance(root_storage, dict) or
             root_storage.get("policySha256") != DURABLE_ROOT_POLICY_SHA256 or

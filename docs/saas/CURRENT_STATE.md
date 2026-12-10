@@ -1,5 +1,35 @@
 # Estado canônico do Converta
 
+## D3C32FE1 — produção integral 3/3 encerrada operacionalmente; retenção administrativa pendente — 10/12/2026
+
+**`DEPLOYED_3_OF_3 / HUMAN_ACCEPTANCE_7_OF_7 / PERMANENT_ACCEPTANCE_14_OF_14 /
+SAVECOUNT_1 / LOCK_ABSENT / ADMINISTRATIVE_RETENTION_PENDING / PRODUCTION_PRESERVED`.**
+A release `immutable-d3c32fe1-external-20261209T234502Z`, target
+`d3c32fe1c84eb3d55f57a184c2172c9b8f2a8164`, está selecionada em API,
+frontend e worker. Os retornos imediatos permanecem, por componente, API/worker
+9B1B e frontend 71432FDD. O finalize nominal V2, o acceptance, o save único, o
+marker e o retirement zero-action estão concluídos; o lock está ausente. O
+journal histórico `32eed630f806127f723bfcf8b3f862c6aada98325109f0de0de04642393e061a`
+conserva literalmente `DEPLOYED_RETENTION_INCOMPLETE` e não deve ser reescrito.
+
+A dívida restante é exclusivamente administrativa. O builder exportado preserva
+contrato, admission, lifecycle, export receipt e custódia, mas o contrato físico
+de capacidade `2e617802d94b23ab63ca320fab799fbfb4b457840be28b0767400aaed022fdbf`
+foi serializado fora da forma canônica cuja projeção é
+`de829115913ee10a5619e98a9f01a1decdd9b3715d1d8dbaa4411a7a987f4fba`.
+O helper V4 negou corretamente `DURABLE_DISPOSABLE_ADMISSION_BINDING` antes da
+publicação da intent ou de qualquer efeito. A sucessão V4
+`0fd0812d8335db380ac9fdf24a930c93a1eca97e283853624d7c62e556152216`
+e todas as autoridades históricas permanecem byte-exatas.
+
+A correção versionada em revisão não substitui esses bytes: sela uma continuação
+explícita, fechada à capacity histórica, ao admission report `5d359a20…3d0c`, ao
+lifecycle `479f7459…5594` e ao export receipt `d026a5f8…17d3`, e encadeia a
+sucessão privilegiada sem sobrescrever a V4. Para novas gerações, a admission
+nega capacity não canônica antes de `OPEN` e antes de alocação. O request de
+consume do control plane `5e88d90c…f252` e a árvore física `f5809555…5a30`
+continuam preparados e independentes; nenhuma closure foi executada nesta frente.
+
 ## Frontend-only 71432FDD — implantação e retenção administrativa encerradas — 08/12/2026
 
 **`FRONTEND_DEPLOYED / API_WORKER_9B1B_PRESERVED / SAVECOUNT_1 /

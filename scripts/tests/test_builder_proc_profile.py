@@ -468,6 +468,52 @@ class DurableDisposableBuilderProcProfile(DisposableBuilderProcProfile):
         self.request["authorityContinuationAuthority"] = self.authority_record(continuation_path)
         return continuation
 
+    def bind_noncanonical_capacity_continuation(self):
+        contract_path, report_path, capacity_path = self.bind_v2_admission()
+        capacity = observer.json.loads(capacity_path.read_bytes())
+        capacity_raw = (observer.json.dumps(capacity, sort_keys=True, indent=2) + "\n").encode()
+        capacity_path.write_bytes(capacity_raw); capacity_path.chmod(0o600)
+        report = observer.json.loads(report_path.read_bytes())
+        report["capacityContract"]["sha256"] = observer.digest(capacity_raw)
+        report_path.write_bytes(observer.canonical(report)); report_path.chmod(0o600)
+        self.lifecycle["admission"] = {
+            "reportSha256": observer.digest(report_path.read_bytes()),
+            "capacityContractSha256": observer.digest(capacity_raw)}
+        self.lifecycle["outcome"] = "SUCCESS"
+        receipt = {"schemaVersion": 1, "kind": "DISPOSABLE_BUILDER_EXPORT",
+                   "generationId": self.contract["generationId"], "outcome": "SUCCESS",
+                   "contractSha256": observer.digest(contract_path.read_bytes()),
+                   "requestSha256": "3" * 64, "artifacts": []}
+        receipt_path = self.custody / "disposable-builder.export-receipt.private.json"
+        receipt_path.write_bytes(observer.canonical(receipt)); receipt_path.chmod(0o600)
+        self.lifecycle["exportReceiptSha256"] = observer.digest(receipt_path.read_bytes())
+        self._refresh_authorities()
+        self.request["admission"] = {
+            "report": self.authority_record(report_path),
+            "capacityContract": self.authority_record(capacity_path)}
+        lifecycle_path = self.custody / "disposable-builder.lifecycle.private.json"
+        lifecycle_path.write_bytes(self.request["lifecycle"].encode()); lifecycle_path.chmod(0o600)
+        continuation = {
+            "schemaVersion": 1, "kind": observer.CAPACITY_AUTHORITY_CONTINUATION_KIND,
+            "state": "SEALED_FOR_PRIVILEGED_OBSERVER",
+            "generationId": self.contract["generationId"],
+            "releaseId": self.contract["releaseId"],
+            "targetCommit": self.contract["targetCommit"],
+            "contract": self.authority_record(contract_path),
+            "admissionReport": self.authority_record(report_path),
+            "historicalCapacity": self.authority_record(capacity_path),
+            "canonicalProjectionSha256": observer.digest(observer.canonical(capacity)),
+            "lifecycle": self.authority_record(lifecycle_path),
+            "exportReceipt": self.authority_record(receipt_path),
+            "observerCommand": observer.DURABLE_DISPOSABLE_COMMAND,
+            "automaticSubstitution": False,
+        }
+        continuation_path = self.custody / "disposable-builder.authority-continuation.private.json"
+        continuation_path.write_bytes(observer.canonical(continuation)); continuation_path.chmod(0o600)
+        self.request["authorityContinuation"] = continuation_path.read_text()
+        self.request["authorityContinuationAuthority"] = self.authority_record(continuation_path)
+        return capacity_path, continuation_path
+
     def test_valid_request_is_bound_to_durable_policy_and_real_locks(self):
         result = self.collect()
         self.assertEqual(result["generationId"], self.contract["generationId"])
@@ -517,6 +563,38 @@ class DurableDisposableBuilderProcProfile(DisposableBuilderProcProfile):
         del self.request["authorityContinuationAuthority"]
         with self.assertRaisesRegex(observer.Refused,
                                     "DURABLE_DISPOSABLE_CONTINUATION_REQUIRED"):
+            self.collect()
+
+    def test_noncanonical_capacity_requires_explicit_closed_continuation(self):
+        capacity_path, continuation_path = self.bind_noncanonical_capacity_continuation()
+        result = self.collect()
+        self.assertEqual(result["contractSha256"], self.request["contractSha256"])
+        original_capacity = capacity_path.read_bytes()
+        del self.request["authorityContinuation"]
+        del self.request["authorityContinuationAuthority"]
+        with self.assertRaisesRegex(observer.Refused,
+                                    "DURABLE_DISPOSABLE_CONTINUATION_REQUIRED"):
+            self.collect()
+        self.request["authorityContinuation"] = continuation_path.read_text()
+        self.request["authorityContinuationAuthority"] = self.authority_record(continuation_path)
+        capacity = observer.json.loads(original_capacity)
+        capacity["targetCommit"] = "f" * 40
+        capacity_path.write_bytes((observer.json.dumps(
+            capacity, sort_keys=True, indent=2) + "\n").encode())
+        self.request["admission"]["capacityContract"] = self.authority_record(capacity_path)
+        with self.assertRaisesRegex(observer.Refused,
+                                    "DURABLE_DISPOSABLE_ADMISSION_BINDING"):
+            self.collect()
+
+    def test_canonical_capacity_rejects_unnecessary_continuation(self):
+        self.bind_v2_admission()
+        continuation_path = self.custody / "disposable-builder.authority-continuation.private.json"
+        continuation_path.write_bytes(observer.canonical({"unexpected": True}))
+        continuation_path.chmod(0o600)
+        self.request["authorityContinuation"] = continuation_path.read_text()
+        self.request["authorityContinuationAuthority"] = self.authority_record(continuation_path)
+        with self.assertRaisesRegex(observer.Refused,
+                                    "DURABLE_DISPOSABLE_CONTINUATION_UNEXPECTED"):
             self.collect()
 
     def test_pre_effect_retirement_recovery_is_explicit_and_closed(self):

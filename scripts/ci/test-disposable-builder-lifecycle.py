@@ -186,6 +186,41 @@ class DisposableLifecycleTests(unittest.TestCase):
         self.assertEqual(closure["report"]["sha256"], report_sha)
         self.assertEqual(closure["capacityContract"]["sha256"], capacity_sha)
 
+        historical_capacity = (json.dumps(capacity, sort_keys=True, indent=2) + "\n").encode()
+        capacity_path.write_bytes(historical_capacity); capacity_path.chmod(0o600)
+        report["capacityContract"]["sha256"] = sha(historical_capacity)
+        report_sha = write(report_path, report)
+        receipt_path = custody / "disposable-builder.export-receipt.private.json"
+        receipt_sha = write(receipt_path, {
+            "schemaVersion": 1, "kind": "DISPOSABLE_BUILDER_EXPORT",
+            "generationId": contract["generationId"], "outcome": "SUCCESS",
+            "contractSha256": contract_sha, "requestSha256": "a" * 64,
+            "artifacts": []})
+        lifecycle.update(state="EXPORTED", event="AUTHORITY_EXPORTED", outcome="SUCCESS",
+                         exportReceiptSha256=receipt_sha,
+                         admission={"reportSha256": report_sha,
+                                    "capacityContractSha256": sha(historical_capacity)})
+        lifecycle_path = custody / "disposable-builder.lifecycle.private.json"
+        lifecycle_sha = write(lifecycle_path, lifecycle)
+        continuation_args = type("Args", (), {
+            "contract": contract_path, "contract_sha256": contract_sha,
+            "lifecycle_sha256": lifecycle_sha,
+            "admission_report": report_path,
+            "admission_report_sha256": report_sha})()
+        sealed = MODULE.materialize_authority_continuation(continuation_args)
+        continuation_path = custody / MODULE.AUTHORITY_CONTINUATION_NAME
+        loaded = MODULE.load_authority_continuation(type("Args", (), {
+            "contract": contract_path, "contract_sha256": contract_sha,
+            "lifecycle_sha256": lifecycle_sha,
+            "admission_report": report_path,
+            "admission_report_sha256": report_sha,
+            "authority_continuation": continuation_path,
+            "authority_continuation_sha256": sealed["authorityContinuationSha256"]})(),
+            contract, contract_path.read_bytes(), lifecycle, lifecycle_path.read_bytes())
+        self.assertIsNotNone(loaded)
+        self.assertEqual(capacity_path.read_bytes(), historical_capacity)
+        self.assertEqual(sealed["historicalCapacitySha256"], sha(historical_capacity))
+
     def populate_success_artifacts(self) -> None:
         output = (Path(self.contract["roots"]["outputs"]) /
                   f"{self.contract['generationId']}-producer")

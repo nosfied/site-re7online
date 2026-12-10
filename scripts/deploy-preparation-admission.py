@@ -480,11 +480,14 @@ def validate_request(value: Any) -> tuple[
                          release.__dict__)
                     release.validate_capacity_contract_document(
                         observed[0], value["targetCommit"], value["releaseId"])
+                    capacity_value = json.loads(observed[0])
+                    if canonical(capacity_value) != observed[0]:
+                        errors.append("capacityContract:canonical")
                     if (builder_contract is not None and
-                            json.loads(observed[0]).get("filesystemPath") !=
+                            capacity_value.get("filesystemPath") !=
                             builder_contract.get("disposableRoot")):
                         errors.append("capacityContract:builder_root")
-                except (RuntimeError, OSError) as error:
+                except (RuntimeError, OSError, json.JSONDecodeError) as error:
                     errors.append(f"capacityContract:{error}")
         if value.get("consumerReleasesRoot") != CANONICAL_CONSUMER_RELEASES_ROOT:
             errors.append("consumerReleasesRoot:identity")

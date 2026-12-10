@@ -1,13 +1,25 @@
 # Modelo operacional canônico de implantação do Converta
 
-**Status: CANÔNICO / API+FRONTEND+WORKER 9B1B0FA7 / SAVE ÚNICO / LOCK AUSENTE / RETENÇÃO ADMINISTRATIVA ENCERRADA**
+**Status: CANÔNICO / API+FRONTEND+WORKER D3C32FE1 / SAVE ÚNICO / LOCK AUSENTE / RETENÇÃO ADMINISTRATIVA PENDENTE**
 
-A seleção vigente é `immutable-9b1b0fa7-external-20261205T213545Z` nos três
-componentes, com 95FD como retorno imediato e #444 como rollback durável. A rota
-normal V2 terminou pelo sucessor 84FD, com cache recapturado na fronteira de
-consumo, `saveCount=1`, marker autenticado e lock ausente. O journal produtivo
-histórico permanece literalmente `DEPLOYED_RETENTION_INCOMPLETE`; a closure
-administrativa posterior de builder e control plane não o reescreve.
+A seleção vigente é `immutable-d3c32fe1-external-20261209T234502Z` nos três
+componentes, com API/worker 9B1B e frontend 71432FDD como retornos imediatos. A
+rota nominal V2 terminou operacionalmente com acceptance humano 7/7, evidência
+permanente 14/14, `saveCount=1`, marker autenticado, retirement zero-action e
+lock ausente. O journal histórico `32eed630…e061a` permanece literalmente
+`DEPLOYED_RETENTION_INCOMPLETE`. A retenção administrativa do builder ainda não
+foi executada: a negativa pré-intent `DURABLE_DISPOSABLE_ADMISSION_BINDING`
+protegeu a capacity histórica não canônica. A continuidade excepcional em revisão
+preserva essa autoridade byte-exata e não integra a rota nominal de novas gerações.
+
+Na fronteira nominal, admission report e capacity contract são autoridades
+conjuntas: a capacity deve estar semanticamente válida e em serialização canônica
+antes de `OPEN`, antes da alocação e antes de qualquer build. Uma geração histórica
+`SUCCESS` cuja capacity física já esteja selada fora dessa forma somente pode
+seguir por continuação explícita vinculada a contrato, admission, lifecycle,
+export receipt e projeção canônica; nunca por substituição automática. Sucessões
+de helper preservam o documento predecessor e publicam autoridade sucessora
+separada.
 
 **Fotografia vigente em 04/12/2026:** API, frontend e worker usam
 `immutable-95fd82b9-external-20261203T094652Z`. A continuação V3 ordinal 02
