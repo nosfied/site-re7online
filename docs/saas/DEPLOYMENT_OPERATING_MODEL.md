@@ -24,21 +24,21 @@ export receipt e projeção canônica; nunca por substituição automática. Suc
 de helper preservam o documento predecessor e publicam autoridade sucessora
 separada.
 
-**Fotografia vigente em 04/12/2026:** API, frontend e worker usam
+**Fotografia histórica de 04/12/2026, superada pela D3C32FE1:** API, frontend e worker usavam
 `immutable-95fd82b9-external-20261203T094652Z`. A continuação V3 ordinal 02
 encerrou o finalize com journal `303822bf…228b`, dump `8ba6bd7d…152`, marker
 `fa73c4f9…635`, `saveCount=1`, retirement zero-action e lock ausente. O journal
 histórico permanece `DEPLOYED_RETENTION_INCOMPLETE`, sem reescrita, mas a closure
 administrativa complementar encerrou builder e os dois control planes em
 `SANITIZED/CLOSURE_RECORDED`; recuperou 3.394.101.248 bytes e 92.186 inodes e
-preservou custódias, receipts e driver consumido. A fotografia 7f8870f4 abaixo é
-precedente histórico e retorno imediato, não composição atual.
+preservou custódias, receipts e driver consumido. Esta seção e a fotografia
+7f8870f4 abaixo são precedentes históricos, não seleção produtiva atual.
 
 Este modelo deriva dos [princípios fundamentais de trabalho](WORKING_PRINCIPLES.md),
 define a arquitetura e os princípios vigentes para sua aplicação à implantação.
 A única instrução executável permanece o [runbook](DEPLOY_RUNBOOK.md). O estado
-produtivo reconciliado em 01/12/2026 está em [CURRENT_STATE.md](CURRENT_STATE.md)
-e no registro ativo
+produtivo histórico reconciliado em 01/12/2026 permanece em
+[CURRENT_STATE.md](CURRENT_STATE.md) e no registro de compatibilidade
 [WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json](releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json),
 com recibos e limites de inferência em
 [CAPACITY_INVENTORY_AND_EXTERNAL_RELEASE_STANDARD_2026-11-13.md](CAPACITY_INVENTORY_AND_EXTERNAL_RELEASE_STANDARD_2026-11-13.md).
@@ -153,7 +153,7 @@ reduzem os demais conjuntos de componentes admitidos pelo driver.
 | parcial `api,worker` | 7F8870F4 | pacote 3/3; frontend preservado; o finalize histórico exigiu recuperação |
 | frontend-only | 71432FDD | pacote `api,frontend`; AF_UNIX relativo; a primeira ativação histórica voltou por rollback |
 | rollback durável | A+B/#444 e transação aplicável | distinto do retorno imediato por componente |
-| closure de builder | helper V4 + lifecycle/export receipt | contrato, sucessão e autorização próprios |
+| closure de builder | helper versionado exigido pelo lifecycle/consumidor | V5 para D3C32FE1; V4 somente onde a autoridade histórica o vincula; contrato, sucessão e autorização próprios |
 | closure de control plane | `deploy-control-worktree-materialize.py consume` | árvore física integral contra Git e custódia privada |
 | recuperação pré-save | V3 95FD | somente após negativa real e journal `FAILED/saveCount=0` |
 | recuperação pós-terminal | schemas 3/4 de 71432FDD | excepcional; não reabre finalize, save ou ativação |

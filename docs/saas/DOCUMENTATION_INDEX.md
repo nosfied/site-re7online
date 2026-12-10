@@ -21,8 +21,9 @@
   terminalmente encerrado e não foi consumido novamente.
 
 - [Frontend-only 71432FDD: implantação e retenção administrativa encerradas](CURRENT_STATE.md#frontend-only-71432fdd--implantação-e-retenção-administrativa-encerradas--08122026)
-  — fotografia histórica anterior à D3C32FE1: frontend 71432FDD ativo,
-  API/worker 9B1B preservados, acceptance humano 7/7,
+  — fotografia histórica anterior à D3C32FE1: frontend 71432FDD estava ativo e
+  API/worker 9B1B estavam preservados; hoje os três componentes usam D3C32FE1.
+  Acceptance humano 7/7,
   evidência permanente 14/14, `saveCount=1`, dump e marker autenticados. O journal
   histórico conserva `DEPLOYED_RETENTION_INCOMPLETE`, enquanto a resolução schema 4
   posterior autenticou retirement zero-action, receipt complementar e lock ausente.
@@ -34,8 +35,10 @@
 
 - [Release de relatórios 9B1B: fotografia histórica 3/3](CURRENT_STATE.md#release-de-relatórios-9b1b0fa7--fotografia-histórica-33-de-06122026-retenção-encerrada)
   — fotografia de 06/12/2026 da release `9b1b0fa7` ativa 3/3, posteriormente
-  superada pela promoção frontend-only 71432FDD; hoje 9B1B permanece em API/worker
-  e como retorno imediato do frontend. O finalize normal V2 pelo
+  superada pela promoção frontend-only 71432FDD e pela D3C32FE1 integral. Na
+  fotografia intermediária, 9B1B permaneceu em API/worker e como retorno imediato
+  do frontend; no estado atual, D3C32FE1 ocupa os três componentes e 9B1B é retorno
+  imediato de API/worker. O finalize normal V2 pelo
   sucessor 84FD, `saveCount=1`, marker autenticado, lock ausente e retenção
   administrativa encerrada. A homologação humana permanece 14 PASS / 0 FAIL /
   2 NOT_TESTED, sem fabricar aceite contratual CRA-PR. O refinamento de uma saída
@@ -67,11 +70,15 @@
   — integral V2 3/3, parcial `api,worker`, frontend-only, rollback, closures e
   recuperações excepcionais, sem reduzir os demais perfis versionados.
 - [Prova de assunção sem memória de conversa](PROJECT_ASSUMPTION_CONTINUITY_2026-11-30.md)
-  — inclui cenário prático independente, critérios e resultado observável;
-  documenta limites sem fabricar estado físico.
+  — revalidada após D3C32FE1 e os PRs #496/#497 por agente isolado: 14/14,
+  sem contexto de conversa, leitura do resultado esperado ou acesso produtivo;
+  distingue rota nominal, continuidade excepcional, consumidor privilegiado,
+  evidência estável/temporal e documenta limites sem fabricar estado físico.
 
 - [Prioridade CRA-PR no estado canônico](CURRENT_STATE.md#prioridade-funcional-cra-pr--relatórios-automação-e-medição-contratual--02122026)
-  — implementação multitenant do PR #477 implantada na release 95FD, para
+  — próxima frente canônica: `CRA_PR_CONTRACTUAL_RECONCILIATION`. Começa pela
+  conciliação dos resultados e obrigações existentes, não por nova implementação.
+  A implementação multitenant do PR #477 foi implantada na release 95FD, para
   medição contratual, automação, detalhe por atendente/contato e apresentação
   gerencial. Registra a prova isolada do primeiro finalize normal com driver
   consumido e o resultado produtivo pré-save que revelou a autoridade de cache
@@ -85,12 +92,15 @@
   conversa, preservação da escolha histórica de departamento, identidade legada
   não equivalente, readback de conteúdo integral, proteção CSV e paridade
   CSV/impressão em cada recorte gerencial. A prova R1 usa PostgreSQL isolado e
-  Chrome real com 137 registros. O PR #483 foi integrado e a 9B1B está ativa;
+  Chrome real com 137 registros. O PR #483 foi integrado e sua funcionalidade está
+  incorporada à D3C32FE1; a antiga seleção 9B1B é somente fotografia histórica;
   aceite funcional/contratual e finalize permanecem autoridades independentes.
   A subseção de continuidade de 09/12/2026 reconhece os perfis
   `AI_ORCHESTRATOR` e `VISUAL_FLOW`, converge sua participação no ledger comum,
   preserva identidade prospectiva Meta/Web Session e registra a reconciliação
-  histórica somente como plano sujeito a autorização própria.
+  histórica somente como plano sujeito a autorização própria. Esses dois perfis,
+  os relatórios e a simplificação de exportações já homologados não retornam ao
+  backlog de implementação.
 
 - [Retrospectiva da release de relatórios 95FD82B9](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md)
   — consolida #476–#481, a geração bloqueada 195D, a sucessora 95FD instalada,
@@ -169,7 +179,7 @@
 - [Registro histórico 41D Meta DB-first](releases/META_DBFIRST_41D70B53_2026-11-20_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente produtivo durável; não é o rollback imediato vigente depois da promoção A+B.
 - [Registro histórico ED74](releases/INBOX_ED74C483_2026-11-17_DEPLOYED_RETENTION_INCOMPLETE.json) — fotografia anterior 3/3 que hoje autentica somente o worker ED74 preservado; o rollback imediato de API/frontend é #444.
 - [Registro terminal de fa10f4f5: deploy + closure do builder](releases/INBOX_FA10F4F5_2026-11-13_DEPLOYED_RETENTION_INCOMPLETE_BUILDER_SANITIZED.json) — precedente histórico de closure canônica; não substitui os receipts privados.
-- [Estado canônico atualizado](CURRENT_STATE.md) e [snapshot verificável](CURRENT_STATE.json) — frontend 71432FDD ativo; API/worker 9B1B preservados e 9B1B como retorno imediato do frontend. Finalize, retirement zero-action e closure administrativa estão concluídos, `saveCount=1`, marker presente e lock ausente. Inbox, #444, 195D, custódias e os journals históricos estão preservados.
+- [Estado canônico atualizado](CURRENT_STATE.md) e [snapshot verificável](CURRENT_STATE.json) — D3C32FE1 ativa em API/frontend/worker; retornos imediatos API/worker 9B1B e frontend 71432FDD. Finalize nominal V2, retirement zero-action e closure administrativa estão concluídos, `saveCount=1`, marker presente e lock ausente. Inbox, #444, 195D, custódias e os journals históricos estão preservados.
 - [Inventário VPS de 24/10](VPS_CAPACITY_AUDIT_2026-10-24.md), [inventário de 26/10](VPS_CAPACITY_AUDIT_2026-10-26.md) e [política com receipts P00](CAPACITY_RECOVERY_POLICY.md) — **históricos reaproveitáveis**, lotes terminais irrepetíveis. Não reiniciar coleta massiva; qualificar apenas delta de candidatos pendentes.
 
 ## Estado ativo

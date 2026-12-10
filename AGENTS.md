@@ -147,6 +147,9 @@ Precedentes orientam a solução; não são comandos para repetição:
 - `71432fdd`: referência prioritária frontend-only, com AF_UNIX relativo,
   acceptance permanente e retorno 9B1B; as recuperações schemas 3/4 permanecem
   excepcionais;
+- `d3c32fe1`: seleção produtiva integral 3/3 vigente e terminal; comprova a rota
+  nominal V2, helper V5 e closure administrativa, preservando a continuidade
+  V4→V5 apenas como recuperação histórica excepcional;
 - PR #464: enforcement permanente do Inbox;
 - `fa10f4f5`, PR #480 e PR #481: precedentes especializados de cache, builder V2
   e continuação autenticada, nunca substitutos da rota nominal aplicável.
@@ -178,6 +181,16 @@ somente seu delta por geração e não produza matriz concorrente.
 
 Não crie script paralelo para mecanismo existente e não acrescente gate burocrático
 sem redução demonstrável de risco.
+
+Reutilização efetiva recupera produtores, consumidores, interfaces, argumentos,
+contratos, provas e procedimentos concretos do precedente. Não clone autoridade
+imutável para transformá-la genericamente e apenas recalcular hashes: cada
+autoridade deve ser produzida e validada pela canonicalização do consumidor real
+antes do primeiro selamento, incluindo consumidores transitivos usados somente na
+closure. Observações vivas são recapturadas apenas na fronteira que as consome;
+JSON, SHA, argv, path, modo, schema e binding determinísticos não são tratados como
+drift temporal. Recuperação excepcional preserva a negativa e nunca se torna etapa
+nominal da implantação seguinte.
 
 Antes de alterar código ou operar uma release, percorra primeiro os precedentes e
 prove a composição completa nos consumidores reais: build, instalação, control

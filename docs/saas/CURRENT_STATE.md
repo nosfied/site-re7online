@@ -40,16 +40,22 @@ O control plane D3 já estava `SANITIZED/CLOSURE_RECORDED` no readback anterior 
 execute do builder e não foi consumido novamente. Sua árvore física histórica
 `f5809555…5a30`, lifecycle terminal `4aa2b147…19ca`, receipt operacional
 `fd389aa2…b180` e receipt terminal `cd3a0da1…23fe` permanecem custodiados.
+Nenhuma fase operacional ou administrativa dessa geração permanece aberta. A
+próxima frente canônica é `CRA_PR_CONTRACTUAL_RECONCILIATION`: começa pela
+conciliação das obrigações e evidências já existentes, sem presumir nova
+implementação, deploy, migration ou backfill.
 
 ## Frontend-only 71432FDD — implantação e retenção administrativa encerradas — 08/12/2026
 
 **`FRONTEND_DEPLOYED / API_WORKER_9B1B_PRESERVED / SAVECOUNT_1 /
 ADMINISTRATIVE_RETENTION_CLOSED / LOCK_ABSENT / PRODUCTION_PRESERVED`.**
 A release `immutable-71432fdd-external-20261207T133109Z`, target
-`71432fddf35df6549bf1f2a654312262b8895d58`, está selecionada somente no
-frontend. API e worker permanecem em
-`immutable-9b1b0fa7-external-20261205T213545Z`; 9B1B também é o retorno imediato
-do frontend. O acceptance humano efetivamente registrado foi 7 PASS, 0 FAIL e 0
+`71432fddf35df6549bf1f2a654312262b8895d58`, foi selecionada somente no
+frontend naquela fotografia. API e worker permaneciam em
+`immutable-9b1b0fa7-external-20261205T213545Z`; 9B1B também era o retorno imediato
+do frontend. A seleção foi superada pela D3C32FE1 integral 3/3; os releases
+71432FDD e 9B1B permanecem somente nos papéis de retorno imediato declarados no
+registro D3. O acceptance humano efetivamente registrado foi 7 PASS, 0 FAIL e 0
 NOT_TESTED; a evidência permanente foi 14/14. Isso não constitui aceite
 contratual do CRA-PR.
 
@@ -107,6 +113,14 @@ excepcionais. Os demais perfis versionados permanecem suportados. Estado físico
 volátil é recapturado apenas na fronteira consumidora; prova estável válida não
 é repetida. Detalhes executáveis permanecem exclusivamente no `DEPLOY_RUNBOOK.md`.
 
+O precedente D3C32FE1 torna explícito que reutilizar não é transformar uma
+autoridade selada por ferramenta genérica. A preparação recupera os produtores e
+consumidores canônicos, chama suas funções de canonicalização e valida também os
+consumidores transitivos da closure antes do primeiro selamento. O helper efetivo
+é o exigido pelo lifecycle e autenticado fisicamente — V5 na closure D3 — enquanto
+V4 permanece predecessor histórico. A continuidade V4→V5 resolve somente a
+autoridade histórica não canônica e não integra a rota nominal futura.
+
 Indicadores retrospectivos reutilizam somente evidências existentes. As cinco
 linhagens enumeraram 34 follow-ups (`14 + 6 + 5 + 2 + 7`); esse total inclui
 correção, prova, governança, closure e documentação e não representa 34 defeitos.
@@ -123,9 +137,11 @@ A fotografia terminal de 06/12/2026 registrou a geração integral
 `immutable-9b1b0fa7-external-20261205T213545Z`, target e
 control plane original `9b1b0fa757015d81b88f1ae6ef2917cd79d6be66`, tree
 `91023b3c447b9a6c684abd2b559317973f52391a`, selecionada então em API, frontend
-e worker. Essa seleção 3/3 é histórica e foi superada pela promoção frontend-only
-71432FDD: hoje API/worker continuam 9B1B, frontend é 71432FDD e 9B1B é o retorno
-imediato do frontend. O PR #483 foi integrado e a CI pós-merge
+e worker. Essa seleção 3/3 é histórica: primeiro foi superada pela promoção
+frontend-only 71432FDD e, depois, pela D3C32FE1 integral 3/3. Na fotografia
+intermediária de 08/12/2026, API/worker continuavam 9B1B, frontend era 71432FDD e
+9B1B era o retorno imediato do frontend; atualmente os três componentes usam
+D3C32FE1. O PR #483 foi integrado e a CI pós-merge
 `47569021315` passou 4/4. Na fotografia 3/3, a 95FD era o retorno imediato
 protegido; #444 continua rollback durável. O HEAD canônico do control plane após a
 continuação normal V2 é `84fd138e6ee8ce674e3c411c24cebcb4dfcfc4c6`.
