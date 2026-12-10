@@ -205,7 +205,7 @@ export async function buildContractualMeasurementReport(params: { prisma: any; c
   const coverageStart = new Date(config.coverage.deliveryEventsCompleteFrom);
   const deliveryObservationEnd = now > range.to ? now : range.to;
   const seedDeliveryEvents = await params.prisma.event.findMany({ where: { clientId: params.clientId,
-    eventName: { in: ["meta.usage.updated", "billing.active_message.delivered"] },
+    eventName: { in: ["campaign.message.provider_accepted", "meta.usage.updated", "billing.active_message.delivered"] },
     createdAt: { gte: coverageStart, lt: deliveryObservationEnd } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: { id: true, messageId: true, requestId: true, eventName: true, payloadJson: true,
       createdAt: true, waIdCanonical: true } });
