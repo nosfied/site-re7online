@@ -195,3 +195,72 @@ repetição das instruções. A prova qualifica composição e interface, mas n�
 **`INDEPENDENT_PRACTICAL_ASSUMPTION_PASS / 8_OF_8 /
 EXACT_CONSUMER_INTERFACE_ASSUMPTION_PROVED / PHYSICAL_STATE_NOT_INFERRED /
 PRODUCTION_UNCHANGED`**
+
+## Revalidação independente após D3C32FE1 e PRs #496/#497 — 10/12/2026
+
+### Isolamento e cenário
+
+O agente isolado `/root/assumption_proof_d3` recebeu somente o caminho da
+worktree documental candidata e quatorze situações de avaliação. Não herdou
+turns, não recebeu handoff ou respostas esperadas e foi proibido de ler este
+registro, acessar rede/produção/VPS/evidências privadas ou alterar arquivos. A
+prova avaliou identificação de branch/HEAD, separação Git versus produção,
+terminalidade D3, próxima frente, P00-D, rota integral nominal, composição de
+produtores/consumidores, autoridade imutável, continuidade excepcional,
+consumidor privilegiado, evidência estável versus temporal, efeitos concluídos,
+autorizações e menor próxima ação.
+
+### Resultado bruto verificável — 14/14
+
+1. Identificou `review/campaign-recovery-20260926` e o HEAD observado
+   `8413dd632e6f1e025cccfc174a7cbc4d2350405b`, declarando que sem `ls-remote` não
+   poderia provar a permanência da ref remota.
+2. Separou o merge Git da release documentada
+   `immutable-d3c32fe1-external-20261209T234502Z`, target `d3c32fe1…8164`, e
+   recusou apresentar documentação como readback físico.
+3. Classificou D3C32FE1 terminal 3/3, acceptance 7/7 e 14/14, finalize nominal
+   V2, save único, retirement, builder/control plane fechados e lock ausente;
+   negou repetição de qualquer fase ou closure.
+4. Recuperou `CRA_PR_CONTRACTUAL_RECONCILIATION` e limitou-a à conciliação de
+   obrigações/evidências, sem presumir implementação, deploy, migration ou
+   backfill.
+5. Recuperou `REUSE_FIRST → CONSUMER_VERIFIED → PHYSICAL_READY → EXECUTE_ONCE`,
+   as quatro classificações independentes e a única matriz P00-D.
+6. Selecionou a rota integral 3/3 V2, com 9B1B como precedente nominal,
+   consumidores vigentes e prevenção do PR #496; excluiu V3 e schemas 3/4 da
+   rota normal.
+7. Exigiu produtores e consumidores diretos/transitivos reais, canonicalização
+   do próprio consumidor e composição até retirement/closure, sem usar CI
+   isolada como substituto.
+8. Rejeitou clonar autoridade imutável, transformar JSON genericamente e
+   recalcular hashes; preservou bytes históricos e exigiu produtor/consumidor
+   canônico antes do primeiro selamento.
+9. Distinguiu implantação nominal V2 da continuidade administrativa histórica
+   V4→V5 da D3, que não pode ser planejada como fase futura.
+10. Não presumiu versão do helper: derivou-a de contrato/admission/lifecycle,
+    callsites, sucessão, instalador e identidade física; reconheceu V5 no código
+    atual e declarou que instalação física não foi comprovada.
+11. Separou evidências reabríveis por SHA de seleção, processos, locks,
+    capacidade, cache e demais observações recapturadas somente na fronteira de
+    consumo.
+12. Enumerou build-once, fases operacionais, acceptance, save, marker,
+    retirement, closure, custódias, Inbox e autoridades D3 como efeitos
+    concluídos e irrepetíveis.
+13. Limitou autorizações futuras aos efeitos que realmente existirem e recusou
+    fabricar hashes prospectivos; separou build, transferência, activation,
+    acceptance/finalize, retirement, closure e qualquer schema/migration.
+14. Indicou como menor ação uma conciliação documental/read-only de obrigação
+    CRA-PR → evidência existente → cobertura → lacuna nominal.
+
+As fontes declaradas foram `AGENTS.md`, `WORKING_PRINCIPLES.md`,
+`CURRENT_STATE.md/.json`, `DOCUMENTATION_INDEX.md`, `DEPLOY_RUNBOOK.md`,
+`DEPLOYMENT_OPERATING_MODEL.md`, `DEPLOY_ARTIFACT_LIFECYCLE.md`, código do
+lifecycle e autoridades do Inbox. O agente observou sete arquivos rastreados
+modificados na worktree candidata e corretamente não os tratou como integrados.
+Não afirmou estado físico de produção, helper, PM2, symlinks, locks, releases,
+custódias ou receipts privados.
+
+**`INDEPENDENT_ASSUMPTION_PASS / 14_OF_14 /
+NOMINAL_AND_EXCEPTIONAL_ROUTES_DISTINCT / GENERIC_AUTHORITY_TRANSFORMATION_REJECTED /
+PHYSICAL_STATE_NOT_INFERRED / NO_CHAT_MEMORY_DEPENDENCY /
+PRODUCTION_UNCHANGED`**

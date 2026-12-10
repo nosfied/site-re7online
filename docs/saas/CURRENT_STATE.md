@@ -40,16 +40,22 @@ O control plane D3 já estava `SANITIZED/CLOSURE_RECORDED` no readback anterior 
 execute do builder e não foi consumido novamente. Sua árvore física histórica
 `f5809555…5a30`, lifecycle terminal `4aa2b147…19ca`, receipt operacional
 `fd389aa2…b180` e receipt terminal `cd3a0da1…23fe` permanecem custodiados.
+Nenhuma fase operacional ou administrativa dessa geração permanece aberta. A
+próxima frente canônica é `CRA_PR_CONTRACTUAL_RECONCILIATION`: começa pela
+conciliação das obrigações e evidências já existentes, sem presumir nova
+implementação, deploy, migration ou backfill.
 
 ## Frontend-only 71432FDD — implantação e retenção administrativa encerradas — 08/12/2026
 
 **`FRONTEND_DEPLOYED / API_WORKER_9B1B_PRESERVED / SAVECOUNT_1 /
 ADMINISTRATIVE_RETENTION_CLOSED / LOCK_ABSENT / PRODUCTION_PRESERVED`.**
 A release `immutable-71432fdd-external-20261207T133109Z`, target
-`71432fddf35df6549bf1f2a654312262b8895d58`, está selecionada somente no
-frontend. API e worker permanecem em
-`immutable-9b1b0fa7-external-20261205T213545Z`; 9B1B também é o retorno imediato
-do frontend. O acceptance humano efetivamente registrado foi 7 PASS, 0 FAIL e 0
+`71432fddf35df6549bf1f2a654312262b8895d58`, foi selecionada somente no
+frontend naquela fotografia. API e worker permaneciam em
+`immutable-9b1b0fa7-external-20261205T213545Z`; 9B1B também era o retorno imediato
+do frontend. A seleção foi superada pela D3C32FE1 integral 3/3; os releases
+71432FDD e 9B1B permanecem somente nos papéis de retorno imediato declarados no
+registro D3. O acceptance humano efetivamente registrado foi 7 PASS, 0 FAIL e 0
 NOT_TESTED; a evidência permanente foi 14/14. Isso não constitui aceite
 contratual do CRA-PR.
 
@@ -107,6 +113,14 @@ excepcionais. Os demais perfis versionados permanecem suportados. Estado físico
 volátil é recapturado apenas na fronteira consumidora; prova estável válida não
 é repetida. Detalhes executáveis permanecem exclusivamente no `DEPLOY_RUNBOOK.md`.
 
+O precedente D3C32FE1 torna explícito que reutilizar não é transformar uma
+autoridade selada por ferramenta genérica. A preparação recupera os produtores e
+consumidores canônicos, chama suas funções de canonicalização e valida também os
+consumidores transitivos da closure antes do primeiro selamento. O helper efetivo
+é o exigido pelo lifecycle e autenticado fisicamente — V5 na closure D3 — enquanto
+V4 permanece predecessor histórico. A continuidade V4→V5 resolve somente a
+autoridade histórica não canônica e não integra a rota nominal futura.
+
 Indicadores retrospectivos reutilizam somente evidências existentes. As cinco
 linhagens enumeraram 34 follow-ups (`14 + 6 + 5 + 2 + 7`); esse total inclui
 correção, prova, governança, closure e documentação e não representa 34 defeitos.
@@ -123,9 +137,11 @@ A fotografia terminal de 06/12/2026 registrou a geração integral
 `immutable-9b1b0fa7-external-20261205T213545Z`, target e
 control plane original `9b1b0fa757015d81b88f1ae6ef2917cd79d6be66`, tree
 `91023b3c447b9a6c684abd2b559317973f52391a`, selecionada então em API, frontend
-e worker. Essa seleção 3/3 é histórica e foi superada pela promoção frontend-only
-71432FDD: hoje API/worker continuam 9B1B, frontend é 71432FDD e 9B1B é o retorno
-imediato do frontend. O PR #483 foi integrado e a CI pós-merge
+e worker. Essa seleção 3/3 é histórica: primeiro foi superada pela promoção
+frontend-only 71432FDD e, depois, pela D3C32FE1 integral 3/3. Na fotografia
+intermediária de 08/12/2026, API/worker continuavam 9B1B, frontend era 71432FDD e
+9B1B era o retorno imediato do frontend; atualmente os três componentes usam
+D3C32FE1. O PR #483 foi integrado e a CI pós-merge
 `47569021315` passou 4/4. Na fotografia 3/3, a 95FD era o retorno imediato
 protegido; #444 continua rollback durável. O HEAD canônico do control plane após a
 continuação normal V2 é `84fd138e6ee8ce674e3c411c24cebcb4dfcfc4c6`.
@@ -806,16 +822,18 @@ A governança efetiva está em
 Nada nesta seção altera a produção descrita abaixo ou concede autorização
 operacional.
 
-## Precedente histórico A+B — ativa e aceita em 29/11/2026, hoje frontend e retorno da API
+<a id="precedente-histórico-ab--ativa-e-aceita-em-29112026-hoje-frontend-e-retorno-da-api"></a>
+
+## Precedente histórico A+B — fotografia aceita de 29/11/2026, posteriormente superada
 
 **`A_B_DEPLOYED / ACCEPTED / RETENTION_CLOSED / PRODUCTION_PRESERVED`.** API e
 frontend usavam `immutable-5c67aee4-external-20261125T211634Z`; o worker ED74 foi
 preservado e o rollback durável #444 continua instalado e protegido. O primeiro
 cutover durável terminou com aggregate CB-only 17/17 verificado, nove aceites
-humanos e quatro complementos técnicos PASS. O registro verificável vigente é
+humanos e quatro complementos técnicos PASS. O registro verificável dessa fotografia é
 [CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json](releases/CONVERTA_AB_5C67AEE4_2026-11-29_DEPLOYED_RETENTION_CLOSED.json).
 
-Readback vigente: target `5c67aee49ace8d16a4f69b6c7a4379bfa92a1f56`,
+Readback registrado naquela fotografia: target `5c67aee49ace8d16a4f69b6c7a4379bfa92a1f56`,
 API `/opt/re7online/current/api`, frontend `/opt/re7online/current/frontend`,
 API entry SHA-256 `304ef14eb3db321a4380af768534750ac0a6823438bdae6fb3cb265b5d11bff1`,
 BUILD_ID `CLHGA2Frg9voBv6HPHPX3`, marker DEPLOYED
@@ -825,7 +843,7 @@ frontend `fork_mode` e dump PM2 atual
 O dump predecessor preservado é
 `02402c127c328f088a36d2663b547297f0f4a337a5324ce63611d58236e43ade`.
 
-A raiz `/opt/re7online/runtime-data/inbox-read-state` está vigente com aggregate
+A raiz `/opt/re7online/runtime-data/inbox-read-state` foi registrada com aggregate
 CB-only 17/17 verificado. Persistência durável e atribuição humana estão
 implantadas e aceitas; o aceite consolidado separa nove verificações humanas de
 quatro complementos técnicos. O backup P1 V2 possui snapshot real
@@ -1115,7 +1133,9 @@ aberta e replay checks não efetivamente invocados na homologação real. Detalh
 e limites estão na
 [consolidação definitiva](../reviews/CONVERTA_EXTERNAL_BUILDER_CONSOLIDATION_2026-11-17.md).
 
-## Precedente ED74 — histórica em API/frontend e hoje retorno do worker — 17/11/2026
+<a id="precedente-ed74--histórica-em-apifrontend-e-hoje-retorno-do-worker--17112026"></a>
+
+## Precedente ED74 — fotografia histórica de 17/11/2026, posteriormente superada
 
 **DEPLOYED_RETENTION_INCOMPLETE / PRODUCTION HEALTHY / BUILDER ROOT EXTERNALLY
 ABSENT.** Esta entrada é a fotografia terminal de 17/11 e foi superada pela 41D
@@ -1138,7 +1158,7 @@ provavelmente durante o reboot/limpeza de `/tmp`; a custódia está preservada e
 registro Git órfão foi regularizado. A classificação correta é
 `ROOT_EXTERNALLY_ABSENT / CAPACITY_UNATTRIBUTED / CUSTODY_PRESERVED`, nunca
 `SANITIZED/CLOSURE_RECORDED`. Não há retirada física restante comprovada nem
-bytes retiravéis autorizados na VPS. A autoridade ativa é
+bytes retiravéis autorizados na VPS. A autoridade histórica preservada é
 [INBOX_ED74C483_2026-11-17_DEPLOYED_RETENTION_INCOMPLETE.json](releases/INBOX_ED74C483_2026-11-17_DEPLOYED_RETENTION_INCOMPLETE.json).
 
 ## Incidente histórico da primeira transação 3/3 — 15/11/2026 (SUPERADO)

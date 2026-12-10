@@ -32,7 +32,8 @@ não etapa nominal.
 A evolução incremental do PR #483 foi integrada no target
 `9b1b0fa757015d81b88f1ae6ef2917cd79d6be66`, tree
 `91023b3c447b9a6c684abd2b559317973f52391a`, e a release
-`immutable-9b1b0fa7-external-20261205T213545Z` está ativa 3/3. A CI pós-merge
+`immutable-9b1b0fa7-external-20261205T213545Z` estava ativa 3/3 nessa fotografia
+histórica, depois superada por 71432FDD e pela D3C32FE1 integral. A CI pós-merge
 `47569021315` passou 4/4. A 95FD passou a retorno imediato protegido; este
 complemento não reabre sua closure administrativa.
 

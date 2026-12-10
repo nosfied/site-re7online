@@ -30,9 +30,10 @@ novamente. A árvore histórica `f5809555…5a30`, lifecycle terminal
 `4aa2b147…19ca`, receipt operacional `fd389aa2…b180` e receipt terminal
 `cd3a0da1…23fe` permanecem preservados.
 
-## Snapshot 9B1B — 06/12/2026
+## Snapshot histórico 9B1B — 06/12/2026
 
-A release `immutable-9b1b0fa7-external-20261205T213545Z` está selecionada 3/3.
+A release `immutable-9b1b0fa7-external-20261205T213545Z` estava selecionada 3/3
+nessa fotografia, posteriormente superada por 71432FDD e pela D3C32FE1 integral.
 O finalize normal V2 concluiu com `saveCount=1`, marker, retirement zero-action e
 lock ausente; o journal histórico `bf677818…e3ab` conserva literalmente
 `DEPLOYED_RETENTION_INCOMPLETE`. O builder terminou no lifecycle

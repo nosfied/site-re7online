@@ -44,6 +44,9 @@ def selection_errors(candidate):
     if authority.get("productionPreserved") is not True:
         errors.append("selected authority production preservation")
     last_change = candidate.get("lastOperationalChange", {})
+    next_front = last_change.get("nextFront")
+    if not isinstance(next_front, str) or not next_front:
+        errors.append("current next front")
     if last_change.get("productionSelection") != selection:
         errors.append("last operational selection")
     if (last_change.get("releaseId") != release_id or
@@ -72,6 +75,7 @@ future_key = "futureCoherentSelectionFixture"
 future_selection = "FRONTEND_FUTURE_API_WORKER_SUCCESSOR"
 future_release = "immutable-future-frontend"
 future_target = "0123456789abcdef0123456789abcdef01234567"
+future_priority = "FUTURE_LEGITIMATE_PRIORITY"
 fixture[future_key] = copy.deepcopy(fixture[current_key])
 fixture[future_key].update({
     "state": "FUTURE_DEPLOYED_PRODUCTION_PRESERVED",
@@ -89,13 +93,22 @@ fixture["currentProductionSelection"] = future_selection
 fixture["lastOperationalChange"]["productionSelection"] = future_selection
 fixture["lastOperationalChange"]["releaseId"] = future_release
 fixture["lastOperationalChange"]["targetCommit"] = future_target
+fixture["lastOperationalChange"]["nextFront"] = future_priority
 require(not selection_errors(fixture), "coherent future selection fixture")
 require(fixture[historical_key]["supersededBy"] == historical_supersession,
         "historical supersession remains stable across future selection")
+require(fixture["institutionalContinuity20261210"]["nextFront"] ==
+        state["institutionalContinuity20261210"]["nextFront"] and
+        fixture["lastOperationalChange"]["nextFront"] == future_priority,
+        "historical assumption proof remains stable across future priority")
 contradictory = copy.deepcopy(fixture)
 contradictory["currentProductionSelection"] = "CONTRADICTORY_SELECTION"
 require(bool(selection_errors(contradictory)),
         "contradictory future selection fixture must be rejected")
+contradictory_priority = copy.deepcopy(fixture)
+contradictory_priority["lastOperationalChange"]["nextFront"] = ""
+require(bool(selection_errors(contradictory_priority)),
+        "missing current priority authority must be rejected")
 
 frontend_714 = state.get("frontendOnly71432fddActive20261208", {})
 require(frontend_714.get("acceptance", {}).get("human") ==
@@ -124,6 +137,22 @@ require(incremental.get("historicalSnapshot") is True and
 require(state.get("lastOperationalChange", {}).get("nextFront") !=
         "DOCUMENTATION_REVIEW_AND_INTEGRATION_ONLY",
         "completed PR493 documentation cannot remain next front")
+continuity = state.get("institutionalContinuity20261210", {})
+proof = continuity.get("independentAssumptionProof", {})
+require(continuity.get("methodology") ==
+        ["REUSE_FIRST", "CONSUMER_VERIFIED", "PHYSICAL_READY", "EXECUTE_ONCE"] and
+        isinstance(continuity.get("nextFront"), str) and
+        bool(continuity.get("nextFront")) and
+        continuity.get("genericImmutableAuthorityTransformation") ==
+        "FORBIDDEN_USE_REAL_PRODUCER_AND_CONSUMER_CANONICALIZATION" and
+        continuity.get("d3RepeatPermitted") is False and
+        continuity.get("productionMutationAuthorized") is False and
+        proof.get("passed") == proof.get("total") == 14 and
+        proof.get("inheritedConversationContext") is False and
+        proof.get("readOnly") is True and
+        proof.get("productionAccessed") is False and
+        proof.get("physicalStateInferred") is False,
+        "institutional continuity and independent assumption proof")
 
 
 record_value = state["activeDeploymentRecord"]
@@ -205,8 +234,23 @@ for route in ("integral 3/3 V2", "parcial `api,worker`", "frontend-only",
 require("PENDING_INDEPENDENT_EXECUTION" not in assumption and
         "INDEPENDENT_PRACTICAL_ASSUMPTION_PASS / 8_OF_8" in assumption and
         "EXACT_CONSUMER_INTERFACE_ASSUMPTION_PROVED" in assumption and
+        "INDEPENDENT_ASSUMPTION_PASS / 14_OF_14" in assumption and
+        "GENERIC_AUTHORITY_TRANSFORMATION_REJECTED" in assumption and
+        "NO_CHAT_MEMORY_DEPENDENCY" in assumption and
         "PHYSICAL_STATE_NOT_INFERRED" in assumption,
         "independent practical assumption proof")
+require("`d3c32fe1`: precedente integral 3/3 terminal de 10/12/2026" in agents and
+        "canonicalização do consumidor real" in agents and
+        "Recuperação excepcional preserva a negativa" in agents,
+        "D3 precedent and effective reuse methodology")
+for stale in (
+    "Fotografia vigente em 04/12/2026",
+    "hoje API/worker continuam 9B1B",
+    "a 9B1B está ativa",
+    "frontend 71432FDD ativo; API/worker 9B1B",
+    "| closure de builder | helper V4 + lifecycle/export receipt |",
+):
+    require(stale not in active, f"stale historical selection claim {stale}")
 
 production = state["production"]
 recovery = state.get("capacityRecoveryControlPlane", {})

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-10T13:44:23Z",
+  "updatedAtUtc": "2026-12-10T16:04:42Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
   "integralD3c32fe1Active20261210": {
     "state": "DEPLOYED_3_OF_3_OPERATIONALLY_CLOSED_ADMINISTRATIVE_RETENTION_CLOSED_SAVECOUNT_1_LOCK_ABSENT_PRODUCTION_PRESERVED",
@@ -54,6 +54,8 @@
       "authorityContinuationSha256": "956d2a510560fe144f96b49dd50206980b437d47d964302bd9a9414e61d29b9e",
       "closureSuccessionV5Sha256": "094f53048a5a3454603b549739945bf47f0c11181744b6865eb5597a010d959c",
       "helperV5Sha256": "3d4d8953279c090aedaf45e933c9060cc0c81fa966dfc11f8b2ae995629f042e",
+      "effectivePrivilegedHelper": "V5_BOUND_BY_SUCCESSOR_LIFECYCLE_AND_AUTHENTICATED_INSTALLATION",
+      "historicalHelperV4Role": "PRESERVED_PREDECESSOR_AND_PRE_EFFECT_DENIAL_ONLY",
       "historicalAuthoritiesPreserved": true
     },
     "controlPlaneConsume": {
@@ -1042,6 +1044,32 @@
   "legacyActiveRecordPointerCompatibility": "PRESERVED_FOR_SCHEMA9_CONSUMERS_NOT_CURRENT_SELECTION_AUTHORITY",
   "currentSelectionAuthorityKey": "integralD3c32fe1Active20261210",
   "currentProductionSelection": "D3C32FE1_3_OF_3",
+  "institutionalContinuity20261210": {
+    "state": "CURRENT_AUTHORITIES_RECONCILED_INDEPENDENT_ASSUMPTION_14_OF_14",
+    "methodology": ["REUSE_FIRST", "CONSUMER_VERIFIED", "PHYSICAL_READY", "EXECUTE_ONCE"],
+    "singleQualificationMatrix": "docs/saas/DEPLOY_ARTIFACT_LIFECYCLE.md#matriz-obrigatória-produtor--consumidor--fase--host",
+    "nominalIntegralPrecedent": "9B1B_V2_COMPLEMENTED_BY_CURRENT_CONSUMERS_AND_PR496_PREVENTION",
+    "currentPrivilegedBuilderClosureConsumer": "V5_BOUND_BY_D3_SUCCESSOR_LIFECYCLE",
+    "historicalExceptionalContinuity": "D3_V4_TO_V5_NOT_A_NOMINAL_PHASE",
+    "genericImmutableAuthorityTransformation": "FORBIDDEN_USE_REAL_PRODUCER_AND_CONSUMER_CANONICALIZATION",
+    "stableEvidencePolicy": "REOPEN_BY_SHA_DO_NOT_REBUILD",
+    "temporalObservationPolicy": "RECAPTURE_ONLY_AT_REAL_CONSUMER_BOUNDARY",
+    "nextFront": "CRA_PR_CONTRACTUAL_RECONCILIATION",
+    "independentAssumptionProof": {
+      "date": "2026-12-10",
+      "agent": "/root/assumption_proof_d3",
+      "inheritedConversationContext": false,
+      "readOnly": true,
+      "productionAccessed": false,
+      "proofRecordRead": false,
+      "passed": 14,
+      "total": 14,
+      "physicalStateInferred": false,
+      "record": "docs/saas/PROJECT_ASSUMPTION_CONTINUITY_2026-11-30.md"
+    },
+    "d3RepeatPermitted": false,
+    "productionMutationAuthorized": false
+  },
   "transitionAudit": {
     "state": "E0_PASS",
     "closureRecord": "docs/saas/releases/CONVERTA_E0_HISTORICAL_AUDIT_PROCESS_TERMINATION_2026-11-12.json",
@@ -1717,6 +1745,9 @@
     ]
   },
   "production": {
+    "historicalSnapshot": true,
+    "supersededBy": "integralD3c32fe1Active20261210",
+    "authorityScope": "LEGACY_SCHEMA9_COMPATIBILITY_NOT_CURRENT_SELECTION",
     "status": "DEPLOYED_VERIFIED",
     "statusScope": "LIVE_API_WORKER_RELEASE_VERIFIED_FRONTEND_PRESERVED_ADMINISTRATIVE_RETENTION_CLOSED",
     "journalState": "DEPLOYED_RETENTION_INCOMPLETE",
@@ -3467,7 +3498,7 @@
     "humanAcceptance": "OWNER_7_PASS_0_FAIL_0_NOT_TESTED",
     "craPrContractualAcceptance": "NOT_INFERRED"
   },
-  "updatedAtDate": "2026-12-08",
+  "updatedAtDate": "2026-12-10",
   "updatedAtUtcScope": "D3C32FE1_DEPLOYED_3_OF_3_ADMINISTRATIVE_RETENTION_CLOSED",
   "lastOperationalChange": {
     "state": "DEPLOYED_3_OF_3_OPERATIONALLY_CLOSED_ADMINISTRATIVE_RETENTION_CLOSED_LOCK_ABSENT_SAVECOUNT_1",
