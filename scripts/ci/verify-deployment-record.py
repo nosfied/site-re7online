@@ -1354,6 +1354,8 @@ def main() -> None:
             frontend_rollback = state.get("frontendOnly71432fddRollback20261207", {})
             frontend_active = state.get("frontendOnly71432fddActive20261208", {})
             d3_active = state.get("integralD3c32fe1Active20261210", {})
+            d3_builder = d3_active.get("builderRetention", {})
+            d3_control = d3_active.get("controlPlaneConsume", {})
             last_change = state.get("lastOperationalChange", {})
             frontend_active_valid = (
                 last_change.get("state") ==
@@ -1394,6 +1396,44 @@ def main() -> None:
                     frontend_active.get("originalControlPlane", {}).get(
                         "terminalReceiptSha256"),
                 )))
+            d3_retention_pending_valid = (
+                d3_builder.get("state") ==
+                "PENDING_HISTORICAL_CAPACITY_AUTHORITY_CONTINUATION" and
+                d3_builder.get("intentPublished") is False and
+                d3_builder.get("effectAttempted") is False and
+                d3_control.get("state") == "READY_INDEPENDENT_OF_BUILDER_CLOSURE" and
+                SHA256.fullmatch(d3_control.get("requestSha256", "")) is not None)
+            d3_retention_closed_valid = (
+                d3_active.get("state") ==
+                "DEPLOYED_3_OF_3_OPERATIONALLY_CLOSED_ADMINISTRATIVE_RETENTION_CLOSED_SAVECOUNT_1_LOCK_ABSENT_PRODUCTION_PRESERVED" and
+                last_change.get("state") ==
+                "DEPLOYED_3_OF_3_OPERATIONALLY_CLOSED_ADMINISTRATIVE_RETENTION_CLOSED_LOCK_ABSENT_SAVECOUNT_1" and
+                d3_builder.get("state") == "SANITIZED_CLOSURE_RECORDED" and
+                d3_builder.get("intentPublished") is True and
+                d3_builder.get("authorizationConsumed") is True and
+                d3_builder.get("effectAttempted") is True and
+                d3_builder.get("completedCommands") == 2 and
+                d3_builder.get("retiredBytes") == 3394949120 and
+                d3_builder.get("retiredInodes") == 92208 and
+                d3_builder.get("rootAbsent") is True and
+                d3_builder.get("worktreeRegistrationAbsent") is True and
+                d3_builder.get("locksFree") is True and
+                d3_control.get("state") == "SANITIZED_CLOSURE_RECORDED" and
+                d3_control.get("consumeRepeated") is False and
+                all(bool(SHA256.fullmatch(value or "")) for value in (
+                    d3_builder.get("intentSha256"),
+                    d3_builder.get("authorizationSha256"),
+                    d3_builder.get("lifecycleTerminalSha256"),
+                    d3_builder.get("journalTerminalSha256"),
+                    d3_builder.get("terminalReceiptSha256"),
+                    d3_builder.get("authorityContinuationSha256"),
+                    d3_builder.get("closureSuccessionV5Sha256"),
+                    d3_builder.get("helperV5Sha256"),
+                    d3_control.get("historicalPreparedRequestSha256"),
+                    d3_control.get("lifecycleTerminalSha256"),
+                    d3_control.get("operationReceiptSha256"),
+                    d3_control.get("terminalReceiptSha256"),
+                )))
             d3_active_valid = (
                 state.get("currentSelectionAuthorityKey") ==
                 "integralD3c32fe1Active20261210" and
@@ -1406,24 +1446,16 @@ def main() -> None:
                 d3_active.get("saveCount") == 1 and
                 d3_active.get("lockAbsent") is True and
                 d3_active.get("productionPreserved") is True and
-                d3_active.get("builderRetention", {}).get("state") ==
-                "PENDING_HISTORICAL_CAPACITY_AUTHORITY_CONTINUATION" and
-                d3_active.get("builderRetention", {}).get("intentPublished") is False and
-                d3_active.get("builderRetention", {}).get("effectAttempted") is False and
-                d3_active.get("controlPlaneConsume", {}).get("state") ==
-                "READY_INDEPENDENT_OF_BUILDER_CLOSURE" and
+                (d3_retention_pending_valid or d3_retention_closed_valid) and
                 all(bool(SHA256.fullmatch(value or "")) for value in (
                     d3_active.get("journalSha256"),
-                    d3_active.get("builderRetention", {}).get("capacityPhysicalSha256"),
-                    d3_active.get("builderRetention", {}).get(
-                        "capacityCanonicalProjectionSha256"),
-                    d3_active.get("builderRetention", {}).get("admissionReportSha256"),
-                    d3_active.get("builderRetention", {}).get("lifecycleSha256"),
-                    d3_active.get("builderRetention", {}).get("exportReceiptSha256"),
-                    d3_active.get("builderRetention", {}).get(
-                        "closureSuccessionV4Sha256"),
-                    d3_active.get("controlPlaneConsume", {}).get("requestSha256"),
-                    d3_active.get("controlPlaneConsume", {}).get("physicalTreeSha256"),
+                    d3_builder.get("capacityPhysicalSha256"),
+                    d3_builder.get("capacityCanonicalProjectionSha256"),
+                    d3_builder.get("admissionReportSha256"),
+                    d3_builder.get("lifecycleSha256"),
+                    d3_builder.get("exportReceiptSha256"),
+                    d3_builder.get("closureSuccessionV4Sha256"),
+                    d3_control.get("physicalTreeSha256"),
                 )))
             current_change_valid = (
                 last_change.get("state") == "RETENTION_CLOSURE_DOCUMENTED" or
