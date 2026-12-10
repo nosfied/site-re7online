@@ -85,7 +85,7 @@ def capacity_contract(path: Path, filesystem: Path, target: str, release_id: str
         "peakInodes": 10,
         "operationalReserveInodes": 10,
     }
-    write(path, json.dumps(value, sort_keys=True) + "\n", 0o600)
+    write(path, json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n", 0o600)
     return path
 
 
