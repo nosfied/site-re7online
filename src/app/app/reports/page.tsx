@@ -73,6 +73,8 @@ const SESSION_STARTED_AT_FILTER_COPY =
 const SESSION_AUDIT_DISCLAIMER_COPY =
   "Sessões refletem autenticação e atividade observada. Não representam controle de jornada.";
 const REPORT_PRINT_SAFE_ROW_LIMIT = 5_000;
+const HISTORICAL_DETAIL_UNAVAILABLE_COPY =
+  "Detalhamento individual histórico indisponível. O total corresponde ao fechamento preservado da competência.";
 
 type ReportsTab = "overview" | "conversations" | "automation" | "sla" | "agents" | "satisfaction" | "sessions" | "measurement" | "exports";
 
@@ -172,16 +174,33 @@ function formatScore(value?: number | null) {
 
 type ContractualMetricKind = "receptive" | "utility";
 type ContractualEquivalence = "proven" | "not_proven" | "insufficient";
+type ContractualMetricPresentation = {
+  label: string;
+  value: string | number;
+  detail: string;
+  stateLabel: string;
+  historicalDetail: string | null;
+};
 
 function contractualMetricPresentation(kind: ContractualMetricKind, quantity: number | null | undefined,
-  equivalence: ContractualEquivalence | null | undefined) {
+  equivalence: ContractualEquivalence | null | undefined, detailAvailability?: "available" | "historical_detail_unavailable"):
+  ContractualMetricPresentation {
   const subject = kind === "receptive" ? "Sessões receptivas" : "Mensagens Utility";
-  if (equivalence === "proven") return { label: `${subject} faturáveis`, value: quantity ?? 0,
-    detail: "Autoridade contratual comprovada.", stateLabel: "comprovada" };
+  if (equivalence === "proven") {
+    return { label: `${subject} faturáveis`, value: quantity ?? 0,
+      detail: "Autoridade contratual comprovada.", stateLabel: "comprovada",
+      historicalDetail: kind === "receptive" && detailAvailability === "historical_detail_unavailable"
+        ? HISTORICAL_DETAIL_UNAVAILABLE_COPY : null };
+  }
   if (equivalence === "insufficient") return { label: `${subject} — evidência insuficiente`, value: "Indisponível",
-    detail: "Evidência insuficiente; nenhuma quantidade financeira definitiva é apresentada.", stateLabel: "evidência insuficiente" };
+    detail: "Evidência insuficiente; nenhuma quantidade financeira definitiva é apresentada.", stateLabel: "evidência insuficiente",
+    historicalDetail: null };
   return { label: `${subject} — equivalência não comprovada`, value: "Indisponível",
-    detail: "Equivalência contratual não comprovada.", stateLabel: "não comprovada" };
+    detail: "Equivalência contratual não comprovada.", stateLabel: "não comprovada", historicalDetail: null };
+}
+
+function contractualMetricFullDetail(presentation: ContractualMetricPresentation) {
+  return [presentation.detail, presentation.historicalDetail].filter(Boolean).join(" ");
 }
 
 function contractualSnapshotsMatch(receptive: AppReceptiveSessionMonthlyReport,
@@ -662,7 +681,8 @@ export default function AppReportsPage() {
   const [activeMessageReport, setActiveMessageReport] = useState<AppActiveMessageBillingReport | null>(null);
   const receptiveContractualPresentation = contractualMetricPresentation("receptive",
     receptiveSessionReport?.summary.sessionCount,
-    receptiveSessionReport?.contractualAuthority.contractualEquivalence);
+    receptiveSessionReport?.contractualAuthority.contractualEquivalence,
+    receptiveSessionReport?.contractualAuthority.detailAvailability);
   const utilityContractualPresentation = contractualMetricPresentation("utility",
     activeMessageReport?.summary.billableDelivered,
     activeMessageReport?.contractualAuthority.contractualEquivalence);
@@ -1664,14 +1684,15 @@ export default function AppReportsPage() {
     );
     const receptiveContractual = contractualMetricPresentation("receptive",
       completeReceptiveSessionReport?.summary.sessionCount,
-      completeReceptiveSessionReport?.contractualAuthority.contractualEquivalence);
+      completeReceptiveSessionReport?.contractualAuthority.contractualEquivalence,
+      completeReceptiveSessionReport?.contractualAuthority.detailAvailability);
     const utilityContractual = contractualMetricPresentation("utility",
       completeActiveMessageReport?.summary.billableDelivered,
       completeActiveMessageReport?.contractualAuthority.contractualEquivalence);
     const measurementRows = printTableRows(
       [
         ["Conversas operacionais", report.totalConversations, "Autoridade operacional do período"],
-        [receptiveContractual.label, receptiveContractual.value, receptiveContractual.detail],
+        [receptiveContractual.label, receptiveContractual.value, contractualMetricFullDetail(receptiveContractual)],
         [utilityContractual.label, utilityContractual.value, utilityContractual.detail],
       ],
       3
@@ -1681,7 +1702,10 @@ export default function AppReportsPage() {
         formatDateTime(item.sessionStartedAt), formatDateTime(item.sessionEndsAt), item.channelName, item.maskedContact ?? "Anonimizado",
       ]),
       4,
-      "Nenhuma evidência receptiva para a competência."
+      completeReceptiveSessionReport?.contractualAuthority.contractualEquivalence === "proven" &&
+        completeReceptiveSessionReport.contractualAuthority.detailAvailability === "historical_detail_unavailable"
+        ? HISTORICAL_DETAIL_UNAVAILABLE_COPY
+        : "Nenhuma evidência receptiva para a competência."
     );
     const activeMeasurementRows = printTableRows(
       (completeActiveMessageReport?.rows ?? []).map((item) => [
@@ -2099,13 +2123,14 @@ export default function AppReportsPage() {
     if (activeTab === "measurement") {
       const receptiveContractual = contractualMetricPresentation("receptive",
         receptiveSessionReport?.summary.sessionCount,
-        receptiveSessionReport?.contractualAuthority.contractualEquivalence);
+        receptiveSessionReport?.contractualAuthority.contractualEquivalence,
+        receptiveSessionReport?.contractualAuthority.detailAvailability);
       const utilityContractual = contractualMetricPresentation("utility",
         activeMessageReport?.summary.billableDelivered,
         activeMessageReport?.contractualAuthority.contractualEquivalence);
       const rows: ReportOutputCell[][] = [
         ["Indicador consolidado", "Conversas operacionais", report?.totalConversations ?? "Indisponível", "Autoridade operacional do período", "", ""],
-        ["Indicador consolidado", receptiveContractual.label, receptiveContractual.value, receptiveContractual.detail, "", ""],
+        ["Indicador consolidado", receptiveContractual.label, receptiveContractual.value, contractualMetricFullDetail(receptiveContractual), "", ""],
         ["Indicador consolidado", utilityContractual.label, utilityContractual.value, utilityContractual.detail, "", ""],
         ...(receptiveSessionReport?.rows ?? []).map((item) => ["Sessão receptiva", formatDateTime(item.sessionStartedAt), formatDateTime(item.sessionEndsAt), item.channelName, item.maskedContact ?? "Anonimizado", ""]),
         ...(activeMessageReport?.rows ?? []).map((item) => ["Mensagem ativa", item.campaignName, item.template,
@@ -3192,6 +3217,11 @@ export default function AppReportsPage() {
               <KpiCard label={receptiveContractualPresentation.label} value={receptiveContractualPresentation.value} tone="neutral" detail={receptiveContractualPresentation.detail} />
               <KpiCard label={utilityContractualPresentation.label} value={utilityContractualPresentation.value} tone="neutral" detail={utilityContractualPresentation.detail} />
             </section>
+            {receptiveContractualPresentation.historicalDetail ? (
+              <section className="report-info-panel rounded-lg border border-sky-300/20 bg-sky-500/10 p-3 text-sm text-sky-50">
+                {receptiveContractualPresentation.historicalDetail}
+              </section>
+            ) : null}
             <div className="grid gap-4 xl:grid-cols-2">
               {[
                 { kind: "receptive" as const, title: receptiveContractualPresentation.label, report: receptiveSessionReport,
