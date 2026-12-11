@@ -1,5 +1,41 @@
 # Estado canônico do Converta
 
+## CB2CB40E — API/frontend ativos; finalize interrompido antes do save — 11/12/2026
+
+**`API_FRONTEND_CB2CB40E_ACTIVE / WORKER_D3C32FE1_PRESERVED /
+FINALIZE_FAILED_PRE_SAVE / SAVECOUNT_0 / MARKER_ABSENT / RETIREMENT_NOT_STARTED /
+PRODUCTION_PRESERVED / CORRECTION_REVIEW_PENDING`.** A release
+`immutable-cb2cb40e-external-20261211T022825Z`, target
+`cb2cb40ea0416dc093863fca7df97156b139941f`, está selecionada em API e
+frontend; o worker permanece na D3C32FE1. A homologação e a configuração
+contratual concluídas antes do finalize permanecem preservadas. O journal
+`444bcacca4146fe9b7c215268b90c0a780baae012ba7ae94e46b4ddb6cbbaa9a`
+está literalmente em `FAILED/recoveryAction=finalize`, com `saveCount=0`, marker
+ausente, dump anterior `0d9d78f9…881e` preservado e lock BOUND no device/inode
+`64769:787453`. Não houve receipt de retirement, comando de retirada ou path
+removido. Esse estado não autoriza retry, finalize, save ou liberação do lock.
+
+A negativa externa observada foi
+`GENERATION_RETIREMENT_DENY:external_handoff_runtime_cache_marker`, encapsulada
+pelo driver como `DEPLOY_DENY:external_retirement_verification`. A causa é a
+classificação do perfil operacional pela composição física `api,frontend`: esse
+mesmo payload é usado tanto pela promoção frontend-only quanto pela promoção
+fixed-current API/frontend. No fixed-current, a verificação externa ocorre antes
+do save e do marker; exigir nesse ponto o marker futuro criou uma circularidade.
+Composição física, seleção efetiva, perfil operacional e fronteira temporal são
+autoridades distintas.
+
+A correção candidata deriva a exceção pré-save somente do conjunto autenticado
+journal fixed-current + runtime manifest + autoridade `NEXT_IMAGE_CACHE_V1` +
+lock + intent de retirement. O inventário vivo continua estrito e confinado;
+frontend-only e fases pós-marker continuam exigindo o readback/marker aplicável.
+A continuidade candidata é fechada ao request anterior, acceptance, journal
+FAILED, outputs literais, consumidor antigo que reproduz o predicado interno,
+retirement tool sucessor autenticado como blob Git, driver/wrapper sucessores e
+recaptura do cache. O journal histórico e os consumidores originais não são
+editados. Até revisão e integração do PR candidato, nenhuma autoridade produtiva
+de recuperação existe e nenhum efeito adicional está autorizado.
+
 ## CRA-PR — autoridade contratual integrada e entrypoint operacional candidato — 10/12/2026
 
 **`PR499_MERGED / CONTRACTUAL_DECISIONS_APPROVED /

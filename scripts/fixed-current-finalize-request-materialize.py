@@ -56,6 +56,10 @@ def sha256(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
+def canonical(value: Any) -> bytes:
+    return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+
+
 def validate_acceptance_authority(
     path: Path, raw: bytes, binding: dict[str, Any], transaction_root: Path,
     runtime_manifest: dict[str, Any],
@@ -136,6 +140,31 @@ def absolute(value: Any, predicate: str) -> Path:
 def load_request(path: Path, expected: str) -> dict[str, Any]:
     raw = bound_regular(path, expected, modes={0o600})
     value = json_object(raw, path.name)
+    if value.get("action") == "materialize_external_retirement_finalize_continuation":
+        required = {
+            "schemaVersion", "action", "transactionRoot", "transactionJournal",
+            "transactionJournalSha256", "priorRequest", "priorRequestSha256",
+            "acceptance", "acceptanceSha256", "lockPath", "lockSha256",
+            "priorWrapper", "priorWrapperSha256",
+            "driver", "driverSha256", "wrapper", "wrapperSha256",
+            "retirementTool", "retirementToolSha256", "negativeJournalOutput",
+            "diagnosticOutput", "cacheManifestOutput", "finalizeRequestOutput",
+        }
+        if set(value) != required or value.get("schemaVersion") != 1:
+            raise Denied("external_retirement_continuation_request_schema")
+        for name in (
+                "transactionRoot", "transactionJournal", "priorRequest", "acceptance",
+                "lockPath", "priorWrapper", "driver", "wrapper", "retirementTool",
+                "negativeJournalOutput", "diagnosticOutput", "cacheManifestOutput",
+                "finalizeRequestOutput"):
+            absolute(value.get(name), f"external_retirement_continuation_path:{name}")
+        for name in (
+                "transactionJournalSha256", "priorRequestSha256", "acceptanceSha256",
+                "lockSha256", "priorWrapperSha256", "driverSha256", "wrapperSha256",
+                "retirementToolSha256"):
+            if not SHA256.fullmatch(str(value.get(name, ""))):
+                raise Denied(f"external_retirement_continuation_sha256:{name}")
+        return value
     if value.get("action") == "materialize_consumed_control_plane_cache_finalize_continuation":
         required = {
             "schemaVersion", "action", "transactionRoot", "transactionJournal",
@@ -1517,6 +1546,246 @@ def publish_consumed_cache_finalize_continuation(
     }
 
 
+def _replace_argument(argv: list[str], flag: str, value: str) -> None:
+    current = continuation_argument(argv, flag)
+    argv[argv.index(flag) + 1] = value
+    if current == value:
+        raise Denied(f"external_retirement_successor_unchanged:{flag}")
+
+
+def derive_external_retirement_finalize_continuation(
+        request: dict[str, Any]
+) -> tuple[bytes, bytes, bytes, dict[str, Any]]:
+    """Recover only the proven pre-save external retirement profile denial."""
+    root = Path(request["transactionRoot"])
+    authenticate_root(root)
+    journal_path = Path(request["transactionJournal"])
+    acceptance = Path(request["acceptance"])
+    lock = Path(request["lockPath"])
+    if (journal_path != root / "transaction.v1.private.json" or
+            acceptance != root / "acceptance.private.txt"):
+        raise Denied("external_retirement_transaction_paths")
+    journal_raw = bound_regular(
+        journal_path, request["transactionJournalSha256"], modes={0o600})
+    journal = json_object(journal_raw, journal_path.name)
+    binding = journal.get("binding")
+    if (not isinstance(binding, dict) or journal.get("state") != "FAILED" or
+            journal.get("recoveryAction") != "finalize" or
+            journal.get("saveCount") != 0 or
+            journal.get("deployedMarkerCreated") is not False or
+            binding.get("components") != ["api", "frontend"] or
+            binding.get("transactionRoot") != str(root) or
+            journal.get("lockDigest") != request["lockSha256"]):
+        raise Denied("external_retirement_journal_state")
+    bound_regular(acceptance, request["acceptanceSha256"], modes={0o600})
+    bound_regular(lock, request["lockSha256"], modes={0o600})
+
+    prior_path = Path(request["priorRequest"])
+    prior = json_object(bound_regular(
+        prior_path, request["priorRequestSha256"], modes={0o600}), prior_path.name)
+    original = prior.get("finalizeArgv")
+    if (prior.get("schemaVersion") != 1 or prior.get("action") != "finalize" or
+            prior.get("transactionRoot") != str(root) or
+            prior.get("lockPath") != str(lock) or not isinstance(original, list) or
+            original[:4] != ["/usr/bin/python3", "-B", prior.get("driver"), "finalize"]):
+        raise Denied("external_retirement_prior_request")
+    expected_scope = {
+        "--release": binding.get("release"), "--target": binding.get("target"),
+        "--control-plane": binding.get("controlPlane"),
+        "--components": "api,frontend",
+        "--runtime-manifest": binding.get("runtimeManifest"),
+        "--runtime-manifest-sha256": binding.get("runtimeManifestSha256"),
+        "--transaction-root": str(root),
+    }
+    if any(continuation_argument(original, flag) != value
+           for flag, value in expected_scope.items()):
+        raise Denied("external_retirement_prior_scope")
+    consumed_path, consumed = consumed_control_plane_execution(
+        binding.get("consumedControlPlaneExecution"), binding.get("controlPlaneTree"),
+        control_plane=binding["controlPlane"],
+        runtime_manifest=Path(binding["runtimeManifest"]),
+        runtime_manifest_sha256=binding["runtimeManifestSha256"],
+        transaction_root=root)
+    if (continuation_argument(original, "--consumed-control-plane-execution") !=
+            str(consumed_path) or
+            continuation_argument(
+                original, "--consumed-control-plane-execution-sha256") !=
+            binding["consumedControlPlaneExecution"]["authoritySha256"]):
+        raise Denied("external_retirement_original_driver")
+
+    evidence: dict[str, dict[str, str]] = {}
+    evidence_raw: dict[str, bytes] = {}
+    for name in ("stdout", "stderr", "exit"):
+        path = root / f"fixed-current-finalize-continuation.{name}.private.txt"
+        raw, _ = stable_regular(path, modes={0o600})
+        evidence[name] = {"path": str(path), "sha256": sha256(raw)}
+        evidence_raw[name] = raw
+    if (evidence_raw["stdout"] != b"" or
+            evidence_raw["stderr"] != b"DEPLOY_DENY:external_retirement_verification\n" or
+            evidence_raw["exit"] != b"2\n"):
+        raise Denied("external_retirement_failure_evidence")
+
+    original_tool = Path(continuation_argument(original, "--generation-retirement-tool"))
+    original_tool_sha = continuation_argument(
+        original, "--generation-retirement-tool-sha256")
+    bound_regular(original_tool, original_tool_sha, modes={0o500, 0o600})
+    diagnostic_command = [
+        sys.executable, "-B", str(original_tool), "check-external-retirement",
+        "--intent", continuation_argument(original, "--generation-retirement-intent"),
+        "--intent-sha256", continuation_argument(
+            original, "--generation-retirement-intent-sha256"),
+        "--authorization", continuation_argument(
+            original, "--generation-retirement-authorization"),
+        "--authorization-sha256", continuation_argument(
+            original, "--generation-retirement-authorization-sha256"),
+        "--deployment-lock", str(lock),
+        "--root-policy", continuation_argument(
+            original, "--generation-retirement-root-policy"),
+        "--root-policy-sha256", continuation_argument(
+            original, "--generation-retirement-root-policy-sha256"),
+    ]
+    diagnostic = subprocess.run(diagnostic_command, check=False, capture_output=True)
+    if (diagnostic.returncode != 2 or diagnostic.stdout != b"" or
+            diagnostic.stderr !=
+            b"GENERATION_RETIREMENT_DENY:external_handoff_runtime_cache_marker\n"):
+        raise Denied("external_retirement_causal_predicate")
+    diagnostic_raw = canonical({
+        "schemaVersion": 1,
+        "kind": "FIXED_CURRENT_EXTERNAL_RETIREMENT_PRE_SAVE_DENIAL_V1",
+        "priorRequestSha256": request["priorRequestSha256"],
+        "negativeJournalSha256": request["transactionJournalSha256"],
+        "originalRetirementToolSha256": original_tool_sha,
+        "stdoutSha256": sha256(diagnostic.stdout),
+        "stderrSha256": sha256(diagnostic.stderr),
+        "exitCode": diagnostic.returncode,
+        "predicate": "external_handoff_runtime_cache_marker",
+        "zeroSave": True,
+    })
+
+    driver = Path(request["driver"])
+    wrapper = Path(request["wrapper"])
+    retirement_tool = Path(request["retirementTool"])
+    bound_regular(driver, request["driverSha256"], modes={0o500, 0o600})
+    bound_regular(wrapper, request["wrapperSha256"], modes={0o500, 0o600})
+    bound_regular(retirement_tool, request["retirementToolSha256"], modes={0o500, 0o600})
+    if (retirement_tool.parent != driver.parent or
+            retirement_tool.name != "generation-retirement.py" or
+            request["retirementToolSha256"] == original_tool_sha):
+        raise Denied("external_retirement_successor_tool")
+    head_result = subprocess.run(
+        ["git", "-C", str(driver.parent.parent), "rev-parse", "HEAD"],
+        capture_output=True, text=True, check=False)
+    successor = head_result.stdout.strip()
+    if (head_result.returncode or not SHA40.fullmatch(successor) or
+            successor == binding["controlPlane"] or
+            request["driverSha256"] == consumed["driver"]["sha256"]):
+        raise Denied("external_retirement_successor")
+    authenticate_checkout(driver, request["driverSha256"], wrapper,
+                          request["wrapperSha256"], successor)
+    blob = subprocess.run(
+        ["git", "-C", str(driver.parent.parent), "show",
+         f"{successor}:scripts/generation-retirement.py"],
+        capture_output=True, check=False)
+    if blob.returncode or sha256(blob.stdout) != request["retirementToolSha256"]:
+        raise Denied("external_retirement_successor_tool")
+
+    cache_path_value = continuation_argument(original, "--runtime-cache-reconciliation")
+    cache_sha_value = continuation_argument(
+        original, "--runtime-cache-reconciliation-sha256")
+    old_cache = json_object(bound_regular(
+        Path(cache_path_value), cache_sha_value, modes={0o600}),
+        Path(cache_path_value).name)
+    prior_driver = Path(prior["driver"])
+    prior_wrapper = Path(request["priorWrapper"])
+    prior_control_plane = old_cache.get("continuationControlPlane")
+    if (old_cache.get("kind") != RUNTIME_CACHE_KIND_V2 or
+            old_cache.get("originalControlPlane") != binding["controlPlane"] or
+            old_cache.get("releaseId") != binding["release"] or
+            old_cache.get("targetCommit") != binding["target"] or
+            old_cache.get("transactionRoot") != str(root) or
+            old_cache.get("runtimeManifestSha256") !=
+            binding["runtimeManifestSha256"] or
+            old_cache.get("retirementIntentSha256") !=
+            binding["generationRetirement"]["intentSha256"] or
+            old_cache.get("acceptanceSha256") != request["acceptanceSha256"] or
+            old_cache.get("lockSha256") != request["lockSha256"] or
+            old_cache.get("continuationDriverSha256") != prior["driverSha256"] or
+            not SHA40.fullmatch(str(prior_control_plane or "")) or
+            prior_control_plane == successor):
+        raise Denied("external_retirement_cache_authority")
+    authenticate_checkout(
+        prior_driver, prior["driverSha256"], prior_wrapper,
+        request["priorWrapperSha256"], prior_control_plane)
+    refreshed_cache = dict(old_cache)
+    refreshed_cache["continuationControlPlane"] = successor
+    refreshed_cache["continuationDriverSha256"] = request["driverSha256"]
+    refreshed_cache["retirementToolSuccession"] = {
+        "diagnostic": {"path": request["diagnosticOutput"],
+                       "sha256": sha256(diagnostic_raw)},
+        "original": {"path": str(original_tool), "sha256": original_tool_sha},
+        "successor": {"path": str(retirement_tool),
+                      "sha256": request["retirementToolSha256"]},
+    }
+    refreshed_cache_raw = canonical(refreshed_cache)
+
+    argv = list(original)
+    argv[2] = str(driver)
+    _replace_argument(argv, "--runtime-cache-reconciliation",
+                      request["cacheManifestOutput"])
+    _replace_argument(argv, "--runtime-cache-reconciliation-sha256",
+                      sha256(refreshed_cache_raw))
+    outputs = {
+        name: str(root /
+                  f"fixed-current-finalize-continuation-attempt-02.{name}.private.txt")
+        for name in ("stdout", "stderr", "exit")
+    }
+    next_request = {
+        "schemaVersion": 1, "action": "finalize_continuation",
+        "attemptOrdinal": 2, "lockPath": str(lock),
+        "transactionRoot": str(root), "driver": str(driver),
+        "driverSha256": request["driverSha256"], "wrapper": str(wrapper),
+        "wrapperSha256": request["wrapperSha256"],
+        "wrapperControlPlane": successor, "finalizeArgv": argv,
+        "evidenceOutputs": outputs,
+        "recovery": {
+            "priorRequest": str(prior_path),
+            "priorRequestSha256": request["priorRequestSha256"],
+            "negativeJournal": str(journal_path),
+            "negativeJournalSha256": request["transactionJournalSha256"],
+            "priorEvidence": evidence,
+            "externalRetirementProfile": {
+                "diagnostic": {"path": request["diagnosticOutput"],
+                               "sha256": sha256(diagnostic_raw)},
+                "originalRetirementTool": {"path": str(original_tool),
+                                           "sha256": original_tool_sha},
+                "originalWrapper": {"path": str(prior_wrapper),
+                                    "sha256": request["priorWrapperSha256"]},
+                "successorRetirementTool": {"path": str(retirement_tool),
+                                            "sha256": request["retirementToolSha256"]},
+                "priorCacheAuthority": {"path": cache_path_value,
+                                        "sha256": cache_sha_value},
+            },
+        },
+    }
+    return journal_raw, diagnostic_raw, refreshed_cache_raw, next_request
+
+
+def publish_external_retirement_finalize_continuation(
+        request: dict[str, Any]
+) -> dict[str, Any]:
+    journal_raw, diagnostic_raw, cache_raw, next_request = \
+        derive_external_retirement_finalize_continuation(request)
+    journal_receipt = publish_raw(Path(request["negativeJournalOutput"]), journal_raw)
+    diagnostic_receipt = publish_raw(Path(request["diagnosticOutput"]), diagnostic_raw)
+    cache_receipt = publish_raw(Path(request["cacheManifestOutput"]), cache_raw)
+    request_receipt = publish(request, next_request)
+    return {
+        "result": "EXTERNAL_RETIREMENT_FINALIZE_CONTINUATION_MATERIALIZED",
+        "request": request_receipt, "negativeJournalAuthority": journal_receipt,
+        "causalDiagnostic": diagnostic_receipt, "cacheReconciliation": cache_receipt,
+    }
+
+
 def publish_failed_finalize_continuation(request: dict[str, Any]) -> dict[str, Any]:
     cache, next_request = derive_failed_finalize_continuation(request)
     journal_receipt = None
@@ -1545,7 +1814,10 @@ def main() -> int:
     args = parser.parse_args()
     try:
         request = load_request(args.request, args.request_sha256)
-        receipt = (publish_consumed_cache_finalize_continuation(request)
+        receipt = (publish_external_retirement_finalize_continuation(request)
+                   if request["action"] ==
+                   "materialize_external_retirement_finalize_continuation"
+                   else publish_consumed_cache_finalize_continuation(request)
                    if request["action"] ==
                    "materialize_consumed_control_plane_cache_finalize_continuation"
                    else publish(

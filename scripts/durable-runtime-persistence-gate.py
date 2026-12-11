@@ -658,10 +658,17 @@ def _authenticated_live_transaction(
     transition = journal.get("readStateCutover")
     durable_commit = transition.get("durableCommit") if isinstance(transition, dict) else None
     persistence = binding.get("durablePersistence") if isinstance(binding, dict) else None
+    continuation_failed = (
+        journal.get("state") == "FAILED" and
+        journal.get("recoveryAction") == "finalize" and
+        journal.get("saveCount") == 0 and
+        journal.get("deployedMarkerCreated") is False
+    )
     if (journal.get("schemaVersion") != 1 or
-            journal.get("state") not in {"AWAITING_ACCEPTANCE", "FINALIZING",
-                                         "DEPLOYED_SANITIZED",
-                                         "DEPLOYED_RETENTION_INCOMPLETE"} or
+            (journal.get("state") not in {"AWAITING_ACCEPTANCE", "FINALIZING",
+                                          "DEPLOYED_SANITIZED",
+                                          "DEPLOYED_RETENTION_INCOMPLETE"} and
+             not continuation_failed) or
             not isinstance(binding, dict) or
             binding.get("transactionRoot") != str(declared_root) or
             not isinstance(persistence, dict) or
