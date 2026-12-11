@@ -277,6 +277,13 @@ jobs:
           node --import tsx --test src/channels/channelAccountMigrationScripts.test.ts
           node --import tsx --test src/config/tenantOperationalConfigMigrationPlan.test.ts
           node --import tsx --test src/config/tenantOperationalConfigScripts.test.ts
+      - name: Contractual measurement compiled operational entrypoint
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:55781/re7_config_persistence_ci
+          NODE_ENV: test
+        run: |
+          npm run build
+          node --import tsx --test src/billing/contractualMeasurementConfigCli.postgres.test.ts
       - name: Consent management persistence, idempotency and Automation isolation
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:55781/re7_config_persistence_ci

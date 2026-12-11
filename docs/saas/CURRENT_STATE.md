@@ -1,10 +1,11 @@
 # Estado canônico do Converta
 
-## CRA-PR — autoridade contratual de medição candidata — 10/12/2026
+## CRA-PR — autoridade contratual integrada e entrypoint operacional candidato — 10/12/2026
 
-**`CONTRACTUAL_DECISIONS_APPROVED / R4_IMPLEMENTED_LOCALLY / REVIEW_PENDING /
-NOT_DEPLOYED / PRODUCTION_D3C32FE1_PRESERVED`.** A candidata na frente exclusiva
-`feat/cra-pr-contractual-metering-20261210` estabelece um único read model
+**`PR499_MERGED / CONTRACTUAL_DECISIONS_APPROVED /
+OPERATIONAL_ENTRYPOINT_IMPLEMENTED_LOCALLY / INDEPENDENT_REVIEW_PENDING /
+NOT_DEPLOYED / PRODUCTION_D3C32FE1_PRESERVED`.** O PR #499, integrado no merge
+`65240bfde014db8099df279fbb45767093e5d2cf`, estabelece um único read model
 tenant-scoped para quantidades contratuais e duas projeções: a gerencial entrega
 somente canal lógico WhatsApp, sessões receptivas e mensagens Utility; a interna
 RE7, protegida por superadmin, acrescenta preços, licença, subtotais, total exato,
@@ -70,8 +71,23 @@ histórica irrelevante. A cadeia física INITIALIZE → apuração → autoriza�
 CLOSE_COMPETENCE → persistência/readback → reapuração, replay negado e substituição
 ordinária de fechamento negada foi exercitada no PostgreSQL local isolado. Retificação
 excepcional conserva no receipt o conteúdo integral da autoridade substituída, não
-somente seu hash. Próxima ação: revisão arquitetural independente da R4 no mesmo
-PR; nenhum deploy foi iniciado.
+somente seu hash.
+
+O complemento operacional mínimo candidato compila
+`src/billing/contractualMeasurementConfigCli.ts` para
+`api-runtime/dist/billing/contractualMeasurementConfigCli.js`, incluído pelo
+produtor existente que copia todo `dist`. `prepare`, `consume` e `status` reutilizam
+os produtores/consumidor do PR #499, arquivos privados canônicos, criação
+exclusiva, SHA/readback, lock tenant-scoped, CAS, `AUTHORIZE_ONCE` e receipt
+persistido. O banco alvo é derivado somente de um processo API vivo autenticado
+por PID/start ticks/executável/CWD; não se inicia servidor, worker ou scheduler e
+nenhuma credencial ou memória financeira é emitida em stdout. PostgreSQL isolado
+exercitou as quatro ações, retomada posterior ao commit sem replay, negativas e
+isolamento. A composição futura permanece API/frontend; o worker está fora do
+grafo transitivo deste delta. A sequência qualificada é activate → configuração
+autorizada em `AWAITING_ACCEPTANCE` → homologação → acceptance → finalize. Próxima
+ação: revisão independente e integração deste PR operacional; nenhum deploy ou
+configuração produtiva foi iniciado.
 
 ## D3C32FE1 — produção integral 3/3 e retenção administrativa encerradas — 10/12/2026
 

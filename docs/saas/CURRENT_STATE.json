@@ -1,6 +1,6 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-10T18:35:00Z",
+  "updatedAtUtc": "2026-12-11T00:57:09Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
   "integralD3c32fe1Active20261210": {
     "state": "DEPLOYED_3_OF_3_OPERATIONALLY_CLOSED_ADMINISTRATIVE_RETENTION_CLOSED_SAVECOUNT_1_LOCK_ABSENT_PRODUCTION_PRESERVED",
@@ -1054,7 +1054,7 @@
     "genericImmutableAuthorityTransformation": "FORBIDDEN_USE_REAL_PRODUCER_AND_CONSUMER_CANONICALIZATION",
     "stableEvidencePolicy": "REOPEN_BY_SHA_DO_NOT_REBUILD",
     "temporalObservationPolicy": "RECAPTURE_ONLY_AT_REAL_CONSUMER_BOUNDARY",
-    "nextFront": "CRA_PR_CONTRACTUAL_MEASUREMENT_INDEPENDENT_REVIEW",
+    "nextFront": "CRA_PR_CONTRACTUAL_OPERATIONAL_ENTRYPOINT_INDEPENDENT_REVIEW",
     "independentAssumptionProof": {
       "date": "2026-12-10",
       "agent": "/root/assumption_proof_d3",
@@ -3499,8 +3499,19 @@
     "craPrContractualAcceptance": "NOT_INFERRED"
   },
   "craPrContractualMeasurementCandidate20261210": {
-    "state": "CONTRACTUAL_R4_IMPLEMENTED_LOCALLY_REVIEW_PENDING_NOT_DEPLOYED",
-    "baseline": "9e091b993c7c5d3e9257609cf467a086e0fd3fd5",
+    "state": "PR499_MERGED_OPERATIONAL_ENTRYPOINT_IMPLEMENTED_LOCALLY_REVIEW_PENDING_NOT_DEPLOYED",
+    "baseline": "65240bfde014db8099df279fbb45767093e5d2cf",
+    "contractualAuthorityPullRequest": 499,
+    "contractualAuthorityIntegrated": true,
+    "operationalEntrypoint": "api-runtime/dist/billing/contractualMeasurementConfigCli.js",
+    "operationalActions": ["INITIALIZE", "UPDATE_OPEN", "CLOSE_COMPETENCE", "RECTIFY_CLOSED"],
+    "operationalPhases": ["prepare", "consume", "status"],
+    "operationalDatabaseBinding": "AUTHENTICATED_LIVE_API_PID_START_TICKS_EXECUTABLE_CWD_DATABASE_URL_ONLY",
+    "operationalCustody": "PRIVATE_CANONICAL_0600_EXCLUSIVE_DURABLE_SHA_READBACK",
+    "operationalProof": "COMPILED_NODE_POSTGRESQL_FOUR_ACTIONS_CAS_REPLAY_STATUS_RECOVERY_TENANT_ISOLATION",
+    "futurePromotionComposition": ["api", "frontend"],
+    "workerTransitivelyChanged": false,
+    "awaitingAcceptanceSequence": "ACTIVATE_THEN_AUTHORIZED_CONFIG_THEN_HUMAN_VALIDATION_THEN_ACCEPTANCE_THEN_FINALIZE",
     "productionSelectionPreserved": "D3C32FE1_3_OF_3",
     "singleCountingAuthority": true,
     "tenantProjection": "QUANTITIES_ONLY_NO_FINANCIAL_NO_PROVIDER_NO_TRANSPORT_NO_INTERNAL_IDS",
@@ -3515,7 +3526,7 @@
     "rollingEffectiveMonth": "2026-11",
     "historicalClosures": {"2026-09": 15, "2026-10": 208},
     "historicalClosureAuthority": "AUTHENTICATED_TENANT_SCOPED_SCHEMA_2_WITH_COMPETENCE_PRICES",
-    "configurationProducer": "EXTERNAL_AUTHORIZE_ONCE_REQUEST_CAS_LOCK_READBACK_RECEIPT_PREPARED_NOT_MATERIALIZED",
+    "configurationProducer": "PR499_EXTERNAL_AUTHORIZE_ONCE_REQUEST_CAS_LOCK_READBACK_RECEIPT_INTEGRATED_OPERATIONAL_ENTRYPOINT_REVIEW_PENDING",
     "closedCompetenceProtection": "ORDINARY_UPDATE_IMMUTABLE_RECTIFICATION_REQUIRES_DISTINCT_SUPERSESSION_AUTHORITY",
     "monthlyClosure": "CLOSE_COMPETENCE_ADDS_ONE_CANONICAL_SNAPSHOT_PRESERVES_ALL_PRIOR_CLOSURES",
     "temporalComposition": "CONTRACT_TIMEZONE_RANGE_WITH_IMMUTABLE_DELIVERY_TIMESTAMP_LEGACY_UTC_CONSUMERS_UNCHANGED",
@@ -3546,7 +3557,7 @@
     "craPrContractualAcceptance": "PENDING"
   },
   "updatedAtDate": "2026-12-10",
-  "updatedAtUtcScope": "CRA_PR_CONTRACTUAL_MEASUREMENT_R4_CANDIDATE_REVIEW_PENDING_PRODUCTION_D3_PRESERVED",
+  "updatedAtUtcScope": "CRA_PR_CONTRACTUAL_OPERATIONAL_ENTRYPOINT_CANDIDATE_REVIEW_PENDING_PRODUCTION_D3_PRESERVED",
   "lastOperationalChange": {
     "state": "DEPLOYED_3_OF_3_OPERATIONALLY_CLOSED_ADMINISTRATIVE_RETENTION_CLOSED_LOCK_ABSENT_SAVECOUNT_1",
     "front": "D3C32FE1_NOMINAL_V2_DEPLOYMENT",
@@ -3569,7 +3580,7 @@
       "targetCommit": "7f8870f42d2992d6b246de8d08524413f24111d6"
     },
     "repeatBuildInstallActivationOrRetirement": false,
-    "nextFront": "CRA_PR_CONTRACTUAL_MEASUREMENT_INDEPENDENT_REVIEW"
+    "nextFront": "CRA_PR_CONTRACTUAL_OPERATIONAL_ENTRYPOINT_INDEPENDENT_REVIEW"
   },
   "currentVerifiedSnapshot20261113": {
     "status": "DEPLOYED_RETENTION_INCOMPLETE_WITH_SUCCESSFUL_BUILDER_CLOSURE",

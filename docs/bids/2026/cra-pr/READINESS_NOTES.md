@@ -1798,3 +1798,105 @@ isolado: initialize, apuração, autorização, fechamento, persistência, readb
 reapuração, replay negado e substituição ordinária de fechamento negada. Nenhuma
 configuração foi materializada em produção. Configuração e implantação futuras são
 mutações separadas e continuam não autorizadas nesta candidata.
+
+### Entrypoint operacional compilado
+
+O complemento operacional do PR #499 está em
+`api-runtime/dist/billing/contractualMeasurementConfigCli.js`. Ele nasce de
+`apps/whatsapp-agent/src`, é compilado por `tsc` e entra no pacote pelo allowlist
+integral de `api-runtime/dist`; não depende de `tsx`, servidor HTTP, worker,
+scheduler ou dependência de desenvolvimento na VPS. A invocação é sempre feita
+com o `node` do runtime, a partir da raiz física autenticada da API:
+
+```text
+node dist/billing/contractualMeasurementConfigCli.js prepare ...
+node dist/billing/contractualMeasurementConfigCli.js consume ...
+node dist/billing/contractualMeasurementConfigCli.js status ...
+```
+
+Argumentos integrais (os valores entre `<...>` são autoridades recapturadas, não
+valores literais):
+
+```text
+node dist/billing/contractualMeasurementConfigCli.js prepare \
+  --tenant-key <TENANT_KEY> \
+  --authority <INPUT_PRIVATE_ABSOLUTO> \
+  --authority-sha256 <INPUT_SHA256> \
+  --request-output <REQUEST_PRIVADO_NOVO_ABSOLUTO> \
+  --api-runtime-pid <API_PID> \
+  --api-runtime-start-ticks <API_START_TICKS>
+
+node dist/billing/contractualMeasurementConfigCli.js consume \
+  --request <REQUEST_PRIVADO_ABSOLUTO> \
+  --request-sha256 <REQUEST_SHA256> \
+  --authorization <AUTHORIZATION_PRIVADA_ABSOLUTA> \
+  --authorization-sha256 <AUTHORIZATION_SHA256> \
+  --receipt-output <RECEIPT_PRIVADO_NOVO_ABSOLUTO> \
+  --api-runtime-pid <API_PID> \
+  --api-runtime-start-ticks <API_START_TICKS>
+
+node dist/billing/contractualMeasurementConfigCli.js status \
+  --request <REQUEST_PRIVADO_ABSOLUTO> \
+  --request-sha256 <REQUEST_SHA256> \
+  --authorization <AUTHORIZATION_PRIVADA_ABSOLUTA> \
+  --authorization-sha256 <AUTHORIZATION_SHA256> \
+  --receipt-output <RECEIPT_PRIVADO_NOVO_OU_IDÊNTICO_ABSOLUTO> \
+  --api-runtime-pid <API_PID> \
+  --api-runtime-start-ticks <API_START_TICKS>
+```
+
+As três ações exigem `--api-runtime-pid <PID>` e
+`--api-runtime-start-ticks <START_TICKS>`. O consumidor autentica owner, instante
+de início, executável, CWD físico e `dist/index.js` do processo API vivo; importa
+exclusivamente `DATABASE_URL` de seu ambiente e nunca a publica. PID e start ticks
+devem vir do inventário operacional recapturado imediatamente antes do uso. Não se
+aceita `.env` ad hoc nem se inicia API auxiliar.
+
+O documento privado de entrada de `prepare` usa schema 1, kind
+`CONVERTA_CONTRACTUAL_MEASUREMENT_OPERATION_INPUT_V1`, e contém exatamente
+`action`, `clientKey`, `contractualMeasurement`,
+`supersededClosureAuthorities` e `closureMonth`, além de schema/kind. O arquivo é
+absoluto, regular, single-link, owner do executor, modo `0600`, JSON canônico com
+newline final e SHA-256 informado. A custódia de saída já deve existir, ser
+privada `0700` e pertencer ao executor. `prepare` aceita `INITIALIZE`,
+`UPDATE_OPEN`, `CLOSE_COMPETENCE` e `RECTIFY_CLOSED`, reabre a configuração atual,
+gera o request pelo produtor integrado e o publica por criação exclusiva e fsync;
+não altera o banco. `CLOSE_COMPETENCE` constrói no próprio prepare a fotografia
+mensal integral, sem `campaignId`; competência aberta ou equivalência não
+comprovada são negativas. Retificação exige a lista SHA-bound das autoridades
+substituídas e não é fluxo mensal ordinário.
+
+`consume` recebe request e autorização em arquivos privados canônicos distintos,
+cada um com SHA esperado. A autorização externa schema 1 deve ter kind
+`CONVERTA_CONTRACTUAL_MEASUREMENT_CONFIG_AUTHORIZE_ONCE_V1`, decision
+`AUTHORIZE_ONCE`, ação, UUID do tenant, SHA do request, `authorizationId` e owner.
+O entrypoint somente reproduz e autentica essa autoridade pelo produtor aprovado;
+nunca cria ou presume a autorização. Depois disso, invoca uma vez o consumidor
+integrado, que conserva lock tenant-scoped, CAS, propriedades alheias, fechamentos,
+receipt persistido e isolamento cross-tenant. Stdout contém apenas estado, ação e
+hashes; preços, configuração integral e credenciais ficam nas custódias privadas.
+
+`status` autentica o mesmo request e a mesma autorização, lê o receipt já
+persistido e publica/autentica seu envelope externo sem mutação. Se o commit do
+banco tiver ocorrido e a publicação externa falhar, utilizar `status` em destino
+novo e exclusivo; nunca repetir `consume`. Receipt terminal encontrado também
+faz `consume` negar replay. SHA divergente, arquivo não canônico, tenant divergente,
+autorização divergente, CAS stale, output preexistente conflitante e configuração
+sem autoridade são negativas explícitas.
+
+Na implantação futura, a sequência qualificada é `activate → configuração
+autorizada → homologação funcional → acceptance → finalize`. O entrypoint não usa
+o lock de deploy, não altera seleção de componentes nem executa PM2; usa somente o
+lock da linha `TenantOperationalConfig` e CAS. Portanto, pode operar em
+`AWAITING_ACCEPTANCE` depois de a nova API estar selecionada. A configuração é
+durável no banco e escritores existentes preservam propriedades desconhecidas;
+um retorno de código não autoriza nem desfaz silenciosamente a autoridade
+contratual. Se configuração ou homologação negar, parar e aplicar as autoridades
+operacionais da transação sem repetir o consumo contratual. Aceite funcional do
+Owner e aceite contratual CRA-PR continuam distintos.
+
+A regressão PostgreSQL isolada compila o CLI e o executa com Node contra tenant
+sintético: prepare sem mutação, materialização privada, INITIALIZE, UPDATE_OPEN,
+CLOSE_COMPETENCE, RECTIFY_CLOSED, reapuração, CAS, readback, isolamento, replay
+negado e retomada por `status` após falha simulada da publicação externa. Nenhum
+preço, ID ou dado produtivo do CRA-PR integra a fixture.
