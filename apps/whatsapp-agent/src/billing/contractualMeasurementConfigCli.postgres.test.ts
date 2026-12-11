@@ -106,11 +106,12 @@ test("compiled operational entrypoint performs the four authorized actions durab
   const otherKey = `contractual-cli-other-${suffix}`;
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "contractual-config-cli-"));
   await fs.chmod(root, 0o700);
-  const baseMeasurement: Record<string, any> = { schemaVersion: 2, timezone: "America/Fortaleza", rollingEffectiveMonth: "2026-10",
+  const baseMeasurement = { schemaVersion: 2, timezone: "America/Fortaleza", rollingEffectiveMonth: "2026-10",
     coverage: { inboundCompleteFrom: "2026-01-01T03:00:00.000Z",
       sessionBoundaryProvenAt: "2026-01-01T03:00:00.000Z", deliveryEventsCompleteFrom: "2026-01-01T03:00:00.000Z" },
     pricePeriods: [price("test-price-2026-09", "2026-09", "2026-09"),
-      price("test-price-open", "2026-10")], closedCompetencies: [] };
+      price("test-price-open", "2026-10")],
+    closedCompetencies: [] as Array<ReturnType<typeof closedCompetence>> };
   const clients = await Promise.all([clientKey, otherKey].map((key) => prisma.client.create({
     data: { clientKey: key, name: `Synthetic ${key}` }, select: { id: true },
   })));
