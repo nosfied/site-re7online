@@ -10,6 +10,7 @@ import { PrismaClient, type Prisma } from "@prisma/client";
 import { canonical, contractualClosureAuthoritySha256, contractualPriceAuthoritySha256 }
   from "./contractualMeasurementAuthority.js";
 import { buildContractualMeasurementReport } from "./contractualMeasurement.js";
+import { apiRuntimeCommandLineMatches } from "./contractualMeasurementConfigCli.js";
 import { prepareContractualMeasurementConfigAuthorization,
   type ContractualMeasurementConfigAction, type ContractualMeasurementConfigRequest }
   from "./contractualMeasurementConfigStore.js";
@@ -20,6 +21,14 @@ after(() => prisma.$disconnect());
 const cli = path.resolve("dist/billing/contractualMeasurementConfigCli.js");
 const hash = (bytes: Buffer | string) => crypto.createHash("sha256").update(bytes).digest("hex");
 const bytes = (value: unknown) => Buffer.from(`${canonical(value)}\n`, "utf8");
+
+test("nominal API runtime identity accepts exact PM2 argv forms and rejects unrelated entrypoints", () => {
+  const root = "/opt/re7online/releases/immutable-synthetic/api-runtime";
+  assert.equal(apiRuntimeCommandLineMatches(Buffer.from("/usr/bin/node\0dist/index.js\0"), root, "/usr/bin/node"), true);
+  assert.equal(apiRuntimeCommandLineMatches(
+    Buffer.from("node /opt/re7online/current/api/dist/index.js\0"), root, "/usr/bin/node"), true);
+  assert.equal(apiRuntimeCommandLineMatches(Buffer.from("node /tmp/untrusted/dist/index.js\0"), root, "/usr/bin/node"), false);
+});
 
 function price(authorityId: string, effectiveFrom: string, effectiveTo: string | null = null) {
   const value = { authorityId, effectiveFrom, effectiveTo, currency: "BRL", monthlyLicense: "10",
@@ -84,10 +93,32 @@ async function prepareAndConsume(input: ReturnType<typeof authority>, root: stri
   assert.equal(authorizationSha256, authorization.sha256);
   let consumed: Record<string, unknown> | null;
   if (options?.simulateExternalReceiptFailure) {
-    const unavailable = path.join(root, "parent-not-materialized", `${sequence}-receipt.private.json`);
-    await runCli(["consume", "--request", requestPath, "--request-sha256", requestSha256,
-      "--authorization", authorizationPath, "--authorization-sha256", authorizationSha256,
-      "--receipt-output", unavailable], /filesystem_ENOENT/);
+    const execution = runFile(process.execPath, [cli, "consume", "--request", requestPath,
+      "--request-sha256", requestSha256, "--authorization", authorizationPath,
+      "--authorization-sha256", authorizationSha256, "--receipt-output", receiptPath,
+      "--isolated-test-publication-delay-ms", "1000", "--isolated-test-database-current-process"], {
+      env: { ...process.env, NODE_ENV: "test" }, maxBuffer: 1024 * 1024,
+    }).then((result) => ({ result, error: null }), (error: unknown) => ({ result: null, error }));
+    const deadline = Date.now() + 5_000;
+    let receiptPersisted = false;
+    while (Date.now() < deadline) {
+      const persisted = await prisma.tenantOperationalConfig.findUniqueOrThrow({ where: { clientId: request.clientId },
+        select: { config: true } });
+      const receipts = (persisted.config as Record<string, unknown>).contractualMeasurementConfigReceipts;
+      if (Array.isArray(receipts) && receipts.some((item) =>
+        (item as Record<string, unknown>).requestSha256 === requestSha256)) {
+        receiptPersisted = true;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.equal(receiptPersisted, true);
+    await fs.chmod(root, 0o750);
+    const outcome = await execution;
+    await fs.chmod(root, 0o700);
+    assert.equal(outcome.result, null);
+    assert.match(String((outcome.error as { stderr?: string } | null)?.stderr ?? ""), /output_parent_identity/);
+    await assert.rejects(fs.stat(receiptPath), /ENOENT/);
     consumed = await runCli(["status", "--request", requestPath, "--request-sha256", requestSha256,
       "--authorization", authorizationPath, "--authorization-sha256", authorizationSha256,
       "--receipt-output", receiptPath]);
@@ -221,7 +252,27 @@ test("compiled entrypoint denies noncanonical input, tenant mismatch and stale C
     const auth = prepareContractualMeasurementConfigAuthorization({ request, requestSha256: requestSha,
       authorizationId: "synthetic-stale-owner", owner: "Synthetic CI Owner" });
     const authPath = path.join(root, "stale-authorization.private.json");
-    await writePrivate(authPath, auth.authorization);
+    const authSha = await writePrivate(authPath, auth.authorization);
+    const beforeInvalidDestinations = await prisma.tenantOperationalConfig.findUniqueOrThrow({
+      where: { clientId: client.id }, select: { config: true },
+    });
+    await runCli(["consume", "--request", requestPath, "--request-sha256", requestSha,
+      "--authorization", authPath, "--authorization-sha256", authSha,
+      "--receipt-output", path.join(root, "missing-parent", "receipt.private.json")], /filesystem_ENOENT/);
+    const weakParent = path.join(root, "weak-parent");
+    await fs.mkdir(weakParent, { mode: 0o755 });
+    await runCli(["consume", "--request", requestPath, "--request-sha256", requestSha,
+      "--authorization", authPath, "--authorization-sha256", authSha,
+      "--receipt-output", path.join(weakParent, "receipt.private.json")], /output_parent_identity/);
+    const occupiedReceipt = path.join(root, "occupied-receipt.private.json");
+    await writePrivate(occupiedReceipt, { occupied: true });
+    await runCli(["consume", "--request", requestPath, "--request-sha256", requestSha,
+      "--authorization", authPath, "--authorization-sha256", authSha,
+      "--receipt-output", occupiedReceipt], /receipt_output_not_exclusive/);
+    const afterInvalidDestinations = await prisma.tenantOperationalConfig.findUniqueOrThrow({
+      where: { clientId: client.id }, select: { config: true },
+    });
+    assert.deepEqual(afterInvalidDestinations.config, beforeInvalidDestinations.config);
     const divergent = { ...auth.authorization, clientId: crypto.randomUUID() };
     const divergentPath = path.join(root, "divergent-authorization.private.json");
     const divergentSha = await writePrivate(divergentPath, divergent);

@@ -1852,6 +1852,15 @@ exclusivamente `DATABASE_URL` de seu ambiente e nunca a publica. PID e start tic
 devem vir do inventário operacional recapturado imediatamente antes do uso. Não se
 aceita `.env` ad hoc nem se inicia API auxiliar.
 
+A leitura dirigida da definição PM2 vigente e de `/proc` confirmou processo
+`re7-whatsapp-agent` online, UID compatível com o executor, CWD físico no
+`api-runtime` selecionado, `/usr/bin/node`, um único `DATABASE_URL` não vazio e
+start ticks disponíveis. O PM2 vigente representa o argv como item único
+`node /opt/re7online/current/api/dist/index.js`; a autenticação admite esse formato
+literal e o formato Node/entrypoint separado, sempre vinculados ao executável e aos
+entrypoints permitidos. Entry point diverso continua negado. Nenhum valor de
+credencial foi lido para documentação ou publicado.
+
 O documento privado de entrada de `prepare` usa schema 1, kind
 `CONVERTA_CONTRACTUAL_MEASUREMENT_OPERATION_INPUT_V1`, e contém exatamente
 `action`, `clientKey`, `contractualMeasurement`,
@@ -1871,10 +1880,14 @@ cada um com SHA esperado. A autorização externa schema 1 deve ter kind
 `CONVERTA_CONTRACTUAL_MEASUREMENT_CONFIG_AUTHORIZE_ONCE_V1`, decision
 `AUTHORIZE_ONCE`, ação, UUID do tenant, SHA do request, `authorizationId` e owner.
 O entrypoint somente reproduz e autentica essa autoridade pelo produtor aprovado;
-nunca cria ou presume a autorização. Depois disso, invoca uma vez o consumidor
+nunca cria ou presume a autorização. Antes da mutação, autentica o diretório de
+saída existente, identidade, owner/group, modo `0700` e ausência do destino. Depois
+disso, invoca uma vez o consumidor
 integrado, que conserva lock tenant-scoped, CAS, propriedades alheias, fechamentos,
 receipt persistido e isolamento cross-tenant. Stdout contém apenas estado, ação e
 hashes; preços, configuração integral e credenciais ficam nas custódias privadas.
+Essa pré-validação não substitui a criação exclusiva no publish, que permanece a
+proteção contra concorrência.
 
 `status` autentica o mesmo request e a mesma autorização, lê o receipt já
 persistido e publica/autentica seu envelope externo sem mutação. Se o commit do

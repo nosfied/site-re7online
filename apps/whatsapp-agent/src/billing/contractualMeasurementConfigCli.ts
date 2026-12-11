@@ -39,6 +39,7 @@ type Options = {
   apiRuntimePid?: number;
   apiRuntimeStartTicks?: string;
   isolatedTestDatabaseCurrentProcess: boolean;
+  isolatedTestPublicationDelayMs?: number;
 };
 type OperationInput = {
   schemaVersion: 1;
@@ -88,6 +89,7 @@ function parseArgs(argv: string[]): Options {
     else if (flag === "--receipt-output") options.receiptOutput = value;
     else if (flag === "--api-runtime-pid") options.apiRuntimePid = Number(value);
     else if (flag === "--api-runtime-start-ticks") options.apiRuntimeStartTicks = value;
+    else if (flag === "--isolated-test-publication-delay-ms") options.isolatedTestPublicationDelayMs = Number(value);
     else fail(`flag_invalid:${flag}`);
   }
   const paths = [options.authority, options.request, options.authorization, options.requestOutput, options.receiptOutput]
@@ -101,6 +103,10 @@ function parseArgs(argv: string[]): Options {
       !/^\d+$/.test(options.apiRuntimeStartTicks ?? ""))) fail("api_runtime_identity_incomplete");
   if (!runtimePair && !options.isolatedTestDatabaseCurrentProcess) fail("api_runtime_identity_required");
   if (runtimePair && options.isolatedTestDatabaseCurrentProcess) fail("database_environment_source_ambiguous");
+  if (options.isolatedTestPublicationDelayMs !== undefined &&
+      (!options.isolatedTestDatabaseCurrentProcess || command !== "consume" ||
+       !Number.isSafeInteger(options.isolatedTestPublicationDelayMs) || options.isolatedTestPublicationDelayMs < 1 ||
+       options.isolatedTestPublicationDelayMs > 5_000)) fail("isolated_test_publication_delay_denied");
   if (command === "prepare" && (!options.tenantKey || !options.authority || !options.authoritySha256 ||
       !options.requestOutput || options.request || options.authorization || options.receiptOutput)) fail("prepare_arguments");
   if ((command === "consume" || command === "status") && (!options.request || !options.requestSha256 ||
@@ -114,6 +120,15 @@ function processStartTicks(raw: string) {
   const fields = raw.slice(close + 2).trim().split(/\s+/);
   if (close < 0 || fields.length < 20 || !/^\d+$/.test(fields[19])) fail("api_runtime_stat_invalid");
   return fields[19];
+}
+
+export function apiRuntimeCommandLineMatches(raw: Buffer, runtimeRoot: string, executable: string) {
+  const entrypoints = ["dist/index.js", path.join(runtimeRoot, "dist/index.js"),
+    path.join("/opt/re7online/current/api", "dist/index.js")];
+  const launchers = [path.basename(executable), executable];
+  const allowed = new Set([...entrypoints,
+    ...entrypoints.flatMap((entrypoint) => launchers.map((launcher) => `${launcher} ${entrypoint}`))]);
+  return raw.toString("utf8").split("\0").some((item) => allowed.has(item));
 }
 
 async function configureDatabaseEnvironment(options: Options) {
@@ -139,8 +154,7 @@ async function configureDatabaseEnvironment(options: Options) {
     fs.readFile(`${proc}/cmdline`),
   ]);
   if (runtimeRoot !== expectedRoot || executable !== ownExecutable ||
-      !commandLine.toString("utf8").split("\0").some((item) => item === "dist/index.js" ||
-        item === path.join(runtimeRoot, "dist/index.js") || item === path.join("/opt/re7online/current/api", "dist/index.js"))) {
+      !apiRuntimeCommandLineMatches(commandLine, runtimeRoot, executable)) {
     fail("api_runtime_identity");
   }
   const handle = await fs.open(`${proc}/environ`, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
@@ -159,6 +173,18 @@ async function privateParent(output: string) {
   const info = await fs.lstat(parent);
   if (!info.isDirectory() || info.isSymbolicLink() || info.uid !== process.getuid?.() ||
       info.gid !== process.getgid?.() || (info.mode & 0o777) !== 0o700 || info.nlink < 2) fail("output_parent_identity");
+}
+
+async function authenticateExclusiveOutputDestination(output: string) {
+  await privateParent(output);
+  let exists = false;
+  try {
+    await fs.lstat(output);
+    exists = true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  if (exists) fail("receipt_output_not_exclusive");
 }
 
 async function readCanonicalPrivate<T>(source: string, expectedSha256: string): Promise<T> {
@@ -287,12 +313,17 @@ async function prepare(prisma: PrismaClient, options: Options) {
 async function consume(prisma: PrismaClient, options: Options) {
   const request = await authenticatedRequest(options);
   const authorization = await authenticatedAuthorization(options, request);
+  await authenticateExclusiveOutputDestination(options.receiptOutput!);
   const before = await readPersistedReceipt(prisma, request);
   if (before.receipt) fail("operation_already_consumed_use_status");
   const consumed = await consumeContractualMeasurementConfigRequest({ prisma, request,
     requestSha256: options.requestSha256!, authorization, authorizationSha256: options.authorizationSha256! });
   const after = await readPersistedReceipt(prisma, request);
   if (!after.receipt || sha256(canonicalBytes(after.receipt)) !== consumed.receiptSha256) fail("persisted_receipt_readback");
+  if (options.isolatedTestPublicationDelayMs !== undefined) {
+    if (process.env.NODE_ENV !== "test") fail("isolated_test_publication_delay_denied");
+    await new Promise((resolve) => setTimeout(resolve, options.isolatedTestPublicationDelayMs));
+  }
   const receiptOutputSha256 = await publishExclusive(options.receiptOutput!, externalReceipt(after.receipt, request));
   return { state: "CONSUMED", action: request.action, requestSha256: options.requestSha256!,
     authorizationSha256: options.authorizationSha256!, receiptOutputSha256 };
