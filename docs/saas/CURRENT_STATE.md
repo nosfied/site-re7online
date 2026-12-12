@@ -8,17 +8,23 @@ CONTROL_PLANE_CLOSED / PRODUCTION_PRESERVED`.** A seleção
 vigente é frontend `immutable-3e1e46f9-external-20261212T140841Z`, API
 `immutable-cb2cb40e-external-20261211T022825Z` e worker
 `immutable-d3c32fe1-external-20261209T234502Z`. O retorno imediato do frontend é
-CB2CB40E; o rollback durável de API/frontend permanece #444. A API CB2 conserva
-seu overlay privado `.data`, sem cópia para a candidata frontend-only.
+CB2CB40E, o da API é D3C32FE1 e o do worker é 9B1B; esses retornos por componente
+não substituem o rollback durável #444. A API CB2 conserva seu overlay privado
+`.data`, sem cópia para a candidata frontend-only. O pacote autenticado da 3E é
+`bcd8668f581e76b987ec88dbbbb28d818d396f390cfec13964537d8e861f60d1` e o
+frontend ativo publica BUILD_ID `8iVOTGZVpheJIbRzQCMl3`.
 
 Os PRs #501, #503 e #504 estão integrados. O Owner concedeu aceite técnico à
 3E1E46F9 com base na homologação controlada (relatórios 26/26, Inbox 10/10 e CSV),
 reconhecendo expressamente que não houve sessão autenticada no tenant CRA-PR e
 que respostas controladas não constituem teste pessoal integral nem aceite
-contratual do CRA-PR. O finalize nominal terminou com journal
+contratual do CRA-PR. O acceptance técnico é `6a9e2742…8ee5`, o permanente V2 é
+`deaaf6a8…60b0` e a evidência permanente 14/14 é `644b5ba6…ad6a`. O finalize
+nominal terminou com journal
 `c137160660ef917649592f818082e48132f67f4c864882a1c70a3c9c4887f51f`, receipt
 `fe350c8ee3f1607284af98d432fae0f783420d03bc5140d3c84545a99fea5db8`,
-`saveCount=1`, dump e marker autenticados, retirement VPS zero-action com receipt
+`saveCount=1`, dump `075516cd…6698` e marker `25832f0d…aee9` autenticados,
+retirement VPS zero-action com receipt
 `453ebf68def678ed63c08e664d8121e4a3e6acc11e7be8b91534c8f59dc135af` e lock
 ausente. O journal histórico conserva literalmente
 `DEPLOYED_RETENTION_INCOMPLETE`; os receipts posteriores complementam sua
@@ -26,8 +32,9 @@ interpretação e não o reescrevem.
 
 O builder 3E1E46F9 terminou `SANITIZED/CLOSURE_RECORDED`, receipt
 `929309a01d14814dafc65af29fe11b29b238452479f76f442dd93a781b5c8af7` e lifecycle
-`ba42dea2091eac9663f2ecda779a12c66c18e85c3e74787e5a0c1556fb7e4348`; o builder
-CB2 já estava igualmente encerrado. O control plane funcional
+`ba42dea2091eac9663f2ecda779a12c66c18e85c3e74787e5a0c1556fb7e4348`; o journal
+terminal é `6c6bb2b0…103bc` e a closure recuperou 2.515.587.072 bytes e 75.849
+inodes. O builder CB2 já estava igualmente encerrado. O control plane funcional
 `/opt/re7online/deploy-control/3e1e46f9d9be` terminou
 `SANITIZED/CLOSURE_RECORDED`. O request schema 3
 `61f790f6a5e725f6edfd4647d833a3a5c9bad72fd3e14b10434fbca375a76776` custodiou
@@ -36,6 +43,12 @@ CB2 já estava igualmente encerrado. O control plane funcional
 `6227c2e7…07d8` foram autenticados. Checkout e registro Git estão ausentes. O
 control plane CB2 `4aeeaf665823` e as custódias ligadas à dívida administrativa
 histórica CB2 permanecem protegidos.
+
+O campo legado `activeDeploymentRecord` permanece apontando para o registro
+7F8870F4 exclusivamente por compatibilidade com consumidores schema 9. Ele não é
+a autoridade da seleção vigente, que deriva de
+`currentSelectionAuthorityKey=frontendOnly3e1e46f9Active20261212` e da composição
+por componente registrada acima.
 
 As próximas prioridades são: resolver independentemente o retirement
 administrativo histórico CB2 sem repetir finalize/save; concluir a homologação
@@ -52,7 +65,7 @@ Owner e aceite contratual.
 
 **Fotografia histórica:** `API_FRONTEND_CB2CB40E_ACTIVE / WORKER_D3C32FE1_PRESERVED /
 FINALIZE_FAILED_PRE_SAVE / SAVECOUNT_0 / MARKER_ABSENT / RETIREMENT_NOT_STARTED /
-PRODUCTION_PRESERVED / CORRECTION_REVIEW_PENDING`.** A release
+PRODUCTION_PRESERVED / HISTORICAL_SNAPSHOT`.** A release
 `immutable-cb2cb40e-external-20261211T022825Z`, target
 `cb2cb40ea0416dc093863fca7df97156b139941f`, estava selecionada em API e
 frontend; o worker permanecia na D3C32FE1. A homologação e a configuração
@@ -73,22 +86,35 @@ do save e do marker; exigir nesse ponto o marker futuro criou uma circularidade.
 Composição física, seleção efetiva, perfil operacional e fronteira temporal são
 autoridades distintas.
 
-A correção candidata deriva a exceção pré-save somente do conjunto autenticado
-journal fixed-current + runtime manifest + autoridade `NEXT_IMAGE_CACHE_V1` +
-lock + intent de retirement. O inventário vivo continua estrito e confinado;
-frontend-only e fases pós-marker continuam exigindo o readback/marker aplicável.
-A continuidade candidata é fechada ao request anterior, acceptance, journal
-FAILED, outputs literais, consumidor antigo que reproduz o predicado interno,
-retirement tool sucessor autenticado como blob Git, driver/wrapper sucessores e
-recaptura do cache. O journal histórico e os consumidores originais não são
-editados. Até revisão e integração do PR candidato, nenhuma autoridade produtiva
-de recuperação existe e nenhum efeito adicional está autorizado.
+A correção do PR #502, integrada no merge `3e1e46f9…37ae4`, derivou a exceção
+pré-save somente do conjunto autenticado journal fixed-current + runtime manifest
++ autoridade `NEXT_IMAGE_CACHE_V1` + lock + intent de retirement. O inventário
+vivo permaneceu estrito e confinado; frontend-only e fases pós-marker continuaram
+exigindo o readback/marker aplicável. A continuidade ordinal 02, request
+`7a600eda…7d86`, ficou fechada ao request anterior, acceptance, journal FAILED,
+outputs literais, consumidor antigo que reproduz o predicado interno, retirement
+tool sucessor autenticado como blob Git, driver/wrapper sucessores e recaptura do
+cache. Ela foi executada sem editar o journal histórico nem os consumidores
+originais e produziu journal terminal `119ee2ce…962`, `saveCount=1`, dump
+`c4ea86ee…bb57`, marker `390eff0f…c11c3d` e liberação do lock.
 
-## CRA-PR — autoridade contratual integrada e entrypoint operacional candidato — 10/12/2026
+A negativa administrativa posterior ocorreu antes do retirement zero-action:
+`GENERATION_RETIREMENT_DENY:external_handoff_installation_verification:RELEASE_DENY:forbidden_release_entry:api-runtime/.data`.
+Não há receipt de retirement CB2; foram executados zero comandos e removidos zero
+paths, e o overlay `.data` permanece preservado. O builder CB2 terminou
+`SANITIZED/CLOSURE_RECORDED`, com receipt `6b1d7457…c073`, journal
+`fa1fdb7d…29d8e`, lifecycle `5999dc09…8dd4`, 2.515.623.936 bytes e 75.852 inodes
+recuperados. O control plane histórico `4aeeaf665823` permanece protegido; o
+sucessor `3e1e46f9d9be` foi encerrado após custódia byte-exata de suas dependências.
+A resolução futura reutiliza essas custódias e os consumidores existentes de
+retirement, lock e receipt sob autorização distinta; não pressupõe reconstruir o
+checkout encerrado.
 
-**`PR499_MERGED / CONTRACTUAL_DECISIONS_APPROVED /
-OPERATIONAL_ENTRYPOINT_IMPLEMENTED_LOCALLY / INDEPENDENT_REVIEW_PENDING /
-NOT_DEPLOYED / PRODUCTION_D3C32FE1_PRESERVED`.** O PR #499, integrado no merge
+## CRA-PR — autoridade contratual e entrypoint operacional implantados — 10/12/2026
+
+**`PR499_PR500_MERGED / CONTRACTUAL_DECISIONS_APPROVED /
+OPERATIONAL_ENTRYPOINT_DEPLOYED_IN_CB2 / CONFIGURATION_INITIALIZED /
+CRA_PR_CONTRACTUAL_ACCEPTANCE_PENDING`.** O PR #499, integrado no merge
 `65240bfde014db8099df279fbb45767093e5d2cf`, estabelece um único read model
 tenant-scoped para quantidades contratuais e duas projeções: a gerencial entrega
 somente canal lógico WhatsApp, sessões receptivas e mensagens Utility; a interna
@@ -123,18 +149,19 @@ backfill: o read model usa evidência persistida existente e consultas temporalm
 limitadas pelas autoridades de cobertura. A equivalência pode ser `insufficient`;
 nesse estado nenhuma memória financeira definitiva é publicada. O produtor interno
 da configuração schema 2 preserva propriedades preexistentes, autentica tenant,
-JSON anterior, vigências, coberturas, preços e fechamentos, mas nenhum request foi
-materializado em produção. A ativação futura exige autorização produtiva própria.
+JSON anterior, vigências, coberturas, preços e fechamentos. Essa descrição é a
+qualificação histórica anterior à materialização: a configuração foi depois
+inicializada na API CB2 por request e autorização próprios.
 Na R2, sessões e Item 4 passaram a consumir o mesmo universo normalizado de
 inbounds; entregas conhecidas sem instante imutável e eventos contraditórios
 degradam a equivalência, e retries lógicos não mudam de competência. Os indicadores
 operacionais de campanha continuam derivados do agregador já homologado, enriquecidos
 somente pela unidade contratual. A projeção tenant-facing trata explicitamente
 `proven`, `not_proven` e `insufficient`; competências fechadas exportam a quantidade
-consolidada mesmo sem fabricar linhas históricas. A futura configuração exige
+consolidada mesmo sem fabricar linhas históricas. A configuração consumida exigiu
 request, autorização externa `AUTHORIZE_ONCE`, CAS, lock, readback e receipt durável;
 update ordinário não pode retirar fechamentos, enquanto retificação usa ação e
-autoridade de supersessão próprias. Nenhum documento foi materializado em produção.
+autoridade de supersessão próprias. Sua autoridade durável permanece preservada.
 Na R3, o agregador operacional reutilizado recebe os limites da competência em
 `America/Fortaleza` e observa callbacks pelo instante imutável de delivery, sem
 alterar seus consumidores UTC legados. Inconsistências anteriores só bloqueiam a
@@ -157,7 +184,7 @@ ordinária de fechamento negada foi exercitada no PostgreSQL local isolado. Reti
 excepcional conserva no receipt o conteúdo integral da autoridade substituída, não
 somente seu hash.
 
-O complemento operacional mínimo candidato compila
+O complemento operacional mínimo do PR #500 compila
 `src/billing/contractualMeasurementConfigCli.ts` para
 `api-runtime/dist/billing/contractualMeasurementConfigCli.js`, incluído pelo
 produtor existente que copia todo `dist`. `prepare`, `consume` e `status` reutilizam
@@ -167,11 +194,13 @@ persistido. O banco alvo é derivado somente de um processo API vivo autenticado
 por PID/start ticks/executável/CWD; não se inicia servidor, worker ou scheduler e
 nenhuma credencial ou memória financeira é emitida em stdout. PostgreSQL isolado
 exercitou as quatro ações, retomada posterior ao commit sem replay, negativas e
-isolamento. A composição futura permanece API/frontend; o worker está fora do
-grafo transitivo deste delta. A sequência qualificada é activate → configuração
-autorizada em `AWAITING_ACCEPTANCE` → homologação → acceptance → finalize. Próxima
-ação: revisão independente e integração deste PR operacional; nenhum deploy ou
-configuração produtiva foi iniciado.
+isolamento. A composição implantada foi API/frontend; o worker ficou fora do
+grafo transitivo desse delta. O entrypoint está na API CB2 ativa e a configuração
+CRA-PR foi inicializada e permanece preservada. A homologação técnica controlada
+e o aceite técnico do Owner não substituem sessão autenticada nem aceite
+contratual do CRA-PR, que continua pendente. Portanto, revisão, integração, deploy
+e INITIALIZE não são pendências atuais; a próxima ação é a conciliação/aceitação
+contratual sobre a autoridade já implantada.
 
 ## D3C32FE1 — produção integral 3/3 e retenção administrativa encerradas — 10/12/2026
 

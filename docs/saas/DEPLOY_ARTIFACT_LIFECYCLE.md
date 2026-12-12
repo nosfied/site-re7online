@@ -4,14 +4,18 @@
 
 A release frontend-only `immutable-3e1e46f9-external-20261212T140841Z` está
 selecionada no frontend; API CB2CB40E e worker D3C32FE1 permanecem selecionados.
-Acceptance técnico controlado, finalize, `saveCount=1`, dump, marker, retirement
-VPS zero-action e lock ausente estão comprovados. O journal
+O pacote é `bcd8668f…60d1`, o BUILD_ID é `8iVOTGZVpheJIbRzQCMl3`, o acceptance
+técnico é `6a9e2742…8ee5`, o permanente V2 é `deaaf6a8…60b0` e a evidência
+permanente 14/14 é `644b5ba6…ad6a`. Finalize, `saveCount=1`, dump
+`075516cd…6698`, marker `25832f0d…aee9`, retirement VPS zero-action e lock
+ausente estão comprovados. O journal
 `c1371606…7f51f` conserva literalmente `DEPLOYED_RETENTION_INCOMPLETE`; os
 receipts de finalize `fe350c8e…5db8` e retirement `453ebf68…35af` complementam,
 sem reescrever, esse registro histórico.
 
-O builder 3E terminou `SANITIZED/CLOSURE_RECORDED`, receipt `929309a0…af7` e
-lifecycle `ba42dea2…e4348`. O control plane `3e1e46f9d9be` terminou
+O builder 3E terminou `SANITIZED/CLOSURE_RECORDED`, receipt `929309a0…af7`,
+journal `6c6bb2b0…103bc` e lifecycle `ba42dea2…e4348`, recuperando 2.515.587.072
+bytes e 75.849 inodes. O control plane `3e1e46f9d9be` terminou
 `SANITIZED/CLOSURE_RECORDED`: request `61f790f6…a76776`, operation receipt
 `8140a4f6…e9cf`, terminal receipt `350288d7…fc63`, lifecycle terminal
 `2527a513…c2ec` e driver authority `6227c2e7…07d8`. Os 19 controles estão
@@ -37,22 +41,28 @@ continuidade integrada e autorizada.
 A negativa `external_handoff_runtime_cache_marker` revelou que a composição
 física `api,frontend` havia sido usada como substituta do perfil operacional.
 Isso é ambíguo: frontend-only e fixed-current API/frontend compartilham o mesmo
-payload. A correção candidata autentica a fronteira fixed-current pré-save por
+payload. O PR #502 integrou a autenticação da fronteira fixed-current pré-save por
 journal, runtime manifest, autoridade `NEXT_IMAGE_CACHE_V1`, lock e intent, e
 mantém inventário, hashes, modos, confinamento, symlink/hardlink, handoff e
 persistência. Frontend-only e consumidores pós-marker continuam fail-closed para
 marker ausente.
 
-A continuidade candidata não reclassifica `FAILED` genericamente. Ela exige o
+A continuidade ordinal 02 não reclassificou `FAILED` genericamente. Ela exigiu o
 request anterior, acceptance, journal/save/marker/lock originais, stdout vazio,
 stderr externo literal, exit 2, reprodução somente leitura do predicado interno
 pelo retirement tool antigo, e autenticação separada do driver, wrapper,
 retirement tool e cache sucessores. Apenas o retirement tool e a autoridade de
 cache explicitamente sucessora podem mudar no argv; o restante permanece
-byte-equivalente. A prova composta deve atravessar materializador → wrapper →
-driver → verificador externo → save único → dump → marker → retirement
-zero-action → terminal → lock ausente e negar replay antes de integração. Até
-lá, a correção é candidata e nenhuma autoridade produtiva foi materializada.
+byte-equivalente. A execução atravessou materializador → wrapper → driver →
+verificador externo → save único → dump → marker e liberou o lock. A negativa
+administrativa posterior, anterior ao retirement zero-action, foi
+`RELEASE_DENY:forbidden_release_entry:api-runtime/.data`: receipt ausente, zero
+comandos e zero paths removidos. O builder CB2 terminou
+`SANITIZED/CLOSURE_RECORDED`, receipt `6b1d7457…c073`, journal
+`fa1fdb7d…29d8e`, lifecycle `5999dc09…8dd4`, 2.515.623.936 bytes e 75.852 inodes
+recuperados. O control plane `4aeeaf665823` permanece protegido; as dependências
+do sucessor `3e1e46f9d9be` foram custodiadas antes de sua closure. A futura
+resolução administrativa reutiliza essas custódias e os consumidores existentes.
 
 ## Snapshot D3C32FE1 — 10/12/2026
 

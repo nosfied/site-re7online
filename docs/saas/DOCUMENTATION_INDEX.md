@@ -3,8 +3,10 @@
 - [3E1E46F9: frontend ativo e implantação operacional encerrada](CURRENT_STATE.md#3e1e46f9--frontend-ativo-e-implantação-operacional-encerrada--12122026)
   — seleção vigente: frontend 3E1E46F9, API CB2CB40E e worker D3C32FE1. Registra
   aceite técnico controlado do Owner sem sessão autenticada no CRA-PR, finalize,
-  save único, marker, dump, retirement VPS zero-action, lock ausente e builder
-  terminal. A closure do control plane 3E está concluída; a dívida
+  acceptance permanente 14/14, package/BUILD_ID, save único, marker, dump,
+  retirement VPS zero-action, lock ausente e builder terminal. Os retornos
+  imediatos são frontend→CB2, API→D3 e worker→9B1B, distintos do rollback durável
+  #444. A closure do control plane 3E está concluída; a dívida
   administrativa CB2 permanece independente e suas custódias seguem protegidas.
 
 > [!IMPORTANT]
@@ -17,9 +19,10 @@
 
 ## Snapshot vigente e política de não retrabalho
 
-- [CRA-PR: autoridade contratual integrada e entrypoint operacional candidato](CURRENT_STATE.md#cra-pr--autoridade-contratual-integrada-e-entrypoint-operacional-candidato--10122026)
-  — o PR #499 está integrado e não implantado; o complemento operacional mínimo
-  compilado permanece em revisão independente. Um único read model alimenta projeção quantitativa tenant-safe e
+- [CRA-PR: autoridade contratual e entrypoint operacional implantados](CURRENT_STATE.md#cra-pr--autoridade-contratual-e-entrypoint-operacional-implantados--10122026)
+  — os PRs #499 e #500 estão integrados; o entrypoint compilado está implantado na
+  API CB2 e a configuração CRA-PR foi inicializada e preservada. Um único read
+  model alimenta projeção quantitativa tenant-safe e
   memória financeira/técnica interna superadmin. Rolling 24h vigora desde
   novembro/2026; setembro 15 e outubro 208 permanecem fechados por fixed-anchor.
   Confidencialidade financeira é geral e abrange API, UI, CSV e impressão/PDF;
@@ -28,6 +31,8 @@
   alteração ordinária de competências fechadas. O entrypoint empacotado em
   `api-runtime/dist` oferece prepare/consume/status sem servidor auxiliar, deriva
   o banco de uma API viva autenticada e recupera receipt persistido sem replay.
+  Homologação técnica controlada e aceite técnico do Owner não substituem o aceite
+  contratual do CRA-PR, ainda pendente.
   O runbook mensal e as condições de parada estão nas
   [notas CRA-PR](../bids/2026/cra-pr/READINESS_NOTES.md#autoridade-contratual-de-medição-e-runbook-mensal--10122026).
 
@@ -107,15 +112,16 @@
   obrigatória 3/3 pela dependência compartilhada do worker. PDF continua sendo
   HTML + impressão do navegador, sem nova infraestrutura, e separa uso CRA-PR
   confirmado pelo Owner de aceite contratual/evidência operacional granular.
-  A autoridade contratual R4 de 10/12 está integrada pelo PR #499 e permanece não implantada: utiliza primeira entrega
+  A autoridade contratual R4 de 10/12 foi integrada pelo PR #499, o entrypoint do
+  PR #500 foi implantado na API CB2 e a configuração foi inicializada: utiliza primeira entrega
   imutável, identidade/cobertura fail-closed e fechamentos/preços autenticados por
   competência; compõe o agregador existente com timezone contratual explícito e
   oferece fechamento mensal ordinário ligado à fotografia canônica e à autoridade
   financeira/tenant integral, sem reescrever fechamentos anteriores. Influência temporal
   cobre cadeias rolling e Utility aceita antes da competência; a composição do consumer
-  foi exercitada em PostgreSQL isolado. O complemento operacional candidato
-  atravessa o CLI compilado com Node e mantém configuração schema 2 e implantação
-  sob autoridades próprias.
+  foi exercitada em PostgreSQL isolado. O complemento operacional atravessa o CLI
+  compilado com Node e mantém configuração schema 2 sob autoridades próprias; a
+  pendência atual é a conciliação/aceitação contratual, não implementação ou deploy.
   A subseção [Evolução incremental integrada na 9B1B](CURRENT_STATE.md#evolução-incremental-de-relatórios-integrada-na-9b1b--05122026)
   registra o ledger prospectivo de primeira escolha,
   composição dos filtros no mesmo ciclo, separação das métricas por ciclo e por

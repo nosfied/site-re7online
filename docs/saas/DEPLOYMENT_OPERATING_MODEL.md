@@ -2,9 +2,10 @@
 
 **Status: CANÔNICO / FRONTEND 3E1E46F9 / API CB2CB40E / WORKER D3C32FE1 / SAVE ÚNICO / PRODUÇÃO PRESERVADA**
 
-A seleção vigente é frontend 3E1E46F9, API CB2CB40E e worker D3C32FE1. O
-frontend retorna imediatamente a CB2CB40E e o rollback durável de API/frontend
-permanece #444. A implantação 3E concluiu acceptance técnico controlado, finalize,
+A seleção vigente é frontend 3E1E46F9, API CB2CB40E e worker D3C32FE1. Os
+retornos imediatos são frontend→CB2, API→D3 e worker→9B1B; o rollback durável
+#444 permanece uma autoridade separada. A implantação 3E concluiu acceptance
+técnico controlado e permanente 14/14, finalize,
 `saveCount=1`, dump, marker, retirement VPS zero-action e liberação do lock. O
 builder e control plane 3E estão `SANITIZED/CLOSURE_RECORDED`, com 19 controles
 custodiados e driver authority autenticada. O control plane CB2 e suas custódias
@@ -37,8 +38,12 @@ transação, runtime manifest, autoridade de cache, lock e intent de retirement;
 nenhuma flag livre, nome de release, tenant, contagem de componentes ou ausência
 isolada de marker concede essa classificação. O inventário do cache permanece
 confinado e byte-autenticado. Frontend-only e verificações posteriores ao marker
-mantêm o readback e a exigência de marker aplicáveis. A correção dessa distinção
-está em revisão e não constitui autoridade produtiva de retomada da CB2.
+mantêm o readback e a exigência de marker aplicáveis. O PR #502 integrou essa
+distinção e sua continuidade ordinal 02 encerrou o finalize CB2 com save, dump,
+marker e liberação do lock. A dívida restante é uma negativa administrativa
+pré-efeito sobre o overlay privado `.data`: receipt de retirement ausente, zero
+comandos e zero paths removidos. A resolução futura reutiliza controles
+custodiados e consumidores existentes; não exige reconstruir checkout encerrado.
 
 Na fronteira nominal, admission report e capacity contract são autoridades
 conjuntas: a capacity deve estar semanticamente válida e em serialização canônica

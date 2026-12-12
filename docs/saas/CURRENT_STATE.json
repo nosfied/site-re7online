@@ -13,16 +13,23 @@
       "frontend": "immutable-3e1e46f9-external-20261212T140841Z",
       "worker": "immutable-d3c32fe1-external-20261209T234502Z"
     },
+    "packageSha256": "bcd8668f581e76b987ec88dbbbb28d818d396f390cfec13964537d8e861f60d1",
+    "frontendBuildId": "8iVOTGZVpheJIbRzQCMl3",
     "immediateReturns": {
+      "api": "immutable-d3c32fe1-external-20261209T234502Z",
       "frontend": "immutable-cb2cb40e-external-20261211T022825Z",
-      "apiFrontendDurableRollback": "#444"
+      "worker": "immutable-9b1b0fa7-external-20261205T213545Z"
     },
+    "durableRollbackAuthority": "#444",
     "pullRequestsIntegrated": [501, 503, 504],
     "technicalAcceptance": {
       "ownerAccepted": true,
       "craPrAuthenticatedSessionUsed": false,
       "controlledResponsesUsed": true,
       "craPrContractualAcceptance": false,
+      "technicalAcceptanceSha256": "6a9e2742beb939557101852d838d03a126b27c075125ab1f9ec5819d601a8ee5",
+      "permanentAcceptanceV2Sha256": "deaaf6a82d532431553525090d07d5345ddcf6e0e0924df393a231ff530460b0",
+      "permanentEvidence14Of14Sha256": "644b5ba63f11a0eda28813cb2ca9ba4d9e55d783bb4ffe84cab3c38feda4a47f",
       "reportsEvidenceSha256": "590d2739a7901ac498e8002d306f39fe56e02fe1ee000a6c66083d1cc6c9216e",
       "inboxEvidenceSha256": "c68153a3c61b595690b0fe2712d5dfab2928816378f6f0fc7fa9a861568009a0",
       "csvEvidenceSha256": "127bbf514f6dc200b201a0d9292deadef4d1c2570187c070d5488af406181153"
@@ -33,6 +40,8 @@
       "finalizeReceiptSha256": "fe350c8ee3f1607284af98d432fae0f783420d03bc5140d3c84545a99fea5db8",
       "retirementReceiptSha256": "453ebf68def678ed63c08e664d8121e4a3e6acc11e7be8b91534c8f59dc135af",
       "saveCount": 1,
+      "dumpSha256": "075516cdc2c9464a9a5f8c60378ddf3cb8f10c27bee6aa2fd8830908e7536698",
+      "markerSha256": "25832f0d22f542b5202bb0548e1372c833ca817599a41f3efac6ccf0bcc8aee9",
       "dumpAuthenticated": true,
       "markerAuthenticated": true,
       "lockAbsent": true
@@ -40,7 +49,10 @@
     "builderRetention": {
       "state": "SANITIZED_CLOSURE_RECORDED",
       "terminalReceiptSha256": "929309a01d14814dafc65af29fe11b29b238452479f76f442dd93a781b5c8af7",
-      "lifecycleTerminalSha256": "ba42dea2091eac9663f2ecda779a12c66c18e85c3e74787e5a0c1556fb7e4348"
+      "journalTerminalSha256": "6c6bb2b0c8016e22d0f2377e0bc8283175bdaf1fdedcd61d95a04a8b37f103bc",
+      "lifecycleTerminalSha256": "ba42dea2091eac9663f2ecda779a12c66c18e85c3e74787e5a0c1556fb7e4348",
+      "retiredBytes": 2515587072,
+      "retiredInodes": 75849
     },
     "controlPlaneClosure": {
       "state": "SANITIZED_CLOSURE_RECORDED",
@@ -101,14 +113,47 @@
       "failurePredicate": "external_handoff_runtime_cache_marker",
       "outerFailurePredicate": "external_retirement_verification"
     },
-    "correctionCandidate": {
-      "state": "DEVELOPED_LOCALLY_INDEPENDENT_REVIEW_PENDING_NOT_INTEGRATED_NOT_EXECUTED",
+    "operationalCompletion": {
+      "pullRequest": 502,
+      "mergeCommit": "3e1e46f9d9be2fe7a1562e8721e8f647d7c37ae4",
+      "successorRequestOrdinal": 2,
+      "successorRequestSha256": "7a600edae4277519ea63a29f2ae9fdcd480c6eb89555a671ee379459037e7d86",
+      "journalState": "DEPLOYED_RETENTION_INCOMPLETE_HISTORICAL_LITERAL",
+      "journalSha256": "119ee2ced0de4005818ce259995eb0cae141e5ad510d7a6db9a76848f433c962",
+      "saveCount": 1,
+      "dumpSha256": "c4ea86ee57f66bff99a9cce312317d75694fa5eb1853fd58f46a371d19babb57",
+      "markerSha256": "390eff0f9492648a812a03855ab7e2764fd9592769c69cf6dcb46c9f48c11c3d",
+      "lockReleasedByFinalization": true,
+      "administrativeRetirement": {
+        "state": "PENDING_AFTER_PRE_EFFECT_DENIAL",
+        "failurePredicate": "GENERATION_RETIREMENT_DENY:external_handoff_installation_verification:RELEASE_DENY:forbidden_release_entry:api-runtime/.data",
+        "receiptPresent": false,
+        "commandsExecuted": 0,
+        "pathsRemoved": 0,
+        "privateDataOverlayPreserved": true,
+        "resolutionRoute": "REUSE_CUSTODIED_FIXED_CURRENT_SUCCESSOR_CONTROLS_AND_EXISTING_RETIREMENT_LOCK_RECEIPT_CONSUMERS_WITH_DISTINCT_AUTHORIZATION"
+      }
+    },
+    "correctionHistory": {
+      "state": "PR502_INTEGRATED_AND_OPERATIONAL_CONTINUATION_EXECUTED",
       "profileAuthority": "FIXED_CURRENT_JOURNAL_RUNTIME_MANIFEST_RUNTIME_CACHE_AUTHORITY_LOCK_AND_RETIREMENT_INTENT",
       "physicalPackageCompositionIsNotOperationalProfile": true,
       "frontendOnlyMarkerProtectionPreserved": true,
       "fixedCurrentPostMarkerProtectionPreserved": true,
       "historicalJournalRewritten": false,
-      "productiveRecoveryAuthorityMaterialized": false
+      "productiveRecoveryAuthorityMaterialized": true
+    },
+    "builderRetention": {
+      "state": "SANITIZED_CLOSURE_RECORDED",
+      "terminalReceiptSha256": "6b1d745759cafa019ff3c9da3d17126a20a446c6115c6b7f602448ed945cc073",
+      "journalTerminalSha256": "fa1fdb7d9329f53f31594cff3bc93a131568b3d93d151896b8a49df179f29d8e",
+      "lifecycleTerminalSha256": "5999dc09fe5ffc1e15a383513f5dc68de342157fe3ab03ad3c803b4434f16dd4",
+      "retiredBytes": 2515623936,
+      "retiredInodes": 75852
+    },
+    "controlPlanes": {
+      "protectedHistorical": "/opt/re7online/deploy-control/4aeeaf665823",
+      "successor3e1e46f9d9be": "SANITIZED_CLOSURE_RECORDED_DEPENDENCIES_CUSTODIED"
     },
     "productionPreserved": true
   },
@@ -3611,7 +3656,7 @@
     "craPrContractualAcceptance": "NOT_INFERRED"
   },
   "craPrContractualMeasurementCandidate20261210": {
-    "state": "PR499_MERGED_OPERATIONAL_ENTRYPOINT_IMPLEMENTED_LOCALLY_REVIEW_PENDING_NOT_DEPLOYED",
+    "state": "PR499_AND_PR500_INTEGRATED_DEPLOYED_IN_CB2_CONFIGURATION_INITIALIZED_TECHNICALLY_ACCEPTED_CONTRACTUAL_ACCEPTANCE_PENDING",
     "baseline": "65240bfde014db8099df279fbb45767093e5d2cf",
     "contractualAuthorityPullRequest": 499,
     "contractualAuthorityIntegrated": true,
@@ -3621,10 +3666,10 @@
     "operationalDatabaseBinding": "AUTHENTICATED_LIVE_API_PID_START_TICKS_EXECUTABLE_CWD_DATABASE_URL_ONLY",
     "operationalCustody": "PRIVATE_CANONICAL_0600_EXCLUSIVE_DURABLE_SHA_READBACK",
     "operationalProof": "COMPILED_NODE_POSTGRESQL_FOUR_ACTIONS_CAS_REPLAY_STATUS_RECOVERY_TENANT_ISOLATION",
-    "futurePromotionComposition": ["api", "frontend"],
+    "deployedComposition": ["api", "frontend"],
     "workerTransitivelyChanged": false,
-    "awaitingAcceptanceSequence": "ACTIVATE_THEN_AUTHORIZED_CONFIG_THEN_HUMAN_VALIDATION_THEN_ACCEPTANCE_THEN_FINALIZE",
-    "productionSelectionPreserved": "D3C32FE1_3_OF_3",
+    "qualifiedSequenceHistorical": "ACTIVATE_THEN_AUTHORIZED_CONFIG_THEN_HUMAN_VALIDATION_THEN_ACCEPTANCE_THEN_FINALIZE",
+    "productionSelectionAtDeployment": "CB2CB40E_API_FRONTEND_D3C32FE1_WORKER",
     "singleCountingAuthority": true,
     "tenantProjection": "QUANTITIES_ONLY_NO_FINANCIAL_NO_PROVIDER_NO_TRANSPORT_NO_INTERNAL_IDS",
     "internalProjection": "SUPERADMIN_FINANCIAL_AND_TECHNICAL",
@@ -3638,7 +3683,7 @@
     "rollingEffectiveMonth": "2026-11",
     "historicalClosures": {"2026-09": 15, "2026-10": 208},
     "historicalClosureAuthority": "AUTHENTICATED_TENANT_SCOPED_SCHEMA_2_WITH_COMPETENCE_PRICES",
-    "configurationProducer": "PR499_EXTERNAL_AUTHORIZE_ONCE_REQUEST_CAS_LOCK_READBACK_RECEIPT_INTEGRATED_OPERATIONAL_ENTRYPOINT_REVIEW_PENDING",
+    "configurationProducer": "PR499_EXTERNAL_AUTHORIZE_ONCE_REQUEST_CAS_LOCK_READBACK_RECEIPT_WITH_PR500_OPERATIONAL_ENTRYPOINT_DEPLOYED",
     "closedCompetenceProtection": "ORDINARY_UPDATE_IMMUTABLE_RECTIFICATION_REQUIRES_DISTINCT_SUPERSESSION_AUTHORITY",
     "monthlyClosure": "CLOSE_COMPETENCE_ADDS_ONE_CANONICAL_SNAPSHOT_PRESERVES_ALL_PRIOR_CLOSURES",
     "temporalComposition": "CONTRACT_TIMEZONE_RANGE_WITH_IMMUTABLE_DELIVERY_TIMESTAMP_LEGACY_UTC_CONSUMERS_UNCHANGED",
@@ -3664,8 +3709,10 @@
     "schemaChanged": false,
     "migrationRequired": false,
     "backfillRequired": false,
-    "productionMutationAuthorized": false,
-    "deployed": false,
+    "productionMutationPerformed": true,
+    "deployed": true,
+    "deployedApiRelease": "immutable-cb2cb40e-external-20261211T022825Z",
+    "configurationState": "INITIALIZED_AND_PRESERVED",
     "craPrContractualAcceptance": "PENDING"
   },
   "updatedAtDate": "2026-12-12",
