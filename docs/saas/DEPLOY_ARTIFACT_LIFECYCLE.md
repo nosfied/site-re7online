@@ -6,7 +6,7 @@ A release frontend-only `immutable-3e1e46f9-external-20261212T140841Z` está
 selecionada no frontend; API CB2CB40E e worker D3C32FE1 permanecem selecionados.
 O pacote é `bcd8668f…60d1`, o BUILD_ID é `8iVOTGZVpheJIbRzQCMl3`, o acceptance
 técnico é `6a9e2742…8ee5`, o permanente V2 é `deaaf6a8…60b0` e a evidência
-permanente 14/14 é `644b5ba6…ad6a`. Finalize, `saveCount=1`, dump
+permanente 14/14 é `644b5ba6…a47f`. Finalize, `saveCount=1`, dump
 `075516cd…6698`, marker `25832f0d…aee9`, retirement VPS zero-action e lock
 ausente estão comprovados. O journal
 `c1371606…7f51f` conserva literalmente `DEPLOYED_RETENTION_INCOMPLETE`; os

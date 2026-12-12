@@ -19,7 +19,7 @@ Os PRs #501, #503 e #504 estão integrados. O Owner concedeu aceite técnico à
 reconhecendo expressamente que não houve sessão autenticada no tenant CRA-PR e
 que respostas controladas não constituem teste pessoal integral nem aceite
 contratual do CRA-PR. O acceptance técnico é `6a9e2742…8ee5`, o permanente V2 é
-`deaaf6a8…60b0` e a evidência permanente 14/14 é `644b5ba6…ad6a`. O finalize
+`deaaf6a8…60b0` e a evidência permanente 14/14 é `644b5ba6…a47f`. O finalize
 nominal terminou com journal
 `c137160660ef917649592f818082e48132f67f4c864882a1c70a3c9c4887f51f`, receipt
 `fe350c8ee3f1607284af98d432fae0f783420d03bc5140d3c84545a99fea5db8`,
