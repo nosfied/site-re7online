@@ -528,6 +528,19 @@ class DurableDisposableBuilderProcProfile(DisposableBuilderProcProfile):
         self.assertEqual(result["generationId"], self.contract["releaseId"])
         self.assertEqual(result["contractSha256"], self.request["contractSha256"])
 
+    def test_historical_missing_lifecycle_binding_accepts_only_nominal_admission(self):
+        _, report_path, _ = self.bind_v2_admission()
+        versioned = self.custody / "admission-v2/admission-report.private.json"
+        versioned.parent.mkdir(mode=0o700)
+        report_path.replace(versioned)
+        self.request["admission"]["report"] = self.authority_record(versioned)
+        del self.lifecycle["admission"]
+        self.lifecycle.update(state="EXPORTED", event="AUTHORITY_EXPORTED")
+        self._refresh_authorities()
+        with self.assertRaisesRegex(observer.Refused,
+                                    "DURABLE_DISPOSABLE_ADMISSION_LIFECYCLE"):
+            self.collect()
+
     def test_v2_contract_denies_incomplete_unknown_or_divergent_admission(self):
         _, report_path, capacity_path = self.bind_v2_admission()
         variants = (

@@ -52,6 +52,8 @@ class BuilderObserverInstaller(unittest.TestCase):
     def test_successor_is_bound_to_the_installed_durable_v4_helper(self):
         self.assertEqual(installer.PREDECESSOR_SHA256,
                          "49c5f6f04bb4bcc6c76b008cbc6b52d93616779b44e0bbf46a18c07cd2ffdd74")
+        self.assertEqual(installer.INSTALLED_V5_PREDECESSOR_SHA256,
+                         "3d4d8953279c090aedaf45e933c9060cc0c81fa966dfc11f8b2ae995629f042e")
         self.assertEqual(installer.SOURCE_SHA256,
                          installer.digest(installer.SOURCE.read_bytes()))
 
@@ -76,6 +78,17 @@ class BuilderObserverInstaller(unittest.TestCase):
         self.assertNotEqual(self.target.stat().st_ino, old_inode)
         self.assertEqual(self.target.read_bytes(), installer.SOURCE.read_bytes())
         self.assertFalse(installer.TEMPORARY.exists())
+
+    def test_installed_v5_predecessor_is_atomically_upgraded(self):
+        installer.ensure_target_parent()
+        predecessor = b"authenticated installed v5 observer\n"
+        self.target.write_bytes(predecessor)
+        self.target.chmod(0o500)
+        with patch.object(installer, "INSTALLED_V5_PREDECESSOR_SHA256",
+                          installer.digest(predecessor)):
+            result = installer.install()
+        self.assertEqual(result["state"], "UPGRADED")
+        self.assertEqual(result["helper"]["sha256"], installer.SOURCE_SHA256)
 
     def test_source_hash_is_required(self):
         installer.SOURCE.write_bytes(b"tampered")
