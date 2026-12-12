@@ -180,6 +180,8 @@ def prove_nominal_route(base: Path, installation: dict,
     run("git", "config", "user.name", "fixture", cwd=repository)
     write(repository / ".gitignore", b"node_modules/\n", 0o644)
     write(repository / "tracked.txt", b"nominal v2 authority\n", 0o644)
+    target_executor = repository / "scripts/disposable-builder-lifecycle.py"
+    write(target_executor, git("show", f"{V4_COMMIT}:scripts/{LIFECYCLE.name}"), 0o644)
     run("git", "add", ".", cwd=repository)
     run("git", "commit", "-qm", "fixture", cwd=repository)
     target = run("git", "rev-parse", "HEAD", cwd=repository).stdout.decode().strip()
@@ -211,7 +213,7 @@ def prove_nominal_route(base: Path, installation: dict,
     historical_executor = (custody /
         f"execution-controls{authority_suffix}/disposable-builder-lifecycle.py")
     historical_executor_sha = write(
-        historical_executor, git("show", f"{V4_COMMIT}:scripts/{LIFECYCLE.name}"))
+        historical_executor, target_executor.read_bytes())
     capacity_path = custody / "capacity-contract.private.json"
     capacity = {"schemaVersion": 1, "contractId": "nominal-capacity-v1",
                 "capturedAtUtc": "2026-12-10T00:00:00Z", "targetCommit": target,
@@ -298,6 +300,18 @@ def prove_nominal_route(base: Path, installation: dict,
             "--admission-report-sha256", admission_sha, check=False)
         assert divergent.returncode == 1 and b"disposable_closure_succession_historical_hash" in divergent.stderr
         negative_predicates.append("divergent_executor_hash")
+
+        target_bound_raw = historical_executor.read_bytes()
+        unbound_sha = write(historical_executor, target_bound_raw + b"\n# operator-selected copy\n")
+        unbound = invoke("materialize-closure-succession", *common,
+            "--lifecycle-sha256", lifecycle_sha,
+            "--historical-executor", str(historical_executor),
+            "--historical-executor-sha256", unbound_sha,
+            "--admission-report", str(admission_path),
+            "--admission-report-sha256", admission_sha, check=False)
+        assert unbound.returncode == 1 and b"disposable_closure_succession_historical_target_binding" in unbound.stderr
+        negative_predicates.append("executor_not_target_bound")
+        historical_executor_sha = write(historical_executor, target_bound_raw)
     succession = json.loads(invoke(
         "materialize-closure-succession", *common, "--lifecycle-sha256", lifecycle_sha,
         "--historical-executor", str(historical_executor),

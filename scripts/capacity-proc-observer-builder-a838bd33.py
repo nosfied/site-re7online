@@ -283,6 +283,7 @@ def durable_v2_admission(value: Any, contract: dict[str, Any], contract_raw: byt
     if lifecycle_admission is not None and lifecycle_admission != expected:
         refuse("DURABLE_DISPOSABLE_ADMISSION_LIFECYCLE")
     if lifecycle_admission is None and not (
+            report_path == custody / "admission/admission-report.private.json" and
             lifecycle.get("state") == "EXPORTED" and
             lifecycle.get("event") == "AUTHORITY_EXPORTED"):
         refuse("DURABLE_DISPOSABLE_ADMISSION_LIFECYCLE")

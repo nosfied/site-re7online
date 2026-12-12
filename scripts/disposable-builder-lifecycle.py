@@ -51,8 +51,8 @@ PRIVILEGED_OBSERVER_SHA256 = "f154dcfebc3d767cbb319dc2c30cf2b125c178401af3775c4d
 DURABLE_PRIVILEGED_OBSERVER_COMMAND = "collect-disposable-builder-durable-v1"
 # Updated after the successor helper and installer are finalized. Keeping the
 # command literal means the installed sudoers rule does not broaden.
-DURABLE_PRIVILEGED_OBSERVER_SHA256 = "bc1a01d2881a95193b2921d36dd07ca6bd0b914394ba7bd5f8f436f0eaf8d523"
-DURABLE_PRIVILEGED_INSTALLER_SHA256 = "3c5ecb04a897d907abcd1f6def124742336d4c3dd81128100eaf4f8c5a2e1417"
+DURABLE_PRIVILEGED_OBSERVER_SHA256 = "13310318a4b7880cdce82d30e87e2c961a0a3e94096677ca510eeb1fb1cb1906"
+DURABLE_PRIVILEGED_INSTALLER_SHA256 = "9c16c2183e744d039b1527f63661e5958d8509e984081993368db40400e0bb35"
 DURABLE_PRIVILEGED_INSTALLATION_KIND = "DISPOSABLE_BUILDER_DURABLE_PROC_V5_INSTALLATION"
 DURABLE_ROOT_POLICY_SHA256 = "405d613026ce4b65c665f6bd9bdc07d14abc562489460d0417a96878307f4f8c"
 DURABLE_ROOT_CLASS = "DURABLE_LOCAL_EXPLICIT_LIFECYCLE_RETIREMENT"
@@ -1370,6 +1370,22 @@ def closure_succession_path(contract: dict[str, Any], *, successor: bool = False
         CLOSURE_SUCCESSION_V2_NAME if successor else CLOSURE_SUCCESSION_NAME)
 
 
+def authenticate_historical_executor_target(path: Path, expected_sha: str,
+                                            authority_version: str,
+                                            contract: dict[str, Any]) -> None:
+    """Bind successor custody bytes to the executor in the admitted target."""
+    if authority_version == "nominal":
+        return
+    repository = Path(contract["repository"]).resolve(strict=True)
+    target_executor = git_bytes(
+        repository, "show",
+        f"{contract['targetCommit']}:scripts/disposable-builder-lifecycle.py")
+    require(stable_bytes(
+        path, expected_sha, "disposable_closure_succession_historical", mode=0o600
+    ) == target_executor,
+        "disposable_closure_succession_historical_target_binding")
+
+
 def _validate_closure_succession_value(
         value: dict[str, Any], raw: bytes, contract: dict[str, Any], contract_raw: bytes,
         lifecycle: dict[str, Any], lifecycle_raw: bytes, admission: dict[str, Any] | None,
@@ -1408,6 +1424,8 @@ def _validate_closure_succession_value(
         "disposable_closure_succession_admission")
     require(historical_version == admission_version,
             "disposable_closure_succession_authority_version")
+    authenticate_historical_executor_target(
+        historical, historical_item.get("sha256", ""), historical_version, contract)
     successor_path = successor or Path(str(successor_item.get("path", "")))
     require(successor_sha is None or successor_item.get("sha256") == successor_sha,
             "disposable_closure_succession_executor")
@@ -1495,6 +1513,8 @@ def materialize_closure_succession(args: argparse.Namespace) -> dict[str, Any]:
         "disposable_closure_succession_admission")
     require(historical_version == admission_version,
             "disposable_closure_succession_authority_version")
+    authenticate_historical_executor_target(
+        historical, args.historical_executor_sha256, historical_version, contract)
     historical_authority = file_authority(
         historical, args.historical_executor_sha256,
         "disposable_closure_succession_historical")
