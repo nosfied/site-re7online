@@ -96,7 +96,7 @@ class Handler(BaseHTTPRequestHandler):
 
 class ExecutorFixture:
     def __init__(self, behavior="pass", fail_path=None, guard_open=True,
-                 long_transaction_root=False):
+                 long_transaction_root=False, physical_preserved_components=False):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         self.server = socketserver.TCPServer(("127.0.0.1", 0), Handler)
@@ -138,7 +138,22 @@ pathlib.Path(a.report).write_text(json.dumps(value)+'\\n');print(json.dumps(valu
             entry = item / "frontend-runtime/node_modules/next/dist/bin"
             entry.mkdir(parents=True)
             (entry / "next").write_text("fixture next entry\n")
-        self.current = self.root / "current"; self.current.mkdir(); (self.current / "frontend").symlink_to(self.rollback / "frontend-runtime")
+        self.physical_preserved_components = physical_preserved_components
+        self.api_preserved = self.root / "immutable-api-preserved"
+        self.worker_preserved = self.root / "immutable-worker-return"
+        if physical_preserved_components:
+            (self.api_preserved / "api-runtime/.data").mkdir(parents=True)
+            (self.api_preserved / "api-runtime/index.js").write_text("preserved CB2 API\n")
+            (self.api_preserved / "api-runtime/.data/tenant-state.private").write_text(
+                "preserved private overlay\n")
+            (self.worker_preserved / "worker-runtime").mkdir(parents=True)
+            (self.worker_preserved / "worker-runtime/index.js").write_text(
+                "preserved D3 worker\n")
+        self.current = self.root / "current"; self.current.mkdir()
+        (self.current / "frontend").symlink_to(self.rollback / "frontend-runtime")
+        if physical_preserved_components:
+            (self.current / "api").symlink_to(self.api_preserved / "api-runtime")
+            (self.current / "worker").symlink_to(self.worker_preserved / "worker-runtime")
         self.package = self.root / "package.tar.xz"; self.package.write_bytes(b"authenticated fixture package")
         self.guard = self.root / "guard.json"; self.guard.write_text(json.dumps({"version":1,"open":guard_open,"generation":41,"tasks":{},"audit":[]})+"\n")
         self.dump = self.root / "dump.pm2"
@@ -151,19 +166,23 @@ pathlib.Path(a.report).write_text(json.dumps(value)+'\\n');print(json.dumps(valu
                 return {'name': name, 'pid': pid, 'pm2_env': {'status': 'online', 'restart_time': restart,
                     'pm_cwd': cwd, 'pm_exec_path': script, 'exec_mode': 'fork_mode', 'instances': 1,
                     'args': None, 'node_args': None, 'namespace': None, 'out_file': None, 'error_file': None}}
-            return [row('re7-whatsapp-agent','/api','/api/index.js',2),
-                    row('re7-whatsapp-web-worker','/worker','/worker/index.js',0),
+            api_cwd = str(self.current / "api") if physical_preserved_components else '/api'
+            worker_cwd = str(self.current / "worker") if physical_preserved_components else '/worker'
+            return [row('re7-whatsapp-agent',api_cwd,api_cwd+'/index.js',2),
+                    row('re7-whatsapp-web-worker',worker_cwd,worker_cwd+'/index.js',0),
                     row('re7-admin-front',str(self.current/'frontend'),str(self.current/'frontend/node_modules/next/dist/bin/next'),restarts)]
         self.dump.write_text(json.dumps(pm2_rows(7))+"\n"); self.dump.chmod(0o600)
         self.pm2 = self.root / "pm2"
+        api_cwd = str(self.current / "api") if physical_preserved_components else "/api"
+        worker_cwd = str(self.current / "worker") if physical_preserved_components else "/worker"
         self.pm2.write_text(f"""#!/usr/bin/env python3
 import json,pathlib,sys
 c=pathlib.Path({str(self.counter)!r})
 s=pathlib.Path({str(self.save_counter)!r});dump=pathlib.Path({str(self.dump)!r})
 def rows():
  r=int(c.read_text());return [
- {{'name':'re7-whatsapp-agent','pid':{pid},'pm2_env':{{'status':'online','restart_time':2,'pm_cwd':'/api','pm_exec_path':'/api/index.js','exec_mode':'fork_mode','instances':1,'args':None,'node_args':None,'namespace':None,'out_file':None,'error_file':None}}}},
- {{'name':'re7-whatsapp-web-worker','pid':{pid},'pm2_env':{{'status':'online','restart_time':0,'pm_cwd':'/worker','pm_exec_path':'/worker/index.js','exec_mode':'fork_mode','instances':1,'args':None,'node_args':None,'namespace':None,'out_file':None,'error_file':None}}}},
+ {{'name':'re7-whatsapp-agent','pid':{pid},'pm2_env':{{'status':'online','restart_time':2,'pm_cwd':{api_cwd!r},'pm_exec_path':{(api_cwd + "/index.js")!r},'exec_mode':'fork_mode','instances':1,'args':None,'node_args':None,'namespace':None,'out_file':None,'error_file':None}}}},
+ {{'name':'re7-whatsapp-web-worker','pid':{pid},'pm2_env':{{'status':'online','restart_time':0,'pm_cwd':{worker_cwd!r},'pm_exec_path':{(worker_cwd + "/index.js")!r},'exec_mode':'fork_mode','instances':1,'args':None,'node_args':None,'namespace':None,'out_file':None,'error_file':None}}}},
  {{'name':'re7-admin-front','pid':{pid},'pm2_env':{{'status':'online','restart_time':r,'pm_cwd':{str(self.current / "frontend")!r},'pm_exec_path':{str(self.current / "frontend/node_modules/next/dist/bin/next")!r},'exec_mode':'fork_mode','instances':1,'args':None,'node_args':None,'namespace':None,'out_file':None,'error_file':None}}}}]
 if sys.argv[1]=='--version': print('6.0.14')
 elif sys.argv[1]=='jlist': print(json.dumps(rows()))
@@ -177,13 +196,13 @@ else: raise SystemExit(2)
         self.rollback_source = self.root / "rollback-source.json"; self.rollback_source.write_text('{"role":"rollback"}\n')
         script = SOURCE.read_text()
         replacements = {
-            "CONTROL_PLANE=71432fddf35df6549bf1f2a654312262b8895d58": f"CONTROL_PLANE={self.control_sha}",
-            "TARGET=71432fddf35df6549bf1f2a654312262b8895d58": "TARGET=" + "a"*40,
-            "RELEASE=immutable-71432fdd-external-20261207T133109Z": f"RELEASE={self.release.name}",
-            "EXPECTED_PACKAGE=a7b08d5506e4da0c57cb0685101bb7a2bb1fbaa9fb2dea0b522a40d821ff5774": f"EXPECTED_PACKAGE={digest(self.package)}",
+            "CONTROL_PLANE=3e1e46f9d9be2fe7a1562e8721e8f647d7c37ae4": f"CONTROL_PLANE={self.control_sha}",
+            "TARGET=3e1e46f9d9be2fe7a1562e8721e8f647d7c37ae4": "TARGET=" + "a"*40,
+            "RELEASE=immutable-3e1e46f9-external-20261212T140841Z": f"RELEASE={self.release.name}",
+            "EXPECTED_PACKAGE=bcd8668f581e76b987ec88dbbbb28d818d396f390cfec13964537d8e861f60d1": f"EXPECTED_PACKAGE={digest(self.package)}",
             "EXPECTED_PRODUCER=37ef0f7d9c0f620b38d37b3ee6096b3b2dc6cf826328001067a39e283b8490de": f"EXPECTED_PRODUCER={digest(producer)}",
             "EXPECTED_CONTROL=a181618fbc59e695b692c1b37675b52ba0321e9c34400d1f78c39a3e5d1201c5": f"EXPECTED_CONTROL={digest(control)}",
-            "RETURN_RELEASE=immutable-9b1b0fa7-external-20261205T213545Z": f"RETURN_RELEASE={self.rollback.name}",
+            "RETURN_RELEASE=immutable-cb2cb40e-external-20261211T022825Z": f"RETURN_RELEASE={self.rollback.name}",
             "/usr/bin/timeout --signal=TERM --kill-after=5s 45s": "/usr/bin/timeout --signal=TERM --kill-after=.1s .3s",
         }
         for old, new in replacements.items():
@@ -541,6 +560,16 @@ raise SystemExit(2 if os.environ.get('FAKE_RETIREMENT')=='fail' else 0)
         shutil.move(old_rollback, self.rollback)
         (self.current / "frontend").unlink()
         (self.current / "frontend").symlink_to(self.rollback / "frontend-runtime")
+        if self.physical_preserved_components:
+            old_api, old_worker = self.api_preserved, self.worker_preserved
+            self.api_preserved = releases / old_api.name
+            self.worker_preserved = releases / old_worker.name
+            shutil.move(old_api, self.api_preserved)
+            shutil.move(old_worker, self.worker_preserved)
+            (self.current / "api").unlink()
+            (self.current / "worker").unlink()
+            (self.current / "api").symlink_to(self.api_preserved / "api-runtime")
+            (self.current / "worker").symlink_to(self.worker_preserved / "worker-runtime")
         self.env.update({"RE7_RELEASE_ROOT": str(self.release),
                          "RE7_RETURN_ROOT": str(self.rollback)})
 
@@ -639,20 +668,40 @@ raise SystemExit(2 if os.environ.get('FAKE_RETIREMENT')=='fail' else 0)
             key=lambda item: str(item.get("name"))), sort_keys=True,
             separators=(",", ":")) + "\n").encode()).hexdigest()
         active = [self.rollback.name, "immutable-api-preserved"]
+        if self.physical_preserved_components:
+            active.append(self.worker_preserved.name)
         rollback = [self.rollback.name, "immutable-api-return", "immutable-worker-return"]
+        immediate = {"api": "immutable-api-return",
+            "frontend": self.rollback.name, "worker": "immutable-worker-return"}
+        if self.physical_preserved_components:
+            rollback = [self.rollback.name, self.api_preserved.name,
+                        self.worker_preserved.name]
+            immediate = {"api": self.api_preserved.name,
+                "frontend": self.rollback.name, "worker": self.worker_preserved.name}
         graph = evidence / "release-graph.private.json"
         graph_value = {"activeReleases": active, "rollbackReleases": rollback,
             "transitiveReturnReleases": [], "candidateReleases": [self.release.name],
             "installedVerifiedReleases": [self.release.name], "supersededCandidates": [],
-            "immediateRollbackReleases": {"api": "immutable-api-return",
-                "frontend": self.rollback.name, "worker": "immutable-worker-return"}}
+            "immediateRollbackReleases": immediate}
         graph.write_text(json.dumps(graph_value, sort_keys=True, separators=(",", ":")) + "\n")
         graph.chmod(0o600)
         operational = evidence / "operational.private.json"
+        current_paths = [str(self.rollback / "frontend-runtime")]
+        current_links = [{"path": str(self.current / "frontend"),
+                          "target": str(self.rollback / "frontend-runtime")}]
+        if self.physical_preserved_components:
+            current_paths.extend([str(self.api_preserved / "api-runtime"),
+                                  str(self.worker_preserved / "worker-runtime")])
+            current_links.extend([
+                {"path": str(self.current / "api"),
+                 "target": str(self.api_preserved / "api-runtime")},
+                {"path": str(self.current / "worker"),
+                 "target": str(self.worker_preserved / "worker-runtime")},
+            ])
         operational_value = {"schemaVersion": 2, "generationId": self.release.name,
             "releaseId": self.release.name, "targetCommit": "a" * 40,
             "gitRepository": str(repository),
-            "currentPaths": [str(self.rollback / "frontend-runtime")],
+            "currentPaths": current_paths,
             "pm2LivePaths": [], "pm2DumpPaths": [], "dependencies": [],
             **graph_value,
             "controlPlaneArtifacts": [{"path": str(self.script),
@@ -661,8 +710,7 @@ raise SystemExit(2 if os.environ.get('FAKE_RETIREMENT')=='fail' else 0)
             "canonicalRoots": {"repository": str(repository), "worktrees": str(worktrees),
                 "outputs": str(outputs), "releases": str(releases), "staging": str(staging),
                 "evidence": [str(evidence)]},
-            "observations": {"currentLinks": [{"path": str(self.current / "frontend"),
-                "target": str(self.rollback / "frontend-runtime")}],
+            "observations": {"currentLinks": current_links,
                 "pm2": {"path": str(self.pm2), "sha256": digest(self.pm2),
                          "fingerprintSha256": fingerprint},
                 "dump": {"path": str(self.dump), "sha256": digest(self.dump)},
@@ -821,7 +869,7 @@ class FrontendExecutorTest(unittest.TestCase):
             {"re7-whatsapp-agent", "re7-admin-front", "re7-whatsapp-web-worker"},
         )
 
-    def test_release_bindings_select_71432fdd_and_reject_previous_generation(self):
+    def test_release_bindings_select_3e1e46f9_and_reject_previous_generation(self):
         source = SOURCE.read_text()
         assignments = dict(
             line.split("=", 1)
@@ -831,10 +879,10 @@ class FrontendExecutorTest(unittest.TestCase):
             }
         )
         current = {
-            "TARGET": "71432fddf35df6549bf1f2a654312262b8895d58",
-            "RELEASE": "immutable-71432fdd-external-20261207T133109Z",
-            "EXPECTED_PACKAGE": "a7b08d5506e4da0c57cb0685101bb7a2bb1fbaa9fb2dea0b522a40d821ff5774",
-            "RETURN_RELEASE": "immutable-9b1b0fa7-external-20261205T213545Z",
+            "TARGET": "3e1e46f9d9be2fe7a1562e8721e8f647d7c37ae4",
+            "RELEASE": "immutable-3e1e46f9-external-20261212T140841Z",
+            "EXPECTED_PACKAGE": "bcd8668f581e76b987ec88dbbbb28d818d396f390cfec13964537d8e861f60d1",
+            "RETURN_RELEASE": "immutable-cb2cb40e-external-20261211T022825Z",
         }
         previous = {
             "TARGET": "ef3a212862c9a1fd2c46a420df7095327f3c9d7f",
@@ -1001,13 +1049,25 @@ class FrontendExecutorTest(unittest.TestCase):
         finally:f.close()
 
     def test_composed_real_zero_action_retirement_uses_transferred_lock_and_closes(self):
-        f=ExecutorFixture(long_transaction_root=True)
+        f=ExecutorFixture(long_transaction_root=True,
+                          physical_preserved_components=True)
         try:
             self.assertGreaterEqual(len(str(f.tx)),130)
             self.assertGreater(len(str(f.tx/"lock-transfer.private.sock")),107)
             authority=f.use_real_zero_action_retirement()
+            private_overlay=f.api_preserved/"api-runtime/.data/tenant-state.private"
+            private_overlay_before=(private_overlay.stat().st_dev,
+                                    private_overlay.stat().st_ino,
+                                    private_overlay.read_bytes())
+            api_target_before=(f.current/"api").resolve()
+            worker_target_before=(f.current/"worker").resolve()
             launched=f.run()
             self.assertEqual(launched.returncode,0,(launched.stdout,launched.stderr))
+            cache_entry=(f.release/"frontend-runtime/.next/cache/images/"
+                         "frontendonlycachekey01/qualified-image-entry.webp")
+            cache_entry.parent.mkdir(parents=True,mode=0o755)
+            cache_entry.write_bytes(b"qualified frontend cache\n")
+            cache_entry.chmod(0o644)
             holder=json.loads((f.tx/"lock-holder.private.json").read_text())
             self.assertEqual(holder["schemaVersion"],2)
             self.assertEqual(holder["transferPath"],str(f.tx/"lock-transfer.private.sock"))
@@ -1029,6 +1089,17 @@ class FrontendExecutorTest(unittest.TestCase):
             self.assertEqual(f.save_counter.read_text(),"1")
             self.assertTrue((f.release/"DEPLOYED").is_file())
             self.assertFalse(f.lock.exists())
+            self.assertEqual((f.current/"api").resolve(),api_target_before)
+            self.assertEqual((f.current/"worker").resolve(),worker_target_before)
+            self.assertEqual((private_overlay.stat().st_dev,
+                              private_overlay.stat().st_ino,
+                              private_overlay.read_bytes()),private_overlay_before)
+            self.assertTrue(cache_entry.is_file())
+            operational=json.loads(
+                (f.tx/"generation-operational.final.private.json").read_text())
+            self.assertIn(f.api_preserved.name,operational["activeReleases"])
+            self.assertIn(f.worker_preserved.name,operational["activeReleases"])
+            self.assertIn(f.release.name,operational["activeReleases"])
             transfers=list(f.tx.glob("lock-transfer.*.private.json"))
             self.assertEqual(len(transfers),1)
             self.assertEqual(json.loads(transfers[0].read_text())["state"],
