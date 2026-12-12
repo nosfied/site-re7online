@@ -12,8 +12,10 @@ from typing import Any
 
 INSTALLER = Path(__file__).resolve()
 SOURCE = INSTALLER.with_name("capacity-proc-observer-builder-a838bd33.py")
-SOURCE_SHA256 = "3d4d8953279c090aedaf45e933c9060cc0c81fa966dfc11f8b2ae995629f042e"
+SOURCE_SHA256 = "bc1a01d2881a95193b2921d36dd07ca6bd0b914394ba7bd5f8f436f0eaf8d523"
 PREDECESSOR_SHA256 = "49c5f6f04bb4bcc6c76b008cbc6b52d93616779b44e0bbf46a18c07cd2ffdd74"
+INSTALLED_V5_PREDECESSOR_SHA256 = (
+    "3d4d8953279c090aedaf45e933c9060cc0c81fa966dfc11f8b2ae995629f042e")
 TARGET_BASE = Path("/usr/local")
 TARGET = TARGET_BASE / "libexec/re7online/capacity-proc-observer.py"
 TEMPORARY = TARGET.with_name(".capacity-proc-observer.py.durable-v5.installing")
@@ -197,8 +199,10 @@ def install() -> dict[str, Any]:
     except FileNotFoundError:
         current_raw = current = None
     except RuntimeError:
-        predecessor_raw, predecessor = stable(TARGET, PREDECESSOR_SHA256, {0o500}, {1})
-        del predecessor_raw
+        predecessor_raw, predecessor = stable(TARGET, None, {0o500}, {1})
+        if digest(predecessor_raw) not in {
+                PREDECESSOR_SHA256, INSTALLED_V5_PREDECESSOR_SHA256}:
+            raise RuntimeError("PREDECESSOR_IDENTITY")
         current_raw = current = None
     if current is None:
         temporary_raw, temporary = write_temporary(source_raw)

@@ -17,6 +17,7 @@ import json
 import os
 from pathlib import Path
 import pwd
+import re
 import signal
 import stat
 import sys
@@ -201,13 +202,47 @@ def authority_file(value: Any, custody: Path, predicate: str,
     return raw
 
 
+def versioned_custody_authority_path(value: Any, custody: Path, prefix: str,
+                                     filename: str, predicate: str) -> Path:
+    """Authenticate an explicitly selected custody namespace without discovery."""
+    path = _closed_absolute_path(value, predicate)
+    match = re.fullmatch(rf"{re.escape(prefix)}(?:-v([1-9][0-9]*))?", path.parent.name)
+    if (path.name != filename or path.parent.parent != custody or match is None):
+        refuse(predicate)
+    try:
+        custody_info = custody.lstat()
+        parent_info = path.parent.lstat()
+    except OSError:
+        refuse(predicate)
+    if (custody.is_symlink() or path.parent.is_symlink() or
+            not stat.S_ISDIR(custody_info.st_mode) or
+            not stat.S_ISDIR(parent_info.st_mode) or
+            stat.S_IMODE(custody_info.st_mode) != 0o700 or
+            stat.S_IMODE(parent_info.st_mode) != 0o700):
+        refuse(predicate)
+    return path
+
+
+def versioned_contract_path(value: Any, custody: Path, predicate: str) -> Path:
+    path = _closed_absolute_path(value, predicate)
+    if (path.parent != custody or
+            re.fullmatch(r"disposable-builder\.contract(?:\.v[1-9][0-9]*)?\.private\.json",
+                         path.name) is None):
+        refuse(predicate)
+    return path
+
+
 def durable_v2_admission(value: Any, contract: dict[str, Any], contract_raw: bytes,
                          lifecycle: dict[str, Any], custody: Path
-                         ) -> tuple[dict[str, str], dict[str, Any], bytes]:
+                         ) -> tuple[dict[str, str], dict[str, Any], bytes, Path, Path]:
     """Authenticate the admission authorities that created one canonical V2 contract."""
     if not isinstance(value, dict) or set(value) != {"report", "capacityContract"}:
         refuse("DURABLE_DISPOSABLE_ADMISSION")
-    report_path = custody / "admission/admission-report.private.json"
+    report_value = value.get("report") if isinstance(value, dict) else None
+    report_path = versioned_custody_authority_path(
+        report_value.get("path") if isinstance(report_value, dict) else None,
+        custody, "admission", "admission-report.private.json",
+        "DURABLE_DISPOSABLE_ADMISSION_REPORT")
     capacity_path = custody / "capacity-contract.private.json"
     report_raw = authority_file(value.get("report"), custody,
                                 "DURABLE_DISPOSABLE_ADMISSION_REPORT",
@@ -221,6 +256,11 @@ def durable_v2_admission(value: Any, contract: dict[str, Any], contract_raw: byt
     except json.JSONDecodeError:
         refuse("DURABLE_DISPOSABLE_ADMISSION")
     report_sha = digest(report_raw); capacity_sha = digest(capacity_raw)
+    lifecycle_admission = lifecycle.get("admission")
+    contract_binding = report.get("builderContract")
+    contract_path = versioned_contract_path(
+        contract_binding.get("path") if isinstance(contract_binding, dict) else None,
+        custody, "DURABLE_DISPOSABLE_ADMISSION_CONTRACT")
     if (canonical(report) != report_raw or
             report.get("schemaVersion") != 1 or
             report.get("result") != "P00_AGGREGATE_ADMISSION_PASS" or
@@ -228,7 +268,7 @@ def durable_v2_admission(value: Any, contract: dict[str, Any], contract_raw: byt
             report.get("releaseId") != contract["releaseId"] or
             report.get("targetCommit") != contract["targetCommit"] or
             report.get("builderContract") != {
-                "path": str(custody / "disposable-builder.contract.private.json"),
+                "path": str(contract_path),
                 "sha256": digest(contract_raw)} or
             report.get("capacityContract") != {
                 "path": str(capacity_path), "sha256": capacity_sha} or
@@ -237,7 +277,6 @@ def durable_v2_admission(value: Any, contract: dict[str, Any], contract_raw: byt
             capacity.get("releaseId") != contract["releaseId"] or
             capacity.get("filesystemPath") != contract["disposableRoot"]):
         refuse("DURABLE_DISPOSABLE_ADMISSION_BINDING")
-    lifecycle_admission = lifecycle.get("admission")
     expected = {"reportSha256": report_sha, "capacityContractSha256": capacity_sha}
     # Exported V2 lifecycles produced before V4 lost this projection while
     # retaining the immutable physical authorities. New exports must preserve it.
@@ -247,7 +286,7 @@ def durable_v2_admission(value: Any, contract: dict[str, Any], contract_raw: byt
             lifecycle.get("state") == "EXPORTED" and
             lifecycle.get("event") == "AUTHORITY_EXPORTED"):
         refuse("DURABLE_DISPOSABLE_ADMISSION_LIFECYCLE")
-    return expected, capacity, capacity_raw
+    return expected, capacity, capacity_raw, report_path, contract_path
 
 
 def process_stat(proc: Path) -> tuple[str, int, int]:
@@ -966,9 +1005,12 @@ def durable_disposable_request(raw: bytes) -> dict[str, Any]:
     repository = _closed_absolute_path(contract.get("repository"), "DURABLE_DISPOSABLE_REPOSITORY")
     admission_capacity: dict[str, Any] = {}
     admission_capacity_raw = b""
+    admission_report_path: Path | None = None
+    admission_contract_path: Path | None = None
     if contract_v2:
-        _admission_binding, admission_capacity, admission_capacity_raw = durable_v2_admission(
-            value.get("admission"), contract, contract_raw, lifecycle, custody)
+        (_admission_binding, admission_capacity, admission_capacity_raw,
+         admission_report_path, admission_contract_path) = durable_v2_admission(
+             value.get("admission"), contract, contract_raw, lifecycle, custody)
     capacity_variant = (contract_v2 and contract_raw == canonical_contract and
                         admission_capacity_raw != canonical(admission_capacity))
     if contract_raw == canonical_contract and not capacity_variant:
@@ -1055,11 +1097,11 @@ def durable_disposable_request(raw: bytes) -> dict[str, Any]:
         contract_authority = authority_file(
             continuation.get("contract"), custody,
             "DURABLE_DISPOSABLE_CONTINUATION_CONTRACT",
-            expected_path=custody / "disposable-builder.contract.private.json")
+            expected_path=admission_contract_path)
         report_authority = authority_file(
             continuation.get("admissionReport"), custody,
             "DURABLE_DISPOSABLE_CONTINUATION_ADMISSION",
-            expected_path=custody / "admission/admission-report.private.json")
+            expected_path=admission_report_path)
         capacity_authority = authority_file(
             continuation.get("historicalCapacity"), custody,
             "DURABLE_DISPOSABLE_CONTINUATION_CAPACITY",
@@ -1081,7 +1123,7 @@ def durable_disposable_request(raw: bytes) -> dict[str, Any]:
                 capacity_authority != admission_capacity_raw or
                 canonical(report) != report_authority or
                 report.get("builderContract") != {
-                    "path": str(custody / "disposable-builder.contract.private.json"),
+                    "path": str(admission_contract_path),
                     "sha256": digest(contract_raw)} or
                 report.get("capacityContract") != {
                     "path": str(custody / "capacity-contract.private.json"),

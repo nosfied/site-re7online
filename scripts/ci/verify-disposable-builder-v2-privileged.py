@@ -170,7 +170,8 @@ def real_nominal_admission(contract_path: Path, contract_sha: str,
     return fixture, report_path, digest(report_path.read_bytes())
 
 
-def prove_nominal_route(base: Path, installation: dict) -> dict:
+def prove_nominal_route(base: Path, installation: dict,
+                        *, successor_authorities: bool = False) -> dict:
     """Compose real admission, canonical capacity, OPEN and terminal closure."""
     base.mkdir(mode=0o700)
     repository = base / "repository"; repository.mkdir(mode=0o700)
@@ -189,7 +190,9 @@ def prove_nominal_route(base: Path, installation: dict) -> dict:
         "worktrees": "build-worktrees", "outputs": "build-output", "releases": "releases",
         "staging": "staging", "cache": "npm-cache", "temporary": "temporary",
         "auxiliary": "auxiliary"}.items()}
-    contract_path = custody / "disposable-builder.contract.private.json"
+    contract_path = custody / ("disposable-builder.contract.v3.private.json"
+                               if successor_authorities else
+                               "disposable-builder.contract.private.json")
     contract = {"schemaVersion": 2, "admissionRequired": True, "releaseId": generation,
                 "generationId": generation, "targetCommit": target,
                 "repository": str(repository), "disposableRoot": str(root),
@@ -204,7 +207,9 @@ def prove_nominal_route(base: Path, installation: dict) -> dict:
                           "writer": str(custody / "disposable-builder.writer.lock")},
                 "protectedPaths": [str(base / "protected")]}
     contract_sha = write(contract_path, contract)
-    historical_executor = custody / "execution-controls/disposable-builder-lifecycle.py"
+    authority_suffix = "-v2" if successor_authorities else ""
+    historical_executor = (custody /
+        f"execution-controls{authority_suffix}/disposable-builder-lifecycle.py")
     historical_executor_sha = write(
         historical_executor, git("show", f"{V4_COMMIT}:scripts/{LIFECYCLE.name}"))
     capacity_path = custody / "capacity-contract.private.json"
@@ -218,7 +223,7 @@ def prove_nominal_route(base: Path, installation: dict) -> dict:
     capacity_sha = write(capacity_path, capacity)
     fixture, produced_report, produced_report_sha = real_nominal_admission(
         contract_path, contract_sha, capacity_path, capacity_sha, generation, target)
-    admission_path = custody / "admission/admission-report.private.json"
+    admission_path = custody / f"admission{authority_suffix}/admission-report.private.json"
     admission_sha = write(admission_path, produced_report.read_bytes())
     assert admission_sha == produced_report_sha
     common = ["--contract", str(contract_path), "--contract-sha256", contract_sha]
@@ -248,6 +253,51 @@ def prove_nominal_route(base: Path, installation: dict) -> dict:
     exported = json.loads(invoke("export", *common, "--lifecycle-sha256", lifecycle_sha,
         "--export-request", str(export_request), "--export-request-sha256", export_sha).stdout)
     lifecycle_sha = exported["lifecycleSha256"]
+    negative_predicates = []
+    if successor_authorities:
+        original_admission = custody / "admission/admission-report.private.json"
+        original_report = {**json.loads(admission_path.read_bytes()),
+                           "automaticRetry": False}
+        original_admission_sha = write(original_admission, original_report)
+        nominal_executor = custody / "execution-controls/disposable-builder-lifecycle.py"
+        nominal_executor_sha = write(nominal_executor, historical_executor.read_bytes())
+        original = invoke("materialize-closure-succession", *common,
+            "--lifecycle-sha256", lifecycle_sha,
+            "--historical-executor", str(nominal_executor),
+            "--historical-executor-sha256", nominal_executor_sha,
+            "--admission-report", str(original_admission),
+            "--admission-report-sha256", original_admission_sha, check=False)
+        assert original.returncode == 1 and b"disposable_closure_admission_lifecycle" in original.stderr
+        negative_predicates.append("superseded_admission")
+
+        crossed = invoke("materialize-closure-succession", *common,
+            "--lifecycle-sha256", lifecycle_sha,
+            "--historical-executor", str(nominal_executor),
+            "--historical-executor-sha256", nominal_executor_sha,
+            "--admission-report", str(admission_path),
+            "--admission-report-sha256", admission_sha, check=False)
+        assert crossed.returncode == 1 and b"disposable_closure_succession_authority_version" in crossed.stderr
+        negative_predicates.append("crossed_authority_versions")
+
+        external_executor = base / "external/disposable-builder-lifecycle.py"
+        external_executor_sha = write(external_executor, historical_executor.read_bytes())
+        external = invoke("materialize-closure-succession", *common,
+            "--lifecycle-sha256", lifecycle_sha,
+            "--historical-executor", str(external_executor),
+            "--historical-executor-sha256", external_executor_sha,
+            "--admission-report", str(admission_path),
+            "--admission-report-sha256", admission_sha, check=False)
+        assert external.returncode == 1 and b"disposable_closure_succession_historical" in external.stderr
+        negative_predicates.append("external_executor")
+
+        divergent = invoke("materialize-closure-succession", *common,
+            "--lifecycle-sha256", lifecycle_sha,
+            "--historical-executor", str(historical_executor),
+            "--historical-executor-sha256", "0" * 64,
+            "--admission-report", str(admission_path),
+            "--admission-report-sha256", admission_sha, check=False)
+        assert divergent.returncode == 1 and b"disposable_closure_succession_historical_hash" in divergent.stderr
+        negative_predicates.append("divergent_executor_hash")
     succession = json.loads(invoke(
         "materialize-closure-succession", *common, "--lifecycle-sha256", lifecycle_sha,
         "--historical-executor", str(historical_executor),
@@ -282,13 +332,25 @@ def prove_nominal_route(base: Path, installation: dict) -> dict:
     receipt_path = custody / "disposable-builder.terminal-receipt.private.json"
     journal_path = custody / "disposable-builder.journal.private.jsonl"
     assert json.loads(lifecycle_path.read_bytes())["event"] == "CLOSURE_RECORDED"
+    terminal_hashes = {path: digest(path.read_bytes())
+                       for path in (lifecycle_path, receipt_path, journal_path)}
+    replay = json.loads(invoke("execute", *common, "--lifecycle-sha256",
+        terminal_hashes[lifecycle_path], *observer_args,
+        "--intent", str(intent_path), "--intent-sha256", prepared["intentSha256"],
+        "--authorization", str(authorization_path),
+        "--authorization-sha256", authorization_sha).stdout)
+    assert replay["replayed"] is True
+    assert terminal_hashes == {path: digest(path.read_bytes()) for path in terminal_hashes}
     fixture.tearDown()
     return {"admissionSha256": admission_sha, "capacitySha256": capacity_sha,
             "closureSuccessionSha256": succession["closureSuccessionSha256"],
             "terminalReceiptSha256": digest(receipt_path.read_bytes()),
             "journalSha256": digest(journal_path.read_bytes()),
             "lifecycleSha256": digest(lifecycle_path.read_bytes()),
-            "rootAbsent": not root.exists(), "worktreeAbsent": not worktree.exists()}
+            "rootAbsent": not root.exists(), "worktreeAbsent": not worktree.exists(),
+            "authorityVersion": "v2" if successor_authorities else "nominal",
+            "negativePredicates": negative_predicates, "replayReadOnly": True,
+            "custodyPreserved": custody.is_dir()}
 
 
 def main() -> None:
@@ -296,6 +358,8 @@ def main() -> None:
     base = Path(tempfile.mkdtemp(prefix="re7-v2-closure-", dir=str(Path.home())))
     v3_report, installation = install_helper(base)
     nominal = prove_nominal_route(base / "nominal", installation)
+    successor = prove_nominal_route(
+        base / "successor-authorities", installation, successor_authorities=True)
     repository = base / "repository"; repository.mkdir(mode=0o700)
     run("git", "init", "-q", str(repository))
     run("git", "config", "user.email", "fixture@example.invalid", cwd=repository)
@@ -441,6 +505,7 @@ def main() -> None:
     assert before_replay == {path: digest(path.read_bytes()) for path in before_replay}
     print(canonical({"state": "V2_PRIVILEGED_CLOSURE_PASS",
         "nominalRoute": nominal,
+        "successorAuthorityRoute": successor,
         "historicalCapacityRoute": "PASS",
         "v3HelperSha256": v3_report["helper"]["sha256"],
         "v5HelperSha256": installation["helper"]["sha256"],
