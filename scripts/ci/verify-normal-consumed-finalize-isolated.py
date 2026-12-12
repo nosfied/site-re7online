@@ -617,14 +617,20 @@ def install_live_next_image_cache(case) -> list[Path]:
     return [cache, images, key, leaf]
 
 
-def commit_successor_control_plane(source: Path, label: str) -> tuple[str, Path, Path, Path]:
+def commit_successor_control_plane(
+        source: Path, label: str, *, preserve_driver: bool = False,
+) -> tuple[str, Path, Path, Path]:
     scripts = source / "scripts"
     driver = scripts / "converta-deploy.py"
     wrapper = scripts / "fixed-current-finalization-continuation.py"
     materializer = scripts / "fixed-current-finalize-request-materialize.py"
-    for path in (driver, wrapper, materializer):
+    changed = (wrapper, materializer) if preserve_driver else (
+        driver, wrapper, materializer)
+    for path in changed:
         path.write_text(path.read_text() + f"\n# isolated successor: {label}\n")
         path.chmod(0o600)
+    if preserve_driver:
+        driver.chmod(0o600)
     subprocess.run(["git", "-C", str(source), "add", "scripts"], check=True)
     subprocess.run(["git", "-C", str(source), "commit", "-qm", label], check=True)
     head = subprocess.check_output(
@@ -1079,7 +1085,8 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             cache_manifest = custody / "runtime-cache-v2.private.json"
             journal_authority = custody / "acceptance-journal.private.json"
             successor_v2, successor_driver_v2, wrapper_v2, materializer_v2 = (
-                commit_successor_control_plane(source, "cb2 predecessor v2"))
+                commit_successor_control_plane(
+                    source, "cb2 predecessor v2", preserve_driver=True))
             request_value = json.loads(request.read_text())
             request_value.update({
                 "driver": str(successor_driver_v2),
@@ -1157,9 +1164,33 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                 "--generation-retirement-tool") + 1])
             original_tool_sha = original_argv[original_argv.index(
                 "--generation-retirement-tool-sha256") + 1]
+            consumed_execution = Path(original_argv[original_argv.index(
+                "--consumed-control-plane-execution") + 1])
+            consumed = json.loads(consumed_execution.read_text())
+            consumed_driver = Path(consumed["driver"]["path"])
+            prior_driver = Path(prior["driver"])
+            assert prior_driver == Path(original_argv[2])
+            assert prior_driver.parent == wrapper_v2.parent
+            assert prior_driver != consumed_driver
+            assert sha(prior_driver) == prior["driverSha256"]
+            assert sha(consumed_driver) == consumed["driver"]["sha256"]
+            assert sha(prior_driver) == sha(consumed_driver)
+            assert all(stat.S_IMODE(path.stat().st_mode) == 0o600 for path in (
+                prior_driver, wrapper_v2, consumed_execution,
+                consumed_driver, original_tool))
             negative_assertions = assert_external_retirement_recovery_negatives(
                 successor_materializer, continuation_value, journal, stderr,
                 old_cache, original_tool, original_tool_sha)
+            historical_cache_entries = json.loads(
+                old_cache.read_text())["cacheEntries"]
+            live_cache = (case.releases / case.candidate /
+                          "frontend-runtime/.next/cache/images")
+            evolved_key = live_cache / "RuntimeCacheRecoveryEvolutionCB2Valid123456"
+            evolved_key.mkdir(mode=0o755)
+            evolved_leaf = evolved_key / \
+                "28800.runtime-cache-recovery-evolution-cb2.webp"
+            evolved_leaf.write_bytes(b"legitimate-cache-evolution-before-successor")
+            evolved_leaf.chmod(0o644)
             continued = run([
                 sys.executable, "-B", str(materializer), "--request",
                 str(continuation_request), "--request-sha256",
@@ -1169,6 +1200,12 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             assert negative.read_bytes() == journal.read_bytes()
             causal = json.loads(diagnostic.read_text())
             assert causal["predicate"] == "external_handoff_runtime_cache_marker"
+            refreshed_cache_value = json.loads(refreshed_cache.read_text())
+            recaptured_cache_entries = successor_materializer.next_image_cache_inventory(
+                case.candidate, refreshed_cache_value["indexSha256"],
+                refreshed_cache_value["manifestSha256"])
+            assert historical_cache_entries != recaptured_cache_entries
+            assert refreshed_cache_value["cacheEntries"] == recaptured_cache_entries
             case.retirement = dataclasses.replace(
                 case.retirement, tool=retirement_tool,
                 tool_sha256=sha(retirement_tool))
@@ -1191,8 +1228,6 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             successor_check = run(
                 successor_check_argv, environment, check=False)
             assert successor_check.returncode == 0, successor_check.stderr
-            live_cache = (case.releases / case.candidate /
-                          "frontend-runtime/.next/cache/images")
 
             def corrected_tool_denies_cache(label: str, path: Path,
                                              create) -> None:
@@ -1204,6 +1239,21 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                     negative_assertions.append(label)
                 finally:
                     path.unlink()
+
+            post_seal_key = live_cache / "RuntimeCachePostSealEvolutionCB2Valid1234"
+            post_seal_key.mkdir(mode=0o755)
+            post_seal_leaf = post_seal_key / \
+                "43200.runtime-cache-post-seal-evolution-cb2.webp"
+            post_seal_leaf.write_bytes(b"legitimate-cache-evolution-after-seal")
+            post_seal_leaf.chmod(0o644)
+            try:
+                denied_cache = run(
+                    successor_check_argv, environment, check=False)
+                assert denied_cache.returncode == 2, denied_cache
+                negative_assertions.append("cache_changed_after_successor_seal")
+            finally:
+                post_seal_leaf.unlink()
+                post_seal_key.rmdir()
 
             corrected_tool_denies_cache(
                 "cache_outside_scope",
@@ -1224,8 +1274,6 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             result = assert_terminal(
                 case, retirement_fixture, wrapper, output, environment, completed,
                 "FAILED_EXTERNAL_RETIREMENT_PROFILE_PHYSICAL_RECOVERY_PASS")
-            consumed_execution = Path(prior["finalizeArgv"][prior["finalizeArgv"].index(
-                "--consumed-control-plane-execution") + 1])
             result.update({
                 "initialDenial": "external_handoff_runtime_cache_marker",
                 "initialOuterDenial": "external_retirement_verification",
@@ -1241,6 +1289,19 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                 "successorControlPlane": successor,
                 "successorDriverSha256": sha(successor_driver),
                 "refreshedCacheAuthoritySha256": sha(refreshed_cache),
+                "priorDriver": str(prior_driver),
+                "priorDriverSha256": sha(prior_driver),
+                "priorWrapper": str(wrapper_v2),
+                "priorWrapperSha256": sha(wrapper_v2),
+                "originalRetirementTool": str(original_tool),
+                "originalRetirementToolMode": "0600",
+                "consumedDriver": str(consumed_driver),
+                "consumedDriverSha256": sha(consumed_driver),
+                "priorAndConsumedDriverBytesEqual": True,
+                "priorAndConsumedDriverPathsDistinct": True,
+                "historicalCacheEntries": len(historical_cache_entries),
+                "recapturedCacheEntries": len(recaptured_cache_entries),
+                "cacheEvolutionRecaptured": True,
                 "dumpPreservedThroughDenial": dump_before_failure,
                 "negativeAssertions": negative_assertions,
             })

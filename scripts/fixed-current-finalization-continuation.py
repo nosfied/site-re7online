@@ -677,10 +677,12 @@ def _validate_consumed_driver(value: dict[str, Any], argv: list[str]) -> None:
 def _validate_cache_successor_refresh(
     prior: dict[str, Any], current: dict[str, Any], *, external_retirement: bool = False,
 ) -> None:
-    """Authenticate a new driver against an unchanged closed cache authority.
+    """Authenticate a new driver against a closed cache authority.
 
-    Only the successor checkout and script digest may change; the release,
-    original binding, inventory and historical journal authority remain sealed.
+    Only the external-retirement pre-save recovery may recapture cacheEntries.
+    The successor checkout and script digest may change; the release, original
+    binding and historical journal authority remain sealed.  The normal V2/V3
+    validators still authenticate the recaptured inventory against live bytes.
     """
     previous = _runtime_cache_arguments(prior["finalizeArgv"])
     following = _runtime_cache_arguments(current["finalizeArgv"])
@@ -718,7 +720,10 @@ def _validate_cache_successor_refresh(
             journal_authority is None or new.get("releaseId") != release or
             set(old) != expected or set(new) != new_expected):
         raise Denied("request_recovery_cache_scope")
-    stable = set(old) - {"continuationControlPlane", "continuationDriverSha256"}
+    refreshable = {"continuationControlPlane", "continuationDriverSha256"}
+    if external_retirement:
+        refreshable.add("cacheEntries")
+    stable = set(old) - refreshable
     if (any(old[key] != new[key] for key in stable) or
             old["continuationDriverSha256"] != prior["driverSha256"] or
             new["continuationDriverSha256"] != current["driverSha256"] or

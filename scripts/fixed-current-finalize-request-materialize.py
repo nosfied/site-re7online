@@ -1716,9 +1716,19 @@ def derive_external_retirement_finalize_continuation(
     authenticate_checkout(
         prior_driver, prior["driverSha256"], prior_wrapper,
         request["priorWrapperSha256"], prior_control_plane)
+    # The predecessor cache authority is historical evidence, not a promise
+    # that the live, confined Next image cache remains byte-identical while a
+    # pre-save retirement-profile denial is being recovered.  Reopen the
+    # original release authorities and recapture through the same canonical
+    # inventory used by initial materialization.  No other recovery route is
+    # permitted to refresh this field.
+    refreshed_cache_entries = next_image_cache_inventory(
+        binding["release"], old_cache["indexSha256"],
+        old_cache["manifestSha256"])
     refreshed_cache = dict(old_cache)
     refreshed_cache["continuationControlPlane"] = successor
     refreshed_cache["continuationDriverSha256"] = request["driverSha256"]
+    refreshed_cache["cacheEntries"] = refreshed_cache_entries
     refreshed_cache["retirementToolSuccession"] = {
         "diagnostic": {"path": request["diagnosticOutput"],
                        "sha256": sha256(diagnostic_raw)},
