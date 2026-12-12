@@ -1007,6 +1007,8 @@ class Driver:
                     "lockSha256", "cacheEntries"}
         if kind == RUNTIME_CACHE_RECONCILIATION_KIND_V2:
             required |= {"cachePolicy", "runtimeManifestSha256"}
+            if "retirementToolSuccession" in value:
+                required.add("retirementToolSuccession")
         if kind == RUNTIME_CACHE_RECONCILIATION_KIND_V3:
             required |= {
                 "cachePolicy", "runtimeManifestSha256", "controlPlaneTree",
@@ -1019,6 +1021,41 @@ class Driver:
                              RUNTIME_CACHE_RECONCILIATION_KIND_V3}):
             deny("runtime_cache_reconciliation_schema")
         return value
+
+    def _retirement_tool_for_external_check(
+            self, binding: RetirementBinding, cache: dict[str, Any]) -> Path:
+        succession = cache.get("retirementToolSuccession")
+        if succession is None:
+            return binding.tool
+        if (cache.get("kind") != RUNTIME_CACHE_RECONCILIATION_KIND_V2 or
+                not isinstance(succession, dict) or
+                set(succession) != {"diagnostic", "original", "successor"}):
+            deny("external_retirement_tool_succession")
+        for name in ("diagnostic", "original", "successor"):
+            authority = succession.get(name)
+            if (not isinstance(authority, dict) or
+                    set(authority) != {"path", "sha256"} or
+                    not isinstance(authority.get("path"), str) or
+                    not Path(authority["path"]).is_absolute() or
+                    not SHA256.fullmatch(str(authority.get("sha256", "")))):
+                deny("external_retirement_tool_succession")
+            raw, info = stable_regular_bytes(Path(authority["path"]), required_mode=0o600)
+            if ((info.st_uid, info.st_gid) != (os.geteuid(), os.getegid()) or
+                    hashlib.sha256(raw).hexdigest() != authority["sha256"]):
+                deny("external_retirement_tool_succession")
+        if succession["original"] != {
+                "path": str(binding.tool), "sha256": binding.tool_sha256}:
+            deny("external_retirement_tool_succession")
+        successor = Path(succession["successor"]["path"])
+        control_plane = cache.get("continuationControlPlane")
+        blob = subprocess.run(
+            ["git", "-C", str(successor.parent.parent), "show",
+             f"{control_plane}:scripts/generation-retirement.py"],
+            check=False, capture_output=True)
+        if (blob.returncode or hashlib.sha256(blob.stdout).hexdigest() !=
+                succession["successor"]["sha256"]):
+            deny("external_retirement_tool_succession")
+        return successor
 
     def _worker_rollback_continuation_manifest(self, journal: dict[str, Any]) -> dict[str, Any]:
         cached = getattr(self, "_worker_rollback_continuation_cache", None)
@@ -2527,13 +2564,34 @@ class Driver:
                 binding.review_output.parent.name != f"{self.inputs.release}-external-import"):
             return
         self._authenticate_retirement()
-        result = self.host.run(
-            [sys.executable, str(binding.tool), "check-external-retirement",
+        tool = binding.tool
+        cache_authority: dict[str, Any] | None = None
+        live_cache = (self.release_root / "frontend-runtime/.next/cache").exists()
+        if live_cache and self.inputs.runtime_cache_reconciliation is not None:
+            cache_authority = self._runtime_cache_manifest()
+            tool = self._retirement_tool_for_external_check(binding, cache_authority)
+        command = [sys.executable, str(tool), "check-external-retirement",
              "--intent", str(binding.intent), "--intent-sha256", binding.intent_sha256,
              "--authorization", str(binding.authorization), "--authorization-sha256", binding.authorization_sha256,
              "--deployment-lock", str(binding.deployment_lock),
-             "--root-policy", str(binding.root_policy), "--root-policy-sha256", binding.root_policy_sha256],
-            timeout=180)
+             "--root-policy", str(binding.root_policy), "--root-policy-sha256", binding.root_policy_sha256]
+        if live_cache:
+            if (not self.journal.is_file() or
+                    self.inputs.runtime_cache_reconciliation is None or
+                    self.inputs.runtime_cache_reconciliation_sha256 is None):
+                deny("external_retirement_operational_profile")
+            command.extend([
+                "--fixed-current-journal", str(self.journal),
+                "--fixed-current-journal-sha256", digest(self.journal),
+                "--fixed-current-runtime-manifest", str(self.inputs.runtime_manifest),
+                "--fixed-current-runtime-manifest-sha256",
+                self.inputs.runtime_manifest_sha256,
+                "--fixed-current-cache-authority",
+                str(self.inputs.runtime_cache_reconciliation),
+                "--fixed-current-cache-authority-sha256",
+                self.inputs.runtime_cache_reconciliation_sha256,
+            ])
+        result = self.host.run(command, timeout=180)
         if result.returncode:
             deny("external_retirement_verification")
         report = json_object(result.stdout.encode(), "external-retirement")
@@ -2763,7 +2821,11 @@ class Driver:
             return state, {"result": state, "receiptSha256": hashlib.sha256(raw).hexdigest(),
                            "resumedFromDurableReceipt": True}
         final_operational, final_operational_sha = self._retirement_final_operational(binding, journal)
-        command = [sys.executable, str(binding.tool), "execute",
+        effective_tool = binding.tool
+        if self.inputs.runtime_cache_reconciliation is not None:
+            effective_tool = self._retirement_tool_for_external_check(
+                binding, self._runtime_cache_manifest())
+        command = [sys.executable, str(effective_tool), "execute",
                    "--intent", str(binding.intent), "--intent-sha256", binding.intent_sha256,
                    "--authorization", str(binding.authorization),
                    "--authorization-sha256", binding.authorization_sha256,

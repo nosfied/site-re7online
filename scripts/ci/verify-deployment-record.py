@@ -1457,10 +1457,63 @@ def main() -> None:
                     d3_builder.get("closureSuccessionV4Sha256"),
                     d3_control.get("physicalTreeSha256"),
                 )))
+            cb2_active = state.get(
+                "cb2cb40eApiFrontendActiveFinalizeFailed20261211", {})
+            cb2_transaction = cb2_active.get("transaction", {})
+            cb2_components = cb2_active.get("components", {})
+            cb2_failed_pre_save_valid = (
+                state.get("currentSelectionAuthorityKey") ==
+                "cb2cb40eApiFrontendActiveFinalizeFailed20261211" and
+                state.get("currentProductionSelection") ==
+                "CB2CB40E_API_FRONTEND_D3C32FE1_WORKER" and
+                cb2_active.get("state") ==
+                "API_FRONTEND_ACTIVE_WORKER_PRESERVED_FINALIZE_FAILED_PRE_SAVE_PRODUCTION_PRESERVED" and
+                cb2_active.get("productionSelection") ==
+                "CB2CB40E_API_FRONTEND_D3C32FE1_WORKER" and
+                cb2_components.get("api") == cb2_active.get("releaseId") and
+                cb2_components.get("frontend") == cb2_active.get("releaseId") and
+                cb2_components.get("worker") ==
+                d3_active.get("releaseId") and
+                cb2_transaction.get("journalState") == "FAILED" and
+                cb2_transaction.get("recoveryAction") == "finalize" and
+                cb2_transaction.get("saveCount") == 0 and
+                cb2_transaction.get("deployedMarkerCreated") is False and
+                cb2_transaction.get("retirementReceiptPresent") is False and
+                cb2_transaction.get("retirementCommandsExecuted") == 0 and
+                cb2_transaction.get("retirementPathsRemoved") == 0 and
+                cb2_transaction.get("failurePredicate") ==
+                "external_handoff_runtime_cache_marker" and
+                cb2_transaction.get("outerFailurePredicate") ==
+                "external_retirement_verification" and
+                cb2_transaction.get("lock", {}).get("state") == "BOUND" and
+                cb2_active.get("productionPreserved") is True and
+                last_change.get("state") ==
+                "API_FRONTEND_ACTIVE_WORKER_PRESERVED_FINALIZE_FAILED_PRE_SAVE_SAVECOUNT_0_MARKER_ABSENT_RETIREMENT_NOT_STARTED" and
+                last_change.get("productionSelection") ==
+                cb2_active.get("productionSelection") and
+                last_change.get("releaseId") == cb2_active.get("releaseId") and
+                last_change.get("targetCommit") == cb2_active.get("targetCommit") and
+                last_change.get("journalSha256") ==
+                cb2_transaction.get("journalSha256") and
+                last_change.get("saveCount") == 0 and
+                all(bool(SHA256.fullmatch(value or "")) for value in (
+                    cb2_transaction.get("journalSha256"),
+                    cb2_transaction.get("priorRequestSha256"),
+                    cb2_transaction.get("acceptanceSha256"),
+                    cb2_transaction.get("consumedControlPlaneExecutionSha256"),
+                    cb2_transaction.get("runtimeCacheAuthoritySha256"),
+                    cb2_transaction.get("originalDriverSha256"),
+                    cb2_transaction.get("originalRetirementToolSha256"),
+                    cb2_transaction.get("retirementIntentSha256"),
+                    cb2_transaction.get("retirementAuthorizationSha256"),
+                    cb2_transaction.get("previousDumpSha256"),
+                    cb2_transaction.get("lock", {}).get("sha256"),
+                )))
             current_change_valid = (
                 last_change.get("state") == "RETENTION_CLOSURE_DOCUMENTED" or
                 frontend_active_valid or
                 d3_active_valid or
+                cb2_failed_pre_save_valid or
                 (last_change.get("state") ==
                  "ROLLED_BACK_PRODUCTION_RESTORED_LOCK_DISPOSITION_PENDING_AUTHORIZATION" and
                  last_change.get("transactionStateSha256") ==

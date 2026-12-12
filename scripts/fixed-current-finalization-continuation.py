@@ -227,6 +227,10 @@ def _runtime_cache_v2_successor(
         "continuationControlPlane", "continuationDriverSha256",
         "acceptanceJournal", "acceptanceSha256", "lockSha256", "cacheEntries",
     }
+    recovery = value.get("recovery")
+    if (isinstance(recovery, dict) and
+            isinstance(recovery.get("externalRetirementProfile"), dict)):
+        required.add("retirementToolSuccession")
     release = _argv_value(argv, "--release")
     target = _argv_value(argv, "--target")
     transaction = Path(_argv_value(argv, "--transaction-root"))
@@ -592,20 +596,93 @@ def _validate_consumed_driver(value: dict[str, Any], argv: list[str]) -> None:
         cache = json.loads(cache_raw)
     except json.JSONDecodeError as error:
         raise Denied("request_consumed_driver_cache") from error
-    if (not isinstance(cache, dict) or
-            cache.get("kind") != RUNTIME_CACHE_RECONCILIATION_KIND_V3 or
-            execution["driver"].get("sha256") != cache.get("originalDriverSha256") or
-            cache.get("continuationDriverSha256") != value["driverSha256"]):
+    recovery = value.get("recovery")
+    external = (recovery.get("externalRetirementProfile")
+                if isinstance(recovery, dict) else None)
+    if external is None:
+        if (not isinstance(cache, dict) or
+                cache.get("kind") != RUNTIME_CACHE_RECONCILIATION_KIND_V3 or
+                execution["driver"].get("sha256") != cache.get("originalDriverSha256") or
+                cache.get("continuationDriverSha256") != value["driverSha256"]):
+            raise Denied("request_consumed_driver_cache")
+        return
+    prior_raw = _bound_regular(
+        Path(recovery["priorRequest"]), recovery["priorRequestSha256"])
+    try:
+        prior = json.loads(prior_raw)
+    except json.JSONDecodeError as error:
+        raise Denied("request_external_retirement_recovery") from error
+    if not isinstance(external, dict):
+        raise Denied("request_external_retirement_recovery")
+    prior_cache_authority = external.get("priorCacheAuthority")
+    if (not isinstance(prior_cache_authority, dict) or
+            set(prior_cache_authority) != {"path", "sha256"}):
+        raise Denied("request_external_retirement_recovery")
+    prior_cache_raw = _bound_regular(
+        Path(prior_cache_authority["path"]), prior_cache_authority["sha256"])
+    try:
+        prior_cache = json.loads(prior_cache_raw)
+    except json.JSONDecodeError as error:
+        raise Denied("request_external_retirement_recovery") from error
+    if not isinstance(prior, dict):
+        raise Denied("request_external_retirement_recovery")
+    prior_driver = Path(str(prior.get("driver", "")))
+    original_wrapper = external.get("originalWrapper")
+    if (not isinstance(original_wrapper, dict) or
+            set(original_wrapper) != {"path", "sha256"}):
+        raise Denied("request_external_retirement_recovery")
+    original_wrapper_raw = _bound_regular(
+        Path(original_wrapper["path"]), original_wrapper["sha256"])
+    prior_control_plane = (prior_cache.get("continuationControlPlane")
+                           if isinstance(prior_cache, dict) else None)
+    prior_blob = subprocess.run(
+        ["git", "-C", str(prior_driver.parent.parent), "show",
+         f"{prior_control_plane}:scripts/converta-deploy.py"],
+        check=False, capture_output=True)
+    prior_wrapper_blob = subprocess.run(
+        ["git", "-C", str(prior_driver.parent.parent), "show",
+         f"{prior_control_plane}:scripts/fixed-current-finalization-continuation.py"],
+        check=False, capture_output=True)
+    if (not isinstance(prior_cache, dict) or
+            prior_cache.get("kind") != RUNTIME_CACHE_RECONCILIATION_KIND_V2 or
+            prior_cache.get("continuationDriverSha256") !=
+            prior.get("driverSha256") or
+            prior_blob.returncode or sha256(prior_blob.stdout) !=
+            prior.get("driverSha256") or
+            prior_wrapper_blob.returncode or
+            prior_wrapper_blob.stdout != original_wrapper_raw or
+            cache.get("kind") != RUNTIME_CACHE_RECONCILIATION_KIND_V2 or
+            cache.get("continuationDriverSha256") != value["driverSha256"] or
+            _runtime_cache_successor(value, argv) is None):
         raise Denied("request_consumed_driver_cache")
+    successor_tool = external["successorRetirementTool"]
+    tool = Path(successor_tool["path"])
+    tool_succession = cache.get("retirementToolSuccession")
+    if (tool.parent != Path(value["driver"]).parent or
+            not isinstance(tool_succession, dict) or
+            tool_succession.get("successor") != successor_tool or
+            tool_succession.get("original") !=
+            external["originalRetirementTool"] or
+            tool_succession.get("diagnostic") != external["diagnostic"]):
+        raise Denied("request_external_retirement_tool")
+    head = value["wrapperControlPlane"]
+    blob = subprocess.run(
+        ["git", "-C", str(tool.parent.parent), "show",
+         f"{head}:scripts/generation-retirement.py"],
+        check=False, capture_output=True)
+    if blob.returncode or sha256(blob.stdout) != successor_tool["sha256"]:
+        raise Denied("request_external_retirement_tool")
 
 
 def _validate_cache_successor_refresh(
-    prior: dict[str, Any], current: dict[str, Any]
+    prior: dict[str, Any], current: dict[str, Any], *, external_retirement: bool = False,
 ) -> None:
-    """Authenticate a new driver against an unchanged closed cache authority.
+    """Authenticate a new driver against a closed cache authority.
 
-    Only the successor checkout and script digest may change; the release,
-    original binding, inventory and historical journal authority remain sealed.
+    Only the external-retirement pre-save recovery may recapture cacheEntries.
+    The successor checkout and script digest may change; the release, original
+    binding and historical journal authority remain sealed.  The normal V2/V3
+    validators still authenticate the recaptured inventory against live bytes.
     """
     previous = _runtime_cache_arguments(prior["finalizeArgv"])
     following = _runtime_cache_arguments(current["finalizeArgv"])
@@ -637,11 +714,16 @@ def _validate_cache_successor_refresh(
         expected.add(journal_authority)
     if old.get("kind") == RUNTIME_CACHE_RECONCILIATION_KIND_V2:
         expected |= {"cachePolicy", "runtimeManifestSha256"}
+    new_expected = (expected | {"retirementToolSuccession"}
+                    if external_retirement else expected)
     if (not isinstance(old, dict) or not isinstance(new, dict) or
             journal_authority is None or new.get("releaseId") != release or
-            set(old) != set(new) or set(old) != expected):
+            set(old) != expected or set(new) != new_expected):
         raise Denied("request_recovery_cache_scope")
-    stable = set(old) - {"continuationControlPlane", "continuationDriverSha256"}
+    refreshable = {"continuationControlPlane", "continuationDriverSha256"}
+    if external_retirement:
+        refreshable.add("cacheEntries")
+    stable = set(old) - refreshable
     if (any(old[key] != new[key] for key in stable) or
             old["continuationDriverSha256"] != prior["driverSha256"] or
             new["continuationDriverSha256"] != current["driverSha256"] or
@@ -682,11 +764,13 @@ def _validate_finalize_continuation(value: dict[str, Any], argv: list[str]) -> N
         raise Denied("request_evidence_outputs")
 
     recovery = value.get("recovery")
-    expected_recovery = {
+    base_recovery = {
         "priorRequest", "priorRequestSha256", "negativeJournal",
         "negativeJournalSha256", "priorEvidence",
     }
-    if not isinstance(recovery, dict) or set(recovery) != expected_recovery:
+    if (not isinstance(recovery, dict) or
+            frozenset(recovery) not in {frozenset(base_recovery),
+                                        frozenset(base_recovery | {"externalRetirementProfile"})}):
         raise Denied("request_recovery_schema")
     prior_request_path = Path(recovery.get("priorRequest", ""))
     prior_raw = _bound_regular(prior_request_path, recovery.get("priorRequestSha256", ""))
@@ -723,10 +807,56 @@ def _validate_finalize_continuation(value: dict[str, Any], argv: list[str]) -> N
             raise Denied("request_recovery_prior_binding")
     elif (prior_cache != current_cache or prior["finalizeArgv"][4:] != argv[4:] or
           prior.get("driverSha256") != value["driverSha256"]):
-        if (_without_runtime_cache_arguments(prior["finalizeArgv"])[4:] !=
-                _without_runtime_cache_arguments(argv)[4:]):
-            raise Denied("request_recovery_prior_binding")
-        _validate_cache_successor_refresh(prior, value)
+        prior_tail = _without_runtime_cache_arguments(prior["finalizeArgv"])
+        current_tail = _without_runtime_cache_arguments(argv)
+        external_profile = recovery.get("externalRetirementProfile")
+        if external_profile is None:
+            if prior_tail[4:] != current_tail[4:]:
+                raise Denied("request_recovery_prior_binding")
+        else:
+            if (not isinstance(external_profile, dict) or set(external_profile) != {
+                    "diagnostic", "originalRetirementTool", "originalWrapper",
+                    "successorRetirementTool", "priorCacheAuthority"}):
+                raise Denied("request_external_retirement_recovery")
+            original_tool = external_profile.get("originalRetirementTool")
+            original_wrapper = external_profile.get("originalWrapper")
+            successor_tool = external_profile.get("successorRetirementTool")
+            diagnostic = external_profile.get("diagnostic")
+            prior_cache_authority = external_profile.get("priorCacheAuthority")
+            for binding in (original_tool, original_wrapper, successor_tool, diagnostic,
+                            prior_cache_authority):
+                if (not isinstance(binding, dict) or set(binding) != {"path", "sha256"}):
+                    raise Denied("request_external_retirement_recovery")
+                _bound_regular(Path(str(binding.get("path", ""))),
+                               str(binding.get("sha256", "")))
+            if (original_tool != {
+                    "path": _argv_value(prior_tail, "--generation-retirement-tool"),
+                    "sha256": _argv_value(
+                        prior_tail, "--generation-retirement-tool-sha256")} or
+                    original_tool != {
+                        "path": _argv_value(current_tail, "--generation-retirement-tool"),
+                        "sha256": _argv_value(
+                            current_tail, "--generation-retirement-tool-sha256")} or
+                    prior_cache_authority != {
+                        "path": prior_cache[0], "sha256": prior_cache[1]}):
+                raise Denied("request_external_retirement_recovery")
+            normalized = list(current_tail)
+            normalized[normalized.index("--generation-retirement-tool") + 1] = \
+                original_tool["path"]
+            normalized[normalized.index("--generation-retirement-tool-sha256") + 1] = \
+                original_tool["sha256"]
+            if prior_tail[4:] != normalized[4:]:
+                raise Denied("request_recovery_prior_binding")
+            diagnostic_value = json.loads(_bound_regular(
+                Path(diagnostic["path"]), diagnostic["sha256"]))
+            if (diagnostic_value.get("kind") !=
+                    "FIXED_CURRENT_EXTERNAL_RETIREMENT_PRE_SAVE_DENIAL_V1" or
+                    diagnostic_value.get("predicate") !=
+                    "external_handoff_runtime_cache_marker" or
+                    diagnostic_value.get("zeroSave") is not True):
+                raise Denied("request_external_retirement_recovery")
+        _validate_cache_successor_refresh(
+            prior, value, external_retirement=external_profile is not None)
     if prior_action == "finalize_continuation" and (
             prior.get("attemptOrdinal") != attempt - 1 or
             not isinstance(prior.get("evidenceOutputs"), dict) or

@@ -1,5 +1,35 @@
 # Ciclo de vida dos artefatos de implantação
 
+## Snapshot CB2CB40E — 11/12/2026
+
+A release `immutable-cb2cb40e-external-20261211T022825Z` está selecionada em API
+e frontend; o worker D3C32FE1 foi preservado. A transação fixed-current está em
+`FAILED/recoveryAction=finalize`, journal `444bcacc…a9a`, `saveCount=0`, marker
+ausente e lock BOUND preservado. O retirement não iniciou: não há receipt,
+comando tentado ou path removido. O dump anterior permanece autenticado. Não
+repetir activation, acceptance ou finalize e não liberar o lock fora de uma
+continuidade integrada e autorizada.
+
+A negativa `external_handoff_runtime_cache_marker` revelou que a composição
+física `api,frontend` havia sido usada como substituta do perfil operacional.
+Isso é ambíguo: frontend-only e fixed-current API/frontend compartilham o mesmo
+payload. A correção candidata autentica a fronteira fixed-current pré-save por
+journal, runtime manifest, autoridade `NEXT_IMAGE_CACHE_V1`, lock e intent, e
+mantém inventário, hashes, modos, confinamento, symlink/hardlink, handoff e
+persistência. Frontend-only e consumidores pós-marker continuam fail-closed para
+marker ausente.
+
+A continuidade candidata não reclassifica `FAILED` genericamente. Ela exige o
+request anterior, acceptance, journal/save/marker/lock originais, stdout vazio,
+stderr externo literal, exit 2, reprodução somente leitura do predicado interno
+pelo retirement tool antigo, e autenticação separada do driver, wrapper,
+retirement tool e cache sucessores. Apenas o retirement tool e a autoridade de
+cache explicitamente sucessora podem mudar no argv; o restante permanece
+byte-equivalente. A prova composta deve atravessar materializador → wrapper →
+driver → verificador externo → save único → dump → marker → retirement
+zero-action → terminal → lock ausente e negar replay antes de integração. Até
+lá, a correção é candidata e nenhuma autoridade produtiva foi materializada.
+
 ## Snapshot D3C32FE1 — 10/12/2026
 
 A release `immutable-d3c32fe1-external-20261209T234502Z` está selecionada 3/3.
@@ -1921,6 +1951,17 @@ O fechamento da matriz é avaliado por quatro condições, sem novo schema:
 `EXECUTION_AUTHORIZED` são resultados independentes. Prova isolada pode fechar a
 composição, mas não autentica automaticamente inputs físicos produtivos nem
 concede autorização de execução.
+
+Para retirement externo, a linha P00-D registra separadamente composição física,
+componentes selecionados, perfil operacional e fronteira pré/pós-save. A
+composição `api,frontend` não identifica por si só frontend-only: o perfil
+fixed-current pré-save exige journal, runtime manifest, cache authority, lock e
+intent mutuamente autenticados. A prova composta precisa executar o consumidor
+físico realmente vinculado ao request, inclusive quando uma continuidade troca
+explicitamente o retirement tool; CI verde de módulos isolados não substitui a
+cadeia materializador → wrapper → driver → verificador → save → dump → marker →
+retirement → lock → closure. A rota nominal futura não depende de provocar uma
+negativa, e a rota excepcional preserva tool, argv, outputs e journal anteriores.
 
 Use preventivamente a canonicalização do consumidor correspondente:
 `lock_binding()`, `stable_contract()`, `binding()`, `evidence_destination()`,

@@ -60,7 +60,13 @@ TERMINAL_RELEASE_JOURNAL = {
 }
 PRESERVE_CLASSES = {"PACKAGE_PRESERVE", "EVIDENCE_PRESERVE", "PRIVATE_DATA_NEVER_RETIRE"}
 RUNTIME_CACHE_PATH = Path("frontend-runtime/.next/cache/images")
-EXTERNAL_FRONTEND_ONLY_COMPONENTS = ("api", "frontend")
+RUNTIME_CACHE_RECONCILIATION_KIND_V2 = (
+    "FIXED_CURRENT_RUNTIME_CACHE_FINALIZE_RECONCILIATION_V2"
+)
+RUNTIME_CACHE_RECONCILIATION_KIND_V3 = (
+    "FIXED_CURRENT_FAILED_RUNTIME_CACHE_FINALIZE_RECONCILIATION_V3"
+)
+RUNTIME_CACHE_POLICY_V2 = "NEXT_IMAGE_CACHE_V1"
 F160_CACHE_CLASS = "EPHEMERAL_RUNTIME_CACHE"
 DERIVED_CLASSES = {"DERIVED_WORKTREE", "DERIVED_OUTPUT_RUNTIME", "DERIVED_STAGING"}
 RETIRABLE_CLASSES = DERIVED_CLASSES | {"RELEASE_RUNTIME"}
@@ -566,8 +572,8 @@ def stable_policy(path: Path, expected_sha: str) -> tuple[bytes, os.stat_result]
     return value, after
 
 
-def stable_regular_hash(path: Path, expected_sha: str, predicate: str) -> tuple[bytes, os.stat_result]:
-    if not path.is_absolute() or not SHA256.fullmatch(expected_sha):
+def stable_regular_read(path: Path, predicate: str) -> tuple[bytes, os.stat_result]:
+    if not path.is_absolute():
         deny(f"{predicate}_authenticated_input")
     try:
         before = path.lstat()
@@ -580,10 +586,18 @@ def stable_regular_hash(path: Path, expected_sha: str, predicate: str) -> tuple[
         deny(f"{predicate}_read")
     identity = lambda item: (item.st_dev, item.st_ino, item.st_mode, item.st_size,
                              item.st_mtime_ns, item.st_ctime_ns)
-    if (identity(before) != identity(after) or len(value) != after.st_size or
-            digest_bytes(value) != expected_sha):
+    if identity(before) != identity(after) or len(value) != after.st_size:
         deny(f"{predicate}_hash_or_drift")
     return value, after
+
+
+def stable_regular_hash(path: Path, expected_sha: str, predicate: str) -> tuple[bytes, os.stat_result]:
+    if not SHA256.fullmatch(expected_sha):
+        deny(f"{predicate}_authenticated_input")
+    value, info = stable_regular_read(path, predicate)
+    if digest_bytes(value) != expected_sha:
+        deny(f"{predicate}_hash_or_drift")
+    return value, info
 
 
 
@@ -1078,7 +1092,8 @@ def _pm2_fingerprint(rows: Any) -> str:
         if not isinstance(row, dict):
             deny("fresh_pm2_row")
         env = row.get("pm2_env") if isinstance(row.get("pm2_env"), dict) else {}
-        projected.append({key: row.get(key, env.get(key)) for key in
+        projected.append({key: (row[key] if key in row and row[key] is not None
+                                else env.get(key)) for key in
                           ("name", "pid", "status", "restart_time", "pm_cwd", "pm_exec_path",
                            "exec_mode", "instances", "args", "node_args", "namespace",
                            "out_file", "error_file")})
@@ -1306,7 +1321,7 @@ def authenticate_failed_build_worktree_disposition(
     }
 
 
-def authenticate_next_image_cache(release_root: Path) -> None:
+def authenticate_next_image_cache(release_root: Path) -> list[dict[str, Any]]:
     cache_parent = release_root / RUNTIME_CACHE_PATH.parent
     cache_root = release_root / RUNTIME_CACHE_PATH
     paths = [cache_parent, cache_root, *sorted(
@@ -1314,6 +1329,7 @@ def authenticate_next_image_cache(release_root: Path) -> None:
     if not 2 <= len(paths) <= 256:
         deny("runtime_cache_inventory")
     release_info = release_root.lstat()
+    entries: list[dict[str, Any]] = []
     for path in paths:
         try:
             info = path.lstat()
@@ -1332,6 +1348,7 @@ def authenticate_next_image_cache(release_root: Path) -> None:
                      ["frontend-runtime", ".next", "cache", "images"] or
                      not re.fullmatch(r"[A-Za-z0-9_-]{20,96}", parts[4]))):
                 deny("runtime_cache_directory")
+            entries.append({"path": relative, "type": "directory", "mode": 0o755})
         elif stat.S_ISREG(info.st_mode):
             if (stat.S_IMODE(info.st_mode) != 0o644 or info.st_nlink != 1 or
                     len(parts) != 6 or parts[:4] !=
@@ -1340,8 +1357,12 @@ def authenticate_next_image_cache(release_root: Path) -> None:
                     not re.fullmatch(r"[A-Za-z0-9._-]{20,240}\.(?:webp|png|jpeg)", parts[5]) or
                     info.st_size > 10 * 1024 * 1024):
                 deny("runtime_cache_file")
+            raw, stable = stable_regular_read(path, "runtime_cache_file")
+            entries.append({"path": relative, "type": "file", "mode": 0o644,
+                            "size": stable.st_size, "sha256": digest_bytes(raw)})
         else:
             deny("runtime_cache_entry_type")
+    return entries
 
 
 def authenticate_artifact(artifact: dict[str, Any],
@@ -2688,23 +2709,23 @@ def authenticate_disposable_builder_debt(bindings: dict[str, Any], producer_cont
 
 def external_payload_verification_required(
         verify_payload: bool, components: tuple[str, ...],
-        profile: tuple[str, ...] | None,
+        fixed_current_profile_authenticated: bool,
 ) -> bool:
-    """Bind the new live-payload readback to the external frontend profile.
+    """Require post-marker readback unless fixed-current authority says pre-save.
 
-    A profile-free caller is the established full handoff verifier. The
-    external retirement projection opts into the narrower frontend-only
-    profile so a normal fixed-current 3/3 V2 projection retains its previously
-    homologated authority boundary.
+    Package composition is deliberately not a promotion profile: both the
+    frontend-only route and fixed-current API/frontend carry the same physical
+    API+frontend payload.  Only a fixed-current transaction authority that is
+    authenticated below may cross the pre-save boundary without a marker.
     """
-    if profile is not None and profile != EXTERNAL_FRONTEND_ONLY_COMPONENTS:
-        deny("external_handoff_payload_profile")
-    return verify_payload and (profile is None or components == profile)
+    if not isinstance(fixed_current_profile_authenticated, bool):
+        deny("external_handoff_operational_profile")
+    return verify_payload and not fixed_current_profile_authenticated
 
 
 def authenticate_external_handoff(
         args: argparse.Namespace, *, verify_payload: bool,
-        payload_verification_profile: tuple[str, ...] | None = None,
+        fixed_current_profile_authenticated: bool = False,
 ) -> dict[str, Any]:
     """Verify an inert installation plus completed retirement or explicit external debt."""
     submitted_raw, _ = stable_private(args.handoff, args.handoff_sha256)
@@ -2925,7 +2946,7 @@ def authenticate_external_handoff(
         deny("external_handoff_installation_path")
     components = runtime_components[frozenset(runtimes)]
     if external_payload_verification_required(
-            verify_payload, components, payload_verification_profile):
+            verify_payload, components, fixed_current_profile_authenticated):
         live_cache = (installed / RUNTIME_CACHE_PATH.parent).exists()
         marker = installed / "DEPLOYED"
         marker_sha = (digest_bytes(stable_private(marker)[0])
@@ -3090,17 +3111,127 @@ def materialize_external_retirement(args: argparse.Namespace) -> None:
                      "lifecycle": str(lifecycle_path), "lifecycleSha256": digest_bytes(lifecycle_raw)}).decode().strip())
 
 
+def authenticate_fixed_current_retirement_profile(
+        args: argparse.Namespace, release: str, target: str,
+        installed: Path, intent_sha256: str,
+) -> bool:
+    """Authenticate the pre-save fixed-current boundary from durable authorities.
+
+    These inputs are emitted and consumed by the fixed-current coordinator.  A
+    caller cannot select the profile with a free-form flag: journal, runtime
+    manifest, cache authority, lock bytes and the retirement intent must all
+    agree with the live transaction.
+    """
+    names = (
+        "fixed_current_journal", "fixed_current_journal_sha256",
+        "fixed_current_runtime_manifest", "fixed_current_runtime_manifest_sha256",
+        "fixed_current_cache_authority", "fixed_current_cache_authority_sha256",
+    )
+    values = [getattr(args, name, None) for name in names]
+    if not any(value is not None for value in values):
+        return False
+    if any(value is None for value in values):
+        deny("external_handoff_operational_profile_binding")
+    journal_path = Path(args.fixed_current_journal)
+    runtime_path = Path(args.fixed_current_runtime_manifest)
+    cache_path = Path(args.fixed_current_cache_authority)
+    journal_raw, _ = stable_private(journal_path, args.fixed_current_journal_sha256)
+    runtime_raw, _ = stable_private(
+        runtime_path, args.fixed_current_runtime_manifest_sha256)
+    cache_raw, _ = stable_private(cache_path, args.fixed_current_cache_authority_sha256)
+    journal = object_json(journal_raw, "fixed-current-retirement-journal")
+    runtime = object_json(runtime_raw, "fixed-current-retirement-runtime")
+    cache = object_json(cache_raw, "fixed-current-retirement-cache")
+    binding = journal.get("binding")
+    components = binding.get("components") if isinstance(binding, dict) else None
+    transaction_root = Path(str(binding.get("transactionRoot", ""))) if isinstance(binding, dict) else Path()
+    if (not isinstance(binding, dict) or components not in (
+            ["api", "frontend"], ["api", "frontend", "worker"]) or
+            journal_path != transaction_root / "transaction.v1.private.json" or
+            journal.get("state") not in {"AWAITING_ACCEPTANCE", "FINALIZING", "FAILED"} or
+            (journal.get("state") == "FAILED" and
+             journal.get("recoveryAction") != "finalize") or
+            journal.get("saveCount") != 0 or
+            journal.get("deployedMarkerCreated") is not False or
+            binding.get("release") != release or binding.get("target") != target or
+            binding.get("runtimeManifest") != str(runtime_path) or
+            binding.get("runtimeManifestSha256") != args.fixed_current_runtime_manifest_sha256 or
+            binding.get("generationRetirement", {}).get("intentSha256") != intent_sha256 or
+            runtime.get("mode") != "fixed-current-existing-pm2" or
+            runtime.get("controlPlaneSha") != binding.get("controlPlane")):
+        deny("external_handoff_operational_profile")
+    lock = Path(args.deployment_lock)
+    lock_raw, lock_info = stable_private(lock)
+    expected_lock = (FIXED_CURRENT_LOCK_PREFIX + hashlib.sha256(json.dumps(
+        binding, sort_keys=True).encode()).hexdigest().encode() + b"\n")
+    transition = journal.get("lockTransition")
+    if (lock_raw != expected_lock or journal.get("lockDigest") != digest_bytes(lock_raw) or
+            lock_info.st_nlink != 1 or
+            (lock_info.st_uid, lock_info.st_gid, stat.S_IMODE(lock_info.st_mode)) !=
+            (os.geteuid(), os.getegid(), 0o600) or
+            not isinstance(transition, dict) or transition.get("state") != "BOUND" or
+            (transition.get("device"), transition.get("inode")) !=
+            (lock_info.st_dev, lock_info.st_ino) or
+            transition.get("contentSha256") != digest_bytes(lock_raw)):
+        deny("external_handoff_operational_profile_lock")
+    index_sha = str(cache.get("indexSha256", ""))
+    manifest_sha = str(cache.get("manifestSha256", ""))
+    stable_regular_hash(installed / "index.sha256", index_sha,
+                        "external_profile_index")
+    stable_regular_hash(installed / "manifest.json", manifest_sha,
+                        "external_profile_manifest")
+    expected_cache = {
+        "releaseId": release, "targetCommit": target,
+        "transactionRoot": str(transaction_root),
+        "runtimeManifestSha256": args.fixed_current_runtime_manifest_sha256,
+        "retirementIntentSha256": intent_sha256,
+        "lockSha256": digest_bytes(lock_raw),
+        "indexSha256": index_sha,
+        "manifestSha256": manifest_sha,
+        "originalControlPlane": binding.get("controlPlane"),
+    }
+    if (cache.get("schemaVersion") != 1 or
+            cache.get("kind") not in {
+                RUNTIME_CACHE_RECONCILIATION_KIND_V2,
+                RUNTIME_CACHE_RECONCILIATION_KIND_V3,
+            } or cache.get("cachePolicy") != RUNTIME_CACHE_POLICY_V2 or
+            any(cache.get(key) != value for key, value in expected_cache.items()) or
+            cache.get("cacheEntries") != authenticate_next_image_cache(installed)):
+        deny("external_handoff_operational_profile_cache")
+    authority_name = ("acceptanceJournal" if cache["kind"] ==
+                      RUNTIME_CACHE_RECONCILIATION_KIND_V2 else "negativeJournal")
+    authority = cache.get(authority_name)
+    if (not isinstance(authority, dict) or set(authority) != {"path", "sha256"}):
+        deny("external_handoff_operational_profile_cache")
+    authority_raw, _ = stable_private(Path(str(authority.get("path", ""))),
+                                      str(authority.get("sha256", "")))
+    authority_journal = object_json(authority_raw, "fixed-current-profile-authority")
+    if (authority_journal.get("binding") != binding or
+            authority_journal.get("saveCount") != 0 or
+            authority_journal.get("deployedMarkerCreated") is not False or
+            authority_journal.get("lockDigest") != digest_bytes(lock_raw) or
+            authority_journal.get("state") not in {"AWAITING_ACCEPTANCE", "FAILED"}):
+        deny("external_handoff_operational_profile_cache")
+    return True
+
+
 def authenticate_external_projection(contract: dict[str, Any], lifecycle: dict[str, Any],
                                      contract_path: Path, lifecycle_path: Path,
                                      lifecycle_sha: str, args: argparse.Namespace) -> dict[str, Any]:
     binding = lifecycle.get("externalHandoff")
     if not isinstance(binding, dict) or set(binding) != {"path", "sha256"}:
         deny("external_projection_binding")
+    preliminary = authenticate_external_handoff(argparse.Namespace(
+        handoff=Path(str(binding["path"])), handoff_sha256=binding["sha256"],
+        root_policy=args.root_policy, root_policy_sha256=args.root_policy_sha256),
+        verify_payload=False)
+    fixed_current = authenticate_fixed_current_retirement_profile(
+        args, preliminary["releaseId"], preliminary["targetCommit"],
+        Path(preliminary["installedPath"]), getattr(args, "intent_sha256", ""))
     evidence = authenticate_external_handoff(argparse.Namespace(
         handoff=Path(str(binding["path"])), handoff_sha256=binding["sha256"],
         root_policy=args.root_policy, root_policy_sha256=args.root_policy_sha256),
-        verify_payload=True,
-        payload_verification_profile=EXTERNAL_FRONTEND_ONLY_COMPONENTS)
+        verify_payload=True, fixed_current_profile_authenticated=fixed_current)
     release, target = evidence["releaseId"], evidence["targetCommit"]
     policy_raw, _ = stable_policy(args.root_policy, args.root_policy_sha256)
     policy = validate_root_policy(policy_raw, args.root_policy_sha256)
@@ -6821,6 +6952,10 @@ def parser() -> argparse.ArgumentParser:
     check_parser.add_argument("--authorization", type=Path, required=True)
     check_parser.add_argument("--authorization-sha256", required=True)
     check_parser.add_argument("--deployment-lock", type=Path, required=True)
+    for name in ("fixed-current-journal", "fixed-current-runtime-manifest",
+                 "fixed-current-cache-authority"):
+        check_parser.add_argument(f"--{name}", type=Path)
+        check_parser.add_argument(f"--{name}-sha256")
     materialize_parser.set_defaults(handler=materialize_external_retirement)
     check_parser.set_defaults(handler=check_external_retirement)
     bootstrap_parser = commands.add_parser("bootstrap-legacy")

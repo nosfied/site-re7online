@@ -45,6 +45,115 @@ def private(path: Path, value: object) -> None:
     path.chmod(0o600)
 
 
+def assert_external_retirement_recovery_negatives(
+        module, request: dict[str, object], journal: Path, stderr: Path,
+        old_cache: Path, original_tool: Path,
+        original_tool_sha256: str) -> list[str]:
+    """Exercise fail-closed recovery boundaries before publishing any output."""
+    proven: list[str] = []
+
+    def denied(label: str, value: dict[str, object]) -> None:
+        try:
+            module.derive_external_retirement_finalize_continuation(value)
+        except module.Denied:
+            proven.append(label)
+        else:
+            raise AssertionError(f"external_recovery_negative_not_denied:{label}")
+
+    def changed(name: str, value: object) -> dict[str, object]:
+        candidate = dict(request)
+        candidate[name] = value
+        return candidate
+
+    denied("successor_wrapper_sha", changed("wrapperSha256", "0" * 64))
+    denied("successor_tool_sha", changed("retirementToolSha256", "0" * 64))
+    denied("lock_sha", changed("lockSha256", "0" * 64))
+    old_tool = dict(request)
+    old_tool.update(retirementTool=str(original_tool),
+                    retirementToolSha256=original_tool_sha256)
+    denied("unauthenticated_tool_succession", old_tool)
+
+    journal_raw = journal.read_bytes()
+    journal_value = json.loads(journal_raw)
+    try:
+        altered = json.loads(journal_raw)
+        altered["binding"]["components"] = ["frontend"]
+        private(journal, altered)
+        candidate = changed("transactionJournalSha256", sha(journal))
+        denied("operational_profile_and_promoted_components", candidate)
+    finally:
+        journal.write_bytes(journal_raw)
+        journal.chmod(0o600)
+    assert json.loads(journal.read_bytes()) == journal_value
+
+    stderr_raw = stderr.read_bytes()
+    try:
+        stderr.write_bytes(b"DEPLOY_DENY:runtime_cache_reconciliation_binding\n")
+        stderr.chmod(0o600)
+        denied("different_prior_denial_and_outputs", request)
+    finally:
+        stderr.write_bytes(stderr_raw)
+        stderr.chmod(0o600)
+
+    cache_raw = old_cache.read_bytes()
+    try:
+        old_cache.write_bytes(cache_raw + b" ")
+        old_cache.chmod(0o600)
+        denied("cache_authority_tamper", request)
+    finally:
+        old_cache.write_bytes(cache_raw)
+        old_cache.chmod(0o600)
+
+    assert journal.read_bytes() == journal_raw
+    assert stderr.read_bytes() == stderr_raw
+    assert old_cache.read_bytes() == cache_raw
+    return proven
+
+
+def restrict_candidate_to_api_frontend(case) -> None:
+    """Make the installed candidate's physical payload genuinely two-component."""
+    release = case.releases / case.candidate
+    release.chmod(0o755)
+    for directory in (path for path in release.rglob("*") if path.is_dir()):
+        directory.chmod(0o755)
+    worker = release / "worker-runtime"
+    if worker.exists():
+        shutil.rmtree(worker)
+    build_cache = release / "frontend-runtime/.next/cache"
+    if build_cache.exists():
+        shutil.rmtree(build_cache)
+    manifest_path = release / "manifest.json"
+    build_id = (release / "frontend-runtime/.next/BUILD_ID").read_text().strip()
+    epoch = 1234567890
+    manifest = {
+        "schemaVersion": 1,
+        "producer": {"name": "converta-release.py", "formatVersion": 1},
+        "releaseId": case.candidate, "targetCommit": case.target,
+        "components": ["api", "frontend"], "sourceDateEpoch": epoch,
+        "builtAt": "2009-02-13T23:31:30Z",
+        "toolchain": {"node": "v20.20.0", "npm": "10.8.2"},
+        "runtimes": {
+            "api": {"entrypoint": "api-runtime/dist/index.js",
+                    "entrySha256": sha(release / "api-runtime/dist/index.js")},
+            "frontend": {"buildId": build_id},
+        },
+        "indexSha256": "",
+        "reproducibility": {"deterministic": True, "nonReproducibleFields": []},
+    }
+    manifest_path.chmod(0o644)
+    index_path = release / "index.sha256"
+    index_path.chmod(0o644)
+    TEST.put(index_path, TEST.release_index(release), 0o444)
+    manifest["indexSha256"] = sha(index_path)
+    TEST.put(manifest_path, manifest, 0o444)
+
+
+def policy_entry(path: Path) -> dict[str, object]:
+    info = path.lstat()
+    return {"path": str(path), "ownerUid": info.st_uid, "groupGid": info.st_gid,
+            "allowedModes": [f"0{stat.S_IMODE(info.st_mode):03o}"]}
+
+
 def run(command: list[str], environment: dict[str, str], *, check: bool = True,
         pass_fds: tuple[int, ...] = ()) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(command, env=environment, text=True, capture_output=True,
@@ -52,7 +161,7 @@ def run(command: list[str], environment: dict[str, str], *, check: bool = True,
     if check and result.returncode:
         raise AssertionError(
             f"subprocess_failed:{Path(command[0]).name}:{result.returncode}:"
-            f"{result.stderr.strip()[:400]}")
+            f"{result.stderr.strip()[:2000]}")
     return result
 
 
@@ -101,16 +210,323 @@ def install_zero_action_retirement(case):
     return fixture
 
 
+def install_external_zero_action_retirement(
+        case, durable_request: Path, environment: dict[str, str]):
+    """Create the real external projection consumed by fixed-current finalize."""
+    fixture = TEST.generation_fixture.Fixture(
+        active=False, candidate=True, deployed=False, release_id=case.candidate)
+    fixture.target = case.target
+    # The external handoff is the builder authority for the installed bytes.
+    # Keep the disposable fixture paths, but bind its manifest/index evidence to
+    # the exact candidate that the fixed-current consumer will authenticate.
+    shutil.copyfile(case.releases / case.candidate / "manifest.json", fixture.manifest)
+    shutil.copyfile(case.releases / case.candidate / "index.sha256", fixture.index)
+    fixture.manifest.chmod(0o644)
+    fixture.index.chmod(0o644)
+    lifecycle = json.loads(fixture.lifecycle.read_text())
+    lifecycle.update({
+        "targetCommit": case.target,
+        "releaseRoot": str(fixture.output / case.candidate),
+        "package": str(fixture.package),
+        "artifactContract": str(fixture.contract),
+        "packageSha256": sha(fixture.package),
+        "manifestSha256": sha(fixture.manifest),
+        "indexSha256": sha(fixture.index),
+    })
+    private(fixture.lifecycle, lifecycle)
+    contract = json.loads(fixture.contract.read_text())
+    contract["targetCommit"] = case.target
+    writer_lock = fixture.output_root / ".generation-build.lock"
+    writer_lock.write_bytes(b"")
+    writer_lock.chmod(0o600)
+    contract["writerLockPath"] = str(writer_lock)
+    by_path = {Path(item["path"]): item for item in contract["artifacts"]}
+    for item in contract["artifacts"]:
+        item["targetCommit"] = case.target
+    by_path[fixture.package]["digest"] = {"sha256": sha(fixture.package)}
+    by_path[fixture.manifest]["digest"] = {"sha256": sha(fixture.manifest)}
+    by_path[fixture.index]["digest"] = {"sha256": sha(fixture.index)}
+    by_path[fixture.lifecycle]["digest"] = {"sha256": sha(fixture.lifecycle)}
+    by_path[fixture.installed_release]["digest"] = {"indexSha256": sha(fixture.index)}
+    by_path[fixture.worktree]["digest"] = {"gitCommit": case.target}
+    for path in (fixture.api, fixture.frontend):
+        by_path[path]["digest"] = {"indexSha256": sha(fixture.index)}
+    staging = by_path[fixture.staging]
+    staging.update(path=str(fixture.output_root / "staging"), state="SANITIZED",
+                   removedAtProducerCompletion=True,
+                   digest={"packageSha256": sha(fixture.package)})
+    private(fixture.contract, contract)
+
+    # Authenticate a closed builder chain without deleting fixture paths.  The
+    # external consumer authenticates the durable journal/receipt, not this
+    # test's disposable source tree.
+    commands = []
+    events = []
+    builder_policy = json.loads(fixture.policy.read_text())["canonicalRoots"]
+    source_repo = builder_policy["repository"]["path"]
+    for ordinal, artifact in enumerate(contract["artifacts"], 1):
+        if artifact["class"] == "DERIVED_WORKTREE":
+            argv = ["/usr/bin/git", "-C", source_repo, "worktree", "remove",
+                    artifact["path"]]
+        elif artifact["class"] == "DERIVED_OUTPUT_RUNTIME":
+            argv = ["/usr/bin/rm", "-r", "--", artifact["path"]]
+        else:
+            continue
+        command = {"ordinal": ordinal, "path": artifact["path"],
+                   "class": artifact["class"], "argv": argv,
+                   "literal": " ".join(argv),
+                   "allocatedBytes": artifact["allocatedBytes"],
+                   "eligibilityAtPrepare": "RETIREMENT_READY"}
+        commands.append(command)
+        events.extend([
+            {"event": "ATTEMPT", "ordinal": ordinal, "path": artifact["path"],
+             "argv": argv},
+            {"event": "RESULT", "ordinal": ordinal, "exitCode": 0,
+             "stdoutSha256": hashlib.sha256(b"").hexdigest(),
+             "stderrSha256": hashlib.sha256(b"").hexdigest()},
+            {"event": "VERIFIED", "ordinal": ordinal, "absent": True},
+        ])
+    paths = [item["path"] for item in commands]
+    builder_intent = fixture.evidence_root / "builder-intent.private.json"
+    private(builder_intent, {
+        "schemaVersion": 3, "generationId": case.candidate,
+        "releaseId": case.candidate, "targetCommit": case.target,
+        "state": "SEALED_FOR_EXPLICIT_AUTHORIZATION", "authorizationGranted": False,
+        "contractSha256": sha(fixture.contract),
+        "lifecycleSha256": sha(fixture.lifecycle),
+        "operationalStateSha256": "f" * 64,
+        "rootPolicySha256": sha(fixture.policy),
+        "canonicalRoots": {key: ([item["path"] for item in value]
+                                  if key == "evidence" else value["path"])
+                           for key, value in builder_policy.items()},
+        "reviewOutput": str(fixture.output / "generation-review.private.json"),
+        "controlPlaneArtifacts": [], "freshObservation": {},
+        "legacyMigration": None,
+        "reconciliation": {"chain": [], "completed": [], "subordinateAbsences": []},
+        "artifacts": [{**item, "retentionState":
+                       "RETIREMENT_READY" if item["path"] in paths else item["state"]}
+                      for item in contract["artifacts"]],
+        "commands": commands,
+        "commandsSha256": hashlib.sha256(
+            "".join(item["literal"] + "\n" for item in commands).encode()).hexdigest(),
+        "executionContract": {
+            "canonicalLock": str(fixture.deploy_lock),
+            "writerLock": contract["writerLockPath"], "attemptBeforeCommand": True,
+            "stopOnFirstFailure": True, "automaticRetry": False, "force": False,
+            "prune": False, "globExpansion": False, "receiptFsync": True,
+        },
+    })
+    builder_auth = fixture.evidence_root / "builder-authorization.private.json"
+    private(builder_auth, {"schemaVersion": 1, "authorizationId": "builder-fixture",
+                           "decision": "AUTHORIZE_ONCE",
+                           "intentSha256": sha(builder_intent),
+                           "approvedPaths": paths, "owner": "fixture-owner"})
+    builder_journal = fixture.evidence_root / "builder-journal.private.jsonl"
+    builder_journal.write_text("".join(
+        json.dumps(event, sort_keys=True, separators=(",", ":")) + "\n"
+        for event in events))
+    builder_journal.chmod(0o600)
+    builder_receipt = fixture.evidence_root / "builder-receipt.private.json"
+    private(builder_receipt, {
+        "schemaVersion": 1, "state": "SANITIZED", "failurePredicate": None,
+        "attemptedCommands": len(paths), "completedCommands": len(paths),
+        "removedPaths": paths, "intentSha256": sha(builder_intent),
+        "commandLogSha256": sha(builder_journal), "automaticRetry": False,
+        "remainingDerivedPaths": [], "lock": {
+            "canonicalHeldThroughReceiptFsync": True,
+            "writerHeldThroughReceiptFsync": True,
+        },
+    })
+
+    local = case.base / "external-retirement"
+    case.releases.parent.chmod(0o755)
+    case.releases.chmod(0o755)
+    roots = {name: local / name for name in
+             ("repository", "worktrees", "outputs", "staging", "evidence")}
+    for name, path in roots.items():
+        path.mkdir(parents=True, mode=0o700 if name == "evidence" else 0o755)
+    local.chmod(0o755)
+    local_writer_lock = roots["outputs"] / ".generation-build.lock"
+    local_writer_lock.write_bytes(b"")
+    local_writer_lock.chmod(0o600)
+    local_policy = local / "root-policy.private.json"
+    private(local_policy, {"schemaVersion": 1, "canonicalRoots": {
+        "repository": policy_entry(roots["repository"]),
+        "worktrees": policy_entry(roots["worktrees"]),
+        "outputs": policy_entry(roots["outputs"]),
+        "releases": policy_entry(case.releases),
+        "staging": policy_entry(roots["staging"]),
+        "evidence": [policy_entry(roots["evidence"]), policy_entry(fixture.root)],
+    }})
+    installation = roots["evidence"] / "installation.private.json"
+    manifest = json.loads((case.releases / case.candidate / "manifest.json").read_text())
+    private(installation, {
+        "result": "RELEASE INSTALLED", "releaseId": case.candidate,
+        "targetCommit": case.target,
+        "releasePath": str(case.releases / case.candidate),
+        "packageSha256": sha(fixture.package),
+        "manifestSha256": sha(fixture.manifest),
+        "indexSha256": sha(fixture.index),
+        "apiEntrySha256": manifest["runtimes"]["api"]["entrySha256"],
+        "buildId": manifest["runtimes"]["frontend"]["buildId"],
+        "indexEntries": len(json.loads(
+            (case.releases / case.candidate / "index.sha256").read_text())["entries"]),
+    })
+    copied: dict[str, Path] = {}
+    for name, source in {
+            "builder-policy": fixture.policy,
+            "generation-contract": fixture.contract,
+            "generation-lifecycle": fixture.lifecycle,
+            "builder-intent": builder_intent,
+            "builder-authorization": builder_auth,
+            "builder-receipt": builder_receipt,
+            "builder-journal": builder_journal,
+    }.items():
+        destination = roots["evidence"] / f"{name}.private.json"
+        shutil.copyfile(source, destination)
+        destination.chmod(0o600)
+        copied[name] = destination
+    package = roots["evidence"] / fixture.package.name
+    shutil.copyfile(fixture.package, package)
+    package.chmod(0o644)
+    predecessor_handoff = roots["evidence"] / "handoff-predecessor.private.json"
+    binding = lambda path: {"path": str(path), "sha256": sha(path)}
+    private(predecessor_handoff, {
+        "schemaVersion": 1, "builderPolicy": binding(copied["builder-policy"]),
+        "contract": binding(copied["generation-contract"]),
+        "lifecycle": binding(copied["generation-lifecycle"]),
+        "intent": binding(copied["builder-intent"]),
+        "authorization": binding(copied["builder-authorization"]),
+        "receipt": binding(copied["builder-receipt"]),
+        "journal": binding(copied["builder-journal"]),
+        "installation": binding(installation), "packagePath": str(package),
+        "canonicalVerifierSha256": sha(ROOT / "scripts/converta-release.py"),
+    })
+    durable_copy = roots["evidence"] / "durable-persistence.private.json"
+    shutil.copyfile(durable_request, durable_copy)
+    durable_copy.chmod(0o600)
+    handoff = roots["evidence"] / "handoff.private.json"
+    private(handoff, {
+        "schemaVersion": 4,
+        "kind": "CONVERTA_EXTERNAL_HANDOFF_DURABLE_PERSISTENCE_V1",
+        "predecessorHandoff": binding(predecessor_handoff),
+        "durablePersistenceAdmission": binding(durable_copy),
+        "candidateIdentity": {"generationId": case.candidate,
+                              "targetCommit": case.target},
+    })
+
+    control = local / "control"
+    control.mkdir(mode=0o700)
+    for name in ("generation-retirement.py", "preparation_artifact_lifecycle.py",
+                 "operational_state_contract.py", "converta-release.py"):
+        shutil.copyfile(ROOT / "scripts" / name, control / name)
+        (control / name).chmod(0o600)
+    for label, path in {
+            "builder-outputs": fixture.output_root,
+            "local-outputs": roots["outputs"],
+    }.items():
+        current = path.parent
+        while True:
+            info = current.lstat()
+            mode = stat.S_IMODE(info.st_mode)
+            if (current.is_symlink() or not current.is_dir() or
+                    (mode & 0o022 and not mode & stat.S_ISVTX)):
+                raise AssertionError(f"unsafe_fixture_ancestor:{label}:{current}:{mode:04o}")
+            if current == current.parent:
+                break
+            current = current.parent
+    materialized = run([
+        sys.executable, "-B", str(control / "generation-retirement.py"),
+        "materialize-external-retirement", "--handoff", str(handoff),
+        "--handoff-sha256", sha(handoff), "--root-policy", str(local_policy),
+        "--root-policy-sha256", sha(local_policy)], os.environ.copy())
+    projection = json.loads(materialized.stdout)
+    projected_contract = Path(projection["contract"])
+    projected_lifecycle = Path(projection["lifecycle"])
+    review = projected_contract.parent / "generation-review.private.json"
+
+    operational = roots["evidence"] / "operational.private.json"
+    graph = roots["evidence"] / "graph.private.json"
+    graph_value = {"activeReleases": [case.rollback],
+                   "rollbackReleases": [case.rollback],
+                   "transitiveReturnReleases": [],
+                   "candidateReleases": [case.candidate],
+                   "installedVerifiedReleases": [case.rollback, case.candidate],
+                   "supersededCandidates": []}
+    private(graph, graph_value)
+    retirement_pm2_rows = case.host.pm2_rows(case.pm2)
+    private(operational, {
+        "schemaVersion": 2, "generationId": case.candidate,
+        "releaseId": case.candidate, "targetCommit": case.target,
+        "gitRepository": str(roots["repository"]),
+        "canonicalRoots": {
+            "repository": str(roots["repository"]),
+            "worktrees": str(roots["worktrees"]), "outputs": str(roots["outputs"]),
+            "releases": str(case.releases), "staging": str(roots["staging"]),
+            "evidence": [str(roots["evidence"]), str(fixture.root)],
+        },
+        "currentPaths": [str(fixture.current.resolve())],
+        "pm2LivePaths": [], "pm2DumpPaths": [], "dependencies": [],
+        "controlPlaneArtifacts": [{**binding(control / "generation-retirement.py"),
+                                   "copied": True}],
+        **graph_value, "deploymentState": {"state": "PENDING"},
+        "observations": {
+            "currentLinks": [{"path": str(fixture.current),
+                              "target": str(fixture.current.resolve())}],
+            "pm2": {**binding(case.pm2), "fingerprintSha256":
+                    TEST.generation_fixture.MODULE._pm2_fingerprint(
+                        retirement_pm2_rows)},
+            "dump": binding(case.dump), "releaseGraph": binding(graph),
+        },
+    })
+    intent = roots["evidence"] / "intent.private.json"
+    commands_output = roots["evidence"] / "commands.private.txt"
+    case.lock.write_bytes(b"")
+    case.lock.chmod(0o600)
+    prepared = run([
+        sys.executable, "-B", str(control / "generation-retirement.py"), "prepare",
+        "--contract", str(projected_contract), "--contract-sha256", sha(projected_contract),
+        "--lifecycle", str(projected_lifecycle), "--lifecycle-sha256", sha(projected_lifecycle),
+        "--operational-state", str(operational), "--operational-state-sha256", sha(operational),
+        "--root-policy", str(local_policy), "--root-policy-sha256", sha(local_policy),
+        "--deployment-lock", str(case.lock), "--intent-output", str(intent),
+        "--commands-output", str(commands_output), "--review-output", str(review),
+        "--reviewer", "fixture-owner", "--reason", "external fixed-current fixture"],
+        environment)
+    assert json.loads(prepared.stdout)["commandCount"] == 0
+    case.lock.unlink()
+    authorization = roots["evidence"] / "authorization.private.json"
+    private(authorization, {"schemaVersion": 1, "authorizationId": "external-once",
+                            "decision": "AUTHORIZE_ONCE", "intentSha256": sha(intent),
+                            "approvedPaths": [], "owner": "fixture-owner"})
+    receipt_parent = roots["evidence"] / "execution"
+    receipt_parent.mkdir(mode=0o700)
+    case.retirement = dataclasses.replace(
+        case.retirement, tool=control / "generation-retirement.py",
+        tool_sha256=sha(control / "generation-retirement.py"),
+        intent=intent, intent_sha256=sha(intent), authorization=authorization,
+        authorization_sha256=sha(authorization), operational_state=operational,
+        operational_state_sha256=sha(operational), root_policy=local_policy,
+        root_policy_sha256=sha(local_policy), receipt_root=receipt_parent / "receipt",
+        review_output=review)
+    case.generation_contract = projected_contract
+    case.inputs = dataclasses.replace(case.inputs, retirement=case.retirement)
+    return fixture
+
+
 def bind_opt(case, node: Path) -> None:
     # GitHub-hosted runners install Node below /opt/hostedtoolcache.  Preserve
     # that already-resolved runtime inside this mount namespace before the
     # isolated /opt hides the runner's host tree.
+    node_under_opt = node.is_relative_to(Path("/opt"))
     node_staging = Path(f"/tmp/re7-normal-finalize-node-{os.getpid()}")
-    node_staging.mkdir(mode=0o700)
-    subprocess.run(["mount", "--bind", str(node.parent), str(node_staging)], check=True)
+    if node_under_opt:
+        node_staging.mkdir(mode=0o700)
+        subprocess.run(["mount", "--bind", str(node.parent), str(node_staging)], check=True)
     subprocess.run(["mount", "-t", "tmpfs", "tmpfs", "/opt"], check=True)
-    node.parent.mkdir(parents=True, mode=0o755)
-    subprocess.run(["mount", "--bind", str(node_staging), str(node.parent)], check=True)
+    if node_under_opt:
+        node.parent.mkdir(parents=True, mode=0o755)
+        subprocess.run(["mount", "--bind", str(node_staging), str(node.parent)], check=True)
     base = Path("/opt/re7online")
     releases = base / "releases"
     current = base / "current"
@@ -201,14 +617,20 @@ def install_live_next_image_cache(case) -> list[Path]:
     return [cache, images, key, leaf]
 
 
-def commit_successor_control_plane(source: Path, label: str) -> tuple[str, Path, Path, Path]:
+def commit_successor_control_plane(
+        source: Path, label: str, *, preserve_driver: bool = False,
+) -> tuple[str, Path, Path, Path]:
     scripts = source / "scripts"
     driver = scripts / "converta-deploy.py"
     wrapper = scripts / "fixed-current-finalization-continuation.py"
     materializer = scripts / "fixed-current-finalize-request-materialize.py"
-    for path in (driver, wrapper, materializer):
+    changed = (wrapper, materializer) if preserve_driver else (
+        driver, wrapper, materializer)
+    for path in changed:
         path.write_text(path.read_text() + f"\n# isolated successor: {label}\n")
         path.chmod(0o600)
+    if preserve_driver:
+        driver.chmod(0o600)
     subprocess.run(["git", "-C", str(source), "add", "scripts"], check=True)
     subprocess.run(["git", "-C", str(source), "commit", "-qm", label], check=True)
     head = subprocess.check_output(
@@ -217,6 +639,23 @@ def commit_successor_control_plane(source: Path, label: str) -> tuple[str, Path,
         ["git", "-C", str(source), "status", "--porcelain=v1",
          "--untracked-files=all"]), "successor_checkout_dirty"
     return head, driver, wrapper, materializer
+
+
+def commit_external_retirement_successor_control_plane(
+        source: Path, label: str) -> tuple[str, Path, Path, Path, Path]:
+    scripts = source / "scripts"
+    retirement = scripts / "generation-retirement.py"
+    for name in ("generation-retirement.py", "preparation_artifact_lifecycle.py",
+                 "operational_state_contract.py", "converta-release.py"):
+        shutil.copyfile(ROOT / "scripts" / name, scripts / name)
+        (scripts / name).chmod(0o600)
+    shutil.copyfile(
+        ROOT / "scripts/durable-runtime-persistence-gate.py",
+        scripts / "durable-runtime-persistence-gate.py")
+    (scripts / "durable-runtime-persistence-gate.py").chmod(0o600)
+    head, driver, wrapper, materializer = commit_successor_control_plane(source, label)
+    assert sha(retirement) == sha(ROOT / "scripts/generation-retirement.py")
+    return head, driver, wrapper, materializer, retirement
 
 
 def normal_materialization_request(case, custody: Path, wrapper: Path,
@@ -246,7 +685,16 @@ def assert_terminal(case, retirement_fixture, wrapper: Path, output: Path,
     journal = case.transaction / "transaction.v1.private.json"
     terminal = json.loads(journal.read_text())
     marker = case.releases / case.candidate / "DEPLOYED"
-    assert completed.returncode == 0, completed.stderr
+    if completed.returncode != 0:
+        request_value = json.loads(output.read_text())
+        evidence = request_value.get("evidenceOutputs") or {
+            name: str(case.transaction /
+                      f"fixed-current-finalize-continuation.{name}.private.txt")
+            for name in ("stdout", "stderr", "exit")
+        }
+        detail = {name: Path(path).read_text() if Path(path).is_file() else None
+                  for name, path in evidence.items()}
+        raise AssertionError(f"{completed.stderr.strip()}:{detail}")
     assert terminal["state"] == "DEPLOYED_SANITIZED", terminal
     assert terminal["saveCount"] == 1
     assert marker.is_file() and not case.lock.exists()
@@ -254,7 +702,7 @@ def assert_terminal(case, retirement_fixture, wrapper: Path, output: Path,
     retirement_receipt = case.retirement.receipt_root / "execution-receipt.private.json"
     assert retirement_journal.is_file() and retirement_receipt.is_file()
     assert case.retirement.review_output.is_file()
-    assert json.loads(retirement_fixture.intent.read_text())["commands"] == []
+    assert json.loads(case.retirement.intent.read_text())["commands"] == []
     dump_before_replay = sha(case.dump)
     replay = run([
         sys.executable, "-B", str(wrapper), "--request", str(output),
@@ -303,22 +751,71 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
         host.environment["NO_PROXY"] = environment["NO_PROXY"]
         host.environment["no_proxy"] = environment["NO_PROXY"]
         drop_to_invoking_user(case)
-        REAL.prepare_real_driver_fixture(case, node)
+        two_component = scenario in {"normal-v2-2of2", "recovery-external-retirement"}
+        if two_component:
+            REAL.prepare_real_api_frontend_fixture(case, node)
+            restrict_candidate_to_api_frontend(case)
+        else:
+            REAL.prepare_real_driver_fixture(case, node)
+        if two_component:
+            durable_request = case.enable_read_state_cutover()
+            durable_admission = case.bind_compiled_temporal_authority(durable_request)
+            runtime_value = json.loads(case.runtime_manifest.read_text())
+            runtime_value["schemaVersion"] = 5
+            TEST.put(case.runtime_manifest, runtime_value)
+            case.inputs = dataclasses.replace(
+                case.inputs, runtime_manifest_sha256=sha(case.runtime_manifest))
+        else:
+            durable_request = case.enable_durable_persistence()
+            durable_admission = None
+        prepared_host = case.host
+        host.cutover_sealer = prepared_host.cutover_sealer
+        host.cutover_seal_result = prepared_host.cutover_seal_result
+        host.cutover_publications = prepared_host.cutover_publications
+        host.cutover_result = prepared_host.cutover_result
         case.host = host
         case.pm2 = pm2
-        durable_request = case.enable_durable_persistence()
-        retirement_fixture = install_zero_action_retirement(case)
-        operational = json.loads(case.retirement.operational_state.read_text())
-        operational["observations"]["currentLinks"] = [
-            {"path": str(path), "target": str(path.resolve())}
-            for path in case.stable.values()
-        ]
-        TEST.put(case.retirement.operational_state, operational)
-        case.retirement = dataclasses.replace(
-            case.retirement,
-            operational_state_sha256=sha(case.retirement.operational_state))
-        case.inputs = dataclasses.replace(case.inputs, retirement=case.retirement)
         REAL.start_initial_processes(case, host, pm2)
+        retirement_fixture = (install_external_zero_action_retirement(
+                                  case, durable_admission, environment)
+                              if two_component else install_zero_action_retirement(case))
+        if scenario == "recovery-external-retirement":
+            predecessor = subprocess.run([
+                "git", "-C", str(ROOT), "show",
+                "4aeeaf6658232f95445f9f51bac2a450ee202b73:scripts/generation-retirement.py",
+            ], check=True, capture_output=True).stdout
+            case.retirement.tool.write_bytes(predecessor)
+            case.retirement.tool.chmod(0o600)
+            operational = json.loads(case.retirement.operational_state.read_text())
+            controls = operational["controlPlaneArtifacts"]
+            assert len(controls) == 1
+            controls[0]["sha256"] = sha(case.retirement.tool)
+            private(case.retirement.operational_state, operational)
+            intent_value = json.loads(case.retirement.intent.read_text())
+            intent_value["controlPlaneArtifacts"] = controls
+            intent_value["operationalStateSha256"] = sha(
+                case.retirement.operational_state)
+            private(case.retirement.intent, intent_value)
+            authorization_value = json.loads(case.retirement.authorization.read_text())
+            authorization_value["intentSha256"] = sha(case.retirement.intent)
+            private(case.retirement.authorization, authorization_value)
+            case.retirement = dataclasses.replace(
+                case.retirement, tool_sha256=sha(case.retirement.tool),
+                intent_sha256=sha(case.retirement.intent),
+                authorization_sha256=sha(case.retirement.authorization),
+                operational_state_sha256=sha(case.retirement.operational_state))
+            case.inputs = dataclasses.replace(case.inputs, retirement=case.retirement)
+        if not two_component:
+            operational = json.loads(case.retirement.operational_state.read_text())
+            operational["observations"]["currentLinks"] = [
+                {"path": str(path), "target": str(path.resolve())}
+                for path in case.stable.values()
+            ]
+            TEST.put(case.retirement.operational_state, operational)
+            case.retirement = dataclasses.replace(
+                case.retirement,
+                operational_state_sha256=sha(case.retirement.operational_state))
+            case.inputs = dataclasses.replace(case.inputs, retirement=case.retirement)
 
         # Consume the real control plane and use it for the transaction from
         # preflight onward.  The final invocation itself is a subprocess.
@@ -333,6 +830,18 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
         # transaction.  Keeping the pre-consumption fixture driver here would
         # retain the runtime-manifest hash from before _consumed_driver().
         case.driver = driver
+        if two_component:
+            retirement_check = host.run([
+                sys.executable, str(case.retirement.tool), "check-external-retirement",
+                "--intent", str(case.retirement.intent), "--intent-sha256",
+                case.retirement.intent_sha256,
+                "--authorization", str(case.retirement.authorization),
+                "--authorization-sha256", case.retirement.authorization_sha256,
+                "--deployment-lock", str(case.retirement.deployment_lock),
+                "--root-policy", str(case.retirement.root_policy),
+                "--root-policy-sha256", case.retirement.root_policy_sha256,
+            ], timeout=180)
+            assert retirement_check.returncode == 0, retirement_check.stderr
         driver.preflight()
         driver.activate()
         cache_paths = ([] if scenario == "normal-no-cache"
@@ -355,10 +864,12 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
         assert len(acceptance_value["requirements"]) == 14
         awaiting = driver._journal_read()
         durable_binding = awaiting["binding"]["durablePersistence"]
-        assert awaiting["binding"]["components"] == ["api", "frontend", "worker"]
+        assert awaiting["binding"]["components"] == (
+            ["api", "frontend"] if two_component else ["api", "frontend", "worker"])
         assert durable_binding["request"] == str(durable_request)
         assert durable_binding["requestSha256"] == sha(durable_request)
-        retirement_fixture.pm2_state.write_text(json.dumps(host.pm2_rows(pm2)))
+        if not two_component:
+            retirement_fixture.pm2_state.write_text(json.dumps(host.pm2_rows(pm2)))
 
         source = case.base / "control-source"
         original_wrapper = source / "scripts/fixed-current-finalization-continuation.py"
@@ -375,6 +886,8 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             "normal-no-cache": "normal-no-cache-custody",
             "normal-v2-3of3": "normal-v2-custody",
             "recovery-v3": "recovery-v3-custody",
+            "normal-v2-2of2": "normal-v2-2of2-custody",
+            "recovery-external-retirement": "recovery-external-retirement-custody",
         }[scenario]
         custody = case.base / custody_name
         custody.mkdir(mode=0o700)
@@ -409,7 +922,7 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                 "executedDriverSha256": sha(consumed_driver),
                 "cacheCreatedAfterActivation": [],
             })
-        elif scenario == "normal-v2-3of3":
+        elif scenario in {"normal-v2-3of3", "normal-v2-2of2"}:
             successor, successor_driver, wrapper, materializer = (
                 commit_successor_control_plane(source, "normal v2 3of3 successor"))
             request, output = normal_materialization_request(
@@ -438,12 +951,35 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             assert consumed["controlCommit"] == original_head
             assert finalize["driver"] == str(successor_driver)
             assert "--runtime-cache-reconciliation" in argv
+            cache_authority = Path(argv[argv.index(
+                "--runtime-cache-reconciliation") + 1])
+            profile_check = host.run([
+                sys.executable, str(case.retirement.tool),
+                "check-external-retirement",
+                "--intent", str(case.retirement.intent), "--intent-sha256",
+                case.retirement.intent_sha256,
+                "--authorization", str(case.retirement.authorization),
+                "--authorization-sha256", case.retirement.authorization_sha256,
+                "--deployment-lock", str(case.lock),
+                "--root-policy", str(case.retirement.root_policy),
+                "--root-policy-sha256", case.retirement.root_policy_sha256,
+                "--fixed-current-journal", str(journal),
+                "--fixed-current-journal-sha256", sha(journal),
+                "--fixed-current-runtime-manifest", str(case.runtime_manifest),
+                "--fixed-current-runtime-manifest-sha256", sha(case.runtime_manifest),
+                "--fixed-current-cache-authority", str(cache_authority),
+                "--fixed-current-cache-authority-sha256", sha(cache_authority),
+            ], timeout=180) if two_component else None
+            if profile_check is not None:
+                assert profile_check.returncode == 0, profile_check.stderr
             completed = run([
                 sys.executable, "-B", str(wrapper), "--request", str(output),
                 "--request-sha256", sha(output)], environment, check=False)
             result = assert_terminal(
                 case, retirement_fixture, wrapper, output, environment, completed,
-                "NORMAL_V2_THREE_COMPONENT_PHYSICAL_COMPOSITION_PASS")
+                ("NORMAL_V2_TWO_COMPONENT_PHYSICAL_COMPOSITION_PASS"
+                 if two_component else
+                 "NORMAL_V2_THREE_COMPONENT_PHYSICAL_COMPOSITION_PASS"))
             result.update({
                 "originalControlPlane": original_head,
                 "successorControlPlane": successor,
@@ -453,7 +989,7 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                 "acceptanceJournalSha256": sha(journal_authority),
                 "cacheCreatedAfterActivation": [str(path) for path in cache_paths],
             })
-        else:
+        elif scenario == "recovery-v3":
             request, prior_output = normal_materialization_request(
                 case, custody, original_wrapper, original_head)
             materialized = run([
@@ -543,6 +1079,232 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                 "cacheCreatedAfterActivation": [str(path) for path in cache_paths],
                 "dumpPreservedThroughDenial": dump_before_failure,
             })
+        else:
+            request, prior_output = normal_materialization_request(
+                case, custody, original_wrapper, original_head)
+            cache_manifest = custody / "runtime-cache-v2.private.json"
+            journal_authority = custody / "acceptance-journal.private.json"
+            successor_v2, successor_driver_v2, wrapper_v2, materializer_v2 = (
+                commit_successor_control_plane(
+                    source, "cb2 predecessor v2", preserve_driver=True))
+            request_value = json.loads(request.read_text())
+            request_value.update({
+                "driver": str(successor_driver_v2),
+                "driverSha256": sha(successor_driver_v2),
+                "wrapper": str(wrapper_v2), "wrapperSha256": sha(wrapper_v2),
+                "cacheManifestOutput": str(cache_manifest),
+                "acceptanceJournalOutput": str(journal_authority),
+            })
+            request_value.pop("wrapperControlPlane")
+            private(request, request_value)
+            materialized = run([
+                sys.executable, "-B", str(materializer_v2), "--request", str(request),
+                "--request-sha256", sha(request)], environment)
+            assert json.loads(materialized.stdout)["request"]["sha256"] == sha(prior_output)
+            prior = json.loads(prior_output.read_text())
+            dump_before_failure = sha(case.dump)
+            denied = run([
+                sys.executable, "-B", str(wrapper_v2), "--request", str(prior_output),
+                "--request-sha256", sha(prior_output)], environment, check=False)
+            assert denied.returncode == 2, denied
+            failed = json.loads(journal.read_text())
+            assert failed["state"] == "FAILED" and failed["recoveryAction"] == "finalize"
+            assert failed["saveCount"] == 0 and not failed["deployedMarkerCreated"]
+            assert sha(case.dump) == dump_before_failure and case.lock.is_file()
+            stderr = case.transaction / "fixed-current-finalize-continuation.stderr.private.txt"
+            stdout = case.transaction / "fixed-current-finalize-continuation.stdout.private.txt"
+            exit_output = case.transaction / "fixed-current-finalize-continuation.exit.private.txt"
+            assert stdout.read_bytes() == b""
+            assert stderr.read_text() == "DEPLOY_DENY:external_retirement_verification\n"
+            assert exit_output.read_text() == "2\n"
+
+            successor_source = case.base / "external-retirement-successor-source"
+            subprocess.run([
+                "git", "-C", str(source), "worktree", "add", "--detach",
+                str(successor_source), successor_v2,
+            ], check=True, capture_output=True)
+            successor, successor_driver, wrapper, materializer, retirement_tool = (
+                commit_external_retirement_successor_control_plane(
+                    successor_source, "external retirement profile successor"))
+            original_retirement_tool_sha = case.retirement.tool_sha256
+            continuation_request = custody / "materialize-external-retirement.private.json"
+            output = custody / "finalize-external-retirement.private.json"
+            negative = custody / "failed-journal.private.json"
+            diagnostic = custody / "external-retirement-diagnostic.private.json"
+            refreshed_cache = custody / "runtime-cache-v2-successor.private.json"
+            private(continuation_request, {
+                "schemaVersion": 1,
+                "action": "materialize_external_retirement_finalize_continuation",
+                "transactionRoot": str(case.transaction),
+                "transactionJournal": str(journal),
+                "transactionJournalSha256": sha(journal),
+                "priorRequest": str(prior_output),
+                "priorRequestSha256": sha(prior_output),
+                "acceptance": str(acceptance), "acceptanceSha256": acceptance_sha256,
+                "lockPath": str(case.lock), "lockSha256": sha(case.lock),
+                "priorWrapper": str(wrapper_v2),
+                "priorWrapperSha256": sha(wrapper_v2),
+                "driver": str(successor_driver), "driverSha256": sha(successor_driver),
+                "wrapper": str(wrapper), "wrapperSha256": sha(wrapper),
+                "retirementTool": str(retirement_tool),
+                "retirementToolSha256": sha(retirement_tool),
+                "negativeJournalOutput": str(negative),
+                "diagnosticOutput": str(diagnostic),
+                "cacheManifestOutput": str(refreshed_cache),
+                "finalizeRequestOutput": str(output),
+            })
+            successor_materializer = load(
+                "external_retirement_recovery_materializer",
+                materializer)
+            continuation_value = json.loads(continuation_request.read_text())
+            original_argv = prior["finalizeArgv"]
+            old_cache = Path(original_argv[original_argv.index(
+                "--runtime-cache-reconciliation") + 1])
+            original_tool = Path(original_argv[original_argv.index(
+                "--generation-retirement-tool") + 1])
+            original_tool_sha = original_argv[original_argv.index(
+                "--generation-retirement-tool-sha256") + 1]
+            consumed_execution = Path(original_argv[original_argv.index(
+                "--consumed-control-plane-execution") + 1])
+            consumed = json.loads(consumed_execution.read_text())
+            consumed_driver = Path(consumed["driver"]["path"])
+            prior_driver = Path(prior["driver"])
+            assert prior_driver == Path(original_argv[2])
+            assert prior_driver.parent == wrapper_v2.parent
+            assert prior_driver != consumed_driver
+            assert sha(prior_driver) == prior["driverSha256"]
+            assert sha(consumed_driver) == consumed["driver"]["sha256"]
+            assert sha(prior_driver) == sha(consumed_driver)
+            assert all(stat.S_IMODE(path.stat().st_mode) == 0o600 for path in (
+                prior_driver, wrapper_v2, consumed_execution,
+                consumed_driver, original_tool))
+            negative_assertions = assert_external_retirement_recovery_negatives(
+                successor_materializer, continuation_value, journal, stderr,
+                old_cache, original_tool, original_tool_sha)
+            historical_cache_entries = json.loads(
+                old_cache.read_text())["cacheEntries"]
+            live_cache = (case.releases / case.candidate /
+                          "frontend-runtime/.next/cache/images")
+            evolved_key = live_cache / "RuntimeCacheRecoveryEvolutionCB2Valid123456"
+            evolved_key.mkdir(mode=0o755)
+            evolved_leaf = evolved_key / \
+                "28800.runtime-cache-recovery-evolution-cb2.webp"
+            evolved_leaf.write_bytes(b"legitimate-cache-evolution-before-successor")
+            evolved_leaf.chmod(0o644)
+            continued = run([
+                sys.executable, "-B", str(materializer), "--request",
+                str(continuation_request), "--request-sha256",
+                sha(continuation_request)], environment)
+            report = json.loads(continued.stdout)
+            assert report["request"]["sha256"] == sha(output)
+            assert negative.read_bytes() == journal.read_bytes()
+            causal = json.loads(diagnostic.read_text())
+            assert causal["predicate"] == "external_handoff_runtime_cache_marker"
+            refreshed_cache_value = json.loads(refreshed_cache.read_text())
+            recaptured_cache_entries = successor_materializer.next_image_cache_inventory(
+                case.candidate, refreshed_cache_value["indexSha256"],
+                refreshed_cache_value["manifestSha256"])
+            assert historical_cache_entries != recaptured_cache_entries
+            assert refreshed_cache_value["cacheEntries"] == recaptured_cache_entries
+            case.retirement = dataclasses.replace(
+                case.retirement, tool=retirement_tool,
+                tool_sha256=sha(retirement_tool))
+            successor_check_argv = [
+                sys.executable, str(retirement_tool), "check-external-retirement",
+                "--intent", str(case.retirement.intent), "--intent-sha256",
+                case.retirement.intent_sha256,
+                "--authorization", str(case.retirement.authorization),
+                "--authorization-sha256", case.retirement.authorization_sha256,
+                "--deployment-lock", str(case.lock),
+                "--root-policy", str(case.retirement.root_policy),
+                "--root-policy-sha256", case.retirement.root_policy_sha256,
+                "--fixed-current-journal", str(journal),
+                "--fixed-current-journal-sha256", sha(journal),
+                "--fixed-current-runtime-manifest", str(case.runtime_manifest),
+                "--fixed-current-runtime-manifest-sha256", sha(case.runtime_manifest),
+                "--fixed-current-cache-authority", str(refreshed_cache),
+                "--fixed-current-cache-authority-sha256", sha(refreshed_cache),
+            ]
+            successor_check = run(
+                successor_check_argv, environment, check=False)
+            assert successor_check.returncode == 0, successor_check.stderr
+
+            def corrected_tool_denies_cache(label: str, path: Path,
+                                             create) -> None:
+                create(path)
+                try:
+                    denied_cache = run(
+                        successor_check_argv, environment, check=False)
+                    assert denied_cache.returncode == 2, (label, denied_cache)
+                    negative_assertions.append(label)
+                finally:
+                    path.unlink()
+
+            post_seal_key = live_cache / "RuntimeCachePostSealEvolutionCB2Valid1234"
+            post_seal_key.mkdir(mode=0o755)
+            post_seal_leaf = post_seal_key / \
+                "43200.runtime-cache-post-seal-evolution-cb2.webp"
+            post_seal_leaf.write_bytes(b"legitimate-cache-evolution-after-seal")
+            post_seal_leaf.chmod(0o644)
+            try:
+                denied_cache = run(
+                    successor_check_argv, environment, check=False)
+                assert denied_cache.returncode == 2, denied_cache
+                negative_assertions.append("cache_changed_after_successor_seal")
+            finally:
+                post_seal_leaf.unlink()
+                post_seal_key.rmdir()
+
+            corrected_tool_denies_cache(
+                "cache_outside_scope",
+                live_cache / "outside-authorized-image-cache.bin",
+                lambda path: (path.write_bytes(b"not an authorized cache entry"),
+                              path.chmod(0o644)))
+            corrected_tool_denies_cache(
+                "cache_symlink",
+                live_cache / "outside-authorized-image-cache-link",
+                lambda path: path.symlink_to("outside-authorized-image-cache.bin"))
+            cache_leaf = next(path for path in live_cache.rglob("*") if path.is_file())
+            corrected_tool_denies_cache(
+                "cache_hardlink", cache_leaf.with_name(cache_leaf.name + ".hardlink.webp"),
+                lambda path: os.link(cache_leaf, path))
+            completed = run([
+                sys.executable, "-B", str(wrapper), "--request", str(output),
+                "--request-sha256", sha(output)], environment, check=False)
+            result = assert_terminal(
+                case, retirement_fixture, wrapper, output, environment, completed,
+                "FAILED_EXTERNAL_RETIREMENT_PROFILE_PHYSICAL_RECOVERY_PASS")
+            result.update({
+                "initialDenial": "external_handoff_runtime_cache_marker",
+                "initialOuterDenial": "external_retirement_verification",
+                "initialJournalSha256": sha(negative),
+                "initialRequestSha256": sha(prior_output),
+                "initialStdoutSha256": sha(stdout),
+                "initialStderrSha256": sha(stderr),
+                "initialExitSha256": sha(exit_output),
+                "causalDiagnosticSha256": sha(diagnostic),
+                "originalRetirementToolSha256": original_retirement_tool_sha,
+                "successorRetirementTool": str(retirement_tool),
+                "successorRetirementToolSha256": sha(retirement_tool),
+                "successorControlPlane": successor,
+                "successorDriverSha256": sha(successor_driver),
+                "refreshedCacheAuthoritySha256": sha(refreshed_cache),
+                "priorDriver": str(prior_driver),
+                "priorDriverSha256": sha(prior_driver),
+                "priorWrapper": str(wrapper_v2),
+                "priorWrapperSha256": sha(wrapper_v2),
+                "originalRetirementTool": str(original_tool),
+                "originalRetirementToolMode": "0600",
+                "consumedDriver": str(consumed_driver),
+                "consumedDriverSha256": sha(consumed_driver),
+                "priorAndConsumedDriverBytesEqual": True,
+                "priorAndConsumedDriverPathsDistinct": True,
+                "historicalCacheEntries": len(historical_cache_entries),
+                "recapturedCacheEntries": len(recaptured_cache_entries),
+                "cacheEvolutionRecaptured": True,
+                "dumpPreservedThroughDenial": dump_before_failure,
+                "negativeAssertions": negative_assertions,
+            })
         result.update({
             "acceptanceFormat": "CONVERTA_FIXED_CURRENT_ACCEPTANCE_V2",
             "acceptanceSchemaVersion": acceptance_value["schemaVersion"],
@@ -575,7 +1337,8 @@ def main() -> None:
     parser.add_argument("--pm2", type=Path, required=True)
     parser.add_argument("--node", type=Path, required=True)
     parser.add_argument("--scenario", choices=(
-        "normal-no-cache", "normal-v2-3of3", "recovery-v3"),
+        "normal-no-cache", "normal-v2-2of2", "normal-v2-3of3", "recovery-v3",
+        "recovery-external-retirement"),
                         required=True)
     parser.add_argument("--inside-namespace", action="store_true")
     args = parser.parse_args()

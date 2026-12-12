@@ -7,6 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SHA = re.compile(r"^[0-9a-f]{64}$")
+SHA40 = re.compile(r"^[0-9a-f]{40}$")
 
 
 def require(value, reason):
@@ -131,6 +132,7 @@ if record.get("recordType") == "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLO
         frontend_rollback = state.get("frontendOnly71432fddRollback20261207", {})
         frontend_active = state.get("frontendOnly71432fddActive20261208", {})
         d3_active = state.get("integralD3c32fe1Active20261210", {})
+        cb2_active = state.get("cb2cb40eApiFrontendActiveFinalizeFailed20261211", {})
         d3_builder = d3_active.get("builderRetention", {})
         d3_control = d3_active.get("controlPlaneConsume", {})
         last_change = state.get("lastOperationalChange", {})
@@ -183,8 +185,6 @@ if record.get("recordType") == "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLO
         d3_retention_closed_valid = (
             d3_active.get("state") ==
             "DEPLOYED_3_OF_3_OPERATIONALLY_CLOSED_ADMINISTRATIVE_RETENTION_CLOSED_SAVECOUNT_1_LOCK_ABSENT_PRODUCTION_PRESERVED" and
-            last_change.get("state") ==
-            "DEPLOYED_3_OF_3_OPERATIONALLY_CLOSED_ADMINISTRATIVE_RETENTION_CLOSED_LOCK_ABSENT_SAVECOUNT_1" and
             d3_builder.get("state") == "SANITIZED_CLOSURE_RECORDED" and
             d3_builder.get("intentPublished") is True and
             d3_builder.get("authorizationConsumed") is True and
@@ -233,10 +233,77 @@ if record.get("recordType") == "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLO
                 d3_builder.get("closureSuccessionV4Sha256"),
                 d3_control.get("physicalTreeSha256"),
             )))
+        cb2_transaction = cb2_active.get("transaction", {})
+        cb2_lock = cb2_transaction.get("lock", {})
+        cb2_correction = cb2_active.get("correctionCandidate", {})
+        cb2_active_valid = (
+            state.get("currentSelectionAuthorityKey") ==
+            "cb2cb40eApiFrontendActiveFinalizeFailed20261211" and
+            state.get("currentProductionSelection") ==
+            "CB2CB40E_API_FRONTEND_D3C32FE1_WORKER" and
+            cb2_active.get("state") ==
+            "API_FRONTEND_ACTIVE_WORKER_PRESERVED_FINALIZE_FAILED_PRE_SAVE_PRODUCTION_PRESERVED" and
+            cb2_active.get("productionSelection") ==
+            state.get("currentProductionSelection") and
+            cb2_active.get("components") == {
+                "api": cb2_active.get("releaseId"),
+                "frontend": cb2_active.get("releaseId"),
+                "worker": d3_active.get("releaseId"),
+            } and
+            cb2_transaction.get("journalState") == "FAILED" and
+            cb2_transaction.get("recoveryAction") == "finalize" and
+            cb2_transaction.get("saveCount") == 0 and
+            cb2_transaction.get("deployedMarkerCreated") is False and
+            cb2_transaction.get("retirementReceiptPresent") is False and
+            cb2_transaction.get("retirementCommandsExecuted") == 0 and
+            cb2_transaction.get("retirementPathsRemoved") == 0 and
+            cb2_transaction.get("failurePredicate") ==
+            "external_handoff_runtime_cache_marker" and
+            cb2_transaction.get("outerFailurePredicate") ==
+            "external_retirement_verification" and
+            cb2_lock == {
+                "device": 64769, "inode": 787453,
+                "sha256": "acea014a0abe169e6df1b969a9cfb8b1b36c9eee5073a6cdfd9b702b7b2bfaa5",
+                "mode": "0600", "state": "BOUND",
+            } and
+            cb2_correction.get("state") ==
+            "DEVELOPED_LOCALLY_INDEPENDENT_REVIEW_PENDING_NOT_INTEGRATED_NOT_EXECUTED" and
+            cb2_correction.get("physicalPackageCompositionIsNotOperationalProfile") is True and
+            cb2_correction.get("frontendOnlyMarkerProtectionPreserved") is True and
+            cb2_correction.get("fixedCurrentPostMarkerProtectionPreserved") is True and
+            cb2_correction.get("historicalJournalRewritten") is False and
+            cb2_correction.get("productiveRecoveryAuthorityMaterialized") is False and
+            cb2_active.get("productionPreserved") is True and
+            d3_active.get("historicalSnapshot") is True and
+            d3_active.get("supersededBy") ==
+            "cb2cb40eApiFrontendActiveFinalizeFailed20261211" and
+            last_change.get("state") ==
+            "API_FRONTEND_ACTIVE_WORKER_PRESERVED_FINALIZE_FAILED_PRE_SAVE_SAVECOUNT_0_MARKER_ABSENT_RETIREMENT_NOT_STARTED" and
+            last_change.get("productionSelection") ==
+            cb2_active.get("productionSelection") and
+            last_change.get("releaseId") == cb2_active.get("releaseId") and
+            last_change.get("targetCommit") == cb2_active.get("targetCommit") and
+            last_change.get("journalSha256") == cb2_transaction.get("journalSha256") and
+            last_change.get("saveCount") == 0 and
+            SHA40.fullmatch(cb2_active.get("targetCommit", "")) is not None and
+            SHA40.fullmatch(cb2_active.get("tree", "")) is not None and
+            all(SHA.fullmatch(value or "") for value in (
+                cb2_transaction.get("journalSha256"),
+                cb2_transaction.get("priorRequestSha256"),
+                cb2_transaction.get("acceptanceSha256"),
+                cb2_transaction.get("consumedControlPlaneExecutionSha256"),
+                cb2_transaction.get("runtimeCacheAuthoritySha256"),
+                cb2_transaction.get("originalDriverSha256"),
+                cb2_transaction.get("originalRetirementToolSha256"),
+                cb2_transaction.get("retirementIntentSha256"),
+                cb2_transaction.get("retirementAuthorizationSha256"),
+                cb2_transaction.get("previousDumpSha256"),
+            )))
         current_change_valid = (
             last_change.get("state") == "RETENTION_CLOSURE_DOCUMENTED" or
             frontend_active_valid or
             d3_active_valid or
+            cb2_active_valid or
             (last_change.get("state") ==
              "ROLLED_BACK_PRODUCTION_RESTORED_LOCK_DISPOSITION_PENDING_AUTHORIZATION" and
              last_change.get("transactionStateSha256") ==
