@@ -257,7 +257,7 @@ def prove_nominal_route(base: Path, installation: dict,
     if successor_authorities:
         original_admission = custody / "admission/admission-report.private.json"
         original_report = {**json.loads(admission_path.read_bytes()),
-                           "automaticRetry": False}
+                           "automaticRetry": True}
         original_admission_sha = write(original_admission, original_report)
         nominal_executor = custody / "execution-controls/disposable-builder-lifecycle.py"
         nominal_executor_sha = write(nominal_executor, historical_executor.read_bytes())
