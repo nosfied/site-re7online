@@ -1,13 +1,61 @@
 # Estado canônico do Converta
 
-## CB2CB40E — API/frontend ativos; finalize interrompido antes do save — 11/12/2026
+## 3E1E46F9 — frontend ativo e implantação operacional encerrada — 12/12/2026
 
-**`API_FRONTEND_CB2CB40E_ACTIVE / WORKER_D3C32FE1_PRESERVED /
+**`FRONTEND_3E1E46F9_ACTIVE / API_CB2CB40E_PRESERVED / WORKER_D3C32FE1_PRESERVED /
+OWNER_TECHNICAL_ACCEPTANCE / SAVECOUNT_1 / LOCK_ABSENT / BUILDER_CLOSED /
+CONTROL_PLANE_CLOSED / PRODUCTION_PRESERVED`.** A seleção
+vigente é frontend `immutable-3e1e46f9-external-20261212T140841Z`, API
+`immutable-cb2cb40e-external-20261211T022825Z` e worker
+`immutable-d3c32fe1-external-20261209T234502Z`. O retorno imediato do frontend é
+CB2CB40E; o rollback durável de API/frontend permanece #444. A API CB2 conserva
+seu overlay privado `.data`, sem cópia para a candidata frontend-only.
+
+Os PRs #501, #503 e #504 estão integrados. O Owner concedeu aceite técnico à
+3E1E46F9 com base na homologação controlada (relatórios 26/26, Inbox 10/10 e CSV),
+reconhecendo expressamente que não houve sessão autenticada no tenant CRA-PR e
+que respostas controladas não constituem teste pessoal integral nem aceite
+contratual do CRA-PR. O finalize nominal terminou com journal
+`c137160660ef917649592f818082e48132f67f4c864882a1c70a3c9c4887f51f`, receipt
+`fe350c8ee3f1607284af98d432fae0f783420d03bc5140d3c84545a99fea5db8`,
+`saveCount=1`, dump e marker autenticados, retirement VPS zero-action com receipt
+`453ebf68def678ed63c08e664d8121e4a3e6acc11e7be8b91534c8f59dc135af` e lock
+ausente. O journal histórico conserva literalmente
+`DEPLOYED_RETENTION_INCOMPLETE`; os receipts posteriores complementam sua
+interpretação e não o reescrevem.
+
+O builder 3E1E46F9 terminou `SANITIZED/CLOSURE_RECORDED`, receipt
+`929309a01d14814dafc65af29fe11b29b238452479f76f442dd93a781b5c8af7` e lifecycle
+`ba42dea2091eac9663f2ecda779a12c66c18e85c3e74787e5a0c1556fb7e4348`; o builder
+CB2 já estava igualmente encerrado. O control plane funcional
+`/opt/re7online/deploy-control/3e1e46f9d9be` terminou
+`SANITIZED/CLOSURE_RECORDED`. O request schema 3
+`61f790f6a5e725f6edfd4647d833a3a5c9bad72fd3e14b10434fbca375a76776` custodiou
+19 controles byte-exatos; operation receipt `8140a4f6…e9cf`, terminal receipt
+`350288d7…fc63`, lifecycle terminal `2527a513…c2ec` e driver authority
+`6227c2e7…07d8` foram autenticados. Checkout e registro Git estão ausentes. O
+control plane CB2 `4aeeaf665823` e as custódias ligadas à dívida administrativa
+histórica CB2 permanecem protegidos.
+
+As próximas prioridades são: resolver independentemente o retirement
+administrativo histórico CB2 sem repetir finalize/save; concluir a homologação
+e conciliação contratual CRA-PR, preservando a distinção entre aceite técnico do
+Owner e aceite contratual.
+
+## CB2CB40E — fotografia histórica da seleção API/frontend e negativa pré-save — 11/12/2026
+
+> Fotografia histórica superada pela promoção frontend-only 3E1E46F9. A API CB2
+> permanece ativa, mas o frontend CB2 passou a ser retorno imediato. A transação
+> produtiva CB2 concluiu posteriormente `saveCount=1`, dump e marker; sua dívida
+> administrativa de retirement zero-action permanece aberta e não autoriza
+> reescrever esta evidência histórica.
+
+**Fotografia histórica:** `API_FRONTEND_CB2CB40E_ACTIVE / WORKER_D3C32FE1_PRESERVED /
 FINALIZE_FAILED_PRE_SAVE / SAVECOUNT_0 / MARKER_ABSENT / RETIREMENT_NOT_STARTED /
 PRODUCTION_PRESERVED / CORRECTION_REVIEW_PENDING`.** A release
 `immutable-cb2cb40e-external-20261211T022825Z`, target
-`cb2cb40ea0416dc093863fca7df97156b139941f`, está selecionada em API e
-frontend; o worker permanece na D3C32FE1. A homologação e a configuração
+`cb2cb40ea0416dc093863fca7df97156b139941f`, estava selecionada em API e
+frontend; o worker permanecia na D3C32FE1. A homologação e a configuração
 contratual concluídas antes do finalize permanecem preservadas. O journal
 `444bcacca4146fe9b7c215268b90c0a780baae012ba7ae94e46b4ddb6cbbaa9a`
 está literalmente em `FAILED/recoveryAction=finalize`, com `saveCount=0`, marker

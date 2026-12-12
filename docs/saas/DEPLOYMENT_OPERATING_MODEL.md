@@ -1,9 +1,20 @@
 # Modelo operacional canônico de implantação do Converta
 
-**Status: CANÔNICO / API+FRONTEND CB2CB40E / WORKER D3C32FE1 / FINALIZE FAILED PRÉ-SAVE / PRODUÇÃO PRESERVADA**
+**Status: CANÔNICO / FRONTEND 3E1E46F9 / API CB2CB40E / WORKER D3C32FE1 / SAVE ÚNICO / PRODUÇÃO PRESERVADA**
 
-A seleção vigente é `immutable-cb2cb40e-external-20261211T022825Z` em API e
-frontend; o worker permanece em `immutable-d3c32fe1-external-20261209T234502Z`.
+A seleção vigente é frontend 3E1E46F9, API CB2CB40E e worker D3C32FE1. O
+frontend retorna imediatamente a CB2CB40E e o rollback durável de API/frontend
+permanece #444. A implantação 3E concluiu acceptance técnico controlado, finalize,
+`saveCount=1`, dump, marker, retirement VPS zero-action e liberação do lock. O
+builder e control plane 3E estão `SANITIZED/CLOSURE_RECORDED`, com 19 controles
+custodiados e driver authority autenticada. O control plane CB2 e suas custódias
+permanecem protegidos até a resolução de sua dívida administrativa histórica.
+
+**Fotografia histórica de 11/12/2026, superada pela promoção frontend-only
+3E1E46F9:**
+
+Naquela fotografia, `immutable-cb2cb40e-external-20261211T022825Z` estava em API
+e frontend; o worker permanecia em `immutable-d3c32fe1-external-20261209T234502Z`.
 O finalize CB2 parou antes do save em `FAILED/recoveryAction=finalize`, com
 `saveCount=0`, marker ausente, retirement não iniciado e lock BOUND preservado.
 A seleção D3 3/3 anterior terminou operacionalmente com acceptance humano 7/7,

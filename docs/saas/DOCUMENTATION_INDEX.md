@@ -1,5 +1,12 @@
 # Índice documental vigente
 
+- [3E1E46F9: frontend ativo e implantação operacional encerrada](CURRENT_STATE.md#3e1e46f9--frontend-ativo-e-implantação-operacional-encerrada--12122026)
+  — seleção vigente: frontend 3E1E46F9, API CB2CB40E e worker D3C32FE1. Registra
+  aceite técnico controlado do Owner sem sessão autenticada no CRA-PR, finalize,
+  save único, marker, dump, retirement VPS zero-action, lock ausente e builder
+  terminal. A closure do control plane 3E está concluída; a dívida
+  administrativa CB2 permanece independente e suas custódias seguem protegidas.
+
 > [!IMPORTANT]
 > Comece pelo [`AGENTS.md`](../../AGENTS.md), depois pelos
 > [princípios fundamentais de trabalho](WORKING_PRINCIPLES.md) e pelo

@@ -1,9 +1,33 @@
 # Ciclo de vida dos artefatos de implantação
 
+## Snapshot 3E1E46F9 — 12/12/2026
+
+A release frontend-only `immutable-3e1e46f9-external-20261212T140841Z` está
+selecionada no frontend; API CB2CB40E e worker D3C32FE1 permanecem selecionados.
+Acceptance técnico controlado, finalize, `saveCount=1`, dump, marker, retirement
+VPS zero-action e lock ausente estão comprovados. O journal
+`c1371606…7f51f` conserva literalmente `DEPLOYED_RETENTION_INCOMPLETE`; os
+receipts de finalize `fe350c8e…5db8` e retirement `453ebf68…35af` complementam,
+sem reescrever, esse registro histórico.
+
+O builder 3E terminou `SANITIZED/CLOSURE_RECORDED`, receipt `929309a0…af7` e
+lifecycle `ba42dea2…e4348`. O control plane `3e1e46f9d9be` terminou
+`SANITIZED/CLOSURE_RECORDED`: request `61f790f6…a76776`, operation receipt
+`8140a4f6…e9cf`, terminal receipt `350288d7…fc63`, lifecycle terminal
+`2527a513…c2ec` e driver authority `6227c2e7…07d8`. Os 19 controles estão
+custodiados byte-exatos; checkout e registro Git estão ausentes. As três
+normalizações delimitadas para `0644` preservaram inode, owner/group, bytes e a
+physical tree `5ede8c20…815f`. O control plane CB2 `4aeeaf665823` não fez parte
+dessa disposição e permanece protegido.
+
 ## Snapshot CB2CB40E — 11/12/2026
 
-A release `immutable-cb2cb40e-external-20261211T022825Z` está selecionada em API
-e frontend; o worker D3C32FE1 foi preservado. A transação fixed-current está em
+Esta é uma fotografia histórica da seleção conjunta API/frontend, superada no
+frontend pela 3E1E46F9. A API CB2 permanece ativa; a dívida administrativa de
+retirement zero-action continua independente e preservada.
+
+A release `immutable-cb2cb40e-external-20261211T022825Z` estava selecionada em API
+e frontend; o worker D3C32FE1 foi preservado. Naquela fotografia, a transação fixed-current estava em
 `FAILED/recoveryAction=finalize`, journal `444bcacc…a9a`, `saveCount=0`, marker
 ausente e lock BOUND preservado. O retirement não iniciou: não há receipt,
 comando tentado ou path removido. O dump anterior permanece autenticado. Não

@@ -1509,11 +1509,75 @@ def main() -> None:
                     cb2_transaction.get("previousDumpSha256"),
                     cb2_transaction.get("lock", {}).get("sha256"),
                 )))
+            frontend_3e = state.get("frontendOnly3e1e46f9Active20261212", {})
+            frontend_3e_transaction = frontend_3e.get("transaction", {})
+            frontend_3e_builder = frontend_3e.get("builderRetention", {})
+            frontend_3e_control = frontend_3e.get("controlPlaneClosure", {})
+            frontend_3e_active_valid = (
+                state.get("currentSelectionAuthorityKey") ==
+                "frontendOnly3e1e46f9Active20261212" and
+                state.get("currentProductionSelection") ==
+                "FRONTEND_3E1E46F9_API_CB2CB40E_WORKER_D3C32FE1" and
+                state.get("legacyActiveRecordPointerCompatibility") ==
+                "PRESERVED_FOR_SCHEMA9_CONSUMERS_NOT_CURRENT_SELECTION_AUTHORITY" and
+                frontend_3e.get("state") ==
+                "FRONTEND_ACTIVE_OPERATIONALLY_CLOSED_BUILDER_AND_CONTROL_PLANE_CLOSED_PRODUCTION_PRESERVED" and
+                frontend_3e.get("productionSelection") ==
+                state.get("currentProductionSelection") and
+                frontend_3e.get("components") == {
+                    "api": cb2_active.get("releaseId"),
+                    "frontend": frontend_3e.get("releaseId"),
+                    "worker": d3_active.get("releaseId"),
+                } and
+                frontend_3e_transaction.get("journalState") ==
+                "DEPLOYED_RETENTION_INCOMPLETE_HISTORICAL_LITERAL" and
+                frontend_3e_transaction.get("saveCount") == 1 and
+                frontend_3e_transaction.get("dumpAuthenticated") is True and
+                frontend_3e_transaction.get("markerAuthenticated") is True and
+                frontend_3e_transaction.get("lockAbsent") is True and
+                frontend_3e_builder.get("state") == "SANITIZED_CLOSURE_RECORDED" and
+                frontend_3e_control.get("state") == "SANITIZED_CLOSURE_RECORDED" and
+                frontend_3e_control.get("controls") == 19 and
+                frontend_3e_control.get("controlAbsent") is True and
+                frontend_3e_control.get("worktreeRegistrationAbsent") is True and
+                frontend_3e_control.get("controlsCustodied") is True and
+                frontend_3e_control.get("cb2ControlPlanePreserved") ==
+                "/opt/re7online/deploy-control/4aeeaf665823" and
+                frontend_3e.get("cb2HistoricalAdministrativeRetirementDebtOpen") is True and
+                frontend_3e.get("productionPreserved") is True and
+                cb2_active.get("historicalSnapshot") is True and
+                cb2_active.get("supersededBy") ==
+                "frontendOnly3e1e46f9Active20261212" and
+                last_change.get("state") ==
+                "FRONTEND_ACTIVE_OPERATIONALLY_CLOSED_BUILDER_AND_CONTROL_PLANE_CLOSED" and
+                last_change.get("productionSelection") ==
+                frontend_3e.get("productionSelection") and
+                last_change.get("releaseId") == frontend_3e.get("releaseId") and
+                last_change.get("targetCommit") == frontend_3e.get("targetCommit") and
+                last_change.get("journalSha256") ==
+                frontend_3e_transaction.get("journalSha256") and
+                last_change.get("saveCount") == 1 and
+                bool(re.fullmatch(r"[0-9a-f]{40}", frontend_3e.get("targetCommit", ""))) and
+                bool(re.fullmatch(r"[0-9a-f]{40}", frontend_3e.get("tree", ""))) and
+                all(bool(SHA256.fullmatch(value or "")) for value in (
+                    frontend_3e_transaction.get("journalSha256"),
+                    frontend_3e_transaction.get("finalizeReceiptSha256"),
+                    frontend_3e_transaction.get("retirementReceiptSha256"),
+                    frontend_3e_builder.get("terminalReceiptSha256"),
+                    frontend_3e_builder.get("lifecycleTerminalSha256"),
+                    frontend_3e_control.get("requestSha256"),
+                    frontend_3e_control.get("physicalTreeSha256"),
+                    frontend_3e_control.get("operationReceiptSha256"),
+                    frontend_3e_control.get("terminalReceiptSha256"),
+                    frontend_3e_control.get("lifecycleTerminalSha256"),
+                    frontend_3e_control.get("driverAuthoritySha256"),
+                )))
             current_change_valid = (
                 last_change.get("state") == "RETENTION_CLOSURE_DOCUMENTED" or
                 frontend_active_valid or
                 d3_active_valid or
                 cb2_failed_pre_save_valid or
+                frontend_3e_active_valid or
                 (last_change.get("state") ==
                  "ROLLED_BACK_PRODUCTION_RESTORED_LOCK_DISPOSITION_PENDING_AUTHORIZATION" and
                  last_change.get("transactionStateSha256") ==
