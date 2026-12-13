@@ -1,7 +1,47 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseConversationReportPeriod } from "../../../../apps/whatsapp-agent/src/reports/conversationReportPeriod.js";
-import { getReportPeriodIsoBounds, reportRangeToIsoBounds } from "./reportPeriod.js";
+import {
+  contractualMonthToOperationalBounds,
+  currentCompetenceMonth,
+  getReportPeriodIsoBounds,
+  reportRangeToIsoBounds,
+} from "./reportPeriod.js";
+
+test("measurement month follows the contractual timezone instead of browser UTC", () => {
+  assert.equal(currentCompetenceMonth(new Date("2027-01-01T01:30:00.000Z")), "2026-12");
+  assert.equal(currentCompetenceMonth(new Date("2027-01-01T03:30:00.000Z")), "2027-01");
+});
+
+test("contractual exclusive month bounds adapt to the existing inclusive operational consumer", () => {
+  assert.deepEqual(contractualMonthToOperationalBounds({
+    competence: "2026-11",
+    authorityMonth: "2026-11",
+    fromInclusive: "2026-11-01T03:00:00.000Z",
+    toExclusive: "2026-12-01T03:00:00.000Z",
+  }), {
+    from: "2026-11-01T03:00:00.000Z",
+    to: "2026-12-01T02:59:59.999Z",
+  });
+  assert.equal(contractualMonthToOperationalBounds({
+    competence: "2026-11",
+    authorityMonth: "2026-10",
+    fromInclusive: "2026-11-01T03:00:00.000Z",
+    toExclusive: "2026-12-01T03:00:00.000Z",
+  }), null);
+  assert.equal(contractualMonthToOperationalBounds({
+    competence: "2026-11",
+    authorityMonth: "2026-11",
+    fromInclusive: "2026-11-01T03:00:00.000Z",
+    toExclusive: "2027-01-01T03:00:00.000Z",
+  }), null);
+  assert.equal(contractualMonthToOperationalBounds({
+    competence: "2026-11",
+    authorityMonth: "2026-11",
+    fromInclusive: "2026-11-02T03:00:00.000Z",
+    toExclusive: "2026-12-01T03:00:00.000Z",
+  }), null);
+});
 
 test("frontend freezes 1d, 7d and 30d on the same authority consumed by the backend", () => {
   const now = new Date("2026-12-06T13:45:30.000Z");

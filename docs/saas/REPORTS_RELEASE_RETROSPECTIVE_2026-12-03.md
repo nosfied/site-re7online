@@ -1,5 +1,37 @@
 # Relatórios gerenciais — retrospectiva da geração 95FD82B9 e continuidade 9B1B0FA7
 
+## Candidata P1 de paridade tenant-facing — 13/12/2026
+
+Esta seção registra trabalho em revisão e **não** declara implantação. A
+candidata frontend reutiliza os consumidores consolidados pelos PRs #495,
+#499–#501: projeções sanitizadas, fotografia/readback de exportação, HTML e
+impressão nativa, um único par CSV/impressão por aba e saídas consolidadas
+separadas.
+
+O diagnóstico material foi uma composição de apresentação, não uma divergência
+do algoritmo contratual: a aba Medição mantinha um mês interno independente do
+filtro visível; o detalhe receptivo já presente em CSV/PDF não era renderizado
+na tela; avisos técnicos permanentes competiam com o resultado; e tabelas não
+expunham sistematicamente o total de seu recorte. A correção candidata usa a
+competência visível como única autoridade mensal, autentica as fronteiras
+contratuais em `America/Fortaleza`, ignora respostas assíncronas superadas e
+nega intervalos incompletos ou multimensais. As demais abas conservam sua
+autoridade temporal anterior.
+
+Os rodapés de tela e impressão e os totais contextuais do CSV obedecem ao mesmo
+modelo: soma apenas para grandezas aditivas; total deduplicado da projeção para
+agrupamentos sobrepostos; `Total de registros` para detalhe analítico; e
+`Indisponível` quando a unidade contratual não está comprovada. A seção
+tenant-facing “Escolhas iniciais comprovadas” não retorna. Preços, provider,
+transporte e memória financeira privada continuam ausentes.
+
+Fronteiras preservadas: nenhuma alteração em API/worker, schema, migration,
+billing ou configuração; nenhuma operação `INITIALIZE`, `UPDATE_OPEN`,
+`CLOSE_COMPETENCE` ou `RECTIFY_CLOSED`; e nenhuma mudança nos resultados
+autenticados CRA-PR (15/0, 208/0 e 221/256; novembro exato R$ 162,4756752). A
+produção permanece API CB2CB40E, frontend 3E1E46F9 e worker D3C32FE1 enquanto a
+candidata aguarda revisão independente.
+
 ## Complemento D3C32FE1 — prevenção da divergência da autoridade de capacidade — 10/12/2026
 
 A D3C32FE1 está ativa 3/3 e encerrada operacionalmente; esta nota não reabre a
