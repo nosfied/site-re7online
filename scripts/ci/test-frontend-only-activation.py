@@ -196,13 +196,13 @@ else: raise SystemExit(2)
         self.rollback_source = self.root / "rollback-source.json"; self.rollback_source.write_text('{"role":"rollback"}\n')
         script = SOURCE.read_text()
         replacements = {
-            "CONTROL_PLANE=3e1e46f9d9be2fe7a1562e8721e8f647d7c37ae4": f"CONTROL_PLANE={self.control_sha}",
-            "TARGET=3e1e46f9d9be2fe7a1562e8721e8f647d7c37ae4": "TARGET=" + "a"*40,
-            "RELEASE=immutable-3e1e46f9-external-20261212T140841Z": f"RELEASE={self.release.name}",
-            "EXPECTED_PACKAGE=bcd8668f581e76b987ec88dbbbb28d818d396f390cfec13964537d8e861f60d1": f"EXPECTED_PACKAGE={digest(self.package)}",
+            "CONTROL_PLANE=80e058bedbec4423cff915fc293d18588b9410db": f"CONTROL_PLANE={self.control_sha}",
+            "TARGET=80e058bedbec4423cff915fc293d18588b9410db": "TARGET=" + "a"*40,
+            "RELEASE=immutable-80e058be-external-20261213T221820Z": f"RELEASE={self.release.name}",
+            "EXPECTED_PACKAGE=8aeb9bc4d38259fd2bfef0df716b983355ec9df7a98a0e616384d5bb97655e4e": f"EXPECTED_PACKAGE={digest(self.package)}",
             "EXPECTED_PRODUCER=37ef0f7d9c0f620b38d37b3ee6096b3b2dc6cf826328001067a39e283b8490de": f"EXPECTED_PRODUCER={digest(producer)}",
             "EXPECTED_CONTROL=a181618fbc59e695b692c1b37675b52ba0321e9c34400d1f78c39a3e5d1201c5": f"EXPECTED_CONTROL={digest(control)}",
-            "RETURN_RELEASE=immutable-cb2cb40e-external-20261211T022825Z": f"RETURN_RELEASE={self.rollback.name}",
+            "RETURN_RELEASE=immutable-3e1e46f9-external-20261212T140841Z": f"RETURN_RELEASE={self.rollback.name}",
             "/usr/bin/timeout --signal=TERM --kill-after=5s 45s": "/usr/bin/timeout --signal=TERM --kill-after=.1s .3s",
         }
         for old, new in replacements.items():
@@ -869,7 +869,7 @@ class FrontendExecutorTest(unittest.TestCase):
             {"re7-whatsapp-agent", "re7-admin-front", "re7-whatsapp-web-worker"},
         )
 
-    def test_release_bindings_select_3e1e46f9_and_reject_previous_generation(self):
+    def test_release_bindings_select_80e058be_and_reject_previous_generation(self):
         source = SOURCE.read_text()
         assignments = dict(
             line.split("=", 1)
@@ -879,10 +879,10 @@ class FrontendExecutorTest(unittest.TestCase):
             }
         )
         current = {
-            "TARGET": "3e1e46f9d9be2fe7a1562e8721e8f647d7c37ae4",
-            "RELEASE": "immutable-3e1e46f9-external-20261212T140841Z",
-            "EXPECTED_PACKAGE": "bcd8668f581e76b987ec88dbbbb28d818d396f390cfec13964537d8e861f60d1",
-            "RETURN_RELEASE": "immutable-cb2cb40e-external-20261211T022825Z",
+            "TARGET": "80e058bedbec4423cff915fc293d18588b9410db",
+            "RELEASE": "immutable-80e058be-external-20261213T221820Z",
+            "EXPECTED_PACKAGE": "8aeb9bc4d38259fd2bfef0df716b983355ec9df7a98a0e616384d5bb97655e4e",
+            "RETURN_RELEASE": "immutable-3e1e46f9-external-20261212T140841Z",
         }
         previous = {
             "TARGET": "ef3a212862c9a1fd2c46a420df7095327f3c9d7f",
