@@ -69,6 +69,28 @@ export function operationalPeriodMatchesMonthlyBounds(
   return Date.parse(periodFrom) === Date.parse(bounds.from) && Date.parse(periodTo) === Date.parse(bounds.to);
 }
 
+export function operationalPeriodCandidateCompetence(
+  periodFrom: string | null | undefined,
+  periodTo: string | null | undefined,
+) {
+  if (!periodFrom || !periodTo) return null;
+  const fromMs = Date.parse(periodFrom);
+  const toInclusiveMs = Date.parse(periodTo);
+  if (!Number.isFinite(fromMs) || !Number.isFinite(toInclusiveMs) || toInclusiveMs < fromMs) return null;
+  const toExclusive = new Date(toInclusiveMs + 1);
+  const candidates = [CONTRACTUAL_TIME_ZONE, LEGACY_TECHNICAL_TIME_ZONE].flatMap((timeZone) => {
+    const fromParts = dateTimeParts(new Date(fromMs), timeZone);
+    const toParts = dateTimeParts(toExclusive, timeZone);
+    const competence = `${fromParts.year}-${fromParts.month}`;
+    const fullMonth = fromParts.day === "01" && fromParts.hour === "00" && fromParts.minute === "00" && fromParts.second === "00" &&
+      `${toParts.year}-${toParts.month}` === nextMonth(competence) &&
+      toParts.day === "01" && toParts.hour === "00" && toParts.minute === "00" && toParts.second === "00";
+    return fullMonth ? [competence] : [];
+  });
+  const uniqueCandidates = [...new Set(candidates)];
+  return uniqueCandidates.length === 1 ? uniqueCandidates[0] : null;
+}
+
 export function measurementSnapshotKey(
   receptive: { generatedAt?: string | null; [key: string]: unknown },
   active: { generatedAt?: string | null; [key: string]: unknown },
@@ -82,6 +104,22 @@ export function measurementSnapshotKey(
 
 export function countUniqueConversationIds(items: Array<{ conversationId: string }>) {
   return new Set(items.map((item) => item.conversationId)).size;
+}
+
+export function assignedConversationTotal(params: {
+  loadedItems: Array<{ conversationId: string }>;
+  loadedCycleCount: number;
+  totalCycleCount: number | null | undefined;
+  selectedAuthorityTotal?: number | null;
+}) {
+  const loadedUnique = countUniqueConversationIds(params.loadedItems);
+  const detailsComplete = params.totalCycleCount === null || params.totalCycleCount === undefined ||
+    params.loadedCycleCount >= params.totalCycleCount;
+  if (detailsComplete) return { value: loadedUnique, scope: "integral" as const };
+  if (typeof params.selectedAuthorityTotal === "number" && Number.isFinite(params.selectedAuthorityTotal)) {
+    return { value: params.selectedAuthorityTotal, scope: "selected_authority" as const };
+  }
+  return { value: loadedUnique, scope: "displayed_rows" as const };
 }
 
 export function dateTimeLocalToIso(value: string) {

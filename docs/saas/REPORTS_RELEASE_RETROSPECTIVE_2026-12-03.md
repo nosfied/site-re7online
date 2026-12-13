@@ -17,9 +17,11 @@ competência visível como única autoridade mensal e autentica as fronteiras pe
 perfil declarado pela própria projeção: `contractual_read_model` usa
 `America/Fortaleza`, enquanto `technical_ledger` histórico preserva UTC. Não há
 classificação por tenant. Respostas assíncronas superadas são ignoradas e o PDF
-nega fotografia diferente da exibida. O consolidado só incorpora Medição quando
-o recorte operacional coincide exatamente com a competência completa; em
-recortes parciais ou multimensais orienta a exportação pela aba Medição.
+nega fotografia diferente da exibida. O consolidado deriva a competência
+candidata do intervalo operacional mensal explicitamente selecionado, consulta
+essa autoridade e só incorpora Medição após validar suas fronteiras e fotografia;
+portanto não depende da última competência visitada na aba. Em recortes parciais
+ou multimensais orienta a exportação pela aba Medição.
 
 Os rodapés de tela e impressão e os totais contextuais do CSV obedecem ao mesmo
 modelo: soma apenas para grandezas aditivas; total deduplicado da projeção para
@@ -28,6 +30,14 @@ total contratual separado do número de linhas disponíveis; e
 `Indisponível` quando a unidade contratual não está comprovada. A seção
 tenant-facing “Escolhas iniciais comprovadas” não retorna. Preços, provider,
 transporte e memória financeira privada continuam ausentes.
+
+O fechamento residual preserva as distribuições individuais de satisfação por
+nota, atendente e setor nas três saídas, usando diretamente as distribuições e
+totais da autoridade sem reconstruir média ou percentual por soma. Conversas
+atribuídas permanecem deduplicadas por `conversationId` quando o detalhe é
+integral; detalhe truncado usa a autoridade completa do atendente selecionado ou
+rotula explicitamente o alcance como “linhas exibidas” quando essa autoridade não
+existe. Ciclos/protocolos detalhados continuam uma grandeza distinta.
 
 Fronteiras preservadas: nenhuma alteração em API/worker, schema, migration,
 billing ou configuração; nenhuma operação `INITIALIZE`, `UPDATE_OPEN`,

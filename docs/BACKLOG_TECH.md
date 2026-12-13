@@ -13,15 +13,20 @@ declarada: `contractual_read_model` em `America/Fortaleza` e o legado
 `technical_ledger` em UTC, sem heurística de tenant. O consumidor operacional
 recebe a adaptação inclusiva somente depois de autenticar mês e fronteiras.
 Troca rápida, resposta fora de ordem, fotografia divergente e intervalo
-incompatível permanecem fail-closed. O consolidado inclui Medição apenas no mês
-completo idêntico; recortes parciais/multimensais permanecem operacionais e
-orientam a saída mensal separada.
+incompatível permanecem fail-closed. O consolidado deriva a competência do mês
+operacional completo selecionado e autentica a fotografia correspondente, sem
+depender do último mês visitado na aba Medição; recortes parciais/multimensais
+permanecem operacionais e orientam a saída mensal separada.
 
 Tela, CSV e impressão continuam derivados das projeções e mecanismos de
 snapshot existentes. O total contratual é distinto da quantidade de registros
 detalhados (inclusive em fechamentos históricos 15/0); somam-se apenas grandezas
 aditivas; médias, percentuais, notas e agrupamentos sobrepostos conservam a autoridade deduplicada, e unidade
-contratual não comprovada permanece `Indisponível`. A frente não altera API,
+contratual não comprovada permanece `Indisponível`. Distribuições de satisfação
+por nota, atendente e setor são iguais na tela, CSV e impressão. Em conversas
+atribuídas, detalhe truncado não é apresentado como universo integral: usa-se a
+autoridade completa do atendente selecionado ou declara-se o alcance limitado às
+linhas exibidas. A frente não altera API,
 worker, algoritmo contratual, billing, schema, migration, configuração nem os
 fechamentos CRA-PR: setembro 15/0, outubro 208/0 e novembro 221/256, total exato
 R$ 162,4756752. A produção segue API CB2CB40E, frontend 3E1E46F9 e worker

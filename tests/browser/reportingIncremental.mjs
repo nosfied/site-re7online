@@ -74,9 +74,15 @@ const satisfactionReport = {
   page: 1, limit: 25, total: 1, totalPages: 1, rows: [satisfactionRow],
   notes: [],
   summary: {
-    sent: 1, responded: 1, pending: 0, expired: 0, responseRate: 1, averageScore: 5, distribution: { '5': 1 },
-    byAgent: [{ id: user.id, name: user.name, sent: 1, responded: 1, responseRate: 1, averageScore: 5, distribution: { '5': 1 } }],
-    byDepartment: [{ id: 'department-a', name: 'Atendimento', sent: 1, responded: 1, responseRate: 1, averageScore: 5, distribution: { '5': 1 } }],
+    sent: 3, responded: 3, pending: 0, expired: 0, responseRate: 1, averageScore: 3, distribution: { '5': 1, '4': 0, '3': 1, '2': 0, '1': 1 },
+    byAgent: [
+      { id: user.id, name: user.name, sent: 2, responded: 2, responseRate: 1, averageScore: 3, distribution: { '5': 1, '1': 1 } },
+      { id: 'fixture-agent-2', name: 'Agente Dois', sent: 2, responded: 2, responseRate: 1, averageScore: 4, distribution: { '5': 1, '3': 1 } },
+    ],
+    byDepartment: [
+      { id: 'department-a', name: 'Atendimento', sent: 2, responded: 2, responseRate: 1, averageScore: 3, distribution: { '5': 1, '1': 1 } },
+      { id: 'department-b', name: 'Comercial', sent: 2, responded: 2, responseRate: 1, averageScore: 4, distribution: { '5': 1, '3': 1 } },
+    ],
   },
 };
 const sessionItems = Array.from({ length: 137 }, (_, index) => ({ id: `session-${index + 1}`, userId: user.id, userName: user.name, role: 'ADMIN', loginAt: generatedAt, endedAt: null, endReason: null, endReasonLabel: 'Em aberto', status: 'OPEN', statusLabel: 'Aberta', durationObservedSec: 60 + index, lastSeenAt: generatedAt }));
@@ -163,7 +169,14 @@ try {
         const period = resolveSyntheticConversationPeriod(url.searchParams);
         const exact = period.range === 'custom';
         if (exact) conversationExactReadCount += 1;
-        const evolvedRows = evolvedConversationSnapshot
+        const selectedUserId = url.searchParams.get('userId');
+        const assignedTruncatedRows = [
+          { ...fixtureConversations[1], assignedUserIds: [user.id] },
+          { ...fixtureConversations[2], conversationId: fixtureConversations[1].conversationId, assignedUserIds: [user.id] },
+        ];
+        const evolvedRows = selectedUserId === user.id
+          ? assignedTruncatedRows
+          : evolvedConversationSnapshot
           ? [...fixtureConversations, { ...fixtureConversations[0], conversationId: 'conversation-138', cycleId: 'cycle-138', protocol: 'CVT-FRESH0138' }]
           : fixtureConversations;
         const changed = mutateConversationReadback && exact && conversationExactReadCount >= 2;
@@ -179,8 +192,11 @@ try {
           initialChoiceId: url.searchParams.get('initialChoiceId'),
           initialChoiceFilterApplicable: visualAuthorityAvailable,
           dataAsOf: new Date(syntheticRelativeNowMs += 1000).toISOString(),
-          totalConversations: evolvedRows.length,
-          totalCycles: evolvedRows.length,
+          totalConversations: selectedUserId === user.id ? 2 : evolvedRows.length,
+          totalCycles: selectedUserId === user.id ? 3 : evolvedRows.length,
+          assignedConversationsByAgent: selectedUserId === user.id
+            ? [{ userId: user.id, conversations: 2, avgResponseTimeSec: 45 }]
+            : conversationReport.assignedConversationsByAgent,
           conversations: evolvedRows,
         };
         return await fulfill(requestId, oversizedOutput ? {
@@ -403,6 +419,20 @@ try {
   const agentsPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'agents print');
   assert.match(agentsPrint.text, /Conversas atribuídas — detalhamento/i); assert.match(agentsPrint.text, /Atendimentos concluídos por setor e atendente/i); assert.match(agentsPrint.text, /CVT-COMPLETED1/); assert.doesNotMatch(agentsPrint.text, /Sessões receptivas/i);
   pass('agents complete CSV and print include distributions and individual detail without unrelated authorities');
+  fs.rmSync(path.join(downloadDir, 'atendentes.csv'), { force: true });
+  await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.querySelector('span')?.textContent.trim()==='Atendente');const select=label.querySelector('select');select.value='fixture-admin';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => evaluate(`document.body.innerText.includes('Conversas únicas atribuídas — autoridade integral') && document.querySelector('[data-report-output-actions="active-tab"]')?.querySelectorAll('button:disabled').length===0`), 'assigned truncated authority');
+  const assignedScreen = await evaluate(`(()=>{const sections=[...document.querySelectorAll('section')];const aggregate=sections.find(x=>x.querySelector('h2')?.textContent==='Conversas atribuídas por atendente');const detail=sections.find(x=>x.querySelector('h2')?.textContent==='Conversas atribuídas — detalhamento');return {footer:aggregate?.querySelector('tfoot')?.innerText,detailRows:detail?.querySelectorAll('tbody tr').length}})()`);
+  assert.match(assignedScreen.footer, /autoridade integral/i); assert.match(assignedScreen.footer, /2/); assert.equal(assignedScreen.detailRows, 2);
+  await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
+  await until(() => fs.existsSync(path.join(downloadDir, 'atendentes.csv')), 'assigned truncated csv');
+  const assignedCsv = fs.readFileSync(path.join(downloadDir, 'atendentes.csv'), 'utf8');
+  assert.match(assignedCsv, /Subtotal — conversas únicas atribuídas — autoridade integral","2"/i); assert.match(assignedCsv, /Subtotal — ciclos\/protocolos atribuídos detalhados","2"/i);
+  const assignedPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'assigned truncated print');
+  assert.match(assignedPrint.text, /Conversas únicas atribuídas — autoridade integral\s+2/i); assert.match(assignedPrint.text, /Total de ciclos\/protocolos detalhados\s+2/i);
+  pass('assigned totals use the integral selected-agent authority when multiple-cycle detail is truncated');
+  await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.querySelector('span')?.textContent.trim()==='Atendente');const select=label.querySelector('select');select.value='';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => evaluate(`document.querySelector('[data-report-output-actions="active-tab"]')?.querySelectorAll('button:disabled').length===0`), 'assigned filters restored');
 
   await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Medição')).click();return true})()`);
   await until(() => evaluate(`document.body?.innerText.includes('Campanha Fixture')`), 'measurement tab');
@@ -470,20 +500,31 @@ try {
   await evaluate(`(()=>{const input=document.querySelector('input[type="month"]');const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(input,'2026-11');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
   await until(() => report.requests.some(item => decodeURIComponent(item).includes('from=2026-11-01T00:00:00.000Z') && decodeURIComponent(item).includes('to=2026-11-30T23:59:59.999Z')), 'legacy monthly authority prepared for consolidated output');
   measurementEquivalence = 'proven'; measurementDetailAvailability = 'historical_detail_unavailable'; measurementReceptiveSessionCount = 15;
-  await evaluate(`(()=>{const input=document.querySelector('input[type="month"]');const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(input,'2026-10');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));setTimeout(()=>{setter.call(input,'2026-11');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}))},150);return true})()`);
+  await evaluate(`(()=>{const input=document.querySelector('input[type="month"]');const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(input,'2026-10');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => evaluate(`/Competência outubro de 2026/i.test(document.body.innerText) && /SESSÕES RECEPTIVAS FATURÁVEIS/i.test(document.body.innerText)`), 'proven authority reload boundary');
+  await evaluate(`(()=>{const input=document.querySelector('input[type="month"]');const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(input,'2026-11');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
   await until(() => evaluate(`/Competência novembro de 2026/i.test(document.body.innerText) && /SESSÕES RECEPTIVAS FATURÁVEIS/i.test(document.body.innerText)`), 'proven legacy monthly authority displayed');
+  await evaluate(`(()=>{const input=document.querySelector('input[type="month"]');const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(input,'2026-10');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => evaluate(`/Competência outubro de 2026/i.test(document.body.innerText)`), 'last visited measurement competence is October');
   pass('legacy UTC authority remains tenant-neutral and unproven technical quantities are not presented as billable');
   pass('measurement single complete output preserves both authorities and stays disabled during reload');
 
   await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Satisfação')).click();return true})()`);
   await until(() => evaluate(`document.body?.innerText.includes('Atendimento objetivo')`), 'satisfaction tab');
+  const satisfactionScreenParity = await evaluate(`(()=>{const sections=[...document.querySelectorAll('section')];const read=title=>{const section=sections.find(x=>x.querySelector('h2')?.textContent===title);const table=section?.querySelector('table');return {headers:[...table.querySelectorAll('thead th')].map(x=>x.textContent.trim()),rows:[...table.querySelectorAll('tbody tr')].map(row=>[...row.children].map(x=>x.textContent.trim())),footer:[...table.querySelectorAll('tfoot td')].map(x=>x.textContent.trim())}};return {agent:read('Satisfação por atendente'),department:read('Satisfação por setor')}})()`);
+  const scoreHeaders = ['5 Muito Satisfeito','4 Satisfeito','3 Neutro','2 Insatisfeito','1 Muito Insatisfeito'];
+  assert.deepEqual(satisfactionScreenParity.agent.headers.slice(-5), scoreHeaders);
+  assert.deepEqual(satisfactionScreenParity.department.headers.slice(-5), scoreHeaders);
+  assert.deepEqual(satisfactionScreenParity.agent.rows[0].slice(-5), ['1','0','0','0','1']);
+  assert.deepEqual(satisfactionScreenParity.agent.rows[1].slice(-5), ['1','0','1','0','0']);
+  assert.deepEqual(satisfactionScreenParity.agent.footer.slice(-5), ['1','0','1','0','1']);
   await assertSingleActiveOutputPair('satisfaction exposes one CSV/print pair');
   await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
   await until(() => fs.existsSync(path.join(downloadDir, 'satisfaction-report.csv')), 'satisfaction csv');
-  const satisfactionCsv = fs.readFileSync(path.join(downloadDir, 'satisfaction-report.csv'), 'utf8'); assert.match(satisfactionCsv, /Total — respostas/); assert.match(satisfactionCsv, /Distribuição/); assert.match(satisfactionCsv, /Por atendente/); assert.match(satisfactionCsv, /Por setor/); assert.match(satisfactionCsv, /CVT-SAT1/); assert.match(satisfactionCsv, /Comentário, com ""aspas""/); assert.match(satisfactionCsv, /e quebra de linha/); assert.doesNotMatch(satisfactionCsv, /Campanha Fixture/);
+  const satisfactionCsv = fs.readFileSync(path.join(downloadDir, 'satisfaction-report.csv'), 'utf8'); assert.match(satisfactionCsv, /Total — respostas/); assert.match(satisfactionCsv, /5 Muito Satisfeito/); assert.match(satisfactionCsv, /"Por atendente","Gestora Fixture","2","2","100%","3,0","1","0","0","0","1"/); assert.match(satisfactionCsv, /"Total — por atendente","Autoridade do recorte","3","3","100%","3,0","1","0","1","0","1"/); assert.match(satisfactionCsv, /"Por setor","Comercial","2","2","100%","4,0","1","0","1","0","0"/); assert.match(satisfactionCsv, /CVT-SAT1/); assert.match(satisfactionCsv, /Comentário, com ""aspas""/); assert.match(satisfactionCsv, /e quebra de linha/); assert.doesNotMatch(satisfactionCsv, /Campanha Fixture/);
   const satisfactionPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'satisfaction print');
-  assert.match(satisfactionPrint.text, /Por atendente/i); assert.match(satisfactionPrint.text, /Por setor/i); assert.match(satisfactionPrint.text, /CVT-SAT1/); assert.match(satisfactionPrint.text, /Atendimento objetivo/); assert.doesNotMatch(satisfactionPrint.text, /Sessões receptivas/i);
-  pass('satisfaction primary CSV and print carry response authority and exclude unrelated sections');
+  assert.match(satisfactionPrint.text, /Por atendente/i); assert.match(satisfactionPrint.text, /5 Muito Satisfeito/i); assert.match(satisfactionPrint.text, /Gestora Fixture\s+2\s+2\s+100%\s+3,0\s+1\s+0\s+0\s+0\s+1/i); assert.match(satisfactionPrint.text, /Comercial\s+2\s+2\s+100%\s+4,0\s+1\s+0\s+1\s+0\s+0/i); assert.match(satisfactionPrint.text, /CVT-SAT1/); assert.match(satisfactionPrint.text, /Atendimento objetivo/); assert.doesNotMatch(satisfactionPrint.text, /Sessões receptivas/i);
+  pass('satisfaction screen, CSV and print carry identical score distributions and authority totals');
   fs.rmSync(path.join(downloadDir, 'satisfaction-report.csv'), { force: true });
   evolvedSatisfactionSnapshot = true;
   satisfactionReadCount = 0;
@@ -567,8 +608,8 @@ try {
   await evaluate(`(()=>{const select=[...document.querySelectorAll('select')].find(x=>[...x.options].some(option=>option.value==='month'));select.value='month';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
   await until(() => evaluate(`document.body.innerText.includes('Mês fechado anterior') && [...document.querySelectorAll('section')].find(x=>x.innerText.includes('Impressão/PDF'))?.querySelector('button')?.disabled===false`), 'closed month operational filter');
   const consolidatedMonthlyPrint = await openPrintAndRead(`(()=>{const card=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Impressão/PDF'));[...card.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'consolidated complete month print');
-  assert.match(consolidatedMonthlyPrint.text, /Campanha Fixture/); assert.doesNotMatch(consolidatedMonthlyPrint.text, /Medição não incluída/);
-  pass('exact complete monthly consolidated output includes the matching measurement authority');
+  assert.match(consolidatedMonthlyPrint.text, /Resultados da competência novembro de 2026/i); assert.match(consolidatedMonthlyPrint.text, /Campanha Fixture/); assert.doesNotMatch(consolidatedMonthlyPrint.text, /Medição não incluída/);
+  pass('exact November consolidated output derives its authority from the operational interval after visiting October');
   await evaluate(`(()=>{const type=[...document.querySelectorAll('label')].find(x=>x.innerText.includes('Tipo de período'))?.querySelector('select');type.value='custom';type.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
   await until(() => evaluate(`document.body.innerText.includes('Início exato')`), 'custom multimonth filters');
   await evaluate(`(()=>{const inputs=[...document.querySelectorAll('input[type="datetime-local"]')];const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(inputs[0],'2026-10-01T00:00');inputs[0].dispatchEvent(new Event('input',{bubbles:true}));inputs[0].dispatchEvent(new Event('change',{bubbles:true}));setter.call(inputs[1],'2026-12-01T00:00');inputs[1].dispatchEvent(new Event('input',{bubbles:true}));inputs[1].dispatchEvent(new Event('change',{bubbles:true}));return true})()`);

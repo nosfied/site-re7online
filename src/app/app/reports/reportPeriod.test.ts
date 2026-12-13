@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseConversationReportPeriod } from "../../../../apps/whatsapp-agent/src/reports/conversationReportPeriod.js";
 import {
+  assignedConversationTotal,
   contractualMonthToOperationalBounds,
   countUniqueConversationIds,
   currentCompetenceMonth,
   getReportPeriodIsoBounds,
   measurementSnapshotKey,
   operationalPeriodMatchesMonthlyBounds,
+  operationalPeriodCandidateCompetence,
   reportRangeToIsoBounds,
 } from "./reportPeriod.js";
 
@@ -70,6 +72,17 @@ test("consolidated measurement requires the exact complete monthly range", () =>
   assert.equal(operationalPeriodMatchesMonthlyBounds(bounds.from, "2027-01-01T02:59:59.999Z", bounds), false);
 });
 
+test("consolidated derives its candidate competence from the explicit operational interval", () => {
+  assert.equal(operationalPeriodCandidateCompetence(
+    "2026-11-01T03:00:00.000Z", "2026-12-01T02:59:59.999Z"), "2026-11");
+  assert.equal(operationalPeriodCandidateCompetence(
+    "2026-11-01T00:00:00.000Z", "2026-11-30T23:59:59.999Z"), "2026-11");
+  assert.equal(operationalPeriodCandidateCompetence(
+    "2026-11-02T03:00:00.000Z", "2026-12-01T02:59:59.999Z"), null);
+  assert.equal(operationalPeriodCandidateCompetence(
+    "2026-10-01T03:00:00.000Z", "2026-12-01T02:59:59.999Z"), null);
+});
+
 test("measurement export rejects a readback changed after the displayed snapshot", () => {
   const displayed = measurementSnapshotKey(
     { month: "2026-11", generatedAt: "2026-12-01T10:00:00.000Z", summary: { sessionCount: 15 } },
@@ -95,6 +108,22 @@ test("assigned totals deduplicate conversations without relabeling their cycles"
   assert.equal(countUniqueConversationIds(cycles), 2);
   assert.equal(countUniqueConversationIds(cycles.filter((item) => item.assignedUserIds.includes("agent-a"))), 1);
   assert.equal(countUniqueConversationIds(cycles.filter((item) => item.assignedUserIds.includes("agent-b"))), 2);
+  assert.deepEqual(assignedConversationTotal({
+    loadedItems: cycles,
+    loadedCycleCount: cycles.length,
+    totalCycleCount: cycles.length,
+  }), { value: 2, scope: "integral" });
+  assert.deepEqual(assignedConversationTotal({
+    loadedItems: cycles.slice(0, 2),
+    loadedCycleCount: 2,
+    totalCycleCount: 3,
+    selectedAuthorityTotal: 7,
+  }), { value: 7, scope: "selected_authority" });
+  assert.deepEqual(assignedConversationTotal({
+    loadedItems: cycles.slice(0, 2),
+    loadedCycleCount: 2,
+    totalCycleCount: 3,
+  }), { value: 1, scope: "displayed_rows" });
 });
 
 test("frontend freezes 1d, 7d and 30d on the same authority consumed by the backend", () => {

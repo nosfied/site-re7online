@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
+  assignedConversationTotal,
   contractualMonthToOperationalBounds,
-  countUniqueConversationIds,
   currentCompetenceMonth,
   dateTimeLocalToIso,
   getReportPeriodIsoBounds,
   measurementSnapshotKey,
   operationalPeriodMatchesMonthlyBounds,
+  operationalPeriodCandidateCompetence,
 } from "./reportPeriod";
 import AppShell from "@/components/app/AppShell";
 import { FeedbackToast, usePausableFeedbackAutoDismiss } from "@/components/ui/FeedbackToast";
@@ -225,9 +226,29 @@ function contractualSnapshotsMatch(receptive: AppReceptiveSessionMonthlyReport,
   return left || right ? Boolean(left && right && left === right) : true;
 }
 
-function uniqueAssignedConversationCount(report: ConversationReportResponse | null, userId?: string) {
-  return countUniqueConversationIds((report?.conversations ?? [])
-    .filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId))));
+function assignedConversationTotalPresentation(report: ConversationReportResponse | null, userId?: string) {
+  const loadedItems = (report?.conversations ?? [])
+    .filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId)));
+  const selectedAuthorityTotal = userId
+    ? (report?.assignedConversationsByAgent ?? report?.byAgent ?? []).find((item) => item.userId === userId)?.conversations
+    : null;
+  const total = assignedConversationTotal({
+    loadedItems,
+    loadedCycleCount: report?.conversations?.length ?? 0,
+    totalCycleCount: report?.totalCycles,
+    selectedAuthorityTotal,
+  });
+  if (total.scope === "integral") {
+    return { ...total, label: "Conversas únicas atribuídas", detail: null };
+  }
+  if (total.scope === "selected_authority") {
+    return { ...total, label: "Conversas únicas atribuídas — autoridade integral", detail: null };
+  }
+  return {
+    ...total,
+    label: "Conversas únicas atribuídas nas linhas exibidas",
+    detail: "O detalhamento está truncado; sem uma autoridade integral para o recorte, o número abrange somente as linhas exibidas.",
+  };
 }
 
 function getSlaOperational(report: ConversationReportResponse | null) {
@@ -358,7 +379,7 @@ function SatisfactionAggregateTable({
 }: {
   titleColumn: string;
   rows: AppSatisfactionReport["summary"]["byAgent"];
-  totals: Pick<AppSatisfactionReport["summary"], "sent" | "responded" | "distribution">;
+  totals: Pick<AppSatisfactionReport["summary"], "sent" | "responded" | "responseRate" | "averageScore" | "distribution">;
   emptyMessage: string;
   fallbackName: string;
 }) {
@@ -399,8 +420,8 @@ function SatisfactionAggregateTable({
           { value: "Total" },
           { value: totals.sent, align: "right" },
           { value: totals.responded, align: "right" },
-          { value: "—", align: "right" },
-          { value: "—", align: "right" },
+          { value: formatPercent(totals.responseRate), align: "right" },
+          { value: formatScore(totals.averageScore), align: "right" },
           ...SATISFACTION_SCORE_LABELS.map((scoreLabel) => ({
             value: totals.distribution[String(scoreLabel.score)] ?? 0,
             align: "right" as const,
@@ -1363,21 +1384,23 @@ export default function AppReportsPage() {
           "A API de satisfação não declara timestamp transacional; a coerência é comprovada por readback completo antes e depois do CSV HTTP.",
         ],
       });
-      const totalResponses = before.summary.responded;
+      const scoreValues = (distribution: Record<string, number>) =>
+        SATISFACTION_SCORE_LABELS.map((item) => distribution[String(item.score)] ?? 0);
       const managementRows: ReportOutputCell[][] = [
-        ["Resumo", "Pesquisas enviadas", before.summary.sent, "", "", "", ""],
-        ["Resumo", "Respostas recebidas", totalResponses, "", "", "", ""],
-        ["Resumo", "Taxa de resposta", formatPercent(before.summary.responseRate), "", "", "", ""],
-        ["Resumo", "Nota média", formatScore(before.summary.averageScore), "", "", "", ""],
-        ...SATISFACTION_SCORE_LABELS.map((item) => {
-          const count = before.summary.distribution[String(item.score)] ?? 0;
-          return ["Distribuição", `${item.score} - ${item.label}`, count, formatPercent(totalResponses ? count / totalResponses : 0), "", "", ""];
-        }),
-        ...before.summary.byAgent.map((item) => ["Por atendente", item.name ?? "Atendente sem nome", item.sent, item.responded, formatPercent(item.responseRate), formatScore(item.averageScore), ""]),
-        ...before.summary.byDepartment.map((item) => ["Por setor", item.name ?? "Setor sem nome", item.sent, item.responded, formatPercent(item.responseRate), formatScore(item.averageScore), ""]),
+        ["Resumo", "Autoridade do recorte", before.summary.sent, before.summary.responded,
+          formatPercent(before.summary.responseRate), formatScore(before.summary.averageScore), ...scoreValues(before.summary.distribution)],
+        ...before.summary.byAgent.map((item) => ["Por atendente", item.name ?? "Atendente sem nome", item.sent, item.responded,
+          formatPercent(item.responseRate), formatScore(item.averageScore), ...scoreValues(item.distribution)]),
+        ["Total — por atendente", "Autoridade do recorte", before.summary.sent, before.summary.responded,
+          formatPercent(before.summary.responseRate), formatScore(before.summary.averageScore), ...scoreValues(before.summary.distribution)],
+        ...before.summary.byDepartment.map((item) => ["Por setor", item.name ?? "Setor sem nome", item.sent, item.responded,
+          formatPercent(item.responseRate), formatScore(item.averageScore), ...scoreValues(item.distribution)]),
+        ["Total — por setor", "Autoridade do recorte", before.summary.sent, before.summary.responded,
+          formatPercent(before.summary.responseRate), formatScore(before.summary.averageScore), ...scoreValues(before.summary.distribution)],
       ];
       const managementCsv = serializeCsvRows([
-        ["SEÇÃO", "IDENTIFICAÇÃO", "ENVIADAS / QUANTIDADE", "RESPOSTAS / PERCENTUAL", "TAXA", "MÉDIA", "OBSERVAÇÃO"],
+        ["SEÇÃO", "IDENTIFICAÇÃO", "ENVIADAS", "RESPOSTAS", "TAXA", "MÉDIA",
+          ...SATISFACTION_SCORE_LABELS.map((item) => `${item.score} ${item.label}`)],
         ...managementRows,
       ]);
       const csv = `${managementCsv}\r\n\r\n${responseCsv.replace(/^\uFEFF/, "")}`;
@@ -1469,10 +1492,11 @@ export default function AppReportsPage() {
     const displayedMeasurementSnapshot = receptiveSessionReport && activeMessageReport
       ? measurementSnapshotKey(receptiveSessionReport, activeMessageReport)
       : null;
-    const displayedMeasurementMatchesOperational = operationalPeriodMatchesMonthlyBounds(
-      report.periodFrom, report.periodTo, measurementAuthorityBounds);
-    const includeMeasurement = scope === "measurement" ||
-      (scope === "consolidated" && displayedMeasurementMatchesOperational);
+    const consolidatedMeasurementCandidate = scope === "consolidated"
+      ? operationalPeriodCandidateCompetence(report.periodFrom, report.periodTo)
+      : null;
+    let includeMeasurement = scope === "measurement";
+    let outputMeasurementCompetence = competenceMonth;
     const popup = window.open("", "_blank", "width=960,height=720");
     if (!popup) {
       setError("Não foi possível abrir a janela do PDF. Verifique o bloqueador de pop-ups.");
@@ -1491,7 +1515,7 @@ export default function AppReportsPage() {
     const needsSessions = scope === "sessions" || scope === "consolidated";
     const needsSatisfaction = scope === "satisfaction" || scope === "consolidated";
     const needsCompleted = scope === "completed" || scope === "agents" || scope === "overview" || scope === "conversations" || scope === "consolidated";
-    const needsMeasurement = includeMeasurement;
+    const needsMeasurement = scope === "measurement" || Boolean(consolidatedMeasurementCandidate);
     try {
       const sessionFromIso = sessionOpenNowMode
         ? new Date(Date.now() - APP_SESSION_OPEN_LOOKBACK_MS).toISOString()
@@ -1575,23 +1599,33 @@ export default function AppReportsPage() {
         }
       }
       if (needsMeasurement) {
+        const requestedMeasurementCompetence = scope === "measurement"
+          ? competenceMonth
+          : consolidatedMeasurementCandidate as string;
         [completeReceptiveSessionReport, completeActiveMessageReport] = await Promise.all([
-          fetchAppReceptiveSessionMonthlyReport(session, competenceMonth),
-          fetchAppActiveMessageBillingReport(session, competenceMonth),
+          fetchAppReceptiveSessionMonthlyReport(session, requestedMeasurementCompetence),
+          fetchAppActiveMessageBillingReport(session, requestedMeasurementCompetence),
         ]);
         const completeMeasurementBounds = contractualMonthToOperationalBounds({
-          competence: competenceMonth,
+          competence: requestedMeasurementCompetence,
           authorityMonth: completeActiveMessageReport.month,
           fromInclusive: completeActiveMessageReport.from,
           toExclusive: completeActiveMessageReport.to,
           quantityEvidence: completeActiveMessageReport.contractualAuthority.quantityEvidence,
         });
-        if (completeReceptiveSessionReport.month !== competenceMonth || !completeMeasurementBounds ||
-          !contractualSnapshotsMatch(completeReceptiveSessionReport, completeActiveMessageReport) ||
-          !displayedMeasurementSnapshot ||
-          measurementSnapshotKey(completeReceptiveSessionReport, completeActiveMessageReport) !== displayedMeasurementSnapshot ||
-          (scope === "measurement" && !operationalPeriodMatchesMonthlyBounds(report.periodFrom, report.periodTo, completeMeasurementBounds))) {
+        if (completeReceptiveSessionReport.month !== requestedMeasurementCompetence || !completeMeasurementBounds ||
+          !contractualSnapshotsMatch(completeReceptiveSessionReport, completeActiveMessageReport)) {
           throw new Error("contractual_measurement_snapshot_changed");
+        }
+        if (scope === "measurement" && (!displayedMeasurementSnapshot ||
+          measurementSnapshotKey(completeReceptiveSessionReport, completeActiveMessageReport) !== displayedMeasurementSnapshot ||
+          !operationalPeriodMatchesMonthlyBounds(report.periodFrom, report.periodTo, completeMeasurementBounds))) {
+          throw new Error("contractual_measurement_snapshot_changed");
+        }
+        if (scope === "consolidated" && operationalPeriodMatchesMonthlyBounds(
+          report.periodFrom, report.periodTo, completeMeasurementBounds)) {
+          includeMeasurement = true;
+          outputMeasurementCompetence = requestedMeasurementCompetence;
         }
       }
       if (outputGenerationKeyRef.current !== invocationOutputGenerationKey) {
@@ -1691,6 +1725,7 @@ export default function AppReportsPage() {
       "Nenhuma mensagem humana atribuível no período selecionado.",
       [{ value: "Total de mensagens" }, { value: (report.agentMessageActivity ?? []).reduce((total, item) => total + item.outboundMessages, 0) }]
     );
+    const assignedTotal = assignedConversationTotalPresentation(report, userId);
     const assignedRows = printTableRows(
       assignedConversationRows.map((item) => [
         userNameById.get(item.userId) ?? "Atendente sem nome",
@@ -1699,7 +1734,7 @@ export default function AppReportsPage() {
       ]),
       3,
       "Nenhuma conversa atribuída por atendente no período selecionado.",
-      [{ value: "Conversas únicas atribuídas", colSpan: 2 }, { value: uniqueAssignedConversationCount(report, userId) }]
+      [{ value: assignedTotal.label, colSpan: 2 }, { value: assignedTotal.value }]
     );
     const assignedConversationDetailRows = printTableRows(
       (report.conversations ?? [])
@@ -1833,19 +1868,35 @@ export default function AppReportsPage() {
     const satisfactionByAgentRows = printTableRows(
       (completeSatisfactionReport?.summary.byAgent ?? []).map((item) => [
         item.name ?? "Atendente sem nome", item.sent, item.responded, formatPercent(item.responseRate), formatScore(item.averageScore),
+        ...SATISFACTION_SCORE_LABELS.map((scoreLabel) => item.distribution[String(scoreLabel.score)] ?? 0),
       ]),
-      5,
+      10,
       "Nenhum resultado por atendente no período selecionado.",
-      [{ value: "Total" }, { value: completeSatisfactionReport?.summary.sent ?? 0 }, { value: completeSatisfactionReport?.summary.responded ?? 0 }, { value: formatPercent(completeSatisfactionReport?.summary.responseRate) }, { value: "—" }]
+      [{ value: "Total" }, { value: completeSatisfactionReport?.summary.sent ?? 0 },
+        { value: completeSatisfactionReport?.summary.responded ?? 0 },
+        { value: formatPercent(completeSatisfactionReport?.summary.responseRate) },
+        { value: formatScore(completeSatisfactionReport?.summary.averageScore) },
+        ...SATISFACTION_SCORE_LABELS.map((scoreLabel) => ({
+          value: completeSatisfactionReport?.summary.distribution[String(scoreLabel.score)] ?? 0,
+        }))]
     );
     const satisfactionByDepartmentRows = printTableRows(
       (completeSatisfactionReport?.summary.byDepartment ?? []).map((item) => [
         item.name ?? "Setor sem nome", item.sent, item.responded, formatPercent(item.responseRate), formatScore(item.averageScore),
+        ...SATISFACTION_SCORE_LABELS.map((scoreLabel) => item.distribution[String(scoreLabel.score)] ?? 0),
       ]),
-      5,
+      10,
       "Nenhum resultado por setor no período selecionado.",
-      [{ value: "Total" }, { value: completeSatisfactionReport?.summary.sent ?? 0 }, { value: completeSatisfactionReport?.summary.responded ?? 0 }, { value: formatPercent(completeSatisfactionReport?.summary.responseRate) }, { value: "—" }]
+      [{ value: "Total" }, { value: completeSatisfactionReport?.summary.sent ?? 0 },
+        { value: completeSatisfactionReport?.summary.responded ?? 0 },
+        { value: formatPercent(completeSatisfactionReport?.summary.responseRate) },
+        { value: formatScore(completeSatisfactionReport?.summary.averageScore) },
+        ...SATISFACTION_SCORE_LABELS.map((scoreLabel) => ({
+          value: completeSatisfactionReport?.summary.distribution[String(scoreLabel.score)] ?? 0,
+        }))]
     );
+    const satisfactionScorePrintHeaders = SATISFACTION_SCORE_LABELS
+      .map((item) => `<th>${item.score} ${escapeHtml(item.label)}</th>`).join("");
     const receptiveContractual = contractualMetricPresentation("receptive",
       completeReceptiveSessionReport?.summary.sessionCount,
       completeReceptiveSessionReport?.contractualAuthority.contractualEquivalence,
@@ -2088,6 +2139,7 @@ export default function AppReportsPage() {
               <div class="note">Mensagens anteriores à captura de autoria podem não ser atribuíveis a um atendente.</div>
               <h3 class="label" style="margin-top: 14px;">Conversas atribuídas por atendente</h3>
               <table><thead><tr><th>Atendente</th><th>Conversas atribuídas</th><th>Tempo médio de resposta</th></tr></thead><tbody>${assignedRows}</tbody></table>
+              ${assignedTotal.detail ? `<div class="note">${escapeHtml(assignedTotal.detail)}</div>` : ""}
               <h3 class="label" style="margin-top: 14px;">Conversas atribuídas — detalhamento</h3>
               <table><thead><tr><th>Protocolo</th><th>Contato</th><th>Atendentes</th><th>Canal</th><th>Início</th></tr></thead><tbody>${assignedConversationDetailRows}</tbody></table>
               <h3 class="label" style="margin-top: 14px;">Atendimentos concluídos por atendente</h3>
@@ -2111,9 +2163,9 @@ export default function AppReportsPage() {
               </div>
               <table><thead><tr><th>Nota</th><th>Classificação</th><th>Respostas</th><th>Percentual</th></tr></thead><tbody>${satisfactionDistributionRows}</tbody></table>
               <h3 class="label" style="margin-top: 14px;">Por atendente</h3>
-              <table><thead><tr><th>Atendente</th><th>Enviadas</th><th>Respostas</th><th>Taxa</th><th>Média</th></tr></thead><tbody>${satisfactionByAgentRows}</tbody></table>
+              <table><thead><tr><th>Atendente</th><th>Enviadas</th><th>Respostas</th><th>Taxa</th><th>Média</th>${satisfactionScorePrintHeaders}</tr></thead><tbody>${satisfactionByAgentRows}</tbody></table>
               <h3 class="label" style="margin-top: 14px;">Por setor</h3>
-              <table><thead><tr><th>Setor</th><th>Enviadas</th><th>Respostas</th><th>Taxa</th><th>Média</th></tr></thead><tbody>${satisfactionByDepartmentRows}</tbody></table>
+              <table><thead><tr><th>Setor</th><th>Enviadas</th><th>Respostas</th><th>Taxa</th><th>Média</th>${satisfactionScorePrintHeaders}</tr></thead><tbody>${satisfactionByDepartmentRows}</tbody></table>
               <h3 class="label" style="margin-top: 14px;">Respostas</h3>
               <table><thead><tr><th>Data</th><th>Protocolo</th><th>Setor</th><th>Atendente</th><th>Nota</th><th>Comentário</th></tr></thead><tbody>${satisfactionRows}</tbody></table>
             </section>
@@ -2121,7 +2173,7 @@ export default function AppReportsPage() {
             ${includeMeasurement ? `<section class="section print-scope print-scope-measurement">
               <div class="section-header">
                 <h2>Medição</h2>
-                <p class="section-description">Resultados da competência ${escapeHtml(formatCompetenceMonth(competenceMonth))}.</p>
+                <p class="section-description">Resultados da competência ${escapeHtml(formatCompetenceMonth(outputMeasurementCompetence))}.</p>
               </div>
               <table><thead><tr><th>Indicador</th><th>Valor</th><th>Autoridade</th></tr></thead><tbody>${measurementRows}</tbody></table>
               <h3 class="label" style="margin-top:14px;">Sessões receptivas</h3>
@@ -2351,6 +2403,7 @@ export default function AppReportsPage() {
     ], outputContext("SLA de atendimento", 7, { totalLabel: "indicadores" }));
     if (activeTab === "agents") {
       const assignedDetails = (report.conversations ?? []).filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId)));
+      const assignedTotal = assignedConversationTotalPresentation(report, userId);
       const rows: ReportOutputCell[][] = [
         ...(report.agentMessageActivity ?? []).map((item) => ["Atividade humana", item.userName ?? userNameById.get(item.userId) ?? "Atendente sem nome", "", "", "", item.outboundMessages, "", ""]),
         ...(report.assignedConversationsByAgent ?? report.byAgent).map((item) => ["Conversas atribuídas", userNameById.get(item.userId) ?? "Atendente sem nome", "", "", "", item.conversations, formatSeconds(item.avgResponseTimeSec), ""]),
@@ -2370,10 +2423,10 @@ export default function AppReportsPage() {
         ["Seção", "Atendente / protocolo", "Setor", "Contato comprovado", "Responsável / atendentes", "Quantidade / canal", "Período / tempo", "Classificação"],
         rows,
         outputContext("Atendentes", rows.length, { totalLabel: "linhas gerenciais", subtotals: [
-          { label: "conversas únicas atribuídas", value: uniqueAssignedConversationCount(report, userId) },
+          { label: assignedTotal.label.toLocaleLowerCase("pt-BR"), value: assignedTotal.value },
           { label: "ciclos/protocolos atribuídos detalhados", value: assignedDetails.length },
           { label: "atendimentos concluídos", value: completedServiceReport?.totalCompleted ?? 0 },
-        ] })
+        ], limitations: assignedTotal.detail ? [assignedTotal.detail] : [] })
       );
     }
   };
@@ -2404,6 +2457,7 @@ export default function AppReportsPage() {
   const hasGlobalFilters = channel || userId || participantFilter || initialChoiceId || departmentId || dedupe ||
     (activeTab === "measurement" ? competenceMonth !== currentCompetenceMonth() : periodMode === "custom");
   const assignedConversations = report?.assignedConversationsByAgent ?? report?.byAgent ?? [];
+  const assignedTotal = assignedConversationTotalPresentation(report, userId);
   const currentAuthorityBounds = getReportPeriodIsoBounds({ periodMode, range, customFrom, customTo });
   const currentAuthorityDepartment = isAdminRole(session.user.role) || isSupervisorRole(session.user.role) ? departmentId || null : null;
   const currentCompletedServiceKey = reportAuthorityKey({
@@ -3011,11 +3065,12 @@ export default function AppReportsPage() {
                       ))}
                     </tbody>
                     <ReportTableFooter cells={[
-                      { value: "Conversas únicas atribuídas" },
-                      { value: uniqueAssignedConversationCount(report, userId), align: "right" },
+                      { value: assignedTotal.label },
+                      { value: assignedTotal.value, align: "right" },
                       { value: "—", align: "right" },
                     ]} />
                   </table>
+                  {assignedTotal.detail ? <p className="px-3 py-2 text-xs text-amber-100/80">{assignedTotal.detail}</p> : null}
                 </div>
               ) : (
                 <EmptyState>Nenhuma atribuição registrada no período.</EmptyState>
@@ -3164,7 +3219,7 @@ export default function AppReportsPage() {
               <SatisfactionAggregateTable
                 titleColumn="Atendente"
                 rows={satisfactionReport?.summary.byAgent ?? []}
-                totals={satisfactionReport?.summary ?? { sent: 0, responded: 0, distribution: {} }}
+                totals={satisfactionReport?.summary ?? { sent: 0, responded: 0, responseRate: 0, averageScore: null, distribution: {} }}
                 emptyMessage="Nenhuma resposta atribuída a atendentes neste período."
                 fallbackName="Atendente sem nome"
               />
@@ -3176,7 +3231,7 @@ export default function AppReportsPage() {
               <SatisfactionAggregateTable
                 titleColumn="Setor"
                 rows={satisfactionReport?.summary.byDepartment ?? []}
-                totals={satisfactionReport?.summary ?? { sent: 0, responded: 0, distribution: {} }}
+                totals={satisfactionReport?.summary ?? { sent: 0, responded: 0, responseRate: 0, averageScore: null, distribution: {} }}
                 emptyMessage="Nenhuma resposta atribuída a setores neste período."
                 fallbackName="Setor sem nome"
               />
