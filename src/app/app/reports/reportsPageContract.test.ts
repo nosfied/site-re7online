@@ -98,14 +98,32 @@ test("tenant management surface is transport neutral and hides provider internal
   assert.ok(pageSource.includes('equivalence === "proven"'));
   assert.ok(pageSource.includes("contractualSnapshotsMatch"));
   assert.ok(pageSource.includes("contractual_measurement_snapshot_changed"));
-  assert.ok(pageSource.includes("Equivalência contratual não comprovada"));
+  assert.ok(pageSource.includes("Resultado contratual indisponível"));
   assert.ok(pageSource.includes("contractualAuthority"));
   assert.ok(!pageSource.includes("Custo Meta estimado"));
   assert.ok(!pageSource.includes("metaEstimatedCostUsd"));
   assert.ok(!pageSource.includes("fetchAppMetaUsageMonthlyReport"));
   assert.ok(!pageSource.includes("não configurado"));
-  assert.ok(pageSource.includes("Nenhuma política de billing foi alterada."));
+  assert.ok(!pageSource.includes("Nenhuma política de billing foi alterada."));
+  assert.ok(!pageSource.includes("Mantém separadas conversas operacionais"));
   assert.ok(!pageSource.includes('>Código interno</th>'));
   assert.ok(pageSource.includes("Conversas atribuídas — detalhamento"));
+});
+
+test("measurement uses one visible competence authority and keeps screen CSV and print projections aligned", () => {
+  assert.ok(pageSource.includes("currentCompetenceMonth"));
+  assert.ok(pageSource.includes("contractualMonthToOperationalBounds"));
+  assert.ok(pageSource.includes('activeTab === "measurement" ? ('));
+  assert.ok(pageSource.includes('<span className="text-white/70">Competência</span>'));
+  assert.ok(!pageSource.includes("Mês de competência"));
+  assert.ok(!pageSource.includes("billingMonth"));
+  assert.ok(pageSource.includes("receptiveSessionReport.rows.map"));
+  assert.ok(pageSource.includes("Total contratual — sessões receptivas"));
+  assert.ok(pageSource.includes("Total de registros detalhados — sessões receptivas"));
+  assert.ok(pageSource.includes("Total — campanhas e mensagens ativas"));
+  assert.ok(pageSource.includes("ReportTableFooter"));
+  assert.ok(pageSource.includes("report-table-total"));
+  assert.ok(pageSource.includes('activeMessageReport.summary.delivered + activeMessageReport.summary.read'));
+  assert.ok(pageSource.includes('activeMessageReport.contractualAuthority.contractualEquivalence === "proven"'));
 });
 

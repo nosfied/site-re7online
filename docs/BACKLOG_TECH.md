@@ -1,5 +1,38 @@
 # BACKLOG — RE7ONLINE WHATSAPP AGENT
 
+## P1 em revisão — consistência temporal e paridade dos relatórios — 13/12/2026
+
+**`CANDIDATA FRONTEND / REVIEW PENDING / NOT DEPLOYED / PRODUÇÃO PRESERVADA`.**
+
+A candidata multitenant em revisão consolida a competência mensal da aba
+Medição em uma única autoridade visível, remove os avisos técnicos redundantes,
+reutiliza na tela o detalhe sanitizado de sessões receptivas já consumido por
+CSV e impressão e acrescenta rodapés de total às tabelas aplicáveis. A
+competência fornece início inclusivo e fim exclusivo segundo a autoridade
+declarada: `contractual_read_model` em `America/Fortaleza` e o legado
+`technical_ledger` em UTC, sem heurística de tenant. O consumidor operacional
+recebe a adaptação inclusiva somente depois de autenticar mês e fronteiras.
+Troca rápida, resposta fora de ordem, fotografia divergente e intervalo
+incompatível permanecem fail-closed. O consolidado deriva a competência do mês
+operacional completo selecionado e autentica a fotografia correspondente, sem
+depender do último mês visitado na aba Medição; recortes parciais/multimensais
+permanecem operacionais e orientam a saída mensal separada.
+
+Tela, CSV e impressão continuam derivados das projeções e mecanismos de
+snapshot existentes. O total contratual é distinto da quantidade de registros
+detalhados (inclusive em fechamentos históricos 15/0); somam-se apenas grandezas
+aditivas; médias, percentuais, notas e agrupamentos sobrepostos conservam a autoridade deduplicada, e unidade
+contratual não comprovada permanece `Indisponível`. Distribuições de satisfação
+por nota, atendente e setor são iguais na tela, CSV e impressão. Em conversas
+atribuídas, detalhe truncado não é apresentado como universo integral: usa-se a
+autoridade completa do atendente selecionado ou declara-se o alcance limitado às
+linhas exibidas. A frente não altera API,
+worker, algoritmo contratual, billing, schema, migration, configuração nem os
+fechamentos CRA-PR: setembro 15/0, outubro 208/0 e novembro 221/256, total exato
+R$ 162,4756752. A produção segue API CB2CB40E, frontend 3E1E46F9 e worker
+D3C32FE1 até revisão independente, integração e implantação expressamente
+autorizadas.
+
 ## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
 
 **`PRIORIDADE FUNCIONAL 1 / PRODUÇÃO D3C32FE1 3/3 PRESERVADA /
