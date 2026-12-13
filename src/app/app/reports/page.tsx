@@ -1,12 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   contractualMonthToOperationalBounds,
+  countUniqueConversationIds,
   currentCompetenceMonth,
   dateTimeLocalToIso,
   getReportPeriodIsoBounds,
+  measurementSnapshotKey,
+  operationalPeriodMatchesMonthlyBounds,
 } from "./reportPeriod";
 import AppShell from "@/components/app/AppShell";
 import { FeedbackToast, usePausableFeedbackAutoDismiss } from "@/components/ui/FeedbackToast";
@@ -222,6 +225,11 @@ function contractualSnapshotsMatch(receptive: AppReceptiveSessionMonthlyReport,
   return left || right ? Boolean(left && right && left === right) : true;
 }
 
+function uniqueAssignedConversationCount(report: ConversationReportResponse | null, userId?: string) {
+  return countUniqueConversationIds((report?.conversations ?? [])
+    .filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId))));
+}
+
 function getSlaOperational(report: ConversationReportResponse | null) {
   return (
     report?.slaOperational ?? {
@@ -344,11 +352,13 @@ function ReportTableFooter({ cells }: { cells: Array<{ value: ReactNode; align?:
 function SatisfactionAggregateTable({
   titleColumn,
   rows,
+  totals,
   emptyMessage,
   fallbackName,
 }: {
   titleColumn: string;
   rows: AppSatisfactionReport["summary"]["byAgent"];
+  totals: Pick<AppSatisfactionReport["summary"], "sent" | "responded" | "distribution">;
   emptyMessage: string;
   fallbackName: string;
 }) {
@@ -387,12 +397,12 @@ function SatisfactionAggregateTable({
         </tbody>
         <ReportTableFooter cells={[
           { value: "Total" },
-          { value: rows.reduce((total, item) => total + item.sent, 0), align: "right" },
-          { value: rows.reduce((total, item) => total + item.responded, 0), align: "right" },
+          { value: totals.sent, align: "right" },
+          { value: totals.responded, align: "right" },
           { value: "—", align: "right" },
           { value: "—", align: "right" },
           ...SATISFACTION_SCORE_LABELS.map((scoreLabel) => ({
-            value: rows.reduce((total, item) => total + (item.distribution[String(scoreLabel.score)] ?? 0), 0),
+            value: totals.distribution[String(scoreLabel.score)] ?? 0,
             align: "right" as const,
           })),
         ]} />
@@ -742,6 +752,7 @@ export default function AppReportsPage() {
         authorityMonth: activeMessageReport.month,
         fromInclusive: activeMessageReport.from,
         toExclusive: activeMessageReport.to,
+        quantityEvidence: activeMessageReport.contractualAuthority.quantityEvidence,
       })
     : null, [activeMessageReport, competenceMonth]);
   const receptiveContractualPresentation = contractualMetricPresentation("receptive",
@@ -752,6 +763,17 @@ export default function AppReportsPage() {
     activeMessageReport?.summary.billableDelivered,
     activeMessageReport?.contractualAuthority.contractualEquivalence);
   const [measurementLoading, setMeasurementLoading] = useState(false);
+  const outputGenerationKey = JSON.stringify({
+    activeTab, competenceMonth, periodMode, range, customFrom, customTo, channel, departmentId, userId,
+    participantFilter, initialChoiceId, report: report ? stableConversationSnapshot(report) : null,
+    sessionFrom, sessionTo, sessionUserId, sessionRole, sessionStatus, sessionOpenNowMode,
+    sessionReport, satisfactionReport, completedServiceReport,
+    measurement: receptiveSessionReport && activeMessageReport
+      ? measurementSnapshotKey(receptiveSessionReport, activeMessageReport)
+      : null,
+  });
+  const outputGenerationKeyRef = useRef(outputGenerationKey);
+  outputGenerationKeyRef.current = outputGenerationKey;
 
   const handleUnauthorized = useCallback(() => {
     clearAppSession();
@@ -857,6 +879,7 @@ export default function AppReportsPage() {
     if (!session || !/^\d{4}-(0[1-9]|1[0-2])$/.test(competenceMonth)) {
       setReceptiveSessionReport(null);
       setActiveMessageReport(null);
+      setMeasurementLoading(false);
       return;
     }
     let cancelled = false;
@@ -1442,6 +1465,14 @@ export default function AppReportsPage() {
       setError("Carregue um relatório antes de gerar o PDF.");
       return;
     }
+    const invocationOutputGenerationKey = outputGenerationKeyRef.current;
+    const displayedMeasurementSnapshot = receptiveSessionReport && activeMessageReport
+      ? measurementSnapshotKey(receptiveSessionReport, activeMessageReport)
+      : null;
+    const displayedMeasurementMatchesOperational = operationalPeriodMatchesMonthlyBounds(
+      report.periodFrom, report.periodTo, measurementAuthorityBounds);
+    const includeMeasurement = scope === "measurement" ||
+      (scope === "consolidated" && displayedMeasurementMatchesOperational);
     const popup = window.open("", "_blank", "width=960,height=720");
     if (!popup) {
       setError("Não foi possível abrir a janela do PDF. Verifique o bloqueador de pop-ups.");
@@ -1460,7 +1491,7 @@ export default function AppReportsPage() {
     const needsSessions = scope === "sessions" || scope === "consolidated";
     const needsSatisfaction = scope === "satisfaction" || scope === "consolidated";
     const needsCompleted = scope === "completed" || scope === "agents" || scope === "overview" || scope === "conversations" || scope === "consolidated";
-    const needsMeasurement = scope === "measurement" || scope === "consolidated";
+    const needsMeasurement = includeMeasurement;
     try {
       const sessionFromIso = sessionOpenNowMode
         ? new Date(Date.now() - APP_SESSION_OPEN_LOOKBACK_MS).toISOString()
@@ -1553,13 +1584,18 @@ export default function AppReportsPage() {
           authorityMonth: completeActiveMessageReport.month,
           fromInclusive: completeActiveMessageReport.from,
           toExclusive: completeActiveMessageReport.to,
+          quantityEvidence: completeActiveMessageReport.contractualAuthority.quantityEvidence,
         });
         if (completeReceptiveSessionReport.month !== competenceMonth || !completeMeasurementBounds ||
           !contractualSnapshotsMatch(completeReceptiveSessionReport, completeActiveMessageReport) ||
-          (scope === "measurement" && (Date.parse(report.periodFrom ?? "") !== Date.parse(completeMeasurementBounds.from) ||
-            Date.parse(report.periodTo ?? "") !== Date.parse(completeMeasurementBounds.to)))) {
+          !displayedMeasurementSnapshot ||
+          measurementSnapshotKey(completeReceptiveSessionReport, completeActiveMessageReport) !== displayedMeasurementSnapshot ||
+          (scope === "measurement" && !operationalPeriodMatchesMonthlyBounds(report.periodFrom, report.periodTo, completeMeasurementBounds))) {
           throw new Error("contractual_measurement_snapshot_changed");
         }
+      }
+      if (outputGenerationKeyRef.current !== invocationOutputGenerationKey) {
+        throw new Error("report_output_context_changed");
       }
     } catch (err) {
       popup.close();
@@ -1663,7 +1699,7 @@ export default function AppReportsPage() {
       ]),
       3,
       "Nenhuma conversa atribuída por atendente no período selecionado.",
-      [{ value: "Conversas únicas atribuídas", colSpan: 2 }, { value: (report.conversations ?? []).filter((item) => item.assignedUserIds.length > 0).length }]
+      [{ value: "Conversas únicas atribuídas", colSpan: 2 }, { value: uniqueAssignedConversationCount(report, userId) }]
     );
     const assignedConversationDetailRows = printTableRows(
       (report.conversations ?? [])
@@ -1676,7 +1712,10 @@ export default function AppReportsPage() {
           formatDateTime(item.startedAt),
         ]),
       5,
-      "Nenhuma conversa atribuída no período selecionado."
+      "Nenhuma conversa atribuída no período selecionado.",
+      [{ value: "Total de ciclos/protocolos detalhados", colSpan: 4 }, {
+        value: (report.conversations ?? []).filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId))).length,
+      }]
     );
     const protocolRows = printTableRows(
       (report.conversations ?? []).map((item) => [
@@ -1691,7 +1730,7 @@ export default function AppReportsPage() {
       ]),
       8,
       "Não há protocolos no período selecionado.",
-      [{ value: "Total de registros", colSpan: 7 }, { value: report.conversations?.length ?? 0 }]
+      [{ value: "Total de ciclos/protocolos", colSpan: 7 }, { value: report.totalCycles ?? report.conversations?.length ?? 0 }]
     );
     const automationClassificationRows = printTableRows(
       [
@@ -1831,7 +1870,7 @@ export default function AppReportsPage() {
         completeReceptiveSessionReport.contractualAuthority.detailAvailability === "historical_detail_unavailable"
         ? HISTORICAL_DETAIL_UNAVAILABLE_COPY
         : "Nenhuma sessão receptiva disponível para a competência.",
-      [{ value: "Total de registros", colSpan: 3 }, { value: completeReceptiveSessionReport?.rows.length ?? 0 }]
+      [{ value: "Total de registros detalhados", colSpan: 3 }, { value: completeReceptiveSessionReport?.rows.length ?? 0 }]
     );
     const activeMeasurementRows = printTableRows(
       (completeActiveMessageReport?.rows ?? []).map((item) => [
@@ -2079,7 +2118,7 @@ export default function AppReportsPage() {
               <table><thead><tr><th>Data</th><th>Protocolo</th><th>Setor</th><th>Atendente</th><th>Nota</th><th>Comentário</th></tr></thead><tbody>${satisfactionRows}</tbody></table>
             </section>
 
-            <section class="section print-scope print-scope-measurement">
+            ${includeMeasurement ? `<section class="section print-scope print-scope-measurement">
               <div class="section-header">
                 <h2>Medição</h2>
                 <p class="section-description">Resultados da competência ${escapeHtml(formatCompetenceMonth(competenceMonth))}.</p>
@@ -2089,7 +2128,10 @@ export default function AppReportsPage() {
               <table><thead><tr><th>Início</th><th>Fim</th><th>Canal</th><th>Contato</th></tr></thead><tbody>${receptiveMeasurementRows}</tbody></table>
               <h3 class="label" style="margin-top:14px;">Campanhas e mensagens ativas</h3>
               <table><thead><tr><th>Campanha</th><th>Template</th><th>Categoria</th><th>Processadas</th><th>Entregues</th><th>Unidades contratuais</th></tr></thead><tbody>${activeMeasurementRows}</tbody></table>
-            </section>
+            </section>` : scope === "consolidated" ? `<section class="section">
+              <div class="section-header"><h2>Medição</h2></div>
+              <div class="note">Medição não incluída: o período operacional não corresponde exatamente a uma competência mensal completa. Exporte a aba Medição pela competência desejada.</div>
+            </section>` : ""}
 
             <section class="section print-scope print-scope-sessions">
               <div class="section-header">
@@ -2266,7 +2308,8 @@ export default function AppReportsPage() {
         ["Indicador consolidado", receptiveContractual.label, receptiveContractual.value, contractualMetricFullDetail(receptiveContractual), "", "", ""],
         ["Indicador consolidado", utilityContractual.label, utilityContractual.value, utilityContractual.detail, "", "", ""],
         ...(receptiveSessionReport?.rows ?? []).map((item) => ["Sessão receptiva", formatDateTime(item.sessionStartedAt), formatDateTime(item.sessionEndsAt), item.channelName, "", "", item.maskedContact ?? "Anonimizado"]),
-        ["Total — sessões receptivas", "", "", "", "", "", receptiveSessionReport?.summary.sessionCount ?? 0],
+        ["Total contratual — sessões receptivas", "", "", "", "", "", receptiveContractual.value],
+        ["Total de registros detalhados — sessões receptivas", "", "", "", "", "", receptiveSessionReport?.rows.length ?? 0],
         ...(activeMessageReport?.rows ?? []).map((item) => ["Mensagem ativa", item.campaignName, item.template,
           item.category ?? "Não classificada", item.processed,
           item.delivered + item.read,
@@ -2326,7 +2369,11 @@ export default function AppReportsPage() {
         "atendentes.csv",
         ["Seção", "Atendente / protocolo", "Setor", "Contato comprovado", "Responsável / atendentes", "Quantidade / canal", "Período / tempo", "Classificação"],
         rows,
-        outputContext("Atendentes", rows.length, { totalLabel: "linhas gerenciais", subtotals: [{ label: "atendimentos concluídos", value: completedServiceReport?.totalCompleted ?? 0 }] })
+        outputContext("Atendentes", rows.length, { totalLabel: "linhas gerenciais", subtotals: [
+          { label: "conversas únicas atribuídas", value: uniqueAssignedConversationCount(report, userId) },
+          { label: "ciclos/protocolos atribuídos detalhados", value: assignedDetails.length },
+          { label: "atendimentos concluídos", value: completedServiceReport?.totalCompleted ?? 0 },
+        ] })
       );
     }
   };
@@ -2384,9 +2431,8 @@ export default function AppReportsPage() {
   const activeScopeValid = Boolean(report) &&
     (activeTab !== "satisfaction" || Boolean(satisfactionReport) && satisfactionSnapshotKey === currentSatisfactionKey) &&
     (activeTab !== "sessions" || Boolean(sessionReport)) &&
-    (activeTab !== "measurement" || Boolean(receptiveSessionReport && activeMessageReport && measurementAuthorityBounds &&
-      report?.periodFrom && report.periodTo && Date.parse(report.periodFrom) === Date.parse(measurementAuthorityBounds.from) &&
-      Date.parse(report.periodTo) === Date.parse(measurementAuthorityBounds.to))) &&
+    (activeTab !== "measurement" || Boolean(receptiveSessionReport && activeMessageReport &&
+      operationalPeriodMatchesMonthlyBounds(report?.periodFrom, report?.periodTo, measurementAuthorityBounds))) &&
     (!(["agents", "overview", "conversations"] as ReportsTab[]).includes(activeTab) || Boolean(completedServiceReport) && completedServiceSnapshotKey === currentCompletedServiceKey);
   const contextualOutputsValid = !activeScopeLoading && activeScopeValid;
   const conversationAuthorityFiltersNotApplicable = Boolean(participantFilter || initialChoiceId) &&
@@ -2858,7 +2904,7 @@ export default function AppReportsPage() {
                         </tr>
                       ))}
                     </tbody>
-                    <ReportTableFooter cells={[{ value: "Total de registros", colSpan: 7 }, { value: report.totalCycles ?? report.conversations.length, align: "right" }]} />
+                    <ReportTableFooter cells={[{ value: "Total de ciclos/protocolos", colSpan: 7 }, { value: report.totalCycles ?? report.conversations.length, align: "right" }]} />
                   </table>
                 </div>
               ) : (
@@ -2878,7 +2924,7 @@ export default function AppReportsPage() {
             </section>
             <ReportSection title="Ciclos e participação" description="Participação comprovada por ciclo; ausência de evento não é tratada como exclusividade.">
               <p className="px-4 pt-3 text-xs text-white/55">Total filtrado: {report?.totalCycles ?? 0} ciclos. Exibidos: {report?.conversations?.length ?? 0}.</p>
-              {report?.conversations?.length ? <div className="overflow-x-auto"><table className="w-full min-w-[1080px] text-sm"><thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Protocolo</th><th className="px-3 py-2">Contato comprovado</th><th className="px-3 py-2">Perfil</th><th className="px-3 py-2">Escolha operacional</th><th className="px-3 py-2">Escolha de departamento</th><th className="px-3 py-2">Participação</th><th className="px-3 py-2">Início</th></tr></thead><tbody>{report.conversations.map((item) => <tr key={`automation:${item.conversationId}:${item.cycleId ?? item.startedAt}`} className="border-t border-white/10"><td className="px-3 py-2 font-mono text-xs">{item.protocol}</td><td className="px-3 py-2">{item.contactPhone ?? "Indisponível"}</td><td className="px-3 py-2">{automationProfileLabel(item)}</td><td className="px-3 py-2">{initialChoiceEvidenceLabel(item)}</td><td className="px-3 py-2">{item.departmentChoice?.optionLabel ?? "Indisponível"}</td><td className="px-3 py-2">{participationLabel(item)}</td><td className="px-3 py-2">{formatDateTime(item.startedAt)}</td></tr>)}</tbody><ReportTableFooter cells={[{ value: "Total de registros", colSpan: 6 }, { value: report.totalCycles ?? report.conversations.length, align: "right" }]} /></table></div> : <EmptyState>Nenhum ciclo no recorte.</EmptyState>}
+              {report?.conversations?.length ? <div className="overflow-x-auto"><table className="w-full min-w-[1080px] text-sm"><thead className="bg-white/10 text-left"><tr><th className="px-3 py-2">Protocolo</th><th className="px-3 py-2">Contato comprovado</th><th className="px-3 py-2">Perfil</th><th className="px-3 py-2">Escolha operacional</th><th className="px-3 py-2">Escolha de departamento</th><th className="px-3 py-2">Participação</th><th className="px-3 py-2">Início</th></tr></thead><tbody>{report.conversations.map((item) => <tr key={`automation:${item.conversationId}:${item.cycleId ?? item.startedAt}`} className="border-t border-white/10"><td className="px-3 py-2 font-mono text-xs">{item.protocol}</td><td className="px-3 py-2">{item.contactPhone ?? "Indisponível"}</td><td className="px-3 py-2">{automationProfileLabel(item)}</td><td className="px-3 py-2">{initialChoiceEvidenceLabel(item)}</td><td className="px-3 py-2">{item.departmentChoice?.optionLabel ?? "Indisponível"}</td><td className="px-3 py-2">{participationLabel(item)}</td><td className="px-3 py-2">{formatDateTime(item.startedAt)}</td></tr>)}</tbody><ReportTableFooter cells={[{ value: "Total de ciclos/protocolos", colSpan: 6 }, { value: report.totalCycles ?? report.conversations.length, align: "right" }]} /></table></div> : <EmptyState>Nenhum ciclo no recorte.</EmptyState>}
             </ReportSection>
           </>
         ) : null}
@@ -2966,7 +3012,7 @@ export default function AppReportsPage() {
                     </tbody>
                     <ReportTableFooter cells={[
                       { value: "Conversas únicas atribuídas" },
-                      { value: (report?.conversations ?? []).filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId))).length, align: "right" },
+                      { value: uniqueAssignedConversationCount(report, userId), align: "right" },
                       { value: "—", align: "right" },
                     ]} />
                   </table>
@@ -3004,7 +3050,7 @@ export default function AppReportsPage() {
                           <td className="px-3 py-2">{formatDateTime(item.startedAt)}</td>
                         </tr>
                       ))}</tbody>
-                    <ReportTableFooter cells={[{ value: "Total de registros", colSpan: 4 }, { value: report.conversations.filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId))).length, align: "right" }]} />
+                    <ReportTableFooter cells={[{ value: "Total de ciclos/protocolos detalhados", colSpan: 4 }, { value: report.conversations.filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId))).length, align: "right" }]} />
                   </table>
                 </div>
               ) : <EmptyState>Nenhuma conversa atribuída detalhada no período selecionado.</EmptyState>}
@@ -3118,6 +3164,7 @@ export default function AppReportsPage() {
               <SatisfactionAggregateTable
                 titleColumn="Atendente"
                 rows={satisfactionReport?.summary.byAgent ?? []}
+                totals={satisfactionReport?.summary ?? { sent: 0, responded: 0, distribution: {} }}
                 emptyMessage="Nenhuma resposta atribuída a atendentes neste período."
                 fallbackName="Atendente sem nome"
               />
@@ -3129,6 +3176,7 @@ export default function AppReportsPage() {
               <SatisfactionAggregateTable
                 titleColumn="Setor"
                 rows={satisfactionReport?.summary.byDepartment ?? []}
+                totals={satisfactionReport?.summary ?? { sent: 0, responded: 0, distribution: {} }}
                 emptyMessage="Nenhuma resposta atribuída a setores neste período."
                 fallbackName="Setor sem nome"
               />
@@ -3392,7 +3440,7 @@ export default function AppReportsPage() {
                     <tbody>{receptiveSessionReport.rows.map((item, index) => (
                       <tr key={`${item.sessionStartedAt}:${item.maskedContact ?? index}`} className="border-t border-white/10"><td className="px-3 py-2">{formatDateTime(item.sessionStartedAt)}</td><td className="px-3 py-2">{formatDateTime(item.sessionEndsAt)}</td><td className="px-3 py-2">{item.channelName}</td><td className="px-3 py-2">{item.maskedContact ?? "Anonimizado"}</td></tr>
                     ))}</tbody>
-                    <ReportTableFooter cells={[{ value: "Total de registros", colSpan: 3 }, { value: receptiveSessionReport.rows.length, align: "right" }]} />
+                    <ReportTableFooter cells={[{ value: "Total de registros detalhados", colSpan: 3 }, { value: receptiveSessionReport.rows.length, align: "right" }]} />
                   </table>
                 </div>
               ) : <EmptyState>{receptiveContractualPresentation.historicalDetail ?? "Nenhuma sessão receptiva disponível para a competência."}</EmptyState>}

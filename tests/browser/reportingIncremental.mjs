@@ -103,6 +103,7 @@ let measurementEquivalence = 'proven';
 let measurementDetailAvailability = 'available';
 let measurementReceptiveSessionCount = receptiveReport.summary.sessionCount;
 let measurementReceptiveRows = receptiveReport.rows;
+let measurementQuantityEvidence = 'contractual_read_model';
 let syntheticRelativeNowMs = Date.parse('2026-12-05T11:00:00.000Z');
 const resolveSyntheticConversationPeriod = searchParams => {
   const from = searchParams.get('from');
@@ -233,8 +234,8 @@ try {
         const changed = mutateSessionReadback && sessionReadCount >= 2;
         return await fulfill(requestId, { ...sessionReport, page, limit, totalPages: Math.max(1, Math.ceil(sessionItems.length / limit)), items: changed && page === 1 ? items.map((item, index) => index === 0 ? { ...item, status: 'CLOSED', statusLabel: 'Encerrada' } : item) : items });
       }
-      if (route === '/app/usage/receptive-sessions/report') { const month = url.searchParams.get('month') || receptiveReport.month; if (slowMeasurementRead) await sleep(month === '2026-11' ? 500 : 80); return await fulfill(requestId, { ...receptiveReport, month, summary: { ...receptiveReport.summary, sessionCount: measurementReceptiveSessionCount, evidenceCount: measurementReceptiveRows.length }, rows: measurementReceptiveRows, contractualAuthority: { ...contractualAuthority, contractualEquivalence: measurementEquivalence, availability: measurementEquivalence === 'proven' ? 'available' : measurementEquivalence === 'insufficient' ? 'evidence_insufficient' : 'not_proven', detailAvailability: measurementDetailAvailability } }); }
-      if (route === '/app/usage/active-messages/report') { const month = url.searchParams.get('month') || activeReport.month; if (slowMeasurementRead) await sleep(month === '2026-11' ? 500 : 80); const [year, monthNumber] = month.split('-').map(Number); const from = new Date(Date.UTC(year, monthNumber - 1, 1, 3)).toISOString(); const to = new Date(Date.UTC(year, monthNumber, 1, 3)).toISOString(); return await fulfill(requestId, { ...activeReport, month, from, to, contractualAuthority: { ...contractualAuthority, contractualEquivalence: measurementEquivalence, availability: measurementEquivalence === 'proven' ? 'available' : measurementEquivalence === 'insufficient' ? 'evidence_insufficient' : 'not_proven' } }); }
+      if (route === '/app/usage/receptive-sessions/report') { const month = url.searchParams.get('month') || receptiveReport.month; if (slowMeasurementRead) await sleep(month === '2026-11' ? 500 : 80); return await fulfill(requestId, { ...receptiveReport, month, summary: { ...receptiveReport.summary, sessionCount: measurementReceptiveSessionCount, evidenceCount: measurementReceptiveRows.length }, rows: measurementReceptiveRows, contractualAuthority: { ...contractualAuthority, quantityEvidence: measurementQuantityEvidence, contractualEquivalence: measurementEquivalence, availability: measurementEquivalence === 'proven' ? 'available' : measurementEquivalence === 'insufficient' ? 'evidence_insufficient' : 'not_proven', detailAvailability: measurementDetailAvailability } }); }
+      if (route === '/app/usage/active-messages/report') { const month = url.searchParams.get('month') || activeReport.month; if (slowMeasurementRead) await sleep(month === '2026-11' ? 500 : 80); const [year, monthNumber] = month.split('-').map(Number); const authorityHour = measurementQuantityEvidence === 'technical_ledger' ? 0 : 3; const from = new Date(Date.UTC(year, monthNumber - 1, 1, authorityHour)).toISOString(); const to = new Date(Date.UTC(year, monthNumber, 1, authorityHour)).toISOString(); return await fulfill(requestId, { ...activeReport, month, from, to, contractualAuthority: { ...contractualAuthority, quantityEvidence: measurementQuantityEvidence, contractualEquivalence: measurementEquivalence, availability: measurementEquivalence === 'proven' ? 'available' : measurementEquivalence === 'insufficient' ? 'evidence_insufficient' : 'not_proven' } }); }
       if (route === '/app/usage/receptive-sessions/report.csv') return await fulfill(requestId, 'inicio,fim,canal,contato\n2026-12-01,2026-12-02,WhatsApp,***0101\n2026-12-03,2026-12-04,WhatsApp,***0202', 'text/csv');
       if (route === '/app/usage/active-messages/report.csv') return await fulfill(requestId, 'campanha,template,processadas,entregues,valor\nCampanha Fixture,utility_fixture,10,8,Nao configurado', 'text/csv');
       if (route === '/app/reports/conversations/export') return await fulfill(requestId, [
@@ -415,7 +416,7 @@ try {
   await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
   await until(() => fs.existsSync(path.join(downloadDir, 'medicao-completa.csv')), 'measurement complete csv');
   const measurementCsv = fs.readFileSync(path.join(downloadDir, 'medicao-completa.csv'), 'utf8');
-  assert.match(measurementCsv, /Indicador consolidado/); assert.match(measurementCsv, /Autoridade contratual comprovada/); assert.match(measurementCsv, /Campanha Fixture/); assert.match(measurementCsv, /Subtotal — sessões receptivas/); assert.match(measurementCsv, /Total — sessões receptivas/); assert.match(measurementCsv, /Total — campanhas e mensagens ativas/);
+  assert.match(measurementCsv, /Indicador consolidado/); assert.match(measurementCsv, /Autoridade contratual comprovada/); assert.match(measurementCsv, /Campanha Fixture/); assert.match(measurementCsv, /Subtotal — sessões receptivas/); assert.match(measurementCsv, /Total contratual — sessões receptivas/); assert.match(measurementCsv, /Total de registros detalhados — sessões receptivas/); assert.match(measurementCsv, /Total — campanhas e mensagens ativas/);
   assert.doesNotMatch(measurementCsv, /not_configured|913\.57|456\.785|Indisponível por sessão|unitPrice|currency|priceAuthority/);
   assert.match(measurementCsv, /\*\*\*0101/);
   const measurementPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'measurement print');
@@ -430,7 +431,7 @@ try {
   await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
   await until(() => fs.existsSync(path.join(downloadDir, 'medicao-completa.csv')), 'historical measurement csv');
   const historicalMeasurementCsv = fs.readFileSync(path.join(downloadDir, 'medicao-completa.csv'), 'utf8');
-  assert.match(historicalMeasurementCsv, /15/); assert.match(historicalMeasurementCsv, /Detalhamento individual histórico indisponível/); assert.doesNotMatch(historicalMeasurementCsv, /913\.57|456\.785|not_configured|META_CLOUD|WHATSAPP_WEB/);
+  assert.match(historicalMeasurementCsv, /Total contratual — sessões receptivas[^\n]*15/); assert.match(historicalMeasurementCsv, /Total de registros detalhados — sessões receptivas[^\n]*0/); assert.match(historicalMeasurementCsv, /Detalhamento individual histórico indisponível/); assert.doesNotMatch(historicalMeasurementCsv, /913\.57|456\.785|not_configured|META_CLOUD|WHATSAPP_WEB/);
   const historicalMeasurementPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'historical measurement print', 'measurement-2026-09-historical-detail.pdf');
   assert.match(historicalMeasurementPrint.text, /15/); assert.match(historicalMeasurementPrint.text, /Detalhamento individual histórico indisponível/); assert.doesNotMatch(historicalMeasurementPrint.text, /Nenhuma evidência receptiva para a competência|913\.57|456\.785|META_CLOUD|WHATSAPP_WEB/);
   measurementReceptiveSessionCount = 208;
@@ -460,6 +461,18 @@ try {
   await evaluate(`(()=>{const input=document.querySelector('input[type="month"]');const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(input,'2026-10');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
   await until(() => evaluate(`/Resultado contratual indisponível/i.test(document.body.innerText) && /Indisponível/i.test(document.body.innerText)`), 'measurement not proven');
   assert.equal(await evaluate(`document.body.innerText.includes('Detalhamento individual histórico indisponível')`), false);
+  assert.equal(await evaluate(`/SESSÕES RECEPTIVAS FATURÁVEIS|MENSAGENS UTILITY FATURÁVEIS/i.test(document.body.innerText)`), false);
+  measurementQuantityEvidence = 'technical_ledger'; measurementReceptiveSessionCount = 99;
+  await evaluate(`(()=>{const input=document.querySelector('input[type="month"]');const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(input,'2026-08');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => report.requests.some(item => decodeURIComponent(item).includes('from=2026-08-01T00:00:00.000Z') && decodeURIComponent(item).includes('to=2026-08-31T23:59:59.999Z')), 'legacy UTC measurement operational projection');
+  assert.equal(await evaluate(`document.body.innerText.includes('99')`), false);
+  assert.equal(await evaluate(`/Resultado contratual indisponível/i.test(document.body.innerText) && /Indisponível/i.test(document.body.innerText)`), true);
+  await evaluate(`(()=>{const input=document.querySelector('input[type="month"]');const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(input,'2026-11');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => report.requests.some(item => decodeURIComponent(item).includes('from=2026-11-01T00:00:00.000Z') && decodeURIComponent(item).includes('to=2026-11-30T23:59:59.999Z')), 'legacy monthly authority prepared for consolidated output');
+  measurementEquivalence = 'proven'; measurementDetailAvailability = 'historical_detail_unavailable'; measurementReceptiveSessionCount = 15;
+  await evaluate(`(()=>{const input=document.querySelector('input[type="month"]');const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(input,'2026-10');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));setTimeout(()=>{setter.call(input,'2026-11');input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}))},150);return true})()`);
+  await until(() => evaluate(`/Competência novembro de 2026/i.test(document.body.innerText) && /SESSÕES RECEPTIVAS FATURÁVEIS/i.test(document.body.innerText)`), 'proven legacy monthly authority displayed');
+  pass('legacy UTC authority remains tenant-neutral and unproven technical quantities are not presented as billable');
   pass('measurement single complete output preserves both authorities and stays disabled during reload');
 
   await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Satisfação')).click();return true})()`);
@@ -548,10 +561,21 @@ try {
   await until(() => evaluate(`document.querySelector('[role="tab"][aria-selected="true"]')?.innerText.includes('Exportações')`), 'exports tab');
   assert.equal(await evaluate(`document.querySelector('[data-report-output-actions="active-tab"]')===null`), true);
   assert.equal(await evaluate(`['CSV de conversas','CSV de acessos/sessões','CSV de atendimentos concluídos','Impressão/PDF'].every(text=>document.body.innerText.includes(text))`), true);
-  measurementEquivalence = 'proven'; measurementDetailAvailability = 'historical_detail_unavailable';
   const consolidatedHistoricalPrint = await openPrintAndRead(`(()=>{const card=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Impressão/PDF'));[...card.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'consolidated historical print');
-  assert.match(consolidatedHistoricalPrint.text, /Detalhamento individual histórico indisponível/); assert.match(consolidatedHistoricalPrint.text, /15/); assert.doesNotMatch(consolidatedHistoricalPrint.text, /META_CLOUD|WHATSAPP_WEB|913\.57|456\.785/);
-  pass('consolidated print preserves the historical-detail authority without financial or transport leakage');
+  assert.match(consolidatedHistoricalPrint.text, /Medição não incluída/); assert.match(consolidatedHistoricalPrint.text, /Exporte a aba Medição pela competência desejada/); assert.doesNotMatch(consolidatedHistoricalPrint.text, /Campanha Fixture|META_CLOUD|WHATSAPP_WEB|913\.57|456\.785/);
+  pass('partial-period consolidated print keeps operational reports and directs measurement to its monthly competence');
+  await evaluate(`(()=>{const select=[...document.querySelectorAll('select')].find(x=>[...x.options].some(option=>option.value==='month'));select.value='month';select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => evaluate(`document.body.innerText.includes('Mês fechado anterior') && [...document.querySelectorAll('section')].find(x=>x.innerText.includes('Impressão/PDF'))?.querySelector('button')?.disabled===false`), 'closed month operational filter');
+  const consolidatedMonthlyPrint = await openPrintAndRead(`(()=>{const card=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Impressão/PDF'));[...card.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'consolidated complete month print');
+  assert.match(consolidatedMonthlyPrint.text, /Campanha Fixture/); assert.doesNotMatch(consolidatedMonthlyPrint.text, /Medição não incluída/);
+  pass('exact complete monthly consolidated output includes the matching measurement authority');
+  await evaluate(`(()=>{const type=[...document.querySelectorAll('label')].find(x=>x.innerText.includes('Tipo de período'))?.querySelector('select');type.value='custom';type.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => evaluate(`document.body.innerText.includes('Início exato')`), 'custom multimonth filters');
+  await evaluate(`(()=>{const inputs=[...document.querySelectorAll('input[type="datetime-local"]')];const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;setter.call(inputs[0],'2026-10-01T00:00');inputs[0].dispatchEvent(new Event('input',{bubbles:true}));inputs[0].dispatchEvent(new Event('change',{bubbles:true}));setter.call(inputs[1],'2026-12-01T00:00');inputs[1].dispatchEvent(new Event('input',{bubbles:true}));inputs[1].dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => evaluate(`[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Impressão/PDF'))?.querySelector('button')?.disabled===false`), 'multimonth consolidated ready');
+  const consolidatedMultimonthPrint = await openPrintAndRead(`(()=>{const card=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Impressão/PDF'));[...card.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'consolidated multimonth print');
+  assert.match(consolidatedMultimonthPrint.text, /Medição não incluída/); assert.doesNotMatch(consolidatedMultimonthPrint.text, /Campanha Fixture/);
+  pass('multimonth consolidated output keeps measurement outside the operational consolidation');
   pass('consolidated exports remain available without an additional active-tab pair');
   assert.deepEqual(report.exceptions, []);
   report.result = 'PASS'; report.generatedAt = new Date().toISOString();

@@ -3,8 +3,11 @@ import test from "node:test";
 import { parseConversationReportPeriod } from "../../../../apps/whatsapp-agent/src/reports/conversationReportPeriod.js";
 import {
   contractualMonthToOperationalBounds,
+  countUniqueConversationIds,
   currentCompetenceMonth,
   getReportPeriodIsoBounds,
+  measurementSnapshotKey,
+  operationalPeriodMatchesMonthlyBounds,
   reportRangeToIsoBounds,
 } from "./reportPeriod.js";
 
@@ -19,6 +22,7 @@ test("contractual exclusive month bounds adapt to the existing inclusive operati
     authorityMonth: "2026-11",
     fromInclusive: "2026-11-01T03:00:00.000Z",
     toExclusive: "2026-12-01T03:00:00.000Z",
+    quantityEvidence: "contractual_read_model",
   }), {
     from: "2026-11-01T03:00:00.000Z",
     to: "2026-12-01T02:59:59.999Z",
@@ -28,19 +32,69 @@ test("contractual exclusive month bounds adapt to the existing inclusive operati
     authorityMonth: "2026-10",
     fromInclusive: "2026-11-01T03:00:00.000Z",
     toExclusive: "2026-12-01T03:00:00.000Z",
+    quantityEvidence: "contractual_read_model",
   }), null);
   assert.equal(contractualMonthToOperationalBounds({
     competence: "2026-11",
     authorityMonth: "2026-11",
     fromInclusive: "2026-11-01T03:00:00.000Z",
     toExclusive: "2027-01-01T03:00:00.000Z",
+    quantityEvidence: "contractual_read_model",
   }), null);
   assert.equal(contractualMonthToOperationalBounds({
     competence: "2026-11",
     authorityMonth: "2026-11",
     fromInclusive: "2026-11-02T03:00:00.000Z",
     toExclusive: "2026-12-01T03:00:00.000Z",
+    quantityEvidence: "contractual_read_model",
   }), null);
+});
+
+test("legacy technical months retain their UTC authority without tenant heuristics", () => {
+  assert.deepEqual(contractualMonthToOperationalBounds({
+    competence: "2026-11",
+    authorityMonth: "2026-11",
+    fromInclusive: "2026-11-01T00:00:00.000Z",
+    toExclusive: "2026-12-01T00:00:00.000Z",
+    quantityEvidence: "technical_ledger",
+  }), {
+    from: "2026-11-01T00:00:00.000Z",
+    to: "2026-11-30T23:59:59.999Z",
+  });
+});
+
+test("consolidated measurement requires the exact complete monthly range", () => {
+  const bounds = { from: "2026-11-01T03:00:00.000Z", to: "2026-12-01T02:59:59.999Z" };
+  assert.equal(operationalPeriodMatchesMonthlyBounds(bounds.from, bounds.to, bounds), true);
+  assert.equal(operationalPeriodMatchesMonthlyBounds("2026-11-10T03:00:00.000Z", bounds.to, bounds), false);
+  assert.equal(operationalPeriodMatchesMonthlyBounds(bounds.from, "2027-01-01T02:59:59.999Z", bounds), false);
+});
+
+test("measurement export rejects a readback changed after the displayed snapshot", () => {
+  const displayed = measurementSnapshotKey(
+    { month: "2026-11", generatedAt: "2026-12-01T10:00:00.000Z", summary: { sessionCount: 15 } },
+    { month: "2026-11", generatedAt: "2026-12-01T10:00:00.000Z", summary: { processed: 256 } },
+  );
+  assert.equal(measurementSnapshotKey(
+    { month: "2026-11", generatedAt: "2026-12-01T10:01:00.000Z", summary: { sessionCount: 15 } },
+    { month: "2026-11", generatedAt: "2026-12-01T10:01:00.000Z", summary: { processed: 256 } },
+  ), displayed);
+  assert.notEqual(measurementSnapshotKey(
+    { month: "2026-11", generatedAt: "2026-12-01T10:01:00.000Z", summary: { sessionCount: 15 } },
+    { month: "2026-11", generatedAt: "2026-12-01T10:01:00.000Z", summary: { processed: 257 } },
+  ), displayed);
+});
+
+test("assigned totals deduplicate conversations without relabeling their cycles", () => {
+  const cycles = [
+    { conversationId: "conversation-a", cycleId: "cycle-1", assignedUserIds: ["agent-a"] },
+    { conversationId: "conversation-a", cycleId: "cycle-2", assignedUserIds: ["agent-a", "agent-b"] },
+    { conversationId: "conversation-b", cycleId: "cycle-3", assignedUserIds: ["agent-b"] },
+  ];
+  assert.equal(cycles.length, 3);
+  assert.equal(countUniqueConversationIds(cycles), 2);
+  assert.equal(countUniqueConversationIds(cycles.filter((item) => item.assignedUserIds.includes("agent-a"))), 1);
+  assert.equal(countUniqueConversationIds(cycles.filter((item) => item.assignedUserIds.includes("agent-b"))), 2);
 });
 
 test("frontend freezes 1d, 7d and 30d on the same authority consumed by the backend", () => {

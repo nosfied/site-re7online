@@ -8,15 +8,19 @@ A candidata multitenant em revisão consolida a competência mensal da aba
 Medição em uma única autoridade visível, remove os avisos técnicos redundantes,
 reutiliza na tela o detalhe sanitizado de sessões receptivas já consumido por
 CSV e impressão e acrescenta rodapés de total às tabelas aplicáveis. A
-competência contratual fornece início inclusivo e fim exclusivo em
-`America/Fortaleza`; o consumidor operacional recebe a adaptação inclusiva já
-existente somente depois de autenticar mês e fronteiras. Troca rápida, resposta
-fora de ordem, fotografia divergente e intervalo incompatível permanecem
-fail-closed.
+competência fornece início inclusivo e fim exclusivo segundo a autoridade
+declarada: `contractual_read_model` em `America/Fortaleza` e o legado
+`technical_ledger` em UTC, sem heurística de tenant. O consumidor operacional
+recebe a adaptação inclusiva somente depois de autenticar mês e fronteiras.
+Troca rápida, resposta fora de ordem, fotografia divergente e intervalo
+incompatível permanecem fail-closed. O consolidado inclui Medição apenas no mês
+completo idêntico; recortes parciais/multimensais permanecem operacionais e
+orientam a saída mensal separada.
 
 Tela, CSV e impressão continuam derivados das projeções e mecanismos de
-snapshot existentes. Somam-se apenas grandezas aditivas; médias, percentuais,
-notas e agrupamentos sobrepostos conservam a autoridade deduplicada, e unidade
+snapshot existentes. O total contratual é distinto da quantidade de registros
+detalhados (inclusive em fechamentos históricos 15/0); somam-se apenas grandezas
+aditivas; médias, percentuais, notas e agrupamentos sobrepostos conservam a autoridade deduplicada, e unidade
 contratual não comprovada permanece `Indisponível`. A frente não altera API,
 worker, algoritmo contratual, billing, schema, migration, configuração nem os
 fechamentos CRA-PR: setembro 15/0, outubro 208/0 e novembro 221/256, total exato

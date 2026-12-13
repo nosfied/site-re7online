@@ -2,6 +2,7 @@ import type { ConversationReportRange } from "@/lib/whatsappAdminApi";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CONTRACTUAL_TIME_ZONE = "America/Fortaleza";
+const LEGACY_TECHNICAL_TIME_ZONE = "UTC";
 
 function dateTimeParts(value: Date, timeZone: string) {
   return Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
@@ -37,13 +38,17 @@ export function contractualMonthToOperationalBounds(params: {
   authorityMonth: string | null;
   fromInclusive: string;
   toExclusive: string;
+  quantityEvidence: "technical_ledger" | "contractual_read_model";
 }) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(params.competence) || params.authorityMonth !== params.competence) return null;
   const fromMs = Date.parse(params.fromInclusive);
   const toExclusiveMs = Date.parse(params.toExclusive);
   if (!Number.isFinite(fromMs) || !Number.isFinite(toExclusiveMs) || toExclusiveMs <= fromMs) return null;
-  const fromParts = dateTimeParts(new Date(fromMs), CONTRACTUAL_TIME_ZONE);
-  const toParts = dateTimeParts(new Date(toExclusiveMs), CONTRACTUAL_TIME_ZONE);
+  const authorityTimeZone = params.quantityEvidence === "contractual_read_model"
+    ? CONTRACTUAL_TIME_ZONE
+    : LEGACY_TECHNICAL_TIME_ZONE;
+  const fromParts = dateTimeParts(new Date(fromMs), authorityTimeZone);
+  const toParts = dateTimeParts(new Date(toExclusiveMs), authorityTimeZone);
   const startsAtMonthBoundary = `${fromParts.year}-${fromParts.month}` === params.competence &&
     fromParts.day === "01" && fromParts.hour === "00" && fromParts.minute === "00" && fromParts.second === "00";
   const endsAtNextMonthBoundary = `${toParts.year}-${toParts.month}` === nextMonth(params.competence) &&
@@ -53,6 +58,30 @@ export function contractualMonthToOperationalBounds(params: {
     from: new Date(fromMs).toISOString(),
     to: new Date(toExclusiveMs - 1).toISOString(),
   };
+}
+
+export function operationalPeriodMatchesMonthlyBounds(
+  periodFrom: string | null | undefined,
+  periodTo: string | null | undefined,
+  bounds: { from: string; to: string } | null,
+) {
+  if (!periodFrom || !periodTo || !bounds) return false;
+  return Date.parse(periodFrom) === Date.parse(bounds.from) && Date.parse(periodTo) === Date.parse(bounds.to);
+}
+
+export function measurementSnapshotKey(
+  receptive: { generatedAt?: string | null; [key: string]: unknown },
+  active: { generatedAt?: string | null; [key: string]: unknown },
+) {
+  const stableReceptive = { ...receptive };
+  const stableActive = { ...active };
+  delete stableReceptive.generatedAt;
+  delete stableActive.generatedAt;
+  return JSON.stringify({ receptive: stableReceptive, active: stableActive });
+}
+
+export function countUniqueConversationIds(items: Array<{ conversationId: string }>) {
+  return new Set(items.map((item) => item.conversationId)).size;
 }
 
 export function dateTimeLocalToIso(value: string) {

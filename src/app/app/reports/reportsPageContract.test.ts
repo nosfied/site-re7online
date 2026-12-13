@@ -118,7 +118,8 @@ test("measurement uses one visible competence authority and keeps screen CSV and
   assert.ok(!pageSource.includes("Mês de competência"));
   assert.ok(!pageSource.includes("billingMonth"));
   assert.ok(pageSource.includes("receptiveSessionReport.rows.map"));
-  assert.ok(pageSource.includes("Total — sessões receptivas"));
+  assert.ok(pageSource.includes("Total contratual — sessões receptivas"));
+  assert.ok(pageSource.includes("Total de registros detalhados — sessões receptivas"));
   assert.ok(pageSource.includes("Total — campanhas e mensagens ativas"));
   assert.ok(pageSource.includes("ReportTableFooter"));
   assert.ok(pageSource.includes("report-table-total"));

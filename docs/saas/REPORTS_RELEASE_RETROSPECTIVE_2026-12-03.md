@@ -13,14 +13,18 @@ do algoritmo contratual: a aba Medição mantinha um mês interno independente d
 filtro visível; o detalhe receptivo já presente em CSV/PDF não era renderizado
 na tela; avisos técnicos permanentes competiam com o resultado; e tabelas não
 expunham sistematicamente o total de seu recorte. A correção candidata usa a
-competência visível como única autoridade mensal, autentica as fronteiras
-contratuais em `America/Fortaleza`, ignora respostas assíncronas superadas e
-nega intervalos incompletos ou multimensais. As demais abas conservam sua
-autoridade temporal anterior.
+competência visível como única autoridade mensal e autentica as fronteiras pelo
+perfil declarado pela própria projeção: `contractual_read_model` usa
+`America/Fortaleza`, enquanto `technical_ledger` histórico preserva UTC. Não há
+classificação por tenant. Respostas assíncronas superadas são ignoradas e o PDF
+nega fotografia diferente da exibida. O consolidado só incorpora Medição quando
+o recorte operacional coincide exatamente com a competência completa; em
+recortes parciais ou multimensais orienta a exportação pela aba Medição.
 
 Os rodapés de tela e impressão e os totais contextuais do CSV obedecem ao mesmo
 modelo: soma apenas para grandezas aditivas; total deduplicado da projeção para
-agrupamentos sobrepostos; `Total de registros` para detalhe analítico; e
+agrupamentos sobrepostos; `Total de registros detalhados` para detalhe analítico;
+total contratual separado do número de linhas disponíveis; e
 `Indisponível` quando a unidade contratual não está comprovada. A seção
 tenant-facing “Escolhas iniciais comprovadas” não retorna. Preços, provider,
 transporte e memória financeira privada continuam ausentes.
