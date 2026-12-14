@@ -4,6 +4,7 @@ import {
   isWebSessionTextOutboundReady,
   normalizeBotMenuOptionMarkdown,
   resolveWebSessionChannelSwitchWarning,
+  resolveWebSessionTextAvailability,
   resolveWebSessionTransportRecipientWaId,
   resolveWebSessionTextRecipient,
 } from "./webSessionOutboundService.js";
@@ -25,6 +26,7 @@ function makeWebSessionAccount(overrides: {
   outboundEnabled?: boolean;
   runtimeEnabled?: boolean;
   observedState?: string;
+  desiredState?: string;
   updatedAt?: Date;
 }) {
   return {
@@ -39,6 +41,7 @@ function makeWebSessionAccount(overrides: {
     status: overrides.status ?? "connected",
     metadata: {
       webSession: {
+        desiredState: overrides.desiredState ?? "CONNECTED",
         observedState: overrides.observedState ?? "CONNECTED",
       },
     },
@@ -151,6 +154,68 @@ test("Web Session readiness stays blocked when no current account is connected",
   });
 
   assert.equal(ready, false);
+});
+
+test("Web Session availability distinguishes reactive outages from policy and inconsistent state", async () => {
+  let current = makeWebSessionAccount({ channelAccountId: "web-session-a" });
+  const prisma = {
+    channelAccount: {
+      findFirst: async () => current,
+    },
+  };
+  const availability = () => resolveWebSessionTextAvailability({
+    prisma: prisma as never,
+    clientId: "client-1",
+    clientKey: "tenant-1",
+    channelAccountId: current.channelAccountId,
+    requireExactAccount: true,
+  });
+
+  assert.deepEqual(await availability(), {
+    state: "ready",
+    reason: "connected",
+    reactiveFallbackEligible: false,
+  });
+
+  for (const [observedState, reason] of [
+    ["QR_REQUIRED", "qr_required"],
+    ["CONNECTING", "connecting"],
+    ["RECONNECTING", "reconnecting"],
+    ["ERROR", "error"],
+    ["DISCONNECTED", "disconnected"],
+  ] as const) {
+    current = makeWebSessionAccount({
+      channelAccountId: "web-session-a",
+      status: observedState === "DISCONNECTED" ? "disconnected" : "pending",
+      observedState,
+    });
+    assert.deepEqual(await availability(), {
+      state: "unavailable",
+      reason,
+      reactiveFallbackEligible: true,
+    });
+  }
+
+  current = makeWebSessionAccount({
+    channelAccountId: "web-session-a",
+    outboundEnabled: false,
+  });
+  assert.deepEqual(await availability(), {
+    state: "policy_blocked",
+    reason: "outbound_disabled",
+    reactiveFallbackEligible: false,
+  });
+
+  current = makeWebSessionAccount({
+    channelAccountId: "web-session-a",
+    status: "pending",
+    observedState: "DISCONNECTED",
+  });
+  assert.deepEqual(await availability(), {
+    state: "unknown",
+    reason: "inconsistent_lifecycle",
+    reactiveFallbackEligible: false,
+  });
 });
 
 test("Web Session recipient resolution uses current account when historical account is disconnected", async (t) => {

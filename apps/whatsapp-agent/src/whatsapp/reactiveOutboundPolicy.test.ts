@@ -61,7 +61,14 @@ async function fixture() {
   const params = { prisma, clientId: client.id, clientKey: client.clientKey, waId, text: "Synthetic reply", requestId: crypto.randomUUID(), outboundSource: "bot" as const, skipAgentSignature: true as const, runtimeWriteToken: captureRuntimeWriteToken(runtime) };
   const decision = (intent?: "REACTIVE_AUTOMATION" | "INTERACTIVE_REPLY" | "PROTOCOL_NOTICE") => resolveEffectiveWhatsappOutboundTransport({ ...params, clientStatus: "ACTIVE", intent });
   const disconnect = () => prisma.channelAccount.update({ where: { id: account.id }, data: { status: "disconnected", metadata: { webSession: { desiredState: "CONNECTED", observedState: "DISCONNECTED" } } } });
-  return { client, account, waId, runtime, params, decision, disconnect };
+  const setWebState = (observedState: "QR_REQUIRED" | "CONNECTING" | "RECONNECTING" | "ERROR" | "DISCONNECTED" | "CONNECTED") => prisma.channelAccount.update({
+    where: { id: account.id },
+    data: {
+      status: observedState === "CONNECTED" ? "connected" : observedState === "DISCONNECTED" || observedState === "QR_REQUIRED" || observedState === "ERROR" ? "disconnected" : "pending",
+      metadata: { webSession: { desiredState: "CONNECTED", observedState } },
+    },
+  });
+  return { client, account, waId, runtime, params, decision, disconnect, setWebState };
 }
 
 test("AUTO: same reactive intent policy, disconnected Web selects Meta; contact start unchanged", async () => {
@@ -84,6 +91,50 @@ test("AUTO: same reactive intent policy, disconnected Web selects Meta; contact 
   assert(await updateRuntimeIfUnchanged({ ...f.params, expected: f.params.runtimeWriteToken, data: { answers: { syntheticStep: "next" } } }));
   const row = await prisma.conversationRuntimeState.findUniqueOrThrow({ where: { id: f.runtime.id } });
   assert.equal(row.provider, "web_session"); assert.equal(row.channelAccountId, f.account.channelAccountId);
+});
+
+test("AUTO real sender uses Meta while Web is QR_REQUIRED or RECONNECTING and returns to Web after recovery", async () => {
+  for (const observedState of ["QR_REQUIRED", "RECONNECTING"] as const) {
+    const f = await fixture();
+    await f.setWebState(observedState);
+    assert.deepEqual(await f.decision("REACTIVE_AUTOMATION"), {
+      status: "ready",
+      provider: "meta",
+      source: "hybrid_reactive_contingency",
+      configuredMode: "HYBRID",
+    });
+    const fallback = await createReactiveBotTextOutboundMessage(f.params);
+    assert(fallback.ok && fallback.status === "SENT" && fallback.provider === "meta");
+    assert.equal(submissions.length, 1);
+    assert.match(submissions[0]!, /graph\.facebook\.com/);
+
+    await f.setWebState("CONNECTED");
+    assert.deepEqual(await f.decision("REACTIVE_AUTOMATION"), {
+      status: "ready",
+      provider: "web_session",
+      source: "hybrid_auto",
+      configuredMode: "HYBRID",
+    });
+  }
+});
+
+test("AUTO reactive contingency remains tenant-scoped", async () => {
+  const affected = await fixture();
+  const healthy = await fixture();
+  await affected.setWebState("QR_REQUIRED");
+
+  assert.equal((await affected.decision("INTERACTIVE_REPLY") as { provider: string }).provider, "meta");
+  assert.equal((await healthy.decision("INTERACTIVE_REPLY") as { provider: string }).provider, "web_session");
+
+  const affectedResult = await createReactiveBotTextOutboundMessage(affected.params);
+  const healthyResult = await createReactiveBotTextOutboundMessage(healthy.params);
+  assert(affectedResult.ok && affectedResult.provider === "meta");
+  assert(healthyResult.ok && healthyResult.provider === "web_session");
+  assert.equal(submissions.length, 2);
+  assert.match(submissions[0]!, /graph\.facebook\.com/);
+  assert.match(submissions[1]!, /worker\.invalid/);
+  assert.equal(await prisma.outboundMessage.count({ where: { clientId: affected.client.id } }), 1);
+  assert.equal(await prisma.outboundMessage.count({ where: { clientId: healthy.client.id } }), 1);
 });
 
 test("explicit Meta/Web never fall back; disabled transport and unproven identity deny", async () => {

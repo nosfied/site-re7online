@@ -9,7 +9,6 @@ import { isOperationalContactLifecycle } from "../contacts/contactLifecycle.js";
 import { loadOperationallyExcludedWaIds } from "../contacts/contactOperationalExclusion.js";
 import { getFeatures } from "../features/clientFeatures.js";
 import {
-  isWebSessionTextOutboundReady,
   resolveWebSessionTextAvailability,
   resolveWebSessionTextRecipient,
 } from "../web-session/webSessionOutboundService.js";
@@ -245,7 +244,7 @@ export async function resolveEffectiveWhatsappOutboundTransport(params: {
       clientId: params.clientId,
     }),
   ]);
-  const webReady = webAvailability === "ready";
+  const webReady = webAvailability.state === "ready";
   const metaReady = Boolean(metaIdentity.canonicalNumber);
 
   if (explicitPrimary) {
@@ -260,7 +259,7 @@ export async function resolveEffectiveWhatsappOutboundTransport(params: {
 
   if (configuredMode.mode === "HYBRID") {
     if (webReady) return { status: "ready", provider: "web_session", source: "hybrid_auto", configuredMode: configuredMode.mode };
-    if (params.intent && webAvailability === "disconnected" && metaReady) {
+    if (params.intent && webAvailability.reactiveFallbackEligible && metaReady) {
       const identity = await resolveHybridWhatsappIdentityStatus(params);
       if (!identity.conflict && identity.web.canonicalNumber === identity.meta.canonicalNumber && !identity.numberReplacement) {
         return { status: "ready", provider: "meta", source: "hybrid_reactive_contingency", configuredMode: configuredMode.mode };

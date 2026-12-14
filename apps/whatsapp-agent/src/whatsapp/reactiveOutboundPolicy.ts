@@ -32,7 +32,7 @@ export async function revalidateReactiveSubmission(params: ReactiveSubmission): 
   const transport = await resolveEffectiveWhatsappOutboundTransport({ ...params, clientStatus: client.status });
   if (transport.status !== "ready" || transport.provider !== params.provider) return "reactive_transport_changed";
   if (params.provider === "web_session" && params.expectedWebAccountId &&
-    await resolveWebSessionTextAvailability({ ...params, channelAccountId: params.expectedWebAccountId, requireExactAccount: true }) !== "ready") return "reactive_account_changed";
+    (await resolveWebSessionTextAvailability({ ...params, channelAccountId: params.expectedWebAccountId, requireExactAccount: true })).state !== "ready") return "reactive_account_changed";
   if (params.provider === "meta" && params.expectedMetaCredentials) {
     const current = await resolveTenantOutboundCredentials(params);
     if (!current || current.phoneNumberId !== params.expectedMetaCredentials.phoneNumberId ||

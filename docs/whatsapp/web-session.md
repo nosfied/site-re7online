@@ -190,7 +190,9 @@ Recommended metadata sub-status:
 
 Disconnect handling:
 
-- network/transient disconnect: keep encrypted auth state, reconnect with backoff;
+- network/transient or ambiguous disconnect: keep encrypted auth state, reconnect with backoff;
+- a generic `500 Connection_Failure`, including one following `503` and open timeouts, is ambiguous and cannot by itself authorize credential deletion;
+- credential deletion requires authenticated invalidation evidence, such as the supported `401/loggedOut` path or an explicit bad/invalid-session reason;
 - explicit logout from WhatsApp/device: mark `status=error`, `tokenStatus=expired`, stop worker;
 - operator disconnect: mark disabled and stop worker;
 - operator forget session: delete only the web-session secret for that account after explicit

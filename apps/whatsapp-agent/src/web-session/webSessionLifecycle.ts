@@ -163,6 +163,7 @@ export type WebSessionDisconnectInfo = {
   reasonCode: string | null;
   classification: WebSessionDisconnectClassification;
   classificationSource: string;
+  credentialAction: "preserve" | "clear";
 };
 
 function disconnectReasonText(reason: unknown): string {
@@ -238,9 +239,23 @@ function classifyByDisconnectStatusCode(statusCode: number): WebSessionDisconnec
   // @whiskeysockets/baileys@7.0.0-rc13 DisconnectReason:
   // 408 timedOut/connectionLost, 428 connectionClosed, 503 unavailableService, 515 restartRequired.
   if (statusCode === 408 || statusCode === 428 || statusCode === 503 || statusCode === 515) return "reconnectable";
-  // 401 loggedOut, 403 forbidden, 411 multideviceMismatch, 440 connectionReplaced, 500 badSession.
-  if (statusCode === 401 || statusCode === 403 || statusCode === 411 || statusCode === 440 || statusCode === 500) return "qr_required";
+  // These codes carry an authenticated session-invalidating meaning in Baileys.
+  if (statusCode === 401 || statusCode === 403 || statusCode === 411 || statusCode === 440) return "qr_required";
   return null;
+}
+
+function hasExplicitAuthenticationInvalidation(reasonText: string) {
+  return reasonText.includes("logout") ||
+    reasonText.includes("loggedout") ||
+    reasonText.includes("logged_out") ||
+    reasonText.includes("logged out") ||
+    reasonText.includes("bad_session") ||
+    reasonText.includes("bad session") ||
+    reasonText.includes("badsession") ||
+    reasonText.includes("invalid_session") ||
+    reasonText.includes("invalid session") ||
+    reasonText.includes("invalid_auth") ||
+    reasonText.includes("invalid auth");
 }
 
 export function extractWebSessionDisconnectInfo(reason: unknown): WebSessionDisconnectInfo {
@@ -248,20 +263,6 @@ export function extractWebSessionDisconnectInfo(reason: unknown): WebSessionDisc
   const statusCode = extractDisconnectStatusCode(reason);
   const boomStatusCode = extractBoomOutputStatusCode(reason);
   const explicitReasonCode = extractExplicitReasonCode(reason);
-  if (
-    normalized.includes("logout") ||
-    normalized.includes("logged_out") ||
-    normalized.includes("invalid") ||
-    normalized.includes("401")
-  ) {
-    return {
-      statusCode,
-      boomStatusCode,
-      reasonCode: explicitReasonCode ?? (statusCode ? `baileys_${statusCode}` : "logged_out"),
-      classification: "qr_required",
-      classificationSource: "reason_text",
-    };
-  }
   if (
     normalized.includes("manual") ||
     normalized.includes("disabled") ||
@@ -273,6 +274,31 @@ export function extractWebSessionDisconnectInfo(reason: unknown): WebSessionDisc
       reasonCode: explicitReasonCode ?? "admin_disconnect",
       classification: "terminal_manual",
       classificationSource: "reason_text",
+      credentialAction: "preserve",
+    };
+  }
+  if (hasExplicitAuthenticationInvalidation(normalized)) {
+    return {
+      statusCode,
+      boomStatusCode,
+      reasonCode: explicitReasonCode ?? (statusCode ? `baileys_${statusCode}` : "logged_out"),
+      classification: "qr_required",
+      classificationSource: "reason_text",
+      credentialAction: "clear",
+    };
+  }
+  // Baileys assigns 500 to badSession, but providers and intermediaries also emit
+  // a generic 500 Connection_Failure. A raw 500 is therefore not sufficient
+  // authority for destroying persisted credentials. Explicit bad-session evidence
+  // was handled above; all other 500s preserve auth and use the existing cooldown.
+  if (statusCode === 500) {
+    return {
+      statusCode,
+      boomStatusCode,
+      reasonCode: explicitReasonCode ?? "baileys_500",
+      classification: "reconnectable",
+      classificationSource: "ambiguous_status_code",
+      credentialAction: "preserve",
     };
   }
   if (statusCode !== null) {
@@ -284,6 +310,7 @@ export function extractWebSessionDisconnectInfo(reason: unknown): WebSessionDisc
         reasonCode: explicitReasonCode ?? `baileys_${statusCode}`,
         classification,
         classificationSource: "status_code",
+        credentialAction: classification === "qr_required" ? "clear" : "preserve",
       };
     }
   }
@@ -293,6 +320,7 @@ export function extractWebSessionDisconnectInfo(reason: unknown): WebSessionDisc
     reasonCode: explicitReasonCode ?? (statusCode ? `baileys_${statusCode}` : "unknown_disconnect"),
     classification: "reconnectable",
     classificationSource: "default",
+    credentialAction: "preserve",
   };
 }
 

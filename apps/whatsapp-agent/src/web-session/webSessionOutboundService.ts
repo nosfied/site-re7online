@@ -69,6 +69,33 @@ type WebSessionChannelAccount = {
   };
 };
 
+export type WebSessionTextAvailability =
+  | {
+      state: "ready";
+      reason: "connected";
+      reactiveFallbackEligible: false;
+    }
+  | {
+      state: "unavailable";
+      reason:
+        | "disconnected"
+        | "qr_required"
+        | "connecting"
+        | "reconnecting"
+        | "error";
+      reactiveFallbackEligible: true;
+    }
+  | {
+      state: "policy_blocked";
+      reason: "account_missing" | "account_disabled" | "outbound_disabled" | "runtime_disabled" | "tenant_inactive" | "feature_disabled";
+      reactiveFallbackEligible: false;
+    }
+  | {
+      state: "unknown";
+      reason: "account_changed" | "inconsistent_lifecycle";
+      reactiveFallbackEligible: false;
+    };
+
 export type WebSessionChannelSwitchWarning = {
   pending: true;
   previousIdentityMasked: string;
@@ -420,15 +447,50 @@ export async function resolveWebSessionTextAvailability(params: {
   clientKey: string;
   channelAccountId?: string | null;
   requireExactAccount?: boolean;
-}) {
+}): Promise<WebSessionTextAvailability> {
   const account = await findWebSessionAccount(params);
-  if (params.requireExactAccount && account?.channelAccountId !== params.channelAccountId) return "unknown" as const;
-  if (!account || !account.enabled || !account.outboundEnabled || !account.runtimeEnabled ||
-    account.client.status !== "ACTIVE" || !getFeatures(account.client).whatsappWebSession) return "policy_blocked" as const;
-  if (isWebSessionAccountConnected(account)) return "ready" as const;
-  const metadata = account.metadata as { webSession?: { observedState?: unknown } } | null;
-  return account.status === "disconnected" && metadata?.webSession?.observedState === "DISCONNECTED"
-    ? "disconnected" as const : "unknown" as const;
+  if (params.requireExactAccount && account?.channelAccountId !== params.channelAccountId) {
+    return { state: "unknown", reason: "account_changed", reactiveFallbackEligible: false };
+  }
+  if (!account) {
+    return { state: "policy_blocked", reason: "account_missing", reactiveFallbackEligible: false };
+  }
+  if (!account.enabled) {
+    return { state: "policy_blocked", reason: "account_disabled", reactiveFallbackEligible: false };
+  }
+  if (account.client.status !== "ACTIVE") {
+    return { state: "policy_blocked", reason: "tenant_inactive", reactiveFallbackEligible: false };
+  }
+  if (!getFeatures(account.client).whatsappWebSession) {
+    return { state: "policy_blocked", reason: "feature_disabled", reactiveFallbackEligible: false };
+  }
+  if (!account.runtimeEnabled) {
+    return { state: "policy_blocked", reason: "runtime_disabled", reactiveFallbackEligible: false };
+  }
+  if (isWebSessionAccountConnected(account)) {
+    return { state: "ready", reason: "connected", reactiveFallbackEligible: false };
+  }
+
+  const lifecycle = readWebSessionLifecycle(account.metadata);
+  if (lifecycle.observedState === "QR_REQUIRED") {
+    return { state: "unavailable", reason: "qr_required", reactiveFallbackEligible: true };
+  }
+  if (lifecycle.observedState === "CONNECTING") {
+    return { state: "unavailable", reason: "connecting", reactiveFallbackEligible: true };
+  }
+  if (lifecycle.observedState === "RECONNECTING") {
+    return { state: "unavailable", reason: "reconnecting", reactiveFallbackEligible: true };
+  }
+  if (lifecycle.observedState === "ERROR") {
+    return { state: "unavailable", reason: "error", reactiveFallbackEligible: true };
+  }
+  if (lifecycle.observedState === "DISCONNECTED" && account.status === "disconnected") {
+    return { state: "unavailable", reason: "disconnected", reactiveFallbackEligible: true };
+  }
+  if (!account.outboundEnabled) {
+    return { state: "policy_blocked", reason: "outbound_disabled", reactiveFallbackEligible: false };
+  }
+  return { state: "unknown", reason: "inconsistent_lifecycle", reactiveFallbackEligible: false };
 }
 
 export async function isWebSessionTextOutboundReady(params: {
@@ -437,7 +499,7 @@ export async function isWebSessionTextOutboundReady(params: {
   clientKey: string;
   channelAccountId?: string | null;
 }) {
-  return await resolveWebSessionTextAvailability(params) === "ready";
+  return (await resolveWebSessionTextAvailability(params)).state === "ready";
 }
 
 export async function resolveWebSessionChannelSwitchWarning(params: {

@@ -74,6 +74,7 @@ test("web session disconnect classification uses Baileys 7 status codes explicit
       reasonCode: "baileys_428",
       classification: "reconnectable",
       classificationSource: "status_code",
+      credentialAction: "preserve",
     }
   );
   assert.equal(classifyWebSessionDisconnect({ error: { output: { statusCode: 408 } } }), "reconnectable");
@@ -84,7 +85,29 @@ test("web session disconnect classification uses Baileys 7 status codes explicit
   assert.equal(classifyWebSessionDisconnect({ output: { statusCode: 403 } }), "qr_required");
   assert.equal(classifyWebSessionDisconnect({ output: { statusCode: 411 } }), "qr_required");
   assert.equal(classifyWebSessionDisconnect({ output: { statusCode: 440 } }), "qr_required");
-  assert.equal(classifyWebSessionDisconnect({ output: { statusCode: 500 } }), "qr_required");
+  assert.equal(classifyWebSessionDisconnect({ output: { statusCode: 500 } }), "reconnectable");
+  assert.deepEqual(
+    extractWebSessionDisconnectInfo({ message: "Connection Failure", output: { statusCode: 500 } }),
+    {
+      statusCode: 500,
+      boomStatusCode: 500,
+      reasonCode: "Connection_Failure",
+      classification: "reconnectable",
+      classificationSource: "ambiguous_status_code",
+      credentialAction: "preserve",
+    }
+  );
+  assert.deepEqual(
+    extractWebSessionDisconnectInfo({ message: "bad session", output: { statusCode: 500 } }),
+    {
+      statusCode: 500,
+      boomStatusCode: 500,
+      reasonCode: "bad_session",
+      classification: "qr_required",
+      classificationSource: "reason_text",
+      credentialAction: "clear",
+    }
+  );
 });
 
 test("web session disconnect info preserves safe raw reason details", () => {
@@ -96,6 +119,7 @@ test("web session disconnect info preserves safe raw reason details", () => {
       reasonCode: "loggedOut",
       classification: "qr_required",
       classificationSource: "reason_text",
+      credentialAction: "clear",
     }
   );
   assert.deepEqual(
@@ -106,6 +130,7 @@ test("web session disconnect info preserves safe raw reason details", () => {
       reasonCode: "connectionReplaced",
       classification: "qr_required",
       classificationSource: "status_code",
+      credentialAction: "clear",
     }
   );
   assert.deepEqual(
@@ -116,6 +141,7 @@ test("web session disconnect info preserves safe raw reason details", () => {
       reasonCode: "mystery_disconnect",
       classification: "reconnectable",
       classificationSource: "default",
+      credentialAction: "preserve",
     }
   );
 });

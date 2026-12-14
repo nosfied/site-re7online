@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { readWebSessionLifecycle } from "../../whatsapp-agent/src/web-session/webSessionLifecycle.js";
+import {
+  extractWebSessionDisconnectInfo,
+  readWebSessionLifecycle,
+} from "../../whatsapp-agent/src/web-session/webSessionLifecycle.js";
 import {
   markWebSessionRuntimeState,
   webSessionMetadataPatch,
@@ -970,6 +973,45 @@ test("web session worker only requires QR for proven auth loss", () => {
   assert.equal(adminStopped.reconnectCount, 5);
 });
 
+test("web session worker preserves credentials through 503, open timeouts and ambiguous 500", () => {
+  const failures = [
+    { output: { statusCode: 503 }, message: "Service Unavailable" },
+    new Error("connection_open_timeout"),
+    new Error("connection_open_timeout"),
+    { output: { statusCode: 500 }, message: "Connection Failure" },
+  ];
+  let reconnectCount = 0;
+  let finalState: ReturnType<typeof resolveWebSessionDisconnectRuntimeState> | null = null;
+
+  for (const [index, failure] of failures.entries()) {
+    const disconnectInfo = extractWebSessionDisconnectInfo(failure);
+    assert.equal(disconnectInfo.classification, "reconnectable");
+    assert.equal(disconnectInfo.credentialAction, "preserve");
+    finalState = resolveWebSessionDisconnectRuntimeState({
+      classification: disconnectInfo.classification,
+      stillRequested: true,
+      reconnectCount,
+      nowMs: Date.parse("2026-12-14T04:00:00.000Z") + index * 60_000,
+      random: () => 0.5,
+    });
+    reconnectCount = finalState.reconnectCount;
+    assert.equal(finalState.observedState, "RECONNECTING");
+    assert.equal(finalState.status, "pending");
+  }
+
+  assert(finalState);
+  const finalInfo = extractWebSessionDisconnectInfo(failures.at(-1));
+  const payload = buildWebSessionDisconnectObservabilityPayload({
+    account: account() as never,
+    disconnectInfo: finalInfo,
+    runtimeState: finalState,
+    occurredAt: "2026-12-14T04:03:00.000Z",
+  });
+  assert.equal(finalInfo.classificationSource, "ambiguous_status_code");
+  assert.equal(payload.action, "reconnect");
+  assert.equal(typeof payload.nextReconnectAt, "string");
+});
+
 test("web session worker builds safe disconnect observability payload", () => {
   const qrRequired = resolveWebSessionDisconnectRuntimeState({
     classification: "qr_required",
@@ -984,6 +1026,7 @@ test("web session worker builds safe disconnect observability payload", () => {
       reasonCode: "loggedOut",
       classification: "qr_required",
       classificationSource: "reason_text",
+      credentialAction: "clear",
     },
     runtimeState: qrRequired,
     occurredAt: "2026-08-22T15:06:59.103Z",
@@ -1007,6 +1050,7 @@ test("web session worker builds safe disconnect observability payload", () => {
       reasonCode: "connectionReplaced",
       classification: "qr_required",
       classificationSource: "status_code",
+      credentialAction: "clear",
     },
     runtimeState: qrRequired,
     occurredAt: "2026-08-22T15:06:59.103Z",
@@ -1027,6 +1071,7 @@ test("web session worker builds safe disconnect observability payload", () => {
       reasonCode: "baileys_408",
       classification: "reconnectable",
       classificationSource: "status_code",
+      credentialAction: "preserve",
     },
     runtimeState: reconnecting,
     occurredAt: "2026-08-22T15:06:59.103Z",
@@ -1044,6 +1089,7 @@ test("web session worker builds safe disconnect observability payload", () => {
       reasonCode: "unknown_disconnect",
       classification: "reconnectable",
       classificationSource: "default",
+      credentialAction: "preserve",
     },
     runtimeState: reconnecting,
     occurredAt: "2026-08-22T15:06:59.103Z",
