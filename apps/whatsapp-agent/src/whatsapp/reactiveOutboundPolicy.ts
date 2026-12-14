@@ -14,6 +14,7 @@ export type ReactiveRoutingDecision = ReturnType<typeof reactiveRoutingDecision>
 
 export type ReactiveSubmission = {
   prisma: PrismaClient; clientId: string; clientKey: string; waId: string;
+  requestId: string;
   intent: ReactiveWhatsappIntent; provider: "meta" | "web_session";
   runtimeWriteToken?: RuntimeWriteToken;
   expectedWebAccountId?: string;
@@ -29,6 +30,11 @@ export async function revalidateReactiveSubmission(params: ReactiveSubmission): 
     select: { status: true },
   });
   if (!client) return "reactive_client_unavailable";
+  const priorAttempt = await params.prisma.outboundMessage.findFirst({
+    where: { clientId: params.clientId, requestId: params.requestId },
+    select: { id: true },
+  });
+  if (priorAttempt) return "reactive_attempt_already_recorded";
   const transport = await resolveEffectiveWhatsappOutboundTransport({ ...params, clientStatus: client.status });
   if (transport.status !== "ready" || transport.provider !== params.provider) return "reactive_transport_changed";
   if (params.provider === "web_session" && params.expectedWebAccountId &&

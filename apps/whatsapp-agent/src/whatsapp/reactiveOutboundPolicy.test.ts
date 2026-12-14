@@ -180,6 +180,13 @@ test("ambiguous submitted Web or Meta call creates one FAILED attempt and never 
     assert.equal(submissions.length,1);
     assert.match(submissions[0]!, provider === "meta" ? /graph.facebook.com/ : /worker.invalid/);
     assert.equal(await prisma.outboundMessage.count({ where: { clientId: f.client.id } }), 1);
+    if (provider === "web_session") await f.disconnect();
+    else await f.setWebState("CONNECTED");
+    ambiguous = false;
+    const replay = await createReactiveBotTextOutboundMessage(f.params);
+    assert(!replay.ok && replay.error === "reactive_attempt_already_recorded");
+    assert.equal(submissions.length, 1);
+    assert.equal(await prisma.outboundMessage.count({ where: { clientId: f.client.id } }), 1);
   }
 });
 
