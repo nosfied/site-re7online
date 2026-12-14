@@ -1,5 +1,31 @@
 # Ciclo de vida dos artefatos de implantação
 
+## Snapshot 80E058BE — 13/12/2026
+
+A release frontend-only `immutable-80e058be-external-20261213T221820Z` está
+selecionada no frontend; API CB2CB40E e worker D3C32FE1 permanecem selecionados.
+O pacote é `8aeb9bc4…55e4e` e o BUILD_ID é `YoSfhvPQVS47mhhsLoOX3`. A
+homologação funcional terminou 17/17, a continuidade do Inbox 14/14 e o Owner
+concedeu aceite técnico com a limitação de CSV de Satisfação registrada. O
+finalize ordinal 02 concluiu `saveCount=1`, dump `f644c053…`, marker
+`a8dece72…`, retirement VPS zero-action `bf40a78d…` e lock ausente. O journal
+`efec7bec…f9191b` preserva literalmente `DEPLOYED_RETENTION_INCOMPLETE`.
+
+O builder SUCCESS terminou `SANITIZED/CLOSURE_RECORDED`, com intent
+`a101d246…04b72`, autorização `fbbaada7…6d865`, receipt `1d4d35e4…ef063`, journal
+`2bb61e6f…b5e58` e lifecycle `20aa4085…2d9b75`. Os dois comandos foram concluídos,
+a raiz e o registro Git estão ausentes, a custódia exportada permanece preservada
+e 2.516.054.016 bytes/75.848 inodes foram recuperados. O control plane
+`80e058bedbec` terminou `SANITIZED/CLOSURE_RECORDED`: operation receipt
+`6764f267…ba992`, terminal receipt `53c90038…6e685`, lifecycle
+`8fe56fbd…aaa5a`, driver authority `ae1cb348…c05e06` e 19 controles custodiados.
+
+A predecessora FAILED `immutable-80e058be-external-20261213T214848Z` permanece
+separada, com negativa `RELEASE_DENY:node_version:v22.13.0`, lifecycle
+administrativo OPEN `191a24b6…707a9` e sem `failure-evidence.private`. A ausência
+dessa evidência impede a exportação FAILED pelo consumidor real; nenhum pacote,
+intent ou autorização do SUCCESS foi reutilizado para contornar a dívida.
+
 ## Snapshot 3E1E46F9 — 12/12/2026
 
 A release frontend-only `immutable-3e1e46f9-external-20261212T140841Z` está

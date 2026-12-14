@@ -1,7 +1,13 @@
 # Índice documental vigente
 
+- [80E058BE: frontend ativo; builder SUCCESS e control plane encerrados](CURRENT_STATE.md#80e058be--frontend-ativo-builder-success-e-control-plane-encerrados--14122026)
+  — seleção vigente: frontend 80E058BE, API CB2CB40E e worker D3C32FE1.
+  Registra PRs #506/#507, homologação 17/17, Inbox 14/14, aceite técnico,
+  finalize ordinal 02, `saveCount=1`, dump, marker, retirement zero-action e lock
+  ausente; registra o encerramento do builder SUCCESS e do control plane e preserva
+  como dívida independente somente o builder FAILED sem failure evidence.
 - [3E1E46F9: frontend ativo e implantação operacional encerrada](CURRENT_STATE.md#3e1e46f9--frontend-ativo-e-implantação-operacional-encerrada--12122026)
-  — seleção vigente: frontend 3E1E46F9, API CB2CB40E e worker D3C32FE1. Registra
+  — fotografia histórica e retorno imediato do frontend 80E058BE. Registra
   aceite técnico controlado do Owner sem sessão autenticada no CRA-PR, finalize,
   acceptance permanente 14/14, package/BUILD_ID, save único, marker, dump,
   retirement VPS zero-action, lock ausente e builder terminal. Os retornos

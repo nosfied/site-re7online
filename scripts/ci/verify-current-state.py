@@ -413,12 +413,88 @@ if record.get("recordType") == "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLO
                 cb2_builder.get("journalTerminalSha256"),
                 cb2_builder.get("lifecycleTerminalSha256"),
             )))
+        frontend_80e = state.get("frontendOnly80e058beActive20261213", {})
+        frontend_80e_transaction = frontend_80e.get("transaction", {})
+        frontend_80e_acceptance = frontend_80e.get("technicalAcceptance", {})
+        frontend_80e_closures = frontend_80e.get("administrativeClosures", {})
+        frontend_80e_active_valid = (
+            state.get("currentSelectionAuthorityKey") ==
+            "frontendOnly80e058beActive20261213" and
+            state.get("currentProductionSelection") ==
+            "FRONTEND_80E058BE_API_CB2CB40E_WORKER_D3C32FE1" and
+            frontend_80e.get("productionSelection") ==
+            state.get("currentProductionSelection") and
+            frontend_80e.get("components") == {
+                "api": cb2_active.get("releaseId"),
+                "frontend": frontend_80e.get("releaseId"),
+                "worker": d3_active.get("releaseId"),
+            } and
+            frontend_80e.get("packageSha256") ==
+            "8aeb9bc4d38259fd2bfef0df716b983355ec9df7a98a0e616384d5bb97655e4e" and
+            frontend_80e.get("frontendBuildId") == "YoSfhvPQVS47mhhsLoOX3" and
+            frontend_80e.get("immediateReturns", {}).get("frontend") ==
+            frontend_3e.get("releaseId") and
+            frontend_3e.get("historicalSnapshot") is True and
+            frontend_3e.get("supersededBy") ==
+            "frontendOnly80e058beActive20261213" and
+            frontend_80e_acceptance.get("ownerAccepted") is True and
+            frontend_80e_acceptance.get("requirementsPassed") == "17/17" and
+            frontend_80e_acceptance.get("inboxPermanentRequirementsPassed") == "14/14" and
+            frontend_80e_acceptance.get("craPrContractualAcceptance") is False and
+            frontend_80e_transaction.get("journalState") ==
+            "DEPLOYED_RETENTION_INCOMPLETE_HISTORICAL_LITERAL" and
+            frontend_80e_transaction.get("saveCount") == 1 and
+            frontend_80e_transaction.get("restartCountDuringFinalize") == 0 and
+            frontend_80e_transaction.get("retirementCommandsAttempted") == 0 and
+            frontend_80e_transaction.get("retirementCommandsCompleted") == 0 and
+            frontend_80e_transaction.get("retirementPathsRemoved") == 0 and
+            frontend_80e_transaction.get("lockAbsent") is True and
+            frontend_80e_closures.get("successfulBuilder", {}).get("state") ==
+            "SANITIZED_CLOSURE_RECORDED" and
+            frontend_80e_closures.get("successfulBuilder", {}).get("completedCommands") == 2 and
+            frontend_80e_closures.get("successfulBuilder", {}).get("rootAbsent") is True and
+            frontend_80e_closures.get("failedPredecessorBuilder", {}).get("state") ==
+            "OPEN_RETENTION_DEBT_MISSING_FAILURE_EVIDENCE_SOURCE" and
+            frontend_80e_closures.get("failedPredecessorBuilder", {}).get("failureEvidencePresent") is False and
+            frontend_80e_closures.get("functionalControlPlane", {}).get("state") ==
+            "SANITIZED_CLOSURE_RECORDED" and
+            frontend_80e_closures.get("functionalControlPlane", {}).get("custodiedControls") == 19 and
+            frontend_80e_closures.get("closuresExecutedByThisRecord") is True and
+            frontend_80e.get("productionPreserved") is True and
+            last_change.get("state") ==
+            "FRONTEND_ACTIVE_OPERATIONALLY_CLOSED_SUCCESS_BUILDER_AND_CONTROL_PLANE_CLOSED_FAILED_BUILDER_DEBT_PRESERVED" and
+            last_change.get("productionSelection") ==
+            frontend_80e.get("productionSelection") and
+            last_change.get("releaseId") == frontend_80e.get("releaseId") and
+            last_change.get("targetCommit") == frontend_80e.get("targetCommit") and
+            last_change.get("journalSha256") ==
+            frontend_80e_transaction.get("journalSha256") and
+            last_change.get("saveCount") == 1 and
+            SHA40.fullmatch(frontend_80e.get("targetCommit", "")) is not None and
+            SHA40.fullmatch(frontend_80e.get("tree", "")) is not None and
+            all(SHA.fullmatch(value or "") for value in (
+                frontend_80e_transaction.get("journalSha256"),
+                frontend_80e_transaction.get("finalizeReceiptSha256"),
+                frontend_80e_transaction.get("retirementReceiptSha256"),
+                frontend_80e_transaction.get("dumpSha256"),
+                frontend_80e_transaction.get("markerSha256"),
+                frontend_80e_acceptance.get("technicalAcceptanceSha256"),
+                frontend_80e_acceptance.get("permanentAcceptanceSha256"),
+                frontend_80e_closures.get("successfulBuilder", {}).get("terminalReceiptSha256"),
+                frontend_80e_closures.get("successfulBuilder", {}).get("journalSha256"),
+                frontend_80e_closures.get("successfulBuilder", {}).get("lifecycleSha256"),
+                frontend_80e_closures.get("failedPredecessorBuilder", {}).get("administrativeLifecycleSha256"),
+                frontend_80e_closures.get("functionalControlPlane", {}).get("operationReceiptSha256"),
+                frontend_80e_closures.get("functionalControlPlane", {}).get("terminalReceiptSha256"),
+                frontend_80e_closures.get("functionalControlPlane", {}).get("lifecycleSha256"),
+            )))
         current_change_valid = (
             last_change.get("state") == "RETENTION_CLOSURE_DOCUMENTED" or
             frontend_active_valid or
             d3_active_valid or
             cb2_active_valid or
             frontend_3e_active_valid or
+            frontend_80e_active_valid or
             (last_change.get("state") ==
              "ROLLED_BACK_PRODUCTION_RESTORED_LOCK_DISPOSITION_PENDING_AUTHORIZATION" and
              last_change.get("transactionStateSha256") ==

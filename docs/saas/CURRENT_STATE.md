@@ -1,6 +1,63 @@
 # Estado canônico do Converta
 
+## 80E058BE — frontend ativo; builder SUCCESS e control plane encerrados — 14/12/2026
+
+**`FRONTEND_80E058BE_ACTIVE / API_CB2CB40E_PRESERVED / WORKER_D3C32FE1_PRESERVED /
+OWNER_TECHNICAL_ACCEPTANCE / SAVECOUNT_1 / LOCK_ABSENT / SUCCESS_BUILDER_CLOSED /
+CONTROL_PLANE_CLOSED / FAILED_BUILDER_DEBT_PRESERVED / PRODUCTION_PRESERVED`.** A seleção vigente é
+frontend `immutable-80e058be-external-20261213T221820Z`, API
+`immutable-cb2cb40e-external-20261211T022825Z` e worker
+`immutable-d3c32fe1-external-20261209T234502Z`. O retorno imediato do frontend é
+3E1E46F9; os retornos da API e do worker permanecem D3C32FE1 e 9B1B,
+respectivamente, sem substituir o rollback durável #444. O pacote autenticado é
+`8aeb9bc4d38259fd2bfef0df716b983355ec9df7a98a0e616384d5bb97655e4e` e o
+BUILD_ID ativo é `YoSfhvPQVS47mhhsLoOX3`. Os PRs #506 e #507 estão integrados.
+
+O Owner concedeu aceite técnico, sem sessão autenticada no tenant CRA-PR e sem
+converter respostas controladas em teste pessoal ou aceite contratual. A
+homologação funcional terminou 17/17 e a continuidade permanente do Inbox 14/14;
+a limitação conhecida do CSV de Satisfação permanece registrada no aceite. O
+relatório funcional é `4484d1e2…f0d4`, a regressão completa `a9e6647b…08191`, os
+resultados permanentes `e20131c5…1f7e9` e o acceptance permanente
+`facab2e6c41cf272bdf6cd9b6eead22a749d4eeeedc547f4ce98a08514a01ce1`.
+
+O primeiro attempt de finalize negou antes do save porque o retirement tool privado
+estava em `0644`, fora do contrato `0600`. A continuidade ordinal 02 reutilizou o
+mesmo request e lock autenticados, preservou o attempt original e concluiu sem
+restart adicional. O journal terminal
+`efec7bec962f8ddb0b19714b7b08aea4e2f8026bd02adaa84aca5c4685f9191b`
+conserva literalmente `DEPLOYED_RETENTION_INCOMPLETE`; o finalize receipt é
+`3bdab7be…`, o dump final `f644c053…`, o marker `a8dece72…` e o retirement
+zero-action `bf40a78d…`, com zero comandos e zero paths removidos. `saveCount=1`,
+holder encerrado e lock ausente estão autenticados.
+
+O builder SUCCESS `immutable-80e058be-external-20261213T221820Z` terminou
+`SANITIZED/CLOSURE_RECORDED`: intent `a101d246…04b72`, autorização
+`fbbaada7…6d865`, terminal receipt `1d4d35e4…ef063`, journal
+`2bb61e6f…b5e58` e lifecycle `20aa4085…2d9b75`. Os dois comandos foram concluídos,
+a raiz e o registro Git estão ausentes e a custódia exportada foi preservada;
+2.516.054.016 bytes e 75.848 inodes foram recuperados. O control plane funcional
+`80e058bedbec` também terminou `SANITIZED/CLOSURE_RECORDED`, com operation receipt
+`6764f267…ba992`, terminal receipt `53c90038…6e685`, lifecycle
+`8fe56fbd…aaa5a` e driver authority `ae1cb348…c05e06`; os 19 controles estão
+custodiados byte-exatos e checkout/registro Git estão ausentes.
+
+O predecessor `immutable-80e058be-external-20261213T214848Z` permanece FAILED,
+separado e fisicamente preservado. A negativa literal é
+`RELEASE_DENY:node_version:v22.13.0`; o lifecycle administrativo continua OPEN
+(`191a24b6…707a9`) porque o `failure-evidence.private` exigido pela rota de export
+FAILED nunca foi materializado. Essa dívida não foi convertida em pacote, intent
+ou autorização do SUCCESS e não autoriza repetir build, activate, acceptance,
+finalize, save ou retirement VPS.
+
+A autoridade CRA-PR permanece inalterada: setembro 15/0 e outubro 208/0 fechados;
+novembro 221/256 como snapshot, total exato R$ 162,4756752 e total monetário
+R$ 162,48. O aceite contratual do CRA-PR permanece pendente.
+
 ## 3E1E46F9 — frontend ativo e implantação operacional encerrada — 12/12/2026
+
+> Fotografia histórica superada no frontend pela promoção 80E058BE. A release
+> 3E1E46F9 permanece retorno imediato do frontend.
 
 **`FRONTEND_3E1E46F9_ACTIVE / API_CB2CB40E_PRESERVED / WORKER_D3C32FE1_PRESERVED /
 OWNER_TECHNICAL_ACCEPTANCE / SAVECOUNT_1 / LOCK_ABSENT / BUILDER_CLOSED /
