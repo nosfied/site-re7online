@@ -31,7 +31,15 @@ export async function revalidateReactiveSubmission(params: ReactiveSubmission): 
   });
   if (!client) return "reactive_client_unavailable";
   const priorAttempt = await params.prisma.outboundMessage.findFirst({
-    where: { clientId: params.clientId, requestId: params.requestId },
+    where: {
+      clientId: params.clientId,
+      requestId: params.requestId,
+      status: "FAILED",
+      OR: [
+        { errorBody: null },
+        { errorBody: { in: ["web_session_send_timeout", "web_session_worker_unavailable"] } },
+      ],
+    },
     select: { id: true },
   });
   if (priorAttempt) return "reactive_attempt_already_recorded";
