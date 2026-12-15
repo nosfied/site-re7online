@@ -417,13 +417,12 @@ if record.get("recordType") == "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLO
         frontend_80e_transaction = frontend_80e.get("transaction", {})
         frontend_80e_acceptance = frontend_80e.get("technicalAcceptance", {})
         frontend_80e_closures = frontend_80e.get("administrativeClosures", {})
-        frontend_80e_active_valid = (
-            state.get("currentSelectionAuthorityKey") ==
-            "frontendOnly80e058beActive20261213" and
-            state.get("currentProductionSelection") ==
-            "FRONTEND_80E058BE_API_CB2CB40E_WORKER_D3C32FE1" and
+        frontend_80e_historical_valid = (
+            frontend_80e.get("historicalSnapshot") is True and
+            frontend_80e.get("supersededBy") ==
+            "integral4e565c5bActive20261215" and
             frontend_80e.get("productionSelection") ==
-            state.get("currentProductionSelection") and
+            "FRONTEND_80E058BE_API_CB2CB40E_WORKER_D3C32FE1" and
             frontend_80e.get("components") == {
                 "api": cb2_active.get("releaseId"),
                 "frontend": frontend_80e.get("releaseId"),
@@ -461,15 +460,6 @@ if record.get("recordType") == "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLO
             frontend_80e_closures.get("functionalControlPlane", {}).get("custodiedControls") == 19 and
             frontend_80e_closures.get("closuresExecutedByThisRecord") is True and
             frontend_80e.get("productionPreserved") is True and
-            last_change.get("state") ==
-            "FRONTEND_ACTIVE_OPERATIONALLY_CLOSED_SUCCESS_BUILDER_AND_CONTROL_PLANE_CLOSED_FAILED_BUILDER_DEBT_PRESERVED" and
-            last_change.get("productionSelection") ==
-            frontend_80e.get("productionSelection") and
-            last_change.get("releaseId") == frontend_80e.get("releaseId") and
-            last_change.get("targetCommit") == frontend_80e.get("targetCommit") and
-            last_change.get("journalSha256") ==
-            frontend_80e_transaction.get("journalSha256") and
-            last_change.get("saveCount") == 1 and
             SHA40.fullmatch(frontend_80e.get("targetCommit", "")) is not None and
             SHA40.fullmatch(frontend_80e.get("tree", "")) is not None and
             all(SHA.fullmatch(value or "") for value in (
@@ -488,13 +478,78 @@ if record.get("recordType") == "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLO
                 frontend_80e_closures.get("functionalControlPlane", {}).get("terminalReceiptSha256"),
                 frontend_80e_closures.get("functionalControlPlane", {}).get("lifecycleSha256"),
             )))
+        integral_4e = state.get("integral4e565c5bActive20261215", {})
+        integral_4e_acceptance = integral_4e.get("acceptance", {})
+        integral_4e_transaction = integral_4e.get("transaction", {})
+        integral_4e_lock = integral_4e_transaction.get("lock", {})
+        integral_4e_runtime = integral_4e.get("observedRuntime", {})
+        integral_4e_succession = integral_4e.get("finalizeV2Succession", {})
+        integral_4e_active_valid = (
+            frontend_80e_historical_valid and
+            state.get("currentSelectionAuthorityKey") ==
+            "integral4e565c5bActive20261215" and
+            state.get("currentProductionSelection") == "4E565C5B_3_OF_3" and
+            integral_4e.get("productionSelection") ==
+            state.get("currentProductionSelection") and
+            integral_4e.get("releaseId") ==
+            "immutable-4e565c5b-external-20261215T112500Z" and
+            integral_4e.get("targetCommit") ==
+            "4e565c5b68eb0ffa917bdd9bee6261e6fcfa683b" and
+            integral_4e.get("tree") ==
+            "5ed01d35754cf9ffba72dd1d314f7635f8f92829" and
+            set(integral_4e.get("components", {}).values()) ==
+            {integral_4e.get("releaseId")} and
+            integral_4e.get("immediateReturns") == {
+                "api": cb2_active.get("releaseId"),
+                "frontend": frontend_80e.get("releaseId"),
+                "worker": d3_active.get("releaseId"),
+            } and
+            integral_4e_acceptance.get("schemaVersion") == 2 and
+            integral_4e_acceptance.get("state") == "PASS" and
+            integral_4e_acceptance.get("inboxPermanentRequirementsPassed") == "14/14" and
+            integral_4e_transaction.get("journalState") == "AWAITING_ACCEPTANCE" and
+            integral_4e_transaction.get("saveCount") == 0 and
+            integral_4e_transaction.get("markerPresent") is False and
+            integral_4e_transaction.get("finalizeExecuted") is False and
+            integral_4e_lock.get("state") == "BOUND" and
+            integral_4e_lock.get("mode") == "0600" and
+            integral_4e_runtime.get("health") == "PASS" and
+            integral_4e_runtime.get("database") == "ok" and
+            integral_4e_runtime.get("readiness") == "3/3" and
+            integral_4e_runtime.get("webSessionsLastObservation", {}).get("demo") == {
+                "desiredState": "DISCONNECTED",
+                "observedState": "DISCONNECTED",
+            } and
+            integral_4e_succession.get("nextImageCacheV1Eligible") is True and
+            integral_4e_succession.get("cacheAuthorityPublished") is False and
+            integral_4e_succession.get("continuationControlPlaneMaterialized") is False and
+            integral_4e_succession.get("continuationControlPlaneSha256") is None and
+            last_change.get("state") ==
+            "ACTIVE_ACCEPTED_FINALIZE_V2_PENDING_LOCK_BOUND_SAVECOUNT_0_MARKER_ABSENT" and
+            last_change.get("productionSelection") == integral_4e.get("productionSelection") and
+            last_change.get("releaseId") == integral_4e.get("releaseId") and
+            last_change.get("targetCommit") == integral_4e.get("targetCommit") and
+            last_change.get("journalSha256") == integral_4e_transaction.get("journalSha256") and
+            last_change.get("saveCount") == 0 and
+            last_change.get("markerPresent") is False and
+            last_change.get("lockState") == "BOUND" and
+            integral_4e.get("productionPreserved") is True and
+            all(SHA.fullmatch(value or "") for value in (
+                integral_4e_acceptance.get("authoritySha256"),
+                integral_4e_transaction.get("journalSha256"),
+                integral_4e_lock.get("sha256"),
+                integral_4e_succession.get("originalConsumedControlPlaneExecutionSha256"),
+                integral_4e_succession.get("originalConsumedDriverSha256"),
+                integral_4e_succession.get("wrapperSha256"),
+                integral_4e_succession.get("requestMaterializerSha256"),
+            )))
         current_change_valid = (
             last_change.get("state") == "RETENTION_CLOSURE_DOCUMENTED" or
             frontend_active_valid or
             d3_active_valid or
             cb2_active_valid or
             frontend_3e_active_valid or
-            frontend_80e_active_valid or
+            integral_4e_active_valid or
             (last_change.get("state") ==
              "ROLLED_BACK_PRODUCTION_RESTORED_LOCK_DISPOSITION_PENDING_AUTHORIZATION" and
              last_change.get("transactionStateSha256") ==

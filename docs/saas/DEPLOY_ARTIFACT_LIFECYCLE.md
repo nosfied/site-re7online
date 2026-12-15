@@ -1,9 +1,35 @@
 # Ciclo de vida dos artefatos de implantação
 
-## Snapshot 80E058BE — 13/12/2026
+## Snapshot 4E565C5B — 15/12/2026
 
-A release frontend-only `immutable-80e058be-external-20261213T221820Z` está
-selecionada no frontend; API CB2CB40E e worker D3C32FE1 permanecem selecionados.
+A release integral `immutable-4e565c5b-external-20261215T112500Z`, target
+`4e565c5b68eb0ffa917bdd9bee6261e6fcfa683b`, está selecionada em API, frontend e
+worker. O PR #509 está integrado. A transação alcançou `AWAITING_ACCEPTANCE`, com
+acceptance schema 2 `2323ea36…c4a83` e continuidade permanente do Inbox 14/14
+PASS. O journal `87047b13…2b99` preserva `saveCount=0`, marker ausente e lock
+BOUND `72b40a50…f6b8`; finalize, save, retirement e closure ainda não ocorreram.
+
+A 4E é elegível ao contrato `NEXT_IMAGE_CACHE_V1`, que deve recapturar o cache
+vivo na fronteira do finalize. Pela rota nominal V2 comprovada na 9B1B/PR #484,
+o produtor exige identidade canônica posterior ao control plane original. A
+consumed execution original `ecbb171e…1b79` e seu driver `c25aa7e…fc2a` permanecem
+vinculados à transação. Wrapper `2ed8bf10…420` e materializador
+`e8b8026b…658` permanecem byte-exatos. Antes da integração, o PR #508 é apenas
+candidato documental à sucessão: merge/tree/assinatura/interfaces precisam ser
+autenticados depois do merge real, sem SHA prospectivo nem
+`continuationControlPlane` fabricado.
+
+O incidente Web Session de 14/12 e sua recuperação estão registrados apenas na
+proporção necessária à continuidade: PR #509 integrado, produção 4E saudável,
+CRA-PR/SECULT-PE/Syer `CONNECTED` e Demo legitimamente
+`DISCONNECTED/DISCONNECTED` na última observação, sem tráfego de teste.
+
+## Snapshot histórico 80E058BE — 13/12/2026
+
+> Superada pela seleção integral 4E565C5B; permanece retorno imediato do frontend.
+
+A release frontend-only `immutable-80e058be-external-20261213T221820Z` estava
+selecionada no frontend; API CB2CB40E e worker D3C32FE1 permaneciam selecionados.
 O pacote é `8aeb9bc4…55e4e` e o BUILD_ID é `YoSfhvPQVS47mhhsLoOX3`. A
 homologação funcional terminou 17/17, a continuidade do Inbox 14/14 e o Owner
 concedeu aceite técnico com a limitação de CSV de Satisfação registrada. O

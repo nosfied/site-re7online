@@ -1,8 +1,14 @@
 # Índice documental vigente
 
-- [80E058BE: frontend ativo; builder SUCCESS e control plane encerrados](CURRENT_STATE.md#80e058be--frontend-ativo-builder-success-e-control-plane-encerrados--14122026)
-  — seleção vigente: frontend 80E058BE, API CB2CB40E e worker D3C32FE1.
-  Registra PRs #506/#507, homologação 17/17, Inbox 14/14, aceite técnico,
+- [4E565C5B: ativa 3/3, aceita e aguardando finalize V2](CURRENT_STATE.md#4e565c5b--ativa-33-aceita-e-aguardando-finalize-v2--15122026)
+  — seleção vigente em API/frontend/worker, PR #509 integrado, acceptance schema 2
+  e continuidade Inbox 14/14 PASS. Registra `saveCount=0`, marker ausente, lock
+  BOUND, produção saudável e Web Sessions observadas; qualifica prospectivamente
+  a sucessão documental do finalize V2 sem antecipar merge, cache authority,
+  `continuationControlPlane` ou efeitos terminais.
+- [80E058BE: fotografia histórica; builder SUCCESS e control plane encerrados](CURRENT_STATE.md#80e058be--fotografia-histórica-builder-success-e-control-plane-encerrados--14122026)
+  — fotografia histórica e retorno imediato do frontend 4E565C5B. Registra PRs
+  #506/#507, homologação 17/17, Inbox 14/14, aceite técnico,
   finalize ordinal 02, `saveCount=1`, dump, marker, retirement zero-action e lock
   ausente; registra o encerramento do builder SUCCESS e do control plane e preserva
   como dívida independente somente o builder FAILED sem failure evidence.
