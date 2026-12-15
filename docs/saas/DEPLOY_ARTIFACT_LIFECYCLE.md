@@ -4,20 +4,31 @@
 
 A release integral `immutable-4e565c5b-external-20261215T112500Z`, target
 `4e565c5b68eb0ffa917bdd9bee6261e6fcfa683b`, está selecionada em API, frontend e
-worker. O PR #509 está integrado. A transação alcançou `AWAITING_ACCEPTANCE`, com
-acceptance schema 2 `2323ea36…c4a83` e continuidade permanente do Inbox 14/14
-PASS. O journal `87047b13…2b99` preserva `saveCount=0`, marker ausente e lock
-BOUND `72b40a50…f6b8`; finalize, save, retirement e closure ainda não ocorreram.
+worker. Os PRs #509 e #508 estão integrados. O acceptance schema 2
+`2323ea36…c4a83` e a continuidade permanente do Inbox 14/14 passaram. O finalize
+nominal V2 terminou em `DEPLOYED_RETENTION_INCOMPLETE`, journal
+`1ef8e424…6c83`, `saveCount=1`, dump `520274e3…6956`, marker
+`03b48c21…b99b`, retirement zero-action `3c668e4b…fc03` e lock ausente.
 
-A 4E é elegível ao contrato `NEXT_IMAGE_CACHE_V1`, que deve recapturar o cache
-vivo na fronteira do finalize. Pela rota nominal V2 comprovada na 9B1B/PR #484,
-o produtor exige identidade canônica posterior ao control plane original. A
-consumed execution original `ecbb171e…1b79` e seu driver `c25aa7e…fc2a` permanecem
-vinculados à transação. Wrapper `2ed8bf10…420` e materializador
-`e8b8026b…658` permanecem byte-exatos. Antes da integração, o PR #508 é apenas
-candidato documental à sucessão: merge/tree/assinatura/interfaces precisam ser
-autenticados depois do merge real, sem SHA prospectivo nem
-`continuationControlPlane` fabricado.
+O successor documental CB51092D, merge assinado do PR #508, materializou na
+fronteira correta a autoridade `NEXT_IMAGE_CACHE_V1` `6d63a975…9439` e o request
+V2 `e4ef7599…524a`. A consumed execution original `ecbb171e…1b79` e seu driver
+`c25aa7e…fc2a` permaneceram vinculados à transação; o sucessor não substituiu a
+autoridade de execução original.
+
+O builder 4E terminou `SANITIZED/CLOSURE_RECORDED`, receipt
+`d693a24a…415e`, journal `7e2aa4e2…7201` e lifecycle `a298cb1b…762f`. Foram
+concluídos 2/2 comandos, recuperados 3.396.923.392 bytes e 92.251 inodes, e a
+custódia exportada permaneceu preservada. O successor CB51092D também terminou
+`SANITIZED/CLOSURE_RECORDED`: o request preservado `2ff7bf0d…5d67` produziu
+operation receipt `4f9a9fe9…d237`, terminal receipt `7edc9c7e…e1fc` e lifecycle
+`3b49a2a9…5929`; cinco controles foram custodiados byte-exatos e checkout/registro
+Git estão ausentes. A retomada após a negativa pré-efeito criou somente o
+`outputRoot` já selado, privado `0700`.
+
+O PR #508 está `MERGED/CLOSED`, e sua worktree/ref local/ref remota exclusivas
+foram encerradas por CAS/lease. A dívida administrativa CB2 e lifecycles FAILED
+sem autoridade de closure continuam independentes; nenhuma closure foi fabricada.
 
 O incidente Web Session de 14/12 e sua recuperação estão registrados apenas na
 proporção necessária à continuidade: PR #509 integrado, produção 4E saudável,

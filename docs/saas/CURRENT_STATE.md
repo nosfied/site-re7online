@@ -1,27 +1,63 @@
 # Estado canônico do Converta
 
-## 4E565C5B — ativa 3/3, aceita e aguardando finalize V2 — 15/12/2026
+## 4E565C5B — ativa 3/3, finalizada e administrativamente encerrada — 15/12/2026
 
 **`4E565C5B_ACTIVE_3_OF_3 / ACCEPTANCE_SCHEMA2_PASS / INBOX_CONTINUITY_14_OF_14 /
-AWAITING_ACCEPTANCE / SAVECOUNT_0 / MARKER_ABSENT / LOCK_BOUND /
-FINALIZE_V2_PENDING / PRODUCTION_HEALTHY`.** A release
+FINALIZE_V2_PASS / SAVECOUNT_1 / MARKER_DEPLOYED / RETIREMENT_ZERO_ACTION /
+LOCK_ABSENT / BUILDER_CLOSED / SUCCESSOR_CONTROL_PLANE_CLOSED /
+PRODUCTION_HEALTHY`.** A release
 `immutable-4e565c5b-external-20261215T112500Z`, target
 `4e565c5b68eb0ffa917bdd9bee6261e6fcfa683b` e tree
 `5ed01d35754cf9ffba72dd1d314f7635f8f92829` está selecionada em API, frontend e
 worker. Os retornos imediatos continuam CB2CB40E para API, 80E058BE para frontend
 e D3C32FE1 para worker; o rollback durável #444 permanece autoridade separada. O
-PR #509 está integrado e sua CI pós-merge concluiu 4/4 PASS.
+PR #509 está integrado e sua CI pós-merge concluiu 4/4 PASS. O PR #508 também
+está `MERGED/CLOSED` no merge assinado
+`cb51092d5bb3c6e6d908af73c2563ac8b01b1e28`; seus resíduos exclusivos de
+worktree, ref local e ref remota foram retirados por CAS/lease, preservando o
+checkout principal, stashes e as demais worktrees.
 
 A transação
 `immutable-4e565c5b-external-20261215T112500Z-api-frontend-worker-4e565c5b-once`
-está em `AWAITING_ACCEPTANCE`. O acceptance schema 2
+terminou em `DEPLOYED_RETENTION_INCOMPLETE`. O acceptance schema 2
 `2323ea3605550b02730a1587c37135fd4f5b4e15c32f3c22aa87b500235c4a83` passou,
 incluindo continuidade permanente do Inbox 14/14. O journal
-`87047b1350524243d086f4539fe73722d24b2d2020d634982c1f72c891bb2b99`
-preserva `saveCount=0`; marker está ausente e o lock BOUND
-`72b40a5087101493c69e8363602147782e241cac4eb073c2f82fb5ea6bbef6b8`
-permanece no device/inode `64769:794331`, modo `0600`. Finalize, `pm2 save`,
-marker, retirement e closure 4E não foram executados.
+`1ef8e4249817db2088e25c04210efa023fe393db134d7cd14cfb1645ee776c83`
+registra `saveCount=1`. O dump pós-save é
+`520274e38a779d2900d77e673424aff92b45a5826e3947cfd6e17d4ee50f6956`,
+o marker `DEPLOYED` é
+`03b48c21215b9a712028b78b51e80dc53ad47c939c59595f9b9a4bcc2749b99b`
+e o retirement VPS terminou zero-action, receipt
+`3c668e4b6c03a95383d9fb4a697aea27803c9c7183b0917435196c308b53fc03`,
+sem comando tentado ou path removido. O lock está ausente.
+
+O finalize nominal V2 reutilizou o control plane sucessor CB51092D sem substituir
+a consumed execution original 4E. A autoridade `NEXT_IMAGE_CACHE_V1` é
+`6d63a975bb76415bc31f4acd2e52efcf063e31853eb3ee2164250d783ead9439`
+e o request V2 é
+`e4ef7599938dd1a58c3c3aa16a6d5468309ba90a5a0120d4dbbdbd39812c524a`.
+O driver original consumido continua `c25aa7e…fc2a`; o sucessor documental não
+reescreveu target, release ou autoridade de execução.
+
+O builder 4E terminou `SANITIZED/CLOSURE_RECORDED`, com terminal receipt
+`d693a24a1fcde5543102a719e429fa91510b9321e53d5aa10dc18ef58a36415e`,
+journal `7e2aa4e2f5db3bcb697e5d6df77b07fbff62c1d0a1bd351088e43d48508c7201`
+e lifecycle `a298cb1b347b080b023fcd6f34b241c33440400dfbe30073cf09d1b5e801762f`.
+Os dois comandos foram concluídos, raiz/worktree/registro Git estão ausentes,
+a custódia exportada e o pacote `6dcb5a31…de29` permanecem preservados e foram
+recuperados 3.396.923.392 bytes e 92.251 inodes.
+
+O successor CB51092D também terminou `SANITIZED/CLOSURE_RECORDED`. O mesmo request
+`2ff7bf0d8668730fe8b4920234c6e681ac4f82ec95893b9825a585d4c0125d67`
+produziu operation receipt
+`4f9a9fe9cca55796368528d3eae8f221ffb8f1b48229ffda1abf7ddb17d1d237`,
+terminal receipt
+`7edc9c7eca18b5413e34dbe98a71512c3bd28e38d42cbbeafb2dc904e396e1fc`
+e lifecycle
+`3b49a2a971a80fddd0ee3865ba80d3520b82f7a644c88371e931a72dabd45929`.
+Cinco controles foram custodiados byte-exatos; checkout e registro Git estão
+ausentes. A negativa anterior por `outputRoot` inexistente foi pré-efeito, e a
+retomada criou somente o destino já selado no request, modo `0700`.
 
 Na última observação autenticada, API, frontend e worker estavam online e com
 readiness 3/3; health local/público e banco estavam `ok`. CRA-PR, SECULT-PE e Syer
@@ -33,16 +69,10 @@ o CRA-PR conservou continuidade Meta Cloud e o PR #509 integrou a contingência
 híbrida reativa e a proteção de credenciais sem ampliar o escopo documental do
 PR #508.
 
-Pelo precedente nominal 9B1B/PR #484, a 4E é elegível a `NEXT_IMAGE_CACHE_V1`,
-mas o inventário vivo deve ser recapturado e selado somente na fronteira do
-finalize. O finalize V2 normal exige um control plane canônico posterior ao
-control plane original 4E. A consumed-control-plane execution original
-`ecbb171e…1b79` e o driver consumido `c25aa7e…fc2a` permanecem preservados; wrapper
-`2ed8bf10…420` e materializador de request `e8b8026b…658` continuam byte-exatos.
-O merge futuro do PR #508 poderá ser qualificado como identidade sucessora apenas
-depois de integração e autenticação reais de merge, tree, assinatura, interfaces e
-blobs. Nenhum SHA de merge ou `continuationControlPlane` é antecipado. Esta frente
-não publica cache authority, finalize request, save, marker, retirement ou closure.
+As dívidas administrativas históricas permanecem independentes: o retirement
+administrativo CB2 continua aberto com suas custódias protegidas, e gerações
+`FAILED` sem autoridade de closure permanecem preservadas. Nenhuma dessas dívidas
+foi reclassificada, reconstruída ou encerrada pela closure 4E.
 
 ## 80E058BE — fotografia histórica; builder SUCCESS e control plane encerrados — 14/12/2026
 
