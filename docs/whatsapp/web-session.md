@@ -627,3 +627,24 @@ sent the menu over Web Session, without duplicate processing.
 Status after the 2026-09-13 documentation sync: Hybrid routing, identity,
 claim-before-downstream recovery and exactly-once coexistence remain
 CLOSED / REAL VALIDATED. They are not active backlog fronts.
+
+### Eligibility-before-ownership correction - 2026-12-15, REVIEW PENDING
+
+The historical first-writer rule above was insufficient for a provider that could observe or
+persist an inbound but was not authorized to automate it. The post-4E Demo incident proved
+the missing case: disabled Meta arrived first, consumed the logical claim and suppressed the
+eligible Web copy. The 2026-09-10 validation did not exercise that policy-ineligible-first
+ordering.
+
+The same hybrid Event ledger now separates observation/persistence, automation eligibility,
+ownership, runtime effects, provider I/O and completion. Both real consumers evaluate
+fail-closed eligibility before ownership. Persistence permission alone never grants automation
+authority. A transaction advisory lock serializes the logical decision; a different provider
+may take over only after a classified pre-effect failure, once, and only while completion,
+runtime-effect and provider-I/O fences are absent. After any runtime mutation or outbound
+admission/provider I/O, replay by the other provider remains denied. Meta also awaits its
+reactive send result before recording logical completion.
+
+This correction preserves `runtimeWriteToken`/`updateRuntimeIfUnchanged()` as the runtime
+write fence, Web authentication, Inbox contracts and the #509 outbound contingency rules. It
+does not implement the separate `#encerrar#` backlog item.

@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { getPrisma } from "../../whatsapp-agent/src/db.js";
 import { getFeatures } from "../../whatsapp-agent/src/features/clientFeatures.js";
+import { evaluateHybridInboundAutomationEligibility } from "../../whatsapp-agent/src/channels/hybridInboundDedupe.js";
 import { logger } from "../../whatsapp-agent/src/logger/logger.js";
 import {
   detectWebSessionMediaKind,
@@ -64,6 +65,13 @@ export type EligibleWebSessionAccount = {
   tenantKey: string;
   channelAccountId: string;
   metadata: unknown;
+  enabled?: boolean;
+  runtimeEnabled?: boolean;
+  inboundPersistenceEnabled?: boolean;
+  automationEnabled?: boolean;
+  outboundEnabled?: boolean;
+  status?: string;
+  clientStatus?: string;
   lifecycle: ReturnType<typeof readWebSessionLifecycle>;
 };
 
@@ -75,6 +83,9 @@ type ChannelAccountRecord = {
   channelAccountId: string;
   enabled: boolean;
   runtimeEnabled: boolean;
+  inboundPersistenceEnabled: boolean;
+  automationEnabled: boolean;
+  outboundEnabled: boolean;
   status: string;
   metadata: unknown;
   client: {
@@ -1203,6 +1214,13 @@ export async function listEligibleWebSessionAccounts(prisma: WorkerPrismaClient)
       tenantKey: account.client.clientKey,
       channelAccountId: account.channelAccountId,
       metadata: account.metadata,
+      enabled: account.enabled,
+      runtimeEnabled: account.runtimeEnabled,
+      inboundPersistenceEnabled: account.inboundPersistenceEnabled,
+      automationEnabled: account.automationEnabled,
+      outboundEnabled: account.outboundEnabled,
+      status: account.status,
+      clientStatus: account.client.status,
       lifecycle: readWebSessionLifecycle(account.metadata),
     } satisfies EligibleWebSessionAccount));
 }
@@ -2127,6 +2145,20 @@ async function handleWebSessionMessagesUpsert(params: {
         message: preparedMessage,
         resolvedSenderJid,
         cutoverAt: params.cutoverAt ?? null,
+        automationEligibility: evaluateHybridInboundAutomationEligibility({
+          tenantActive: (params.account.clientStatus ?? "ACTIVE") === "ACTIVE",
+          channelAccountPresent: Boolean(params.account.id && params.account.channelAccountId),
+          channelEnabled: params.account.enabled !== false,
+          runtimeEnabled: params.account.runtimeEnabled !== false,
+          automationEnabled: params.account.automationEnabled !== false,
+          outboundEnabled: params.account.outboundEnabled !== false,
+          providerReady:
+            (params.account.status ?? "connected") === "connected" &&
+            params.account.lifecycle.observedState === "CONNECTED" &&
+            params.account.lifecycle.desiredState === "CONNECTED",
+          identityCompatible: Boolean(params.account.channelAccountId),
+        }),
+        inboundPersistenceEnabled: params.account.inboundPersistenceEnabled !== false,
         publishMessageCreatedRealtime: (event) => notifyAgentWebSessionMessageCreatedRealtime({
           account: params.account,
           event,

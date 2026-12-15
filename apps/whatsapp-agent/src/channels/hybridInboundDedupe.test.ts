@@ -9,8 +9,15 @@ import {
   HYBRID_INBOUND_COMPLETED_EVENT,
   HYBRID_INBOUND_DEDUPED_EVENT,
   HYBRID_INBOUND_FAILED_RETRYABLE_EVENT,
+  HYBRID_INBOUND_INELIGIBLE_EVENT,
+  HYBRID_INBOUND_PROVIDER_IO_EVENT,
+  HYBRID_INBOUND_RUNTIME_EFFECT_EVENT,
+  HYBRID_INBOUND_TAKEOVER_EVENT,
+  evaluateHybridInboundAutomationEligibility,
   markHybridInboundLogicalMessageCompleted,
   markHybridInboundLogicalMessageFailedRetryable,
+  markHybridInboundProviderIoStarted,
+  markHybridInboundRuntimeEffectStarted,
 } from "./hybridInboundDedupe.js";
 
 const INCIDENT_SENDER = "558499049614";
@@ -192,7 +199,7 @@ test("claimHybridInboundLogicalMessage allows independent tenants with same prov
   assert.equal(events.filter((event) => event.eventName === HYBRID_INBOUND_CLAIM_EVENT).length, 2);
 });
 
-test("failed logical claim can be retried only by the same winning provider before completion", async () => {
+test("pre-effect failure permits a single cross-provider takeover before completion", async () => {
   const events: Array<Record<string, unknown>> = [];
   const prisma = buildEventPrismaDouble(events);
 
@@ -212,6 +219,7 @@ test("failed logical claim can be retried only by the same winning provider befo
     providerMessageId: INCIDENT_STANZA_1,
     requestId: "web-request",
     reason: "P2002",
+    phase: "pre_effect",
   });
   const sameProviderRetry = await claimHybridInboundLogicalMessage({
     prisma: prisma as never,
@@ -221,7 +229,7 @@ test("failed logical claim can be retried only by the same winning provider befo
     providerMessageId: INCIDENT_STANZA_1,
     requestId: "web-retry",
   });
-  const crossProviderDuplicate = await claimHybridInboundLogicalMessage({
+  const crossProviderTakeover = await claimHybridInboundLogicalMessage({
     prisma: prisma as never,
     clientId: "tenant_a",
     senderWaIdCanonical: INCIDENT_SENDER,
@@ -234,9 +242,10 @@ test("failed logical claim can be retried only by the same winning provider befo
   assert.equal(failed.marked, true);
   assert.equal(sameProviderRetry.claimed, true);
   assert.equal(sameProviderRetry.reason, "retry_same_winner");
-  assert.equal(crossProviderDuplicate.claimed, false);
-  assert.equal(crossProviderDuplicate.winningProvider, "web_session");
+  assert.equal(crossProviderTakeover.claimed, true);
+  assert.equal(crossProviderTakeover.reason, "takeover_pre_effect");
   assert.equal(events.filter((event) => event.eventName === HYBRID_INBOUND_FAILED_RETRYABLE_EVENT).length, 1);
+  assert.equal(events.filter((event) => event.eventName === HYBRID_INBOUND_TAKEOVER_EVENT).length, 1);
 });
 
 test("completed logical claim suppresses same-provider retry after recovery succeeds", async () => {
@@ -259,6 +268,7 @@ test("completed logical claim suppresses same-provider retry after recovery succ
     providerMessageId: INCIDENT_WAMID_1,
     requestId: "meta-request",
     reason: "runtime_error",
+    phase: "pre_effect",
   });
   const retryBeforeCompleted = await claimHybridInboundLogicalMessage({
     prisma: prisma as never,
@@ -294,3 +304,91 @@ test("completed logical claim suppresses same-provider retry after recovery succ
   assert.equal(events.filter((event) => event.eventName === HYBRID_INBOUND_COMPLETED_EVENT).length, 1);
   assert.equal(events.filter((event) => event.eventName === HYBRID_INBOUND_DEDUPED_EVENT).length, 1);
 });
+
+test("eligibility is fail-closed and an ineligible provider never consumes ownership", async () => {
+  assert.deepEqual(evaluateHybridInboundAutomationEligibility({
+    tenantActive: true,
+    channelAccountPresent: true,
+    channelEnabled: false,
+    runtimeEnabled: false,
+    automationEnabled: false,
+    outboundEnabled: false,
+    providerReady: false,
+    identityCompatible: true,
+  }), { eligible: false, reason: "channel_disabled" });
+
+  const events: Array<Record<string, unknown>> = [];
+  const prisma = buildEventPrismaDouble(events);
+  const meta = await claimHybridInboundLogicalMessage({
+    prisma: prisma as never,
+    clientId: "demo",
+    senderWaIdCanonical: INCIDENT_SENDER,
+    provider: "meta",
+    providerMessageId: INCIDENT_WAMID_1,
+    eligibility: { eligible: false, reason: "channel_disabled" },
+  });
+  const web = await claimHybridInboundLogicalMessage({
+    prisma: prisma as never,
+    clientId: "demo",
+    senderWaIdCanonical: INCIDENT_SENDER,
+    provider: "web_session",
+    providerMessageId: INCIDENT_STANZA_1,
+    eligibility: { eligible: true, reason: "eligible" },
+  });
+
+  assert.equal(meta.claimed, false);
+  assert.equal(meta.reason, "provider_ineligible");
+  assert.equal(web.claimed, true);
+  assert.equal(events.filter((event) => event.eventName === HYBRID_INBOUND_INELIGIBLE_EVENT).length, 1);
+  assert.equal(events.filter((event) => event.eventName === HYBRID_INBOUND_CLAIM_EVENT).length, 1);
+});
+
+for (const phase of ["runtime_effect", "provider_io"] as const) {
+  test(`cross-provider takeover is fail-closed after ${phase}`, async () => {
+    const events: Array<Record<string, unknown>> = [];
+    const prisma = buildEventPrismaDouble(events);
+    await claimHybridInboundLogicalMessage({
+      prisma: prisma as never,
+      clientId: "tenant_a",
+      senderWaIdCanonical: INCIDENT_SENDER,
+      provider: "meta",
+      providerMessageId: INCIDENT_WAMID_1,
+    });
+    if (phase === "runtime_effect") {
+      await markHybridInboundRuntimeEffectStarted({
+        prisma: prisma as never,
+        clientId: "tenant_a",
+        senderWaIdCanonical: INCIDENT_SENDER,
+        provider: "meta",
+        providerMessageId: INCIDENT_WAMID_1,
+      });
+    } else {
+      await markHybridInboundProviderIoStarted({
+        prisma: prisma as never,
+        clientId: "tenant_a",
+        senderWaIdCanonical: INCIDENT_SENDER,
+        provider: "meta",
+        providerMessageId: INCIDENT_WAMID_1,
+      });
+    }
+    await markHybridInboundLogicalMessageFailedRetryable({
+      prisma: prisma as never,
+      clientId: "tenant_a",
+      senderWaIdCanonical: INCIDENT_SENDER,
+      provider: "meta",
+      providerMessageId: INCIDENT_WAMID_1,
+      phase,
+      reason: "synthetic_failure",
+    });
+    const web = await claimHybridInboundLogicalMessage({
+      prisma: prisma as never,
+      clientId: "tenant_a",
+      senderWaIdCanonical: INCIDENT_SENDER,
+      provider: "web_session",
+      providerMessageId: INCIDENT_STANZA_1,
+    });
+    assert.equal(web.claimed, false);
+    assert.equal(events.filter((event) => event.eventName === HYBRID_INBOUND_TAKEOVER_EVENT).length, 0);
+    assert.equal(events.filter((event) => event.eventName === (phase === "runtime_effect" ? HYBRID_INBOUND_RUNTIME_EFFECT_EVENT : HYBRID_INBOUND_PROVIDER_IO_EVENT)).length, 1);
+  });
+}

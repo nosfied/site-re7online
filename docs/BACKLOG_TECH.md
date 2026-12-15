@@ -1,5 +1,23 @@
 # BACKLOG — RE7ONLINE WHATSAPP AGENT
 
+## P0 em revisão — arbitragem inbound híbrida pós-#509 — 15/12/2026
+
+**`REGRESSÃO FUNCIONAL PÓS-HOMOLOGAÇÃO 4E / CORREÇÃO ISOLADA / REVIEW PENDING /
+NOT DEPLOYED / PRODUÇÃO PRESERVADA`.**
+
+O incidente Demo comprovou a lacuna não exercitada pela matriz #509: a cópia Meta
+administrativamente inelegível chegava primeiro, conquistava a claim lógica e bloqueava a
+cópia Web operacional da mesma stanza. O delta em revisão mantém o ledger Event existente,
+separa persistência de autoridade de automação, exige eligibility fail-closed antes do
+ownership e permite takeover cross-provider apenas antes de runtime/outbound/provider I/O.
+Após qualquer efeito, o comportamento permanece fail-closed. A terminalidade Meta passa a
+aguardar o resultado do envio antes de marcar completion.
+
+A prova permanente inclui a matriz A–J com PostgreSQL e concorrência reais, o incidente Demo
+pelos consumidores Meta e Web e o caso Syer com identidade Meta legada sem ChannelAccount
+operacional completo. Nenhuma configuração de tenant, autenticação, schema, migration,
+billing, campanha ou produção foi alterada. `#encerrar#` continua frente independente.
+
 ## P1 em revisão — consistência temporal e paridade dos relatórios — 13/12/2026
 
 **`CANDIDATA FRONTEND / REVIEW PENDING / NOT DEPLOYED / PRODUÇÃO PRESERVADA`.**

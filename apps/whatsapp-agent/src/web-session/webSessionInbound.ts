@@ -73,8 +73,10 @@ import { getDepartmentAvailability } from "../departments/businessHours.js";
 import { normalizeBotMenuOptionMarkdown } from "./webSessionOutboundService.js";
 import {
   claimHybridInboundLogicalMessage,
+  type HybridInboundAutomationEligibility,
   markHybridInboundLogicalMessageCompleted,
   markHybridInboundLogicalMessageFailedRetryable,
+  markHybridInboundRuntimeEffectStarted,
 } from "../channels/hybridInboundDedupe.js";
 
 type WebSessionMessageCreatedRealtimePublisher = (
@@ -2577,6 +2579,8 @@ async function resolveSingleWebSessionInboundContactCandidate(
 export async function ingestWebSessionInboundMessage(params: {
   prisma?: PrismaClient;
   message: NormalizedWebSessionInboundMessage;
+  automationEligibility?: HybridInboundAutomationEligibility;
+  inboundPersistenceEnabled?: boolean;
   publishMessageCreatedRealtime?: WebSessionMessageCreatedRealtimePublisher;
   publishHandoffRealtime?: (
     event: Extract<InboxRealtimeEvent, { type: "conversation.handoff.updated" }>
@@ -2589,6 +2593,7 @@ export async function ingestWebSessionInboundMessage(params: {
   const requestId = `web-session-inbound:${params.message.channelAccountDbId}:${params.message.externalMessageId}`;
   let logicalClaimForProcessing: Awaited<ReturnType<typeof claimHybridInboundLogicalMessage>> | null = null;
   let logicalProcessingFailed = false;
+  let logicalRuntimeEffectStarted = false;
   const markLogicalProcessingCompleted = async () => {
     if (!logicalClaimForProcessing?.claimed || !logicalClaimForProcessing.key) return;
     try {
@@ -2623,6 +2628,7 @@ export async function ingestWebSessionInboundMessage(params: {
         providerMessageId: params.message.externalMessageId,
         requestId,
         reason,
+        phase: logicalRuntimeEffectStarted ? "runtime_effect" : "pre_effect",
       });
     } catch (error) {
       logger.warn({
@@ -2647,6 +2653,45 @@ export async function ingestWebSessionInboundMessage(params: {
   });
 
   try {
+    const automationEligibility = params.automationEligibility ?? { eligible: true as const, reason: "eligible" as const };
+    if (!automationEligibility.eligible) {
+      if (params.inboundPersistenceEnabled !== false) {
+        await persistInboundMessage({
+          clientId: params.message.clientId,
+          phoneNumberId: undefined,
+          channel: "whatsapp",
+          provider: "web_session",
+          channelAccountId: params.message.channelAccountId,
+          externalMessageId: params.message.externalMessageId,
+          waId: params.message.sender,
+          waIdCanonical: params.message.senderCanonical,
+          messageId,
+          type: params.message.type,
+          bodyText: params.message.text,
+          allowlistHit: true,
+          requestId,
+          rawPayload: params.message.rawPayload as Prisma.InputJsonObject,
+        });
+      }
+      await safeRecordInboundEvent({
+        prisma,
+        message: params.message,
+        clientId: params.message.clientId,
+        eventName: "whatsapp.web.inbound.automation_skipped",
+        requestId: `${requestId}:automation-ineligible`,
+        reason: automationEligibility.reason,
+      });
+      if (params.inboundPersistenceEnabled === false) {
+        return { ok: true, action: "ignored", reason: automationEligibility.reason };
+      }
+      return {
+        ok: true,
+        action: "persisted",
+        waId: params.message.sender,
+        messageId,
+        conversationId: null,
+      };
+    }
     const logicalClaim = await claimHybridInboundLogicalMessage({
       prisma,
       clientId: params.message.clientId,
@@ -2654,6 +2699,7 @@ export async function ingestWebSessionInboundMessage(params: {
       provider: "web_session",
       providerMessageId: params.message.externalMessageId,
       requestId,
+      eligibility: automationEligibility,
     });
     logicalClaimForProcessing = logicalClaim;
     if (!logicalClaim.claimed) {
@@ -2668,6 +2714,20 @@ export async function ingestWebSessionInboundMessage(params: {
       });
       return { ok: true, action: "duplicate", waId: params.message.sender, messageId };
     }
+    if (logicalClaim.key) {
+      const runtimeFence = await markHybridInboundRuntimeEffectStarted({
+        prisma,
+        clientId: params.message.clientId,
+        senderWaIdCanonical: logicalSenderWaIdCanonical,
+        provider: "web_session",
+        providerMessageId: params.message.externalMessageId,
+        requestId,
+      });
+      if (!runtimeFence.marked && runtimeFence.reason !== "already_marked") {
+        throw new Error(`hybrid_inbound_runtime_fence_denied:${runtimeFence.reason}`);
+      }
+    }
+    logicalRuntimeEffectStarted = true;
     const identity = await prepareAcceptedCampaignReturnConversation(prisma, {
       clientId: params.message.clientId,
       clientKey: params.message.tenantKey,
@@ -3606,6 +3666,8 @@ export async function ingestBaileysWebSessionMessage(params: {
   message: BaileysInboundMessageLike;
   resolvedSenderJid?: string | null;
   cutoverAt?: Date | null;
+  automationEligibility?: HybridInboundAutomationEligibility;
+  inboundPersistenceEnabled?: boolean;
   publishMessageCreatedRealtime?: WebSessionMessageCreatedRealtimePublisher;
   publishHandoffRealtime?: (
     event: Extract<InboxRealtimeEvent, { type: "conversation.handoff.updated" }>
@@ -3666,6 +3728,8 @@ export async function ingestBaileysWebSessionMessage(params: {
   return ingestWebSessionInboundMessage({
     prisma,
     message: normalized.message,
+    automationEligibility: params.automationEligibility,
+    inboundPersistenceEnabled: params.inboundPersistenceEnabled,
     publishMessageCreatedRealtime: params.publishMessageCreatedRealtime,
     publishHandoffRealtime: params.publishHandoffRealtime,
   });

@@ -921,6 +921,40 @@ test("ingestBaileysWebSessionMessage persists tenant-scoped text inbound once", 
   assert.equal(state.events.some((event) => event.eventName === "whatsapp.web.inbound.duplicate"), true);
 });
 
+test("ineligible Web Session persists observation without ownership or runtime mutation", async () => {
+  resetState({
+    runtimeStates: [{
+      id: "runtime_preserved",
+      clientId: "client_1",
+      waId: "5584999997784",
+      waIdCanonical: "5584999997784",
+      flow: "chatbot:preserved",
+      chatbotActive: true,
+      answers: { preserved: true },
+    }],
+  });
+
+  const result = await ingestBaileysWebSessionMessage({
+    clientId: "client_1",
+    tenantKey: "tenant_1",
+    channelAccountDbId: "account_disabled",
+    channelAccountId: "web-session-disabled",
+    automationEligibility: { eligible: false, reason: "channel_disabled" },
+    inboundPersistenceEnabled: true,
+    message: {
+      key: { id: "MSG_POLICY_DISABLED", remoteJid: "5584999997784@s.whatsapp.net", fromMe: false },
+      messageTimestamp: 1786464000,
+      message: { conversation: "observacao sem automacao" },
+    },
+  });
+
+  assert.equal(result.action, "persisted");
+  assert.equal(state.inboundMessages.length, 1);
+  assert.deepEqual(state.runtimeStates[0]?.answers, { preserved: true });
+  assert.equal(state.events.some((event) => event.eventName === HYBRID_INBOUND_CLAIM_EVENT), false);
+  assert.equal(state.events.some((event) => event.eventName === "whatsapp.web.inbound.automation_skipped"), true);
+});
+
 test("ingestBaileysWebSessionMessage retries same-provider downstream after a failed logical claim", async () => {
   const providerMessageId = "MSG_RETRY_AFTER_PARTIAL_FAILURE";
   const canonicalWaId = "5584999997784";
