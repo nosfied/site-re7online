@@ -9,7 +9,6 @@ import { isOperationalContactLifecycle } from "../contacts/contactLifecycle.js";
 import { loadOperationallyExcludedWaIds } from "../contacts/contactOperationalExclusion.js";
 import { getFeatures } from "../features/clientFeatures.js";
 import {
-  isWebSessionTextOutboundReady,
   resolveWebSessionTextAvailability,
   resolveWebSessionTextRecipient,
 } from "../web-session/webSessionOutboundService.js";
@@ -245,7 +244,7 @@ export async function resolveEffectiveWhatsappOutboundTransport(params: {
       clientId: params.clientId,
     }),
   ]);
-  const webReady = webAvailability === "ready";
+  const webReady = webAvailability.state === "ready";
   const metaReady = Boolean(metaIdentity.canonicalNumber);
 
   if (explicitPrimary) {
@@ -253,14 +252,30 @@ export async function resolveEffectiveWhatsappOutboundTransport(params: {
       ? configuredMode.webConfigured
       : configuredMode.metaConfigured;
     const ready = configured && (explicitPrimary === "web_session" ? webReady : metaReady);
-    return ready
-      ? { status: "ready", provider: explicitPrimary, source: "explicit", configuredMode: configuredMode.mode }
-      : { status: "unavailable", source: "explicit_unavailable", configuredMode: configuredMode.mode };
+    if (ready) {
+      return { status: "ready", provider: explicitPrimary, source: "explicit", configuredMode: configuredMode.mode };
+    }
+    if (
+      explicitPrimary === "web_session" &&
+      configuredMode.mode === "HYBRID" &&
+      params.intent &&
+      webAvailability.reactiveFallbackEligible &&
+      metaReady
+    ) {
+      const identity = await resolveHybridWhatsappIdentityStatus(params);
+      if (!identity.conflict && identity.web.canonicalNumber === identity.meta.canonicalNumber && !identity.numberReplacement) {
+        return { status: "ready", provider: "meta", source: "hybrid_reactive_contingency", configuredMode: configuredMode.mode };
+      }
+    }
+    // Meta readiness snapshots do not yet define a freshness contract suitable
+    // for send-time failover. Keep Meta-preferred -> Web fail-closed rather than
+    // treating configured identity, stale evidence or a Graph probe as authority.
+    return { status: "unavailable", source: "explicit_unavailable", configuredMode: configuredMode.mode };
   }
 
   if (configuredMode.mode === "HYBRID") {
     if (webReady) return { status: "ready", provider: "web_session", source: "hybrid_auto", configuredMode: configuredMode.mode };
-    if (params.intent && webAvailability === "disconnected" && metaReady) {
+    if (params.intent && webAvailability.reactiveFallbackEligible && metaReady) {
       const identity = await resolveHybridWhatsappIdentityStatus(params);
       if (!identity.conflict && identity.web.canonicalNumber === identity.meta.canonicalNumber && !identity.numberReplacement) {
         return { status: "ready", provider: "meta", source: "hybrid_reactive_contingency", configuredMode: configuredMode.mode };
@@ -274,6 +289,12 @@ export async function resolveEffectiveWhatsappOutboundTransport(params: {
       : { status: "unavailable", source: "configured_unavailable", configuredMode: configuredMode.mode };
   }
   if (configuredMode.mode === "CLOUD_ONLY") {
+    // A Web account that exists but is administratively blocked must not be
+    // reinterpreted as an ordinary cloud-only tenant. Explicit Meta primary
+    // was handled above; an actually absent Web account remains CLOUD_ONLY.
+    if (webAvailability.state === "policy_blocked" && webAvailability.reason !== "account_missing") {
+      return { status: "unavailable", source: "configured_unavailable", configuredMode: configuredMode.mode };
+    }
     return metaReady
       ? { status: "ready", provider: "meta", source: "configured_cloud_only", configuredMode: configuredMode.mode }
       : { status: "unavailable", source: "configured_unavailable", configuredMode: configuredMode.mode };

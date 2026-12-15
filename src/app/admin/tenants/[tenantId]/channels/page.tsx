@@ -343,8 +343,8 @@ function getMetaReadinessTone(status: TenantWebSessionStatus | null): "success" 
 
 function getMetaReadinessAction(status: TenantWebSessionStatus | null) {
   const readiness = status?.metaReadiness;
-  if (!readiness) return "Valide o status pelo Graph antes de tornar Meta Cloud primario.";
-  if (readiness.operational) return "Meta Cloud pode ser selecionado como transporte principal.";
+  if (!readiness) return "Valide o status pelo Graph antes de priorizar Meta Cloud.";
+  if (readiness.operational) return "Meta Cloud pode ser selecionado como transporte preferido.";
   if (readiness.reason === "phone_disconnected") return "Conclua o registro oficial do numero Meta antes de selecionar.";
   if (readiness.reason === "object_access_failed") return "Reautorize o token para o WABA e phone_number_id configurados.";
   if (readiness.reason === "phone_not_in_waba") return "Confirme se o phone_number_id pertence ao WABA configurado.";
@@ -960,11 +960,11 @@ export default function TenantChannelsPage() {
       showToast(
         "success",
         provider === "meta"
-          ? "Meta Cloud definido como transporte principal."
-          : "WhatsApp Business por sessão definido como transporte principal."
+          ? "Meta Cloud definido como transporte preferido."
+          : "WhatsApp Business por sessão definido como transporte preferido."
       );
     } catch (err) {
-      setError((err as Error).message || "Falha ao atualizar transporte principal.");
+      setError((err as Error).message || "Falha ao atualizar transporte preferido.");
     } finally {
       setWebSessionWorking(null);
     }
@@ -977,9 +977,9 @@ export default function TenantChannelsPage() {
     try {
       const response = await updateTenantWhatsAppPrimaryTransport(connection, tenantId, null);
       setWebSessionStatus(response.status);
-      showToast("success", "Transporte principal voltou para AUTO.");
+      showToast("success", "Preferência removida; seleção automática restaurada.");
     } catch (err) {
-      setError((err as Error).message || "Falha ao limpar transporte principal.");
+      setError((err as Error).message || "Falha ao limpar transporte preferido.");
     } finally {
       setWebSessionWorking(null);
     }
@@ -1385,13 +1385,13 @@ export default function TenantChannelsPage() {
                 }
               />
               <TechnicalValue
-                label="Transporte principal"
+                label="Transporte preferido"
                 value={
                   webSessionStatus?.primaryTransport === "web_session"
                     ? "WhatsApp Business por sessão"
                     : webSessionStatus?.primaryTransport === "meta"
                       ? "Meta Cloud"
-                      : "Padrão da conversa"
+                      : "Automático (sem preferência explícita)"
                 }
               />
               <TechnicalValue
@@ -1660,7 +1660,7 @@ export default function TenantChannelsPage() {
                 disabled={Boolean(webSessionWorking) || webSessionStatus?.primaryTransport == null}
                 className={SECONDARY_BUTTON_CLASS}
               >
-                {webSessionWorking === "primary-auto" ? "Salvando..." : "AUTO"}
+                {webSessionWorking === "primary-auto" ? "Salvando..." : "Automático"}
               </button>
               <button
                 type="button"
@@ -1674,7 +1674,7 @@ export default function TenantChannelsPage() {
                 }
                 className={PRIMARY_BUTTON_CLASS}
               >
-                {webSessionWorking === "primary-meta" ? "Salvando..." : "Usar Meta Cloud"}
+                {webSessionWorking === "primary-meta" ? "Salvando..." : "Priorizar Meta Cloud"}
               </button>
               <button
                 type="button"
@@ -1691,10 +1691,10 @@ export default function TenantChannelsPage() {
                 }
                 className={SUCCESS_BUTTON_CLASS}
               >
-                {webSessionWorking === "primary-web_session" ? "Salvando..." : "Usar sessão Web"}
+                {webSessionWorking === "primary-web_session" ? "Salvando..." : "Priorizar sessão Web"}
               </button>
               <p className="min-w-64 flex-1 text-xs text-emerald-100/60">
-                Transporte primário é governança interna da plataforma. O app do tenant apenas exibe o valor atual.
+                Em modo híbrido, a preferência vale enquanto o transporte estiver apto. Bloqueios administrativos não autorizam contingência.
               </p>
             </div>
 

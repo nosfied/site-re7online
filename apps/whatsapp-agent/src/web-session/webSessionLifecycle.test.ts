@@ -74,6 +74,7 @@ test("web session disconnect classification uses Baileys 7 status codes explicit
       reasonCode: "baileys_428",
       classification: "reconnectable",
       classificationSource: "status_code",
+      credentialAction: "preserve",
     }
   );
   assert.equal(classifyWebSessionDisconnect({ error: { output: { statusCode: 408 } } }), "reconnectable");
@@ -84,7 +85,29 @@ test("web session disconnect classification uses Baileys 7 status codes explicit
   assert.equal(classifyWebSessionDisconnect({ output: { statusCode: 403 } }), "qr_required");
   assert.equal(classifyWebSessionDisconnect({ output: { statusCode: 411 } }), "qr_required");
   assert.equal(classifyWebSessionDisconnect({ output: { statusCode: 440 } }), "qr_required");
-  assert.equal(classifyWebSessionDisconnect({ output: { statusCode: 500 } }), "qr_required");
+  assert.equal(classifyWebSessionDisconnect({ output: { statusCode: 500 } }), "reconnectable");
+  assert.deepEqual(
+    extractWebSessionDisconnectInfo({ message: "Connection Failure", output: { statusCode: 500 } }),
+    {
+      statusCode: 500,
+      boomStatusCode: 500,
+      reasonCode: "Connection_Failure",
+      classification: "reconnectable",
+      classificationSource: "ambiguous_status_code",
+      credentialAction: "preserve",
+    }
+  );
+  assert.deepEqual(
+    extractWebSessionDisconnectInfo({ message: "bad session", output: { statusCode: 500 } }),
+    {
+      statusCode: 500,
+      boomStatusCode: 500,
+      reasonCode: "bad_session",
+      classification: "qr_required",
+      classificationSource: "reason_text",
+      credentialAction: "clear",
+    }
+  );
 });
 
 test("web session disconnect info preserves safe raw reason details", () => {
@@ -96,6 +119,7 @@ test("web session disconnect info preserves safe raw reason details", () => {
       reasonCode: "loggedOut",
       classification: "qr_required",
       classificationSource: "reason_text",
+      credentialAction: "clear",
     }
   );
   assert.deepEqual(
@@ -106,6 +130,7 @@ test("web session disconnect info preserves safe raw reason details", () => {
       reasonCode: "connectionReplaced",
       classification: "qr_required",
       classificationSource: "status_code",
+      credentialAction: "clear",
     }
   );
   assert.deepEqual(
@@ -116,8 +141,45 @@ test("web session disconnect info preserves safe raw reason details", () => {
       reasonCode: "mystery_disconnect",
       classification: "reconnectable",
       classificationSource: "default",
+      credentialAction: "preserve",
     }
   );
+});
+
+test("web session disconnect evidence uses conservative semantic precedence", () => {
+  const ambiguousCompound = extractWebSessionDisconnectInfo({
+    message: "Connection Failure after peer was not logged out",
+    output: { statusCode: 500 },
+    error: { reason: "connection_open_timeout" },
+  });
+  assert.equal(ambiguousCompound.classification, "reconnectable");
+  assert.equal(ambiguousCompound.credentialAction, "preserve");
+  assert.equal(ambiguousCompound.classificationSource, "ambiguous_status_code");
+
+  const structuredInvalidation = extractWebSessionDisconnectInfo({
+    message: "Connection Failure",
+    output: { statusCode: 500 },
+    error: { reason: "badSession" },
+  });
+  assert.equal(structuredInvalidation.classification, "qr_required");
+  assert.equal(structuredInvalidation.credentialAction, "clear");
+  assert.equal(structuredInvalidation.classificationSource, "reason_text");
+
+  const statusInvalidation = extractWebSessionDisconnectInfo({
+    message: "Connection Failure",
+    lastDisconnect: { error: { output: { statusCode: 401 } } },
+  });
+  assert.equal(statusInvalidation.classification, "qr_required");
+  assert.equal(statusInvalidation.credentialAction, "clear");
+  assert.equal(statusInvalidation.classificationSource, "status_code");
+
+  const administrative = extractWebSessionDisconnectInfo({
+    reason: "web_session_admin_disconnect",
+    error: { reason: "loggedOut", output: { statusCode: 401 } },
+  });
+  assert.equal(administrative.classification, "terminal_manual");
+  assert.equal(administrative.credentialAction, "preserve");
+  assert.equal(administrative.classificationSource, "reason_text");
 });
 
 test("web session QR memory store expires without persistence", () => {

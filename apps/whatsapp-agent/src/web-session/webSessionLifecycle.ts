@@ -163,6 +163,7 @@ export type WebSessionDisconnectInfo = {
   reasonCode: string | null;
   classification: WebSessionDisconnectClassification;
   classificationSource: string;
+  credentialAction: "preserve" | "clear";
 };
 
 function disconnectReasonText(reason: unknown): string {
@@ -221,47 +222,58 @@ function sanitizeReasonCode(value: unknown) {
   return value.trim().replace(/[^a-zA-Z0-9_.:-]/g, "_").slice(0, 80) || null;
 }
 
-function extractExplicitReasonCode(reason: unknown): string | null {
-  if (typeof reason === "string") return sanitizeReasonCode(reason);
-  if (reason instanceof Error) return sanitizeReasonCode(reason.message);
-  if (!reason || typeof reason !== "object") return null;
+function extractExplicitReasonCodes(reason: unknown, seen = new Set<unknown>(), depth = 0): string[] {
+  if (depth > 6 || reason === null || reason === undefined || seen.has(reason)) return [];
+  if (typeof reason === "string") return [sanitizeReasonCode(reason)].filter((value): value is string => Boolean(value));
+  if (reason instanceof Error) {
+    return [sanitizeReasonCode(reason.message), sanitizeReasonCode(reason.name)]
+      .filter((value): value is string => Boolean(value));
+  }
+  if (typeof reason !== "object" || Array.isArray(reason)) return [];
+  seen.add(reason);
   const record = reason as Record<string, unknown>;
-  return sanitizeReasonCode(record.reason) ??
-    sanitizeReasonCode(record.code) ??
-    sanitizeReasonCode(record.name) ??
-    sanitizeReasonCode(record.message) ??
-    extractExplicitReasonCode(record.error) ??
-    extractExplicitReasonCode(record.lastDisconnect);
+  return [
+    sanitizeReasonCode(record.reason),
+    sanitizeReasonCode(record.code),
+    sanitizeReasonCode(record.message),
+    sanitizeReasonCode(record.name),
+    ...extractExplicitReasonCodes(record.error, seen, depth + 1),
+    ...extractExplicitReasonCodes(record.lastDisconnect, seen, depth + 1),
+    ...extractExplicitReasonCodes(record.output, seen, depth + 1),
+  ].filter((value): value is string => Boolean(value));
 }
 
 function classifyByDisconnectStatusCode(statusCode: number): WebSessionDisconnectClassification | null {
   // @whiskeysockets/baileys@7.0.0-rc13 DisconnectReason:
   // 408 timedOut/connectionLost, 428 connectionClosed, 503 unavailableService, 515 restartRequired.
   if (statusCode === 408 || statusCode === 428 || statusCode === 503 || statusCode === 515) return "reconnectable";
-  // 401 loggedOut, 403 forbidden, 411 multideviceMismatch, 440 connectionReplaced, 500 badSession.
-  if (statusCode === 401 || statusCode === 403 || statusCode === 411 || statusCode === 440 || statusCode === 500) return "qr_required";
+  // These codes carry an authenticated session-invalidating meaning in Baileys.
+  if (statusCode === 401 || statusCode === 403 || statusCode === 411 || statusCode === 440) return "qr_required";
   return null;
+}
+
+const AUTHENTICATED_INVALIDATION_REASONS = new Set([
+  "logout",
+  "loggedout",
+  "logged_out",
+  "bad_session",
+  "badsession",
+  "invalid_session",
+  "invalid_auth",
+]);
+
+function hasExplicitAuthenticationInvalidation(reasonCodes: string[]) {
+  return reasonCodes.some((reasonCode) =>
+    AUTHENTICATED_INVALIDATION_REASONS.has(reasonCode.toLowerCase().replace(/[.:-]/g, "_"))
+  );
 }
 
 export function extractWebSessionDisconnectInfo(reason: unknown): WebSessionDisconnectInfo {
   const normalized = disconnectReasonText(reason).toLowerCase();
   const statusCode = extractDisconnectStatusCode(reason);
   const boomStatusCode = extractBoomOutputStatusCode(reason);
-  const explicitReasonCode = extractExplicitReasonCode(reason);
-  if (
-    normalized.includes("logout") ||
-    normalized.includes("logged_out") ||
-    normalized.includes("invalid") ||
-    normalized.includes("401")
-  ) {
-    return {
-      statusCode,
-      boomStatusCode,
-      reasonCode: explicitReasonCode ?? (statusCode ? `baileys_${statusCode}` : "logged_out"),
-      classification: "qr_required",
-      classificationSource: "reason_text",
-    };
-  }
+  const explicitReasonCodes = extractExplicitReasonCodes(reason);
+  const explicitReasonCode = explicitReasonCodes[0] ?? null;
   if (
     normalized.includes("manual") ||
     normalized.includes("disabled") ||
@@ -273,6 +285,31 @@ export function extractWebSessionDisconnectInfo(reason: unknown): WebSessionDisc
       reasonCode: explicitReasonCode ?? "admin_disconnect",
       classification: "terminal_manual",
       classificationSource: "reason_text",
+      credentialAction: "preserve",
+    };
+  }
+  if (hasExplicitAuthenticationInvalidation(explicitReasonCodes)) {
+    return {
+      statusCode,
+      boomStatusCode,
+      reasonCode: explicitReasonCode ?? (statusCode ? `baileys_${statusCode}` : "logged_out"),
+      classification: "qr_required",
+      classificationSource: "reason_text",
+      credentialAction: "clear",
+    };
+  }
+  // Baileys assigns 500 to badSession, but providers and intermediaries also emit
+  // a generic 500 Connection_Failure. A raw 500 is therefore not sufficient
+  // authority for destroying persisted credentials. Explicit bad-session evidence
+  // was handled above; all other 500s preserve auth and use the existing cooldown.
+  if (statusCode === 500) {
+    return {
+      statusCode,
+      boomStatusCode,
+      reasonCode: explicitReasonCode ?? "baileys_500",
+      classification: "reconnectable",
+      classificationSource: "ambiguous_status_code",
+      credentialAction: "preserve",
     };
   }
   if (statusCode !== null) {
@@ -284,6 +321,7 @@ export function extractWebSessionDisconnectInfo(reason: unknown): WebSessionDisc
         reasonCode: explicitReasonCode ?? `baileys_${statusCode}`,
         classification,
         classificationSource: "status_code",
+        credentialAction: classification === "qr_required" ? "clear" : "preserve",
       };
     }
   }
@@ -293,6 +331,7 @@ export function extractWebSessionDisconnectInfo(reason: unknown): WebSessionDisc
     reasonCode: explicitReasonCode ?? (statusCode ? `baileys_${statusCode}` : "unknown_disconnect"),
     classification: "reconnectable",
     classificationSource: "default",
+    credentialAction: "preserve",
   };
 }
 
