@@ -1694,6 +1694,76 @@ def main() -> None:
             integral_4e_lock = integral_4e_transaction.get("lock", {})
             integral_4e_runtime = integral_4e.get("observedRuntime", {})
             integral_4e_succession = integral_4e.get("finalizeV2Succession", {})
+            integral_4e_closures = integral_4e.get("administrativeClosures", {})
+            integral_4e_builder = integral_4e_closures.get("builder", {})
+            integral_4e_successor = integral_4e_closures.get("successorControlPlane", {})
+            integral_4e_pending_valid = (
+                integral_4e_transaction.get("journalState") == "AWAITING_ACCEPTANCE" and
+                integral_4e_transaction.get("saveCount") == 0 and
+                integral_4e_transaction.get("markerPresent") is False and
+                integral_4e_transaction.get("finalizeExecuted") is False and
+                integral_4e_lock.get("state") == "BOUND" and
+                integral_4e_lock.get("mode") == "0600" and
+                integral_4e_succession.get("cacheAuthorityPublished") is False and
+                integral_4e_succession.get("continuationControlPlaneMaterialized") is False and
+                integral_4e_succession.get("continuationControlPlaneSha256") is None and
+                last_change.get("state") ==
+                "ACTIVE_ACCEPTED_FINALIZE_V2_PENDING_LOCK_BOUND_SAVECOUNT_0_MARKER_ABSENT" and
+                last_change.get("saveCount") == 0 and
+                last_change.get("markerPresent") is False and
+                last_change.get("lockState") == "BOUND" and
+                bool(SHA256.fullmatch(integral_4e_lock.get("sha256", ""))))
+            integral_4e_terminal_valid = (
+                integral_4e_transaction.get("journalState") ==
+                "DEPLOYED_RETENTION_INCOMPLETE" and
+                integral_4e_transaction.get("saveCount") == 1 and
+                integral_4e_transaction.get("markerPresent") is True and
+                integral_4e_transaction.get("finalizeExecuted") is True and
+                integral_4e_transaction.get("retirement") == {
+                    "state": "ZERO_ACTION_COMPLETE",
+                    "receiptSha256":
+                    "3c668e4b6c03a95383d9fb4a697aea27803c9c7183b0917435196c308b53fc03",
+                    "commandsAttempted": 0,
+                    "commandsCompleted": 0,
+                    "pathsRemoved": 0,
+                } and
+                integral_4e_lock == {"state": "ABSENT"} and
+                integral_4e_succession.get("state") ==
+                "FINALIZE_V2_COMPLETE_SUCCESSOR_SANITIZED_CLOSURE_RECORDED" and
+                integral_4e_succession.get("cacheAuthorityPublished") is True and
+                integral_4e_succession.get("continuationControlPlaneMaterialized") is True and
+                integral_4e_succession.get("continuationControlPlaneSha256") ==
+                "cb51092d5bb3c6e6d908af73c2563ac8b01b1e28" and
+                integral_4e_succession.get("saveMarkerRetirementAndClosureCompleted") is True and
+                integral_4e_builder.get("state") == "SANITIZED_CLOSURE_RECORDED" and
+                integral_4e_builder.get("completedCommands") == 2 and
+                integral_4e_builder.get("rootAbsent") is True and
+                integral_4e_builder.get("worktreeRegistrationAbsent") is True and
+                integral_4e_builder.get("exportedCustodyPreserved") is True and
+                integral_4e_successor.get("state") == "SANITIZED_CLOSURE_RECORDED" and
+                integral_4e_successor.get("custodiedControls") == 5 and
+                integral_4e_successor.get("checkoutAbsent") is True and
+                integral_4e_successor.get("worktreeRegistrationAbsent") is True and
+                last_change.get("state") ==
+                "ACTIVE_ACCEPTED_FINALIZED_RETIREMENT_ZERO_ACTION_ADMINISTRATIVE_CLOSURES_RECORDED" and
+                last_change.get("saveCount") == 1 and
+                last_change.get("markerPresent") is True and
+                last_change.get("lockState") == "ABSENT" and
+                all(bool(SHA256.fullmatch(value or "")) for value in (
+                    integral_4e_transaction.get("journalSha256"),
+                    integral_4e_transaction.get("dumpSha256"),
+                    integral_4e_transaction.get("markerSha256"),
+                    integral_4e_transaction.get("retirement", {}).get("receiptSha256"),
+                    integral_4e_succession.get("cacheAuthoritySha256"),
+                    integral_4e_succession.get("finalizeRequestV2Sha256"),
+                    integral_4e_builder.get("terminalReceiptSha256"),
+                    integral_4e_builder.get("journalSha256"),
+                    integral_4e_builder.get("lifecycleSha256"),
+                    integral_4e_successor.get("consumeRequestSha256"),
+                    integral_4e_successor.get("operationReceiptSha256"),
+                    integral_4e_successor.get("terminalReceiptSha256"),
+                    integral_4e_successor.get("lifecycleSha256"),
+                )))
             integral_4e_active_valid = (
                 frontend_80e_historical_valid and
                 state.get("currentSelectionAuthorityKey") ==
@@ -1717,12 +1787,6 @@ def main() -> None:
                 integral_4e_acceptance.get("schemaVersion") == 2 and
                 integral_4e_acceptance.get("state") == "PASS" and
                 integral_4e_acceptance.get("inboxPermanentRequirementsPassed") == "14/14" and
-                integral_4e_transaction.get("journalState") == "AWAITING_ACCEPTANCE" and
-                integral_4e_transaction.get("saveCount") == 0 and
-                integral_4e_transaction.get("markerPresent") is False and
-                integral_4e_transaction.get("finalizeExecuted") is False and
-                integral_4e_lock.get("state") == "BOUND" and
-                integral_4e_lock.get("mode") == "0600" and
                 integral_4e_runtime.get("health") == "PASS" and
                 integral_4e_runtime.get("database") == "ok" and
                 integral_4e_runtime.get("readiness") == "3/3" and
@@ -1731,23 +1795,15 @@ def main() -> None:
                     "observedState": "DISCONNECTED",
                 } and
                 integral_4e_succession.get("nextImageCacheV1Eligible") is True and
-                integral_4e_succession.get("cacheAuthorityPublished") is False and
-                integral_4e_succession.get("continuationControlPlaneMaterialized") is False and
-                integral_4e_succession.get("continuationControlPlaneSha256") is None and
-                last_change.get("state") ==
-                "ACTIVE_ACCEPTED_FINALIZE_V2_PENDING_LOCK_BOUND_SAVECOUNT_0_MARKER_ABSENT" and
                 last_change.get("productionSelection") == integral_4e.get("productionSelection") and
                 last_change.get("releaseId") == integral_4e.get("releaseId") and
                 last_change.get("targetCommit") == integral_4e.get("targetCommit") and
                 last_change.get("journalSha256") == integral_4e_transaction.get("journalSha256") and
-                last_change.get("saveCount") == 0 and
-                last_change.get("markerPresent") is False and
-                last_change.get("lockState") == "BOUND" and
+                (integral_4e_pending_valid or integral_4e_terminal_valid) and
                 integral_4e.get("productionPreserved") is True and
                 all(bool(SHA256.fullmatch(value or "")) for value in (
                     integral_4e_acceptance.get("authoritySha256"),
                     integral_4e_transaction.get("journalSha256"),
-                    integral_4e_lock.get("sha256"),
                     integral_4e_succession.get("originalConsumedControlPlaneExecutionSha256"),
                     integral_4e_succession.get("originalConsumedDriverSha256"),
                     integral_4e_succession.get("wrapperSha256"),
