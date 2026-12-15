@@ -137,18 +137,48 @@ test("AUTO reactive contingency remains tenant-scoped", async () => {
   assert.equal(await prisma.outboundMessage.count({ where: { clientId: healthy.client.id } }), 1);
 });
 
-test("explicit Meta/Web never fall back; disabled transport and unproven identity deny", async () => {
+test("Web preferred uses Meta only while operationally unavailable; Meta preferred remains fail-closed", async () => {
   const f = await fixture(); await f.disconnect();
-  await prisma.tenantOperationalConfig.update({ where: { clientId: f.client.id }, data: { config: { whatsappPrimaryTransport: "web_session" } } });
-  assert.equal((await f.decision("PROTOCOL_NOTICE")).status, "unavailable");
+  await prisma.tenantOperationalConfig.update({ where: { clientId: f.client.id }, data: { config: {
+    whatsappPrimaryTransport: "web_session",
+    webSessionAuthorization: { status: "OWNED", authorizedNumberCanonical: "5581999000000" },
+  } } });
+  assert.equal((await f.decision("PROTOCOL_NOTICE") as { provider: string }).provider, "meta");
+  assert.equal((await f.decision()).status, "unavailable");
+  const fallback = await createReactiveBotTextOutboundMessage(f.params);
+  assert(fallback.ok && fallback.provider === "meta");
+  assert.equal(submissions.length, 1);
+  await f.setWebState("CONNECTED");
+  assert.equal((await f.decision("REACTIVE_AUTOMATION") as { provider: string }).provider, "web_session");
   await prisma.tenantOperationalConfig.update({ where: { clientId: f.client.id }, data: { config: { whatsappPrimaryTransport: "meta" } } });
   assert.equal((await f.decision("PROTOCOL_NOTICE") as { provider: string }).provider, "meta");
+  await f.disconnect();
   await prisma.tenantOperationalConfig.update({ where: { clientId: f.client.id }, data: { config: {} } });
   assert.equal((await f.decision("REACTIVE_AUTOMATION")).status, "unavailable");
   await prisma.tenantOperationalConfig.update({ where: { clientId: f.client.id }, data: { config: { webSessionAuthorization: { status: "OWNED", authorizedNumberCanonical: "5581888000000" } } } });
   assert.equal((await f.decision("REACTIVE_AUTOMATION")).status, "unavailable");
   await prisma.channelAccount.update({ where: { id: f.account.id }, data: { outboundEnabled: false } });
   assert.equal((await f.decision("INTERACTIVE_REPLY")).status, "unavailable");
+});
+
+test("Web preferred Meta contingency still requires the persisted 24-hour window", async () => {
+  const f = await fixture();
+  await f.disconnect();
+  await prisma.tenantOperationalConfig.update({
+    where: { clientId: f.client.id },
+    data: { config: {
+      whatsappPrimaryTransport: "web_session",
+      webSessionAuthorization: { status: "OWNED", authorizedNumberCanonical: "5581999000000" },
+    } },
+  });
+  assert.equal((await f.decision("INTERACTIVE_REPLY") as { provider: string }).provider, "meta");
+  await prisma.conversationRuntimeState.update({
+    where: { id: f.runtime.id },
+    data: { windowExpiresAt: new Date(Date.now() - 1) },
+  });
+  const result = await createReactiveBotTextOutboundMessage(f.params);
+  assert(!result.ok && result.error === "window_closed");
+  assert.equal(submissions.length, 0);
 });
 
 test("fresh eligibility denies expired/fabricated window, changed decision and tenant mismatch before sender", async () => {
@@ -220,6 +250,21 @@ test("durable reactive admission serializes concurrent attempts without crossing
     clientId: { in: [first.client.id, second.client.id] },
     eventName: "whatsapp.reactive_submission.admitted",
     requestId: sharedRequestId,
+  } }), 2);
+});
+
+test("durable admission keeps distinct messages in one conversation independent", async () => {
+  const f = await fixture();
+  const results = await Promise.all([
+    createReactiveBotTextOutboundMessage({ ...f.params, requestId: crypto.randomUUID(), text: "Synthetic first" }),
+    createReactiveBotTextOutboundMessage({ ...f.params, requestId: crypto.randomUUID(), text: "Synthetic second" }),
+  ]);
+  assert(results.every((result) => result.ok));
+  assert.equal(submissions.length, 2);
+  assert.equal(await prisma.outboundMessage.count({ where: { clientId: f.client.id } }), 2);
+  assert.equal(await prisma.event.count({ where: {
+    clientId: f.client.id,
+    eventName: "whatsapp.reactive_submission.admitted",
   } }), 2);
 });
 

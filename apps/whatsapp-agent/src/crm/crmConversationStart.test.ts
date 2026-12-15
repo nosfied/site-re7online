@@ -20,6 +20,7 @@ function makePrisma(overrides: {
   webFeatureEnabled?: boolean;
   webStatus?: string;
   webObservedState?: string;
+  webAuthorizedNumber?: string;
   metaConfigured?: boolean;
   metaOperational?: boolean;
   whatsappTransports?: {
@@ -66,7 +67,7 @@ function makePrisma(overrides: {
             ? {
                 webSessionAuthorization: {
                   status: "OWNED",
-                  authorizedNumberCanonical: "5584999900001",
+                  authorizedNumberCanonical: overrides.webAuthorizedNumber ?? "5584999900001",
                 },
                 ...(overrides.allowInteractiveContactStartViaWebSession === true
                   ? { allowInteractiveContactStartViaWebSession: true }
@@ -79,7 +80,7 @@ function makePrisma(overrides: {
                 whatsappPrimaryTransport: overrides.primaryTransport ?? "web_session",
                 webSessionAuthorization: {
                   status: "OWNED",
-                  authorizedNumberCanonical: "5584999900001",
+                  authorizedNumberCanonical: overrides.webAuthorizedNumber ?? "5584999900001",
                 },
                 ...(overrides.allowInteractiveContactStartViaWebSession === true
                   ? { allowInteractiveContactStartViaWebSession: true }
@@ -533,7 +534,7 @@ test("AUTO reactive contingency follows semantic Web availability and restores W
   });
 });
 
-test("reactive contingency does not bypass an explicit primary or Web outbound policy", async () => {
+test("HYBRID Web preference uses Meta only for eligible pre-I/O reactive contingency and recovers automatically", async () => {
   const explicitWeb = await resolveEffectiveWhatsappOutboundTransport({
     prisma: makePrisma({
       primaryTransport: "web_session",
@@ -547,13 +548,48 @@ test("reactive contingency does not bypass an explicit primary or Web outbound p
     intent: "PROTOCOL_NOTICE",
   });
   assert.deepEqual(explicitWeb, {
+    status: "ready",
+    provider: "meta",
+    source: "hybrid_reactive_contingency",
+    configuredMode: "HYBRID",
+  });
+
+  const nonReactive = await resolveEffectiveWhatsappOutboundTransport({
+    prisma: makePrisma({
+      primaryTransport: "web_session",
+      metaOperational: true,
+      webObservedState: "QR_REQUIRED",
+      webStatus: "disconnected",
+    }) as never,
+    clientId: "client-1",
+    clientKey: "tenant-1",
+    clientStatus: "ACTIVE",
+  });
+  assert.deepEqual(nonReactive, {
     status: "unavailable",
     source: "explicit_unavailable",
     configuredMode: "HYBRID",
   });
 
+  const recovered = await resolveEffectiveWhatsappOutboundTransport({
+    prisma: makePrisma({ primaryTransport: "web_session", metaOperational: true }) as never,
+    clientId: "client-1",
+    clientKey: "tenant-1",
+    clientStatus: "ACTIVE",
+    intent: "INTERACTIVE_REPLY",
+  });
+  assert.deepEqual(recovered, {
+    status: "ready",
+    provider: "web_session",
+    source: "explicit",
+    configuredMode: "HYBRID",
+  });
+});
+
+test("HYBRID Web preference policy blocks and identity conflicts remain fail-closed", async () => {
+
   const outboundPolicyBlocked = await resolveEffectiveWhatsappOutboundTransport({
-    prisma: makePrisma({ primaryTransport: null, metaOperational: true, outboundEnabled: false }) as never,
+    prisma: makePrisma({ primaryTransport: "web_session", metaOperational: true, outboundEnabled: false }) as never,
     clientId: "client-1",
     clientKey: "tenant-1",
     clientStatus: "ACTIVE",
@@ -561,12 +597,27 @@ test("reactive contingency does not bypass an explicit primary or Web outbound p
   });
   assert.deepEqual(outboundPolicyBlocked, {
     status: "unavailable",
-    source: "configured_unavailable",
+    source: "explicit_unavailable",
     configuredMode: "HYBRID",
   });
+
+  const identityConflict = await resolveEffectiveWhatsappOutboundTransport({
+    prisma: makePrisma({
+      primaryTransport: "web_session",
+      metaOperational: true,
+      webObservedState: "DISCONNECTED",
+      webStatus: "disconnected",
+      webAuthorizedNumber: "5584999900099",
+    }) as never,
+    clientId: "client-1",
+    clientKey: "tenant-1",
+    clientStatus: "ACTIVE",
+    intent: "REACTIVE_AUTOMATION",
+  });
+  assert.equal(identityConflict.status, "unavailable");
 });
 
-test("AUTO consumer denies Meta contingency for every Web policy block in every lifecycle", async () => {
+test("AUTO and explicit Web preference deny Meta contingency for every Web policy block in every lifecycle", async () => {
   const policies = [
     { webEnabled: false },
     { runtimeEnabled: false },
@@ -583,21 +634,23 @@ test("AUTO consumer denies Meta contingency for every Web policy block in every 
     ["ERROR", "disconnected"],
   ] as const) {
     for (const policy of policies) {
-      const result = await resolveEffectiveWhatsappOutboundTransport({
-        prisma: makePrisma({
-          primaryTransport: null,
-          metaOperational: true,
-          webObservedState,
-          webStatus,
-          ...policy,
-        }) as never,
-        clientId: "client-1",
-        clientKey: "tenant-1",
-        clientStatus: "ACTIVE",
-        intent: "REACTIVE_AUTOMATION",
-      });
-      assert.equal(result.status, "unavailable");
-      assert.equal(result.source, "configured_unavailable");
+      for (const primaryTransport of [null, "web_session"] as const) {
+        const result = await resolveEffectiveWhatsappOutboundTransport({
+          prisma: makePrisma({
+            primaryTransport,
+            metaOperational: true,
+            webObservedState,
+            webStatus,
+            ...policy,
+          }) as never,
+          clientId: "client-1",
+          clientKey: "tenant-1",
+          clientStatus: "ACTIVE",
+          intent: "REACTIVE_AUTOMATION",
+        });
+        assert.equal(result.status, "unavailable");
+        assert.equal(result.source, primaryTransport ? "explicit_unavailable" : "configured_unavailable");
+      }
     }
   }
 });

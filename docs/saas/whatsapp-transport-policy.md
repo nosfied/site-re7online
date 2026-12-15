@@ -296,23 +296,28 @@ There is no Meta-to-Web fallback for template sends.
 
 ## Primary Transport
 
-`TenantOperationalConfig.config.whatsappPrimaryTransport` remains supported, but it is an operational override, not a universal routing law.
+`TenantOperationalConfig.config.whatsappPrimaryTransport` remains supported. Prospectively from the PR #509 Owner decision, it is a preferred transport for reactive intents that permit provider choice, not a universal routing law or an exclusive transport selector.
 
-It is used for diagnostics, contingency, controlled switching and temporary Cloud-first/Web-first operation.
+It is used for diagnostics, contingency, controlled preference and temporary Cloud-first/Web-first operation. The persisted key is unchanged.
 
 The override values are:
 
-- `AUTO`: no `whatsappPrimaryTransport` value. Interactive routing follows the configured tenant mode.
+- `AUTO`: no `whatsappPrimaryTransport` value. Interactive routing follows the configured tenant mode without an explicit preference.
 - `META_CLOUD`: stored as `whatsappPrimaryTransport="meta"`.
 - `WEB_SESSION`: stored as `whatsappPrimaryTransport="web_session"`.
 
-Selecting an explicit override is allowed only when that transport is enabled for routing. Returning to `AUTO` must be available from the internal admin console without manual backend intervention.
+Selecting an explicit preference is allowed only when that transport is enabled for routing. Returning to automatic selection must be available from the internal admin console without manual backend intervention.
+
+For `INTERACTIVE_REPLY`, `PROTOCOL_NOTICE` and `REACTIVE_AUTOMATION` in a genuinely `HYBRID` tenant, the preferred transport is used while ready. Before any provider I/O, an operationally unavailable preferred transport may yield to the configured, ready and identity-compatible alternative. Routing disablement, policy blocks, unknown/stale evidence and identity conflict are denials, not contingency authority. Recovery of the preferred transport restores it automatically without configuration mutation.
+
+Web-to-Meta contingency uses the persisted Web lifecycle authority and all existing routing, identity and window gates. Meta-to-Web remains fail-closed until the persisted Meta readiness authority defines a reviewed freshness contract; configured identity alone is not health evidence, and routing never performs a Graph probe merely to choose a provider.
 
 Hard operation requirements have precedence. For example:
 
 - `primary=WEB_SESSION` and `CAMPAIGN` still routes to Meta Cloud.
 - `primary=WEB_SESSION` and `TEMPLATE` still routes to Meta Cloud.
-- `primary=META_CLOUD` does not permit Web fallback after Meta failure.
+- A Meta failure or ambiguous result after provider I/O never permits Web fallback.
+- Contact Start without a reactive intent retains strict primary behavior.
 
 ## User-Facing Transparency
 
@@ -408,7 +413,9 @@ This dated delta supersedes only the unconditional reactive-unavailability rule 
 
 | Selection | Reactive submission |
 | --- | --- |
-| Explicit Meta or Web | Use only the explicitly selected enabled/ready transport; failure does not authorize the other. |
+| Explicit Web preference, Web ready | Use Web. |
+| Explicit Web preference, Web operationally unavailable before I/O | Meta may be selected for an allowed reactive intent when every routing, identity and window gate passes. |
+| Explicit Meta preference | Use Meta while ready; Meta-to-Web remains fail-closed until a fresh semantic Meta-unavailability authority is approved. |
 | HYBRID/AUTO, Web ready | Web remains the existing preference. |
 | HYBRID/AUTO, Web persistently unable before submission (`DISCONNECTED`, `QR_REQUIRED`, `CONNECTING`, `RECONNECTING` or `ERROR`) | Meta may be selected before submission, only when routing is enabled and the existing hybrid resolver proves the same authorized public identity, without conflict/replacement. |
 | Unknown/inconsistent availability, disabled account/feature/transport, or missing identity | Deny; these are not evidence authorizing contingency. |

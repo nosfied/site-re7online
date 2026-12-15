@@ -252,9 +252,25 @@ export async function resolveEffectiveWhatsappOutboundTransport(params: {
       ? configuredMode.webConfigured
       : configuredMode.metaConfigured;
     const ready = configured && (explicitPrimary === "web_session" ? webReady : metaReady);
-    return ready
-      ? { status: "ready", provider: explicitPrimary, source: "explicit", configuredMode: configuredMode.mode }
-      : { status: "unavailable", source: "explicit_unavailable", configuredMode: configuredMode.mode };
+    if (ready) {
+      return { status: "ready", provider: explicitPrimary, source: "explicit", configuredMode: configuredMode.mode };
+    }
+    if (
+      explicitPrimary === "web_session" &&
+      configuredMode.mode === "HYBRID" &&
+      params.intent &&
+      webAvailability.reactiveFallbackEligible &&
+      metaReady
+    ) {
+      const identity = await resolveHybridWhatsappIdentityStatus(params);
+      if (!identity.conflict && identity.web.canonicalNumber === identity.meta.canonicalNumber && !identity.numberReplacement) {
+        return { status: "ready", provider: "meta", source: "hybrid_reactive_contingency", configuredMode: configuredMode.mode };
+      }
+    }
+    // Meta readiness snapshots do not yet define a freshness contract suitable
+    // for send-time failover. Keep Meta-preferred -> Web fail-closed rather than
+    // treating configured identity, stale evidence or a Graph probe as authority.
+    return { status: "unavailable", source: "explicit_unavailable", configuredMode: configuredMode.mode };
   }
 
   if (configuredMode.mode === "HYBRID") {

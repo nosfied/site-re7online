@@ -5,7 +5,7 @@ import { projectCampaignJobExecution, aggregateCampaignExecution, type CampaignE
 import { projectCampaignLifecyclePresentation } from "../campaigns/campaignLifecyclePresentation.js";
 import { extractMetaStatus, normalizeCampaignMessageStatus, stringifyCampaignError, isUtilityPricingCategory, isDeliveredForCampaignBilling, resolveCampaignBillingStatus, buildCampaignMetaStatusItem, buildCampaignSeedFallbackStatusItems, summarizeCampaignMetaStatuses, campaignRecipientIdentityCandidates, campaignRecipientIdentitiesMatch, campaignMetaStatusRank, campaignMetaStatusTime, pickCampaignRecipientStatus, buildCampaignRecipientResultStatuses } from "../campaigns/campaignRecipientResultTruth.js";
 import { campaignRecipientEligibilityBatch, normalizeCampaignRecipientIdentity } from "../campaigns/campaignEligibility.js";
-import { reactiveRoutingDecision, type ReactiveRoutingDecision, revalidateReactiveSubmission } from "../whatsapp/reactiveOutboundPolicy.js";
+import { admitReactiveSubmission, reactiveRoutingDecision, type ReactiveRoutingDecision, revalidateReactiveSubmission } from "../whatsapp/reactiveOutboundPolicy.js";
 import { isAutomationConversation, resolveAutomationReadPermission } from "../inbox/automationAccess.js";
 import { resolveAllowAutomationConversationsInInbox, saveAllowAutomationConversationsInInbox } from "../config/tenantOperationalConfig.js";
 import { loadOwnClosedConversationIds } from "../inbox/ownClosedAccess.js";
@@ -7905,7 +7905,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         ? await createWebSessionTextOutboundMessage({
             routingDecision: passiveTransport?.status === "ready" ? reactiveRoutingDecision("INTERACTIVE_REPLY", passiveTransport) : undefined,
             prisma,
-            beforeSubmit: ({ channelAccountId }) => revalidateReactiveSubmission({ expectedWebAccountId: channelAccountId, prisma, clientId: client.id, clientKey: client.clientKey,
+            beforeSubmit: ({ channelAccountId }) => admitReactiveSubmission({ expectedWebAccountId: channelAccountId, prisma, clientId: client.id, clientKey: client.clientKey,
               waId: resolvedConversation.resolvedWaId, requestId, provider: "web_session", intent: "INTERACTIVE_REPLY" }),
             waId: resolvedConversation.resolvedWaId,
             waIdCanonical: resolvedConversation.resolvedWaIdCanonical,
@@ -8328,7 +8328,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
                   ? await createWebSessionTextOutboundMessage({
                       routingDecision: passiveTransport?.status === "ready" ? reactiveRoutingDecision("INTERACTIVE_REPLY", passiveTransport) : undefined,
                       prisma,
-                      beforeSubmit: ({ channelAccountId }) => revalidateReactiveSubmission({ expectedWebAccountId: channelAccountId, prisma, clientId: client.id, clientKey: client.clientKey,
+                      beforeSubmit: ({ channelAccountId }) => admitReactiveSubmission({ expectedWebAccountId: channelAccountId, prisma, clientId: client.id, clientKey: client.clientKey,
                         waId: resolvedConversation.resolvedWaId, requestId, provider: "web_session", intent: "INTERACTIVE_REPLY" }),
                       waId: resolvedConversation.resolvedWaId,
                       waIdCanonical: resolvedConversation.resolvedWaIdCanonical,
@@ -8701,7 +8701,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           ? await createWebSessionMediaOutboundMessage({
               routingDecision: passiveTransport?.status === "ready" ? reactiveRoutingDecision("INTERACTIVE_REPLY", passiveTransport) : undefined,
               prisma,
-              beforeSubmit: ({ channelAccountId }) => revalidateReactiveSubmission({ expectedWebAccountId: channelAccountId, prisma, clientId: client.id, clientKey: client.clientKey,
+              beforeSubmit: ({ channelAccountId }) => admitReactiveSubmission({ expectedWebAccountId: channelAccountId, prisma, clientId: client.id, clientKey: client.clientKey,
                 waId: resolvedConversation.resolvedWaId, requestId, provider: "web_session", intent: "INTERACTIVE_REPLY" }),
               waId: resolvedConversation.resolvedWaId,
               waIdCanonical: resolvedConversation.resolvedWaIdCanonical,
@@ -35287,7 +35287,7 @@ async function sendConversationProtocolNoticeIfNeeded(
         ? await createWebSessionTextOutboundMessage({
             routingDecision,
             prisma,
-            beforeSubmit: ({ channelAccountId }) => revalidateReactiveSubmission({ expectedWebAccountId: channelAccountId, ...params, prisma, provider: "web_session", intent: "PROTOCOL_NOTICE" }),
+            beforeSubmit: ({ channelAccountId }) => admitReactiveSubmission({ expectedWebAccountId: channelAccountId, ...params, prisma, provider: "web_session", intent: "PROTOCOL_NOTICE" }),
             waId: params.waId,
             waIdCanonical: params.waIdCanonical ?? null,
             text: noticeText,
@@ -42191,7 +42191,7 @@ async function adminSendMessage(params: {
   if (!signedBody.ok) {
     return { ok: false, statusCode: 400, error: "message_too_long" };
   }
-  const blocked = await revalidateReactiveSubmission({ ...params, prisma: getPrisma(), provider: "meta", expectedMetaCredentials: credentials,
+  const blocked = await admitReactiveSubmission({ ...params, prisma: getPrisma(), provider: "meta", expectedMetaCredentials: credentials,
     intent: params.source === "protocol_notice" ? "PROTOCOL_NOTICE" : "INTERACTIVE_REPLY" });
   if (blocked) return { ok: false, statusCode: 409, error: blocked };
   const sendResult = await sendWhatsAppTextViaResolvedTransport({
@@ -42985,7 +42985,10 @@ async function adminSendMediaMessage(params: {
     uploadFileName = transcoded.fileName;
   }
 
-  const beforeUpload = await revalidateReactiveSubmission({ ...params, prisma: getPrisma(), provider: "meta", expectedMetaCredentials: credentials, intent: "INTERACTIVE_REPLY" });
+  // Media upload is the first provider I/O and can have an ambiguous result.
+  // Seal the tenant-scoped admission before uploading; later checks only
+  // revalidate the already selected provider and never admit an alternative.
+  const beforeUpload = await admitReactiveSubmission({ ...params, prisma: getPrisma(), provider: "meta", expectedMetaCredentials: credentials, intent: "INTERACTIVE_REPLY" });
   if (beforeUpload) return { ok: false, statusCode: 409, error: beforeUpload };
   const uploaded = await uploadMedia(
     new Blob([new Uint8Array(uploadContent)], { type: uploadMimeType }),
