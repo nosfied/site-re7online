@@ -61,7 +61,14 @@ async function fixture() {
   const params = { prisma, clientId: client.id, clientKey: client.clientKey, waId, text: "Synthetic reply", requestId: crypto.randomUUID(), outboundSource: "bot" as const, skipAgentSignature: true as const, runtimeWriteToken: captureRuntimeWriteToken(runtime) };
   const decision = (intent?: "REACTIVE_AUTOMATION" | "INTERACTIVE_REPLY" | "PROTOCOL_NOTICE") => resolveEffectiveWhatsappOutboundTransport({ ...params, clientStatus: "ACTIVE", intent });
   const disconnect = () => prisma.channelAccount.update({ where: { id: account.id }, data: { status: "disconnected", metadata: { webSession: { desiredState: "CONNECTED", observedState: "DISCONNECTED" } } } });
-  return { client, account, waId, runtime, params, decision, disconnect };
+  const setWebState = (observedState: "QR_REQUIRED" | "CONNECTING" | "RECONNECTING" | "ERROR" | "DISCONNECTED" | "CONNECTED") => prisma.channelAccount.update({
+    where: { id: account.id },
+    data: {
+      status: observedState === "CONNECTED" ? "connected" : observedState === "DISCONNECTED" || observedState === "QR_REQUIRED" || observedState === "ERROR" ? "disconnected" : "pending",
+      metadata: { webSession: { desiredState: "CONNECTED", observedState } },
+    },
+  });
+  return { client, account, waId, runtime, params, decision, disconnect, setWebState };
 }
 
 test("AUTO: same reactive intent policy, disconnected Web selects Meta; contact start unchanged", async () => {
@@ -86,18 +93,92 @@ test("AUTO: same reactive intent policy, disconnected Web selects Meta; contact 
   assert.equal(row.provider, "web_session"); assert.equal(row.channelAccountId, f.account.channelAccountId);
 });
 
-test("explicit Meta/Web never fall back; disabled transport and unproven identity deny", async () => {
+test("AUTO real sender uses Meta while Web is QR_REQUIRED or RECONNECTING and returns to Web after recovery", async () => {
+  for (const observedState of ["QR_REQUIRED", "RECONNECTING"] as const) {
+    const f = await fixture();
+    await f.setWebState(observedState);
+    assert.deepEqual(await f.decision("REACTIVE_AUTOMATION"), {
+      status: "ready",
+      provider: "meta",
+      source: "hybrid_reactive_contingency",
+      configuredMode: "HYBRID",
+    });
+    const fallback = await createReactiveBotTextOutboundMessage(f.params);
+    assert(fallback.ok && fallback.status === "SENT" && fallback.provider === "meta");
+    assert.equal(submissions.length, 1);
+    assert.match(submissions[0]!, /graph\.facebook\.com/);
+
+    await f.setWebState("CONNECTED");
+    assert.deepEqual(await f.decision("REACTIVE_AUTOMATION"), {
+      status: "ready",
+      provider: "web_session",
+      source: "hybrid_auto",
+      configuredMode: "HYBRID",
+    });
+  }
+});
+
+test("AUTO reactive contingency remains tenant-scoped", async () => {
+  const affected = await fixture();
+  const healthy = await fixture();
+  await affected.setWebState("QR_REQUIRED");
+
+  assert.equal((await affected.decision("INTERACTIVE_REPLY") as { provider: string }).provider, "meta");
+  assert.equal((await healthy.decision("INTERACTIVE_REPLY") as { provider: string }).provider, "web_session");
+
+  const affectedResult = await createReactiveBotTextOutboundMessage(affected.params);
+  const healthyResult = await createReactiveBotTextOutboundMessage(healthy.params);
+  assert(affectedResult.ok && affectedResult.provider === "meta");
+  assert(healthyResult.ok && healthyResult.provider === "web_session");
+  assert.equal(submissions.length, 2);
+  assert.match(submissions[0]!, /graph\.facebook\.com/);
+  assert.match(submissions[1]!, /worker\.invalid/);
+  assert.equal(await prisma.outboundMessage.count({ where: { clientId: affected.client.id } }), 1);
+  assert.equal(await prisma.outboundMessage.count({ where: { clientId: healthy.client.id } }), 1);
+});
+
+test("Web preferred uses Meta only while operationally unavailable; Meta preferred remains fail-closed", async () => {
   const f = await fixture(); await f.disconnect();
-  await prisma.tenantOperationalConfig.update({ where: { clientId: f.client.id }, data: { config: { whatsappPrimaryTransport: "web_session" } } });
-  assert.equal((await f.decision("PROTOCOL_NOTICE")).status, "unavailable");
+  await prisma.tenantOperationalConfig.update({ where: { clientId: f.client.id }, data: { config: {
+    whatsappPrimaryTransport: "web_session",
+    webSessionAuthorization: { status: "OWNED", authorizedNumberCanonical: "5581999000000" },
+  } } });
+  assert.equal((await f.decision("PROTOCOL_NOTICE") as { provider: string }).provider, "meta");
+  assert.equal((await f.decision()).status, "unavailable");
+  const fallback = await createReactiveBotTextOutboundMessage(f.params);
+  assert(fallback.ok && fallback.provider === "meta");
+  assert.equal(submissions.length, 1);
+  await f.setWebState("CONNECTED");
+  assert.equal((await f.decision("REACTIVE_AUTOMATION") as { provider: string }).provider, "web_session");
   await prisma.tenantOperationalConfig.update({ where: { clientId: f.client.id }, data: { config: { whatsappPrimaryTransport: "meta" } } });
   assert.equal((await f.decision("PROTOCOL_NOTICE") as { provider: string }).provider, "meta");
+  await f.disconnect();
   await prisma.tenantOperationalConfig.update({ where: { clientId: f.client.id }, data: { config: {} } });
   assert.equal((await f.decision("REACTIVE_AUTOMATION")).status, "unavailable");
   await prisma.tenantOperationalConfig.update({ where: { clientId: f.client.id }, data: { config: { webSessionAuthorization: { status: "OWNED", authorizedNumberCanonical: "5581888000000" } } } });
   assert.equal((await f.decision("REACTIVE_AUTOMATION")).status, "unavailable");
   await prisma.channelAccount.update({ where: { id: f.account.id }, data: { outboundEnabled: false } });
   assert.equal((await f.decision("INTERACTIVE_REPLY")).status, "unavailable");
+});
+
+test("Web preferred Meta contingency still requires the persisted 24-hour window", async () => {
+  const f = await fixture();
+  await f.disconnect();
+  await prisma.tenantOperationalConfig.update({
+    where: { clientId: f.client.id },
+    data: { config: {
+      whatsappPrimaryTransport: "web_session",
+      webSessionAuthorization: { status: "OWNED", authorizedNumberCanonical: "5581999000000" },
+    } },
+  });
+  assert.equal((await f.decision("INTERACTIVE_REPLY") as { provider: string }).provider, "meta");
+  await prisma.conversationRuntimeState.update({
+    where: { id: f.runtime.id },
+    data: { windowExpiresAt: new Date(Date.now() - 1) },
+  });
+  const result = await createReactiveBotTextOutboundMessage(f.params);
+  assert(!result.ok && result.error === "window_closed");
+  assert.equal(submissions.length, 0);
 });
 
 test("fresh eligibility denies expired/fabricated window, changed decision and tenant mismatch before sender", async () => {
@@ -129,7 +210,62 @@ test("ambiguous submitted Web or Meta call creates one FAILED attempt and never 
     assert.equal(submissions.length,1);
     assert.match(submissions[0]!, provider === "meta" ? /graph.facebook.com/ : /worker.invalid/);
     assert.equal(await prisma.outboundMessage.count({ where: { clientId: f.client.id } }), 1);
+    if (provider === "web_session") await f.disconnect();
+    else await f.setWebState("CONNECTED");
+    ambiguous = false;
+    const replay = await createReactiveBotTextOutboundMessage(f.params);
+    assert(!replay.ok && replay.error === "reactive_attempt_already_recorded");
+    assert.equal(submissions.length, 1);
+    assert.equal(await prisma.outboundMessage.count({ where: { clientId: f.client.id } }), 1);
   }
+});
+
+test("durable reactive admission serializes concurrent attempts without crossing tenants", async () => {
+  const sameTenant = await fixture();
+  const sameResults = await Promise.all([
+    createReactiveBotTextOutboundMessage(sameTenant.params),
+    createReactiveBotTextOutboundMessage(sameTenant.params),
+  ]);
+  assert.equal(sameResults.filter((result) => result.ok).length, 1);
+  assert.equal(sameResults.filter((result) => !result.ok && result.error === "reactive_attempt_already_recorded").length, 1);
+  assert.equal(submissions.length, 1);
+  assert.equal(await prisma.outboundMessage.count({ where: { clientId: sameTenant.client.id } }), 1);
+  assert.equal(await prisma.event.count({ where: {
+    clientId: sameTenant.client.id,
+    eventName: "whatsapp.reactive_submission.admitted",
+    requestId: sameTenant.params.requestId,
+  } }), 1);
+
+  const first = await fixture();
+  const second = await fixture();
+  const sharedRequestId = crypto.randomUUID();
+  submissions.length = 0;
+  const isolatedResults = await Promise.all([
+    createReactiveBotTextOutboundMessage({ ...first.params, requestId: sharedRequestId }),
+    createReactiveBotTextOutboundMessage({ ...second.params, requestId: sharedRequestId }),
+  ]);
+  assert(isolatedResults.every((result) => result.ok));
+  assert.equal(submissions.length, 2);
+  assert.equal(await prisma.event.count({ where: {
+    clientId: { in: [first.client.id, second.client.id] },
+    eventName: "whatsapp.reactive_submission.admitted",
+    requestId: sharedRequestId,
+  } }), 2);
+});
+
+test("durable admission keeps distinct messages in one conversation independent", async () => {
+  const f = await fixture();
+  const results = await Promise.all([
+    createReactiveBotTextOutboundMessage({ ...f.params, requestId: crypto.randomUUID(), text: "Synthetic first" }),
+    createReactiveBotTextOutboundMessage({ ...f.params, requestId: crypto.randomUUID(), text: "Synthetic second" }),
+  ]);
+  assert(results.every((result) => result.ok));
+  assert.equal(submissions.length, 2);
+  assert.equal(await prisma.outboundMessage.count({ where: { clientId: f.client.id } }), 2);
+  assert.equal(await prisma.event.count({ where: {
+    clientId: f.client.id,
+    eventName: "whatsapp.reactive_submission.admitted",
+  } }), 2);
 });
 
 test("intervention during Meta call preserves accepted outbound but invalidates automatic completion", async () => {

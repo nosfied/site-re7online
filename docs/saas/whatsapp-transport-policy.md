@@ -54,7 +54,7 @@ Modes:
 - `HYBRID`: Meta Cloud and Web Session are both intentionally configured.
 - `NONE`: no WhatsApp transport is enabled for routing.
 
-Runtime failure does not change mode. A `HYBRID` tenant with Web Session `QR_REQUIRED` remains `HYBRID` and returns unavailable. The local reactive contingency below distinguishes a proven disconnect from unknown readiness or policy denial; it does not change configured mode.
+Runtime failure does not change mode. A `HYBRID` tenant with Web Session temporarily unable to send remains `HYBRID`. The local reactive contingency below distinguishes a persisted, pre-submission inability (`DISCONNECTED`, `QR_REQUIRED`, `CONNECTING`, `RECONNECTING` or `ERROR`) from unknown readiness or policy denial; it does not change configured mode.
 
 Mode transitions are explicit administrative decisions. A tenant may move between `WEB_ONLY`, `CLOUD_ONLY` and `HYBRID` by enabling or disabling configured transports for routing, without tenant recreation, contact recreation, conversation migration, history loss, Meta re-onboarding or Web Session re-pairing when the underlying configuration remains valid.
 
@@ -280,7 +280,7 @@ Only the internal admin console should change this flag. Changes must be audited
 ### HYBRID
 
 - Interactive reply: Web Session by default where allowed.
-- Unknown availability, policy denial and ambiguous submitted results fail explicitly. The local reactive contingency below permits pre-submission Meta selection only for proven Web disconnect, compatible identity and a legitimate open window; the tenant remains `HYBRID`.
+- Unknown availability, policy denial and ambiguous submitted results fail explicitly. The local reactive contingency below permits pre-submission Meta selection only for a persisted Web inability, compatible identity and a legitimate open window; the tenant remains `HYBRID`.
 - Contact-start freeform: blocked unless explicitly enabled.
 - Template and campaign: Meta Cloud.
 - Explicit primary transport may influence only intents where policy allows provider choice.
@@ -296,23 +296,28 @@ There is no Meta-to-Web fallback for template sends.
 
 ## Primary Transport
 
-`TenantOperationalConfig.config.whatsappPrimaryTransport` remains supported, but it is an operational override, not a universal routing law.
+`TenantOperationalConfig.config.whatsappPrimaryTransport` remains supported. Prospectively from the PR #509 Owner decision, it is a preferred transport for reactive intents that permit provider choice, not a universal routing law or an exclusive transport selector.
 
-It is used for diagnostics, contingency, controlled switching and temporary Cloud-first/Web-first operation.
+It is used for diagnostics, contingency, controlled preference and temporary Cloud-first/Web-first operation. The persisted key is unchanged.
 
 The override values are:
 
-- `AUTO`: no `whatsappPrimaryTransport` value. Interactive routing follows the configured tenant mode.
+- `AUTO`: no `whatsappPrimaryTransport` value. Interactive routing follows the configured tenant mode without an explicit preference.
 - `META_CLOUD`: stored as `whatsappPrimaryTransport="meta"`.
 - `WEB_SESSION`: stored as `whatsappPrimaryTransport="web_session"`.
 
-Selecting an explicit override is allowed only when that transport is enabled for routing. Returning to `AUTO` must be available from the internal admin console without manual backend intervention.
+Selecting an explicit preference is allowed only when that transport is enabled for routing. Returning to automatic selection must be available from the internal admin console without manual backend intervention.
+
+For `INTERACTIVE_REPLY`, `PROTOCOL_NOTICE` and `REACTIVE_AUTOMATION` in a genuinely `HYBRID` tenant, the preferred transport is used while ready. Before any provider I/O, an operationally unavailable preferred transport may yield to the configured, ready and identity-compatible alternative. Routing disablement, policy blocks, unknown/stale evidence and identity conflict are denials, not contingency authority. Recovery of the preferred transport restores it automatically without configuration mutation.
+
+Web-to-Meta contingency uses the persisted Web lifecycle authority and all existing routing, identity and window gates. Meta-to-Web remains fail-closed until the persisted Meta readiness authority defines a reviewed freshness contract; configured identity alone is not health evidence, and routing never performs a Graph probe merely to choose a provider.
 
 Hard operation requirements have precedence. For example:
 
 - `primary=WEB_SESSION` and `CAMPAIGN` still routes to Meta Cloud.
 - `primary=WEB_SESSION` and `TEMPLATE` still routes to Meta Cloud.
-- `primary=META_CLOUD` does not permit Web fallback after Meta failure.
+- A Meta failure or ambiguous result after provider I/O never permits Web fallback.
+- Contact Start without a reactive intent retains strict primary behavior.
 
 ## User-Facing Transparency
 
@@ -408,14 +413,16 @@ This dated delta supersedes only the unconditional reactive-unavailability rule 
 
 | Selection | Reactive submission |
 | --- | --- |
-| Explicit Meta or Web | Use only the explicitly selected enabled/ready transport; failure does not authorize the other. |
+| Explicit Web preference, Web ready | Use Web. |
+| Explicit Web preference, Web operationally unavailable before I/O | Meta may be selected for an allowed reactive intent when every routing, identity and window gate passes. |
+| Explicit Meta preference | Use Meta while ready; Meta-to-Web remains fail-closed until a fresh semantic Meta-unavailability authority is approved. |
 | HYBRID/AUTO, Web ready | Web remains the existing preference. |
-| HYBRID/AUTO, Web proven disconnected | Meta may be selected before submission, only when routing is enabled and the existing hybrid resolver proves the same authorized public identity, without conflict/replacement. |
-| Unknown, QR/pairing state, disabled account/feature/transport, missing identity | Deny; these are not evidence authorizing contingency. |
+| HYBRID/AUTO, Web persistently unable before submission (`DISCONNECTED`, `QR_REQUIRED`, `CONNECTING`, `RECONNECTING` or `ERROR`) | Meta may be selected before submission, only when routing is enabled and the existing hybrid resolver proves the same authorized public identity, without conflict/replacement. |
+| Unknown/inconsistent availability, disabled account/feature/transport, or missing identity | Deny; these are not evidence authorizing contingency. |
 | Timeout, rejection or uncertain result after submission | Preserve the single attempt; no alternate send or automatic retry. |
 | Closed/expired/unproven window | Deny both transports for this reactive path. |
 
-Proven disconnect requires both the selected account's persisted `status=disconnected` and `metadata.webSession.observedState=DISCONNECTED`. No connectivity probe, HTTP timeout or missing flag is treated as proof. Immediately before provider I/O, reread the same tenant/client identity, routing decision, the exact prepared Web account or Meta credentials, and runtime window. A disabled/replaced prepared account or changed credential denies submission, even if another account on that provider is ready. Require a real `lastInboundAt`, an open, unexpired window and inbound within 24 hours. A changed decision denies this attempt instead of selecting another provider. Automation also revalidates its existing runtime fence. No lock spans provider I/O; intervention after submission cannot cancel a provider call already accepted.
+The inability authority is the selected account's persisted lifecycle, not a connectivity probe, HTTP timeout or missing flag. `outboundEnabled=false`, disabled account/feature/runtime and inconsistent state remain policy/authority denials rather than fallback triggers. Immediately before provider I/O, reread the same tenant/client identity, routing decision, the exact prepared Web account or Meta credentials, and runtime window. A disabled/replaced prepared account or changed credential denies submission, even if another account on that provider is ready. Require a real `lastInboundAt`, an open, unexpired window and inbound within 24 hours. A changed decision denies this attempt instead of selecting another provider. Automation also revalidates its existing runtime fence. No lock spans provider I/O; intervention after submission cannot cancel a provider call already accepted. When Web returns to `CONNECTED`, AUTO selects it again without administrative mutation.
 
 Campaigns **Manual/avulsa**, **Audiência CRM** and **Importação CSV**, including internal recipient variants, immediate/grouped/scheduled execution, remain Meta-only. Approved-template policy, category gates and the separately approved contact-start Web exception are unchanged. This delta neither grants that exception nor creates inbound/window/configuration.
 

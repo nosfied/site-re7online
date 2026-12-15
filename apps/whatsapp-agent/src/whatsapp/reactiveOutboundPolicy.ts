@@ -1,6 +1,6 @@
 import { resolveWebSessionTextAvailability } from "../web-session/webSessionOutboundService.js";
 import { resolveTenantOutboundCredentials } from "./tenantCredentials.js";
-import type { PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { resolveEffectiveWhatsappOutboundTransport, type ReactiveWhatsappIntent } from "../crm/crmConversationStart.js";
 import { runtimeWriteTokenSelect, type RuntimeWriteToken } from "../conversation/runtimeWriteFence.js";
 
@@ -14,6 +14,7 @@ export type ReactiveRoutingDecision = ReturnType<typeof reactiveRoutingDecision>
 
 export type ReactiveSubmission = {
   prisma: PrismaClient; clientId: string; clientKey: string; waId: string;
+  requestId: string;
   intent: ReactiveWhatsappIntent; provider: "meta" | "web_session";
   runtimeWriteToken?: RuntimeWriteToken;
   expectedWebAccountId?: string;
@@ -29,10 +30,23 @@ export async function revalidateReactiveSubmission(params: ReactiveSubmission): 
     select: { status: true },
   });
   if (!client) return "reactive_client_unavailable";
+  const priorAttempt = await params.prisma.outboundMessage.findFirst({
+    where: {
+      clientId: params.clientId,
+      requestId: params.requestId,
+      status: "FAILED",
+      OR: [
+        { errorBody: null },
+        { errorBody: { in: ["web_session_send_timeout", "web_session_worker_unavailable"] } },
+      ],
+    },
+    select: { id: true },
+  });
+  if (priorAttempt) return "reactive_attempt_already_recorded";
   const transport = await resolveEffectiveWhatsappOutboundTransport({ ...params, clientStatus: client.status });
   if (transport.status !== "ready" || transport.provider !== params.provider) return "reactive_transport_changed";
   if (params.provider === "web_session" && params.expectedWebAccountId &&
-    await resolveWebSessionTextAvailability({ ...params, channelAccountId: params.expectedWebAccountId, requireExactAccount: true }) !== "ready") return "reactive_account_changed";
+    (await resolveWebSessionTextAvailability({ ...params, channelAccountId: params.expectedWebAccountId, requireExactAccount: true })).state !== "ready") return "reactive_account_changed";
   if (params.provider === "meta" && params.expectedMetaCredentials) {
     const current = await resolveTenantOutboundCredentials(params);
     if (!current || current.phoneNumberId !== params.expectedMetaCredentials.phoneNumberId ||
@@ -54,4 +68,29 @@ export async function revalidateReactiveSubmission(params: ReactiveSubmission): 
     return JSON.stringify(a) !== JSON.stringify(b);
   })) return "late_reply_dropped";
   return null;
+}
+
+// A durable, tenant-scoped admission closes the race between the final read and
+// provider I/O. A process loss after admission is intentionally treated as an
+// ambiguous attempt: replay is denied instead of risking a duplicate message.
+export async function admitReactiveSubmission(params: ReactiveSubmission): Promise<string | null> {
+  const blocked = await revalidateReactiveSubmission(params);
+  if (blocked) return blocked;
+  try {
+    await params.prisma.event.create({
+      data: {
+        clientId: params.clientId,
+        requestId: params.requestId,
+        eventName: "whatsapp.reactive_submission.admitted",
+        payloadJson: { intent: params.intent, provider: params.provider },
+      },
+      select: { id: true },
+    });
+    return null;
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return "reactive_attempt_already_recorded";
+    }
+    throw error;
+  }
 }

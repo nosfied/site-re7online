@@ -442,7 +442,7 @@ export function buildWebSessionDisconnectObservabilityPayload(params: {
   runtimeState: ReturnType<typeof resolveWebSessionDisconnectRuntimeState>;
   occurredAt: string;
 }) {
-  const action = params.disconnectInfo.classification === "qr_required"
+  const action = params.disconnectInfo.credentialAction === "clear"
     ? "auth_clear"
     : params.runtimeState.observedState === "RECONNECTING"
       ? "reconnect"
@@ -1445,7 +1445,7 @@ async function connectWebSessionAccount(params: {
       stillRequested,
       effect: async (runtimeState) => {
         clearWebSessionQrForRuntime(params.account.id);
-        if (classification === "qr_required") {
+        if (disconnectInfo.credentialAction === "clear") {
           await authStore.store.clear({
             tenantKey: params.account.tenantKey,
             channelAccountId: params.account.channelAccountId,

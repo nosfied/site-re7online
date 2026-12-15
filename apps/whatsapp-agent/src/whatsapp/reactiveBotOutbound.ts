@@ -1,6 +1,6 @@
 import { resolveEffectiveWhatsappOutboundTransport } from "../crm/crmConversationStart.js";
 import { createWebSessionTextOutboundMessage } from "../web-session/webSessionOutboundService.js";
-import { reactiveRoutingDecision, revalidateReactiveSubmission } from "./reactiveOutboundPolicy.js";
+import { admitReactiveSubmission, reactiveRoutingDecision } from "./reactiveOutboundPolicy.js";
 import { resolveTenantOutboundCredentials } from "./tenantCredentials.js";
 import { sendTextMessage } from "./whatsapp.client.js";
 import { persistEvent, persistOutboundMessage } from "../db/persist.js";
@@ -20,7 +20,7 @@ export async function createReactiveBotTextOutboundMessage(params: Params) {
   const transport = await resolveEffectiveWhatsappOutboundTransport({ ...params, clientStatus: client?.status, intent: "REACTIVE_AUTOMATION" });
   if (transport.status !== "ready") return { ok: false as const, statusCode: 409, error: "whatsapp_transport_unavailable" };
   const routingDecision = reactiveRoutingDecision("REACTIVE_AUTOMATION", transport);
-  const revalidate = (prepared: { channelAccountId: string }) => revalidateReactiveSubmission({ ...params, provider: transport.provider,
+  const revalidate = (prepared: { channelAccountId: string }) => admitReactiveSubmission({ ...params, provider: transport.provider,
     expectedWebAccountId: prepared.channelAccountId, intent: "REACTIVE_AUTOMATION" });
   if (transport.provider === "web_session") {
     const result = await createWebSessionTextOutboundMessage({
@@ -37,7 +37,7 @@ export async function createReactiveBotTextOutboundMessage(params: Params) {
   if (!account && config?.phoneNumberId !== credentials.phoneNumberId) return { ok: false as const, statusCode: 409, error: "meta_account_unproven" };
   const usage = await checkUsageGate({ ...params, messageType: "text" });
   if (!usage.allowed) return { ok: false as const, statusCode: 429, error: "usage_limit_reached" };
-  const blocked = await revalidateReactiveSubmission({ ...params, provider: "meta", expectedMetaCredentials: credentials, intent: "REACTIVE_AUTOMATION" });
+  const blocked = await admitReactiveSubmission({ ...params, provider: "meta", expectedMetaCredentials: credentials, intent: "REACTIVE_AUTOMATION" });
   if (blocked) return { ok: false as const, statusCode: 409, error: blocked };
   const result = await sendTextMessage(params.waId, params.text, credentials);
   const status = result.ok ? "SENT" as const : "FAILED" as const;
