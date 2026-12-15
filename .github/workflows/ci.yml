@@ -308,6 +308,16 @@ jobs:
           node --import tsx --test src/inbox/messageVisibility.test.ts
           node --import tsx --test --test-name-pattern "management-only consent" \
             src/http/automationConversations.test.ts
+      - name: Hybrid inbound ownership, takeover fences and real-consumer Demo incident
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:55781/re7_config_persistence_ci
+          APP_AUTH_SECRET: synthetic-hybrid-inbound-ci-secret
+          STORAGE_MODE: postgres
+          CONV_STATE_READ_SOURCE: postgres
+        run: |
+          node --import tsx --test src/channels/hybridInboundDedupe.postgres.test.ts
+          node --import tsx --test --test-name-pattern "Demo incident|Syer legacy|completion waits" \
+            src/whatsapp/webhookApiWebWindow.test.ts
       - name: Reporting automation authority and cross-transport parity
         env:
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:55781/re7_config_persistence_ci

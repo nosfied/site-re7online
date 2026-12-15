@@ -202,7 +202,7 @@ The literal freeform body used in the real validation is not a product requireme
 
 ### Hybrid Claim Recovery Semantics
 
-Status: HARDENED / REAL VALIDATED.
+Status: SUPERSEDED ON 2026-12-15 BY THE ELIGIBILITY-BEFORE-OWNERSHIP CORRECTION BELOW.
 
 Hybrid inbound exactly-once uses a tenant/sender/stanza logical claim before provider-specific
 downstream processing. The claim means "this logical WhatsApp message has an elected provider",
@@ -231,6 +231,28 @@ Hybrid mirror, confirmed the normal lifecycle for a real inbound from `****9614`
 - canonical outbound count remained one;
 - passive bot/customer response used Web Session;
 - no cross-provider fallback, P2002, duplicate Lead or identity corruption was observed.
+
+### Hybrid inbound automation ownership — 2026-12-15 correction in review
+
+The 4E release validation proved the outbound preference policy, but did not exercise a
+same-stanza race where the first provider was administratively ineligible. A later Demo
+incident showed that persistence and automation ownership were coupled: disabled Meta could
+win the logical claim before its policy denial, preventing an operational Web copy from
+running. This is a functional regression discovered after the terminal 4E homologation; it
+does not rewrite that release's authenticated deployment history.
+
+Inbound observation/persistence and automation ownership are now distinct decisions. A
+provider may persist an inbound only when `inboundPersistenceEnabled` permits it, but it must
+also prove tenant, account, runtime, automation, outbound/readiness and identity eligibility
+before acquiring automation ownership. An ineligible provider cannot create, clear or mutate
+runtime, run a flow, submit outbound or publish logical automation completion.
+
+The existing tenant/sender/stanza Event ledger remains the single arbitration authority.
+PostgreSQL transaction advisory locking serializes election. Cross-provider takeover is
+limited to one proven pre-effect failure with no completion, runtime-effect fence or provider
+I/O fence. Runtime mutation, outbound admission/provider I/O and ambiguous outcomes are
+fail-closed. Outbound transport preference remains governed independently by the reactive
+policy below; campaigns, templates and schedules remain Meta-only.
 
 ## Contact Start Via Web Session
 

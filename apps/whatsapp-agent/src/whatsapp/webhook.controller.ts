@@ -124,8 +124,11 @@ import {
 
 import {
   claimHybridInboundLogicalMessage,
+  evaluateHybridInboundAutomationEligibility,
   markHybridInboundLogicalMessageCompleted,
   markHybridInboundLogicalMessageFailedRetryable,
+  markHybridInboundProviderIoStarted,
+  markHybridInboundRuntimeEffectStarted,
 } from "../channels/hybridInboundDedupe.js";
 import { resolveTenant, TenantResolutionError } from "../tenancy/tenantResolver.js";
 import { resolveEffectiveWhatsappOutboundTransport } from "../crm/crmConversationStart.js";
@@ -790,6 +793,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
     messageId: string;
     replyText: string;
     guard?: { version: number; lastInboundAt?: string };
+    beforeProviderIo?: () => Promise<void>;
   }) => {
     if (!shouldSendOutbound(params.waId, params.guard, params.messageId)) {
       return { ok: false, errorBody: "late_reply_dropped" };
@@ -844,6 +848,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
       resolvedPhoneNumberId,
       credentialSource,
     });
+    await params.beforeProviderIo?.();
     const result = await sendTextMessage(params.toE164, params.replyText, credentials ?? undefined);
     if (result.ok) {
       logger.info({
@@ -947,6 +952,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
     guard?: { version: number; lastInboundAt?: string };
     inboxVisibility?: InboxMessageVisibility;
     inboxInteractionKind?: string | null;
+    beforeProviderIo?: () => Promise<void>;
   }) => {
     if (!isTenantReactiveOutboundReady()) {
       return {
@@ -994,6 +1000,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
           });
           return { ok: false, errorBody: passiveWindowBlockReason };
         }
+        await params.beforeProviderIo?.();
         const result = await createReactiveBotTextOutboundMessage({
           prisma,
           waId: params.waId,
@@ -1068,6 +1075,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
     templateName: string;
     templateLanguage: string;
     guard?: { version: number; lastInboundAt?: string };
+    beforeProviderIo?: () => Promise<void>;
   }) => {
     if (!isTenantReactiveOutboundReady()) {
       return {
@@ -1078,6 +1086,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
     if (!shouldSendOutbound(params.waId, params.guard, params.messageId)) {
       return { ok: false, errorBody: "late_reply_dropped" };
     }
+    await params.beforeProviderIo?.();
     return sendTemplateMessage(
       params.toE164,
       params.templateName,
@@ -3688,6 +3697,8 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
         const releaseConversationMutex = await acquireConversationMutex(tenantClientKey, identity.waId);
         let logicalClaimForProcessing: Awaited<ReturnType<typeof claimHybridInboundLogicalMessage>> | null = null;
         let logicalProcessingFailed = false;
+        let logicalRuntimeEffectStarted = false;
+        let logicalProviderIoStarted = false;
         const markLogicalProcessingCompleted = async () => {
           if (!tenantClientId || !logicalClaimForProcessing?.claimed || !logicalClaimForProcessing.key) return;
           try {
@@ -3723,6 +3734,11 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
               providerMessageId: message.messageId,
               requestId: meta?.requestId ?? `meta-inbound:${message.messageId}`,
               reason,
+              phase: logicalProviderIoStarted
+                ? "provider_io"
+                : logicalRuntimeEffectStarted
+                  ? "runtime_effect"
+                  : "pre_effect",
             });
           } catch (error) {
             logger.warn({
@@ -3807,6 +3823,16 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
     );
 
     if (tenantClientId) {
+      const automationEligibility = evaluateHybridInboundAutomationEligibility({
+        tenantActive: tenantClientStatus === "ACTIVE",
+        channelAccountPresent: !tenantConfigReadinessReasons.includes("channel_account_missing"),
+        channelEnabled: tenantMetaChannelEnabled,
+        runtimeEnabled: tenantMetaRuntimeEnabled,
+        automationEnabled: tenantMetaAutomationEnabled,
+        outboundEnabled: tenantMetaOutboundEnabled,
+        providerReady: hasResolvedTenantConfig,
+        identityCompatible: identity.reason !== "ambiguous" && identity.reason !== "unconfirmed_account",
+      });
       const logicalClaim = await claimHybridInboundLogicalMessage({
         prisma,
         clientId: tenantClientId,
@@ -3814,8 +3840,29 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
         provider: "meta",
         providerMessageId: message.messageId,
         requestId: meta?.requestId ?? `meta-inbound:${message.messageId}`,
+        eligibility: automationEligibility,
       });
       logicalClaimForProcessing = logicalClaim;
+      if (logicalClaim.reason === "provider_ineligible") {
+        await persistInboundSafe({
+          waId: message.from,
+          messageId: message.messageId,
+          type: mapMessageType(message.type),
+          bodyText: message.text,
+          allowlistHit,
+          occurredAt: parseWebhookTimestampToDate(message.timestamp),
+          rawPayload: { ...message.raw, text: message.text, timestamp: message.timestamp },
+        });
+        await saveIncomingMessageSafe(toStoredIncomingMessage(message, status, allowlistHit));
+        logger.info({
+          event: "whatsapp.meta.inbound.automation_skipped",
+          clientId: tenantClientId,
+          clientKey: tenantClientKey,
+          reason: automationEligibility.reason,
+          requestId: meta?.requestId,
+        });
+        continue;
+      }
       if (!logicalClaim.claimed) {
         await reconcileMetaContactIdentityForPersistedInbound({ waId: normalizedFrom, messageId: message.messageId, occurredAt: new Date(message.timestamp) });
         logger.info({
@@ -3841,6 +3888,20 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
         );
         continue;
       }
+      if (logicalClaim.key) {
+        const runtimeFence = await markHybridInboundRuntimeEffectStarted({
+          prisma,
+          clientId: tenantClientId,
+          senderWaIdCanonical: logicalSenderWaIdCanonical,
+          provider: "meta",
+          providerMessageId: message.messageId,
+          requestId: meta?.requestId ?? `meta-inbound:${message.messageId}`,
+        });
+        if (!runtimeFence.marked && runtimeFence.reason !== "already_marked") {
+          throw new Error(`hybrid_inbound_runtime_fence_denied:${runtimeFence.reason}`);
+        }
+      }
+      logicalRuntimeEffectStarted = true;
     }
     if (identity.reason === "resolved") {
       normalizedFrom = identity.waId;
@@ -8988,7 +9049,23 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
       requestId: meta?.requestId,
     });
 
-    const sendPromise =
+    const markLogicalProviderIoBoundary = async () => {
+      if (!tenantClientId || !logicalClaimForProcessing?.claimed || !logicalClaimForProcessing.key || logicalProviderIoStarted) return;
+      const providerIoFence = await markHybridInboundProviderIoStarted({
+        prisma,
+        clientId: tenantClientId,
+        senderWaIdCanonical: logicalSenderWaIdCanonical,
+        provider: "meta",
+        providerMessageId: message.messageId,
+        requestId: meta?.requestId ?? `meta-inbound:${message.messageId}`,
+      });
+      if (!providerIoFence.marked && providerIoFence.reason !== "already_marked") {
+        throw new Error(`hybrid_inbound_provider_io_fence_denied:${providerIoFence.reason}`);
+      }
+      logicalProviderIoStarted = true;
+    };
+
+    const result = await (
       replyType === "template"
         ? sendReactiveTemplateMessage({
             toE164: toForReply,
@@ -8997,6 +9074,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
             templateName: decision.templateName ?? env.WHATSAPP_OUT_OF_WINDOW_TEMPLATE,
             templateLanguage: decision.templateLanguage ?? "pt_BR",
             guard: inboundGuard,
+            beforeProviderIo: markLogicalProviderIoBoundary,
           })
         : sendPassiveOutboundText({
             runtimeWriteToken: updatedConversation.runtimeWriteToken,
@@ -9010,64 +9088,46 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
               ? "management_only"
               : undefined,
             inboxInteractionKind: chatbotFlowResult.managementInteraction?.outboundKind ?? null,
-          });
-
-    void sendPromise
-      .then(async (result) => {
-        if (result.ok) {
-          await storage.updateMessage(message.messageId, {
-            status: "replied",
-            repliedAt: new Date().toISOString(),
-            replyType,
-          });
-          await persistOutboundConversation(
-            updatedConversation,
-            result.messageId
-          );
-          await persistCommittedAiParticipation("outbound_text_sent");
-          if (departmentChoiceRuntimeCommitted) {
-            await persistCommittedDepartmentChoices();
-          }
-          logger.info({
-            event: "reply.sent",
-            messageId: message.messageId,
-            replyType,
-            status: result.status,
-            route: meta?.route,
-            method: meta?.method,
-            requestId: meta?.requestId,
-          });
-        } else {
-          const windowDenied =
-            result.errorBody === "window_closed" ||
-            result.errorBody === "window_invalid" ||
-            result.errorBody === "window_unavailable";
-          if (windowDenied && replyType === "text") {
-            await rollbackChatbotReplyProgressIfNeeded(result.errorBody ?? "window_denied", updatedConversation);
-          }
-          logger.error({
-            event: "reply.error",
-            messageId: message.messageId,
-            replyType,
-            status: result.status,
-            errorBody: result.errorBody,
-            route: meta?.route,
-            method: meta?.method,
-            requestId: meta?.requestId,
-          });
-        }
-      })
-      .catch((error) => {
-        logger.error({
-          event: "reply.error",
-          messageId: message.messageId,
-          replyType,
-          error: (error as Error).message,
-          route: meta?.route,
-          method: meta?.method,
-          requestId: meta?.requestId,
-        });
+            beforeProviderIo: markLogicalProviderIoBoundary,
+          })
+    );
+    if (result.ok) {
+      await storage.updateMessage(message.messageId, {
+        status: "replied",
+        repliedAt: new Date().toISOString(),
+        replyType,
       });
+      await persistOutboundConversation(updatedConversation, result.messageId);
+      await persistCommittedAiParticipation("outbound_text_sent");
+      if (departmentChoiceRuntimeCommitted) await persistCommittedDepartmentChoices();
+      logger.info({
+        event: "reply.sent",
+        messageId: message.messageId,
+        replyType,
+        status: result.status,
+        route: meta?.route,
+        method: meta?.method,
+        requestId: meta?.requestId,
+      });
+    } else {
+      const windowDenied =
+        result.errorBody === "window_closed" ||
+        result.errorBody === "window_invalid" ||
+        result.errorBody === "window_unavailable";
+      if (windowDenied && replyType === "text") {
+        await rollbackChatbotReplyProgressIfNeeded(result.errorBody ?? "window_denied", updatedConversation);
+      }
+      logger.error({
+        event: "reply.error",
+        messageId: message.messageId,
+        replyType,
+        status: result.status,
+        errorBody: result.errorBody,
+        route: meta?.route,
+        method: meta?.method,
+        requestId: meta?.requestId,
+      });
+    }
         } catch (error) {
           await markLogicalProcessingFailedRetryable(
             error instanceof Prisma.PrismaClientKnownRequestError
