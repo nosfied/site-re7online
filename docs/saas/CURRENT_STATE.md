@@ -1,6 +1,110 @@
 # Estado canônico do Converta
 
+## 4E565C5B — ativa 3/3, aceita e aguardando finalize V2 — 15/12/2026
+
+**`4E565C5B_ACTIVE_3_OF_3 / ACCEPTANCE_SCHEMA2_PASS / INBOX_CONTINUITY_14_OF_14 /
+AWAITING_ACCEPTANCE / SAVECOUNT_0 / MARKER_ABSENT / LOCK_BOUND /
+FINALIZE_V2_PENDING / PRODUCTION_HEALTHY`.** A release
+`immutable-4e565c5b-external-20261215T112500Z`, target
+`4e565c5b68eb0ffa917bdd9bee6261e6fcfa683b` e tree
+`5ed01d35754cf9ffba72dd1d314f7635f8f92829` está selecionada em API, frontend e
+worker. Os retornos imediatos continuam CB2CB40E para API, 80E058BE para frontend
+e D3C32FE1 para worker; o rollback durável #444 permanece autoridade separada. O
+PR #509 está integrado e sua CI pós-merge concluiu 4/4 PASS.
+
+A transação
+`immutable-4e565c5b-external-20261215T112500Z-api-frontend-worker-4e565c5b-once`
+está em `AWAITING_ACCEPTANCE`. O acceptance schema 2
+`2323ea3605550b02730a1587c37135fd4f5b4e15c32f3c22aa87b500235c4a83` passou,
+incluindo continuidade permanente do Inbox 14/14. O journal
+`87047b1350524243d086f4539fe73722d24b2d2020d634982c1f72c891bb2b99`
+preserva `saveCount=0`; marker está ausente e o lock BOUND
+`72b40a5087101493c69e8363602147782e241cac4eb073c2f82fb5ea6bbef6b8`
+permanece no device/inode `64769:794331`, modo `0600`. Finalize, `pm2 save`,
+marker, retirement e closure 4E não foram executados.
+
+Na última observação autenticada, API, frontend e worker estavam online e com
+readiness 3/3; health local/público e banco estavam `ok`. CRA-PR, SECULT-PE e Syer
+Rodrigues estavam `CONNECTED`. Demo estava legitimamente
+`desiredState=DISCONNECTED / observedState=DISCONNECTED`; esse estado natural não
+é falha de acceptance e nenhum tráfego foi fabricado. O incidente Web Session de
+14/12 permanece registrado de modo proporcional: houve recuperação operacional,
+o CRA-PR conservou continuidade Meta Cloud e o PR #509 integrou a contingência
+híbrida reativa e a proteção de credenciais sem ampliar o escopo documental do
+PR #508.
+
+Pelo precedente nominal 9B1B/PR #484, a 4E é elegível a `NEXT_IMAGE_CACHE_V1`,
+mas o inventário vivo deve ser recapturado e selado somente na fronteira do
+finalize. O finalize V2 normal exige um control plane canônico posterior ao
+control plane original 4E. A consumed-control-plane execution original
+`ecbb171e…1b79` e o driver consumido `c25aa7e…fc2a` permanecem preservados; wrapper
+`2ed8bf10…420` e materializador de request `e8b8026b…658` continuam byte-exatos.
+O merge futuro do PR #508 poderá ser qualificado como identidade sucessora apenas
+depois de integração e autenticação reais de merge, tree, assinatura, interfaces e
+blobs. Nenhum SHA de merge ou `continuationControlPlane` é antecipado. Esta frente
+não publica cache authority, finalize request, save, marker, retirement ou closure.
+
+## 80E058BE — fotografia histórica; builder SUCCESS e control plane encerrados — 14/12/2026
+
+> Fotografia histórica superada pela promoção integral 4E565C5B. A release
+> 80E058BE permanece retorno imediato do frontend.
+
+**`FRONTEND_80E058BE_HISTORICAL / API_CB2CB40E_PRESERVED / WORKER_D3C32FE1_PRESERVED /
+OWNER_TECHNICAL_ACCEPTANCE / SAVECOUNT_1 / LOCK_ABSENT / SUCCESS_BUILDER_CLOSED /
+CONTROL_PLANE_CLOSED / FAILED_BUILDER_DEBT_PRESERVED / PRODUCTION_PRESERVED`.** A seleção daquela janela era
+frontend `immutable-80e058be-external-20261213T221820Z`, API
+`immutable-cb2cb40e-external-20261211T022825Z` e worker
+`immutable-d3c32fe1-external-20261209T234502Z`. O retorno imediato do frontend é
+3E1E46F9; os retornos da API e do worker permanecem D3C32FE1 e 9B1B,
+respectivamente, sem substituir o rollback durável #444. O pacote autenticado é
+`8aeb9bc4d38259fd2bfef0df716b983355ec9df7a98a0e616384d5bb97655e4e` e o
+BUILD_ID ativo é `YoSfhvPQVS47mhhsLoOX3`. Os PRs #506 e #507 estão integrados.
+
+O Owner concedeu aceite técnico, sem sessão autenticada no tenant CRA-PR e sem
+converter respostas controladas em teste pessoal ou aceite contratual. A
+homologação funcional terminou 17/17 e a continuidade permanente do Inbox 14/14;
+a limitação conhecida do CSV de Satisfação permanece registrada no aceite. O
+relatório funcional é `4484d1e2…f0d4`, a regressão completa `a9e6647b…08191`, os
+resultados permanentes `e20131c5…1f7e9` e o acceptance permanente
+`facab2e6c41cf272bdf6cd9b6eead22a749d4eeeedc547f4ce98a08514a01ce1`.
+
+O primeiro attempt de finalize negou antes do save porque o retirement tool privado
+estava em `0644`, fora do contrato `0600`. A continuidade ordinal 02 reutilizou o
+mesmo request e lock autenticados, preservou o attempt original e concluiu sem
+restart adicional. O journal terminal
+`efec7bec962f8ddb0b19714b7b08aea4e2f8026bd02adaa84aca5c4685f9191b`
+conserva literalmente `DEPLOYED_RETENTION_INCOMPLETE`; o finalize receipt é
+`3bdab7be…`, o dump final `f644c053…`, o marker `a8dece72…` e o retirement
+zero-action `bf40a78d…`, com zero comandos e zero paths removidos. `saveCount=1`,
+holder encerrado e lock ausente estão autenticados.
+
+O builder SUCCESS `immutable-80e058be-external-20261213T221820Z` terminou
+`SANITIZED/CLOSURE_RECORDED`: intent `a101d246…04b72`, autorização
+`fbbaada7…6d865`, terminal receipt `1d4d35e4…ef063`, journal
+`2bb61e6f…b5e58` e lifecycle `20aa4085…2d9b75`. Os dois comandos foram concluídos,
+a raiz e o registro Git estão ausentes e a custódia exportada foi preservada;
+2.516.054.016 bytes e 75.848 inodes foram recuperados. O control plane funcional
+`80e058bedbec` também terminou `SANITIZED/CLOSURE_RECORDED`, com operation receipt
+`6764f267…ba992`, terminal receipt `53c90038…6e685`, lifecycle
+`8fe56fbd…aaa5a` e driver authority `ae1cb348…c05e06`; os 19 controles estão
+custodiados byte-exatos e checkout/registro Git estão ausentes.
+
+O predecessor `immutable-80e058be-external-20261213T214848Z` permanece FAILED,
+separado e fisicamente preservado. A negativa literal é
+`RELEASE_DENY:node_version:v22.13.0`; o lifecycle administrativo continua OPEN
+(`191a24b6…707a9`) porque o `failure-evidence.private` exigido pela rota de export
+FAILED nunca foi materializado. Essa dívida não foi convertida em pacote, intent
+ou autorização do SUCCESS e não autoriza repetir build, activate, acceptance,
+finalize, save ou retirement VPS.
+
+A autoridade CRA-PR permanece inalterada: setembro 15/0 e outubro 208/0 fechados;
+novembro 221/256 como snapshot, total exato R$ 162,4756752 e total monetário
+R$ 162,48. O aceite contratual do CRA-PR permanece pendente.
+
 ## 3E1E46F9 — frontend ativo e implantação operacional encerrada — 12/12/2026
+
+> Fotografia histórica superada no frontend pela promoção 80E058BE. A release
+> 3E1E46F9 permanece retorno imediato do frontend.
 
 **`FRONTEND_3E1E46F9_ACTIVE / API_CB2CB40E_PRESERVED / WORKER_D3C32FE1_PRESERVED /
 OWNER_TECHNICAL_ACCEPTANCE / SAVECOUNT_1 / LOCK_ABSENT / BUILDER_CLOSED /
@@ -46,9 +150,10 @@ histórica CB2 permanecem protegidos.
 
 O campo legado `activeDeploymentRecord` permanece apontando para o registro
 7F8870F4 exclusivamente por compatibilidade com consumidores schema 9. Ele não é
-a autoridade da seleção vigente, que deriva de
-`currentSelectionAuthorityKey=frontendOnly3e1e46f9Active20261212` e da composição
-por componente registrada acima.
+a autoridade da seleção vigente. Esta fotografia histórica permanece em
+`frontendOnly3e1e46f9Active20261212`; a seleção atual deriva de
+`currentSelectionAuthorityKey=integral4e565c5bActive20261215` e da composição 4E
+3/3 registrada no início deste documento.
 
 As próximas prioridades são: resolver independentemente o retirement
 administrativo histórico CB2 sem repetir finalize/save; concluir a homologação

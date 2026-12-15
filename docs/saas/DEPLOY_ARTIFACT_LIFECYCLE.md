@@ -1,5 +1,57 @@
 # Ciclo de vida dos artefatos de implantação
 
+## Snapshot 4E565C5B — 15/12/2026
+
+A release integral `immutable-4e565c5b-external-20261215T112500Z`, target
+`4e565c5b68eb0ffa917bdd9bee6261e6fcfa683b`, está selecionada em API, frontend e
+worker. O PR #509 está integrado. A transação alcançou `AWAITING_ACCEPTANCE`, com
+acceptance schema 2 `2323ea36…c4a83` e continuidade permanente do Inbox 14/14
+PASS. O journal `87047b13…2b99` preserva `saveCount=0`, marker ausente e lock
+BOUND `72b40a50…f6b8`; finalize, save, retirement e closure ainda não ocorreram.
+
+A 4E é elegível ao contrato `NEXT_IMAGE_CACHE_V1`, que deve recapturar o cache
+vivo na fronteira do finalize. Pela rota nominal V2 comprovada na 9B1B/PR #484,
+o produtor exige identidade canônica posterior ao control plane original. A
+consumed execution original `ecbb171e…1b79` e seu driver `c25aa7e…fc2a` permanecem
+vinculados à transação. Wrapper `2ed8bf10…420` e materializador
+`e8b8026b…658` permanecem byte-exatos. Antes da integração, o PR #508 é apenas
+candidato documental à sucessão: merge/tree/assinatura/interfaces precisam ser
+autenticados depois do merge real, sem SHA prospectivo nem
+`continuationControlPlane` fabricado.
+
+O incidente Web Session de 14/12 e sua recuperação estão registrados apenas na
+proporção necessária à continuidade: PR #509 integrado, produção 4E saudável,
+CRA-PR/SECULT-PE/Syer `CONNECTED` e Demo legitimamente
+`DISCONNECTED/DISCONNECTED` na última observação, sem tráfego de teste.
+
+## Snapshot histórico 80E058BE — 13/12/2026
+
+> Superada pela seleção integral 4E565C5B; permanece retorno imediato do frontend.
+
+A release frontend-only `immutable-80e058be-external-20261213T221820Z` estava
+selecionada no frontend; API CB2CB40E e worker D3C32FE1 permaneciam selecionados.
+O pacote é `8aeb9bc4…55e4e` e o BUILD_ID é `YoSfhvPQVS47mhhsLoOX3`. A
+homologação funcional terminou 17/17, a continuidade do Inbox 14/14 e o Owner
+concedeu aceite técnico com a limitação de CSV de Satisfação registrada. O
+finalize ordinal 02 concluiu `saveCount=1`, dump `f644c053…`, marker
+`a8dece72…`, retirement VPS zero-action `bf40a78d…` e lock ausente. O journal
+`efec7bec…f9191b` preserva literalmente `DEPLOYED_RETENTION_INCOMPLETE`.
+
+O builder SUCCESS terminou `SANITIZED/CLOSURE_RECORDED`, com intent
+`a101d246…04b72`, autorização `fbbaada7…6d865`, receipt `1d4d35e4…ef063`, journal
+`2bb61e6f…b5e58` e lifecycle `20aa4085…2d9b75`. Os dois comandos foram concluídos,
+a raiz e o registro Git estão ausentes, a custódia exportada permanece preservada
+e 2.516.054.016 bytes/75.848 inodes foram recuperados. O control plane
+`80e058bedbec` terminou `SANITIZED/CLOSURE_RECORDED`: operation receipt
+`6764f267…ba992`, terminal receipt `53c90038…6e685`, lifecycle
+`8fe56fbd…aaa5a`, driver authority `ae1cb348…c05e06` e 19 controles custodiados.
+
+A predecessora FAILED `immutable-80e058be-external-20261213T214848Z` permanece
+separada, com negativa `RELEASE_DENY:node_version:v22.13.0`, lifecycle
+administrativo OPEN `191a24b6…707a9` e sem `failure-evidence.private`. A ausência
+dessa evidência impede a exportação FAILED pelo consumidor real; nenhum pacote,
+intent ou autorização do SUCCESS foi reutilizado para contornar a dívida.
+
 ## Snapshot 3E1E46F9 — 12/12/2026
 
 A release frontend-only `immutable-3e1e46f9-external-20261212T140841Z` está
