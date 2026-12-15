@@ -273,6 +273,12 @@ export async function resolveEffectiveWhatsappOutboundTransport(params: {
       : { status: "unavailable", source: "configured_unavailable", configuredMode: configuredMode.mode };
   }
   if (configuredMode.mode === "CLOUD_ONLY") {
+    // A Web account that exists but is administratively blocked must not be
+    // reinterpreted as an ordinary cloud-only tenant. Explicit Meta primary
+    // was handled above; an actually absent Web account remains CLOUD_ONLY.
+    if (webAvailability.state === "policy_blocked" && webAvailability.reason !== "account_missing") {
+      return { status: "unavailable", source: "configured_unavailable", configuredMode: configuredMode.mode };
+    }
     return metaReady
       ? { status: "ready", provider: "meta", source: "configured_cloud_only", configuredMode: configuredMode.mode }
       : { status: "unavailable", source: "configured_unavailable", configuredMode: configuredMode.mode };

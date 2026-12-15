@@ -467,6 +467,9 @@ export async function resolveWebSessionTextAvailability(params: {
   if (!account.runtimeEnabled) {
     return { state: "policy_blocked", reason: "runtime_disabled", reactiveFallbackEligible: false };
   }
+  if (!account.outboundEnabled) {
+    return { state: "policy_blocked", reason: "outbound_disabled", reactiveFallbackEligible: false };
+  }
   if (isWebSessionAccountConnected(account)) {
     return { state: "ready", reason: "connected", reactiveFallbackEligible: false };
   }
@@ -486,9 +489,6 @@ export async function resolveWebSessionTextAvailability(params: {
   }
   if (lifecycle.observedState === "DISCONNECTED" && account.status === "disconnected") {
     return { state: "unavailable", reason: "disconnected", reactiveFallbackEligible: true };
-  }
-  if (!account.outboundEnabled) {
-    return { state: "policy_blocked", reason: "outbound_disabled", reactiveFallbackEligible: false };
   }
   return { state: "unknown", reason: "inconsistent_lifecycle", reactiveFallbackEligible: false };
 }

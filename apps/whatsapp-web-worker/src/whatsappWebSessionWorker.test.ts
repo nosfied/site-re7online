@@ -1012,6 +1012,53 @@ test("web session worker preserves credentials through 503, open timeouts and am
   assert.equal(typeof payload.nextReconnectAt, "string");
 });
 
+test("web session worker keeps cooldown and auth action aligned with contradictory evidence", () => {
+  const scenarios = [
+    {
+      failure: { message: "Connection Failure after peer was not logged out", output: { statusCode: 500 } },
+      expected: { classification: "reconnectable", credentialAction: "preserve", observedState: "RECONNECTING" },
+    },
+    {
+      failure: { message: "Connection Failure", output: { statusCode: 500 }, error: { reason: "badSession" } },
+      expected: { classification: "qr_required", credentialAction: "clear", observedState: "QR_REQUIRED" },
+    },
+    {
+      failure: { reason: "web_session_admin_disconnect", error: { reason: "loggedOut", output: { statusCode: 401 } } },
+      expected: { classification: "terminal_manual", credentialAction: "preserve", observedState: "DISCONNECTED" },
+    },
+  ] as const;
+
+  for (const scenario of scenarios) {
+    const disconnectInfo = extractWebSessionDisconnectInfo(scenario.failure);
+    assert.equal(disconnectInfo.classification, scenario.expected.classification);
+    assert.equal(disconnectInfo.credentialAction, scenario.expected.credentialAction);
+    const runtime = resolveWebSessionDisconnectRuntimeState({
+      classification: disconnectInfo.classification,
+      stillRequested: disconnectInfo.classification !== "terminal_manual",
+      reconnectCount: 4,
+      nowMs: Date.parse("2026-12-14T04:00:00.000Z"),
+      random: () => 0.5,
+    });
+    assert.equal(runtime.observedState, scenario.expected.observedState);
+    if (disconnectInfo.classification === "reconnectable") {
+      assert.equal(runtime.reconnectCount, 5);
+      assert.equal(typeof runtime.nextReconnectAt, "string");
+    } else {
+      assert.equal(runtime.reconnectCount, 4);
+      assert.equal(runtime.nextReconnectAt, null);
+    }
+    const payload = buildWebSessionDisconnectObservabilityPayload({
+      account: account() as never,
+      disconnectInfo,
+      runtimeState: runtime,
+      occurredAt: "2026-12-14T04:00:00.000Z",
+    });
+    assert.equal(payload.action, disconnectInfo.credentialAction === "clear"
+      ? "auth_clear"
+      : runtime.observedState === "RECONNECTING" ? "reconnect" : "other");
+  }
+});
+
 test("web session worker builds safe disconnect observability payload", () => {
   const qrRequired = resolveWebSessionDisconnectRuntimeState({
     classification: "qr_required",

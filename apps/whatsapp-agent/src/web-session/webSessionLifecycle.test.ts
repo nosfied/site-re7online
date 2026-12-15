@@ -146,6 +146,42 @@ test("web session disconnect info preserves safe raw reason details", () => {
   );
 });
 
+test("web session disconnect evidence uses conservative semantic precedence", () => {
+  const ambiguousCompound = extractWebSessionDisconnectInfo({
+    message: "Connection Failure after peer was not logged out",
+    output: { statusCode: 500 },
+    error: { reason: "connection_open_timeout" },
+  });
+  assert.equal(ambiguousCompound.classification, "reconnectable");
+  assert.equal(ambiguousCompound.credentialAction, "preserve");
+  assert.equal(ambiguousCompound.classificationSource, "ambiguous_status_code");
+
+  const structuredInvalidation = extractWebSessionDisconnectInfo({
+    message: "Connection Failure",
+    output: { statusCode: 500 },
+    error: { reason: "badSession" },
+  });
+  assert.equal(structuredInvalidation.classification, "qr_required");
+  assert.equal(structuredInvalidation.credentialAction, "clear");
+  assert.equal(structuredInvalidation.classificationSource, "reason_text");
+
+  const statusInvalidation = extractWebSessionDisconnectInfo({
+    message: "Connection Failure",
+    lastDisconnect: { error: { output: { statusCode: 401 } } },
+  });
+  assert.equal(statusInvalidation.classification, "qr_required");
+  assert.equal(statusInvalidation.credentialAction, "clear");
+  assert.equal(statusInvalidation.classificationSource, "status_code");
+
+  const administrative = extractWebSessionDisconnectInfo({
+    reason: "web_session_admin_disconnect",
+    error: { reason: "loggedOut", output: { statusCode: 401 } },
+  });
+  assert.equal(administrative.classification, "terminal_manual");
+  assert.equal(administrative.credentialAction, "preserve");
+  assert.equal(administrative.classificationSource, "reason_text");
+});
+
 test("web session QR memory store expires without persistence", () => {
   let now = 1000;
   const store = createWebSessionQrMemoryStore({ ttlMs: 50, now: () => now });

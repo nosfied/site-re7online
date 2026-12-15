@@ -15,6 +15,9 @@ function makePrisma(overrides: {
   webConfigured?: boolean;
   runtimeEnabled?: boolean;
   outboundEnabled?: boolean;
+  webEnabled?: boolean;
+  webTenantStatus?: string;
+  webFeatureEnabled?: boolean;
   webStatus?: string;
   webObservedState?: string;
   metaConfigured?: boolean;
@@ -123,7 +126,7 @@ function makePrisma(overrides: {
               channel: "whatsapp",
               provider: "web_session",
               channelAccountId: "web-session-1",
-              enabled: true,
+              enabled: overrides.webEnabled ?? true,
               outboundEnabled: overrides.outboundEnabled ?? true,
               runtimeEnabled: overrides.runtimeEnabled ?? true,
               status: overrides.webStatus ?? "connected",
@@ -136,8 +139,8 @@ function makePrisma(overrides: {
               client: {
                 id: "client-1",
                 clientKey: "tenant-1",
-                status: "ACTIVE",
-                features: { whatsappWebSession: true },
+                status: overrides.webTenantStatus ?? "ACTIVE",
+                features: { whatsappWebSession: overrides.webFeatureEnabled ?? true },
               },
             },
     },
@@ -561,6 +564,42 @@ test("reactive contingency does not bypass an explicit primary or Web outbound p
     source: "configured_unavailable",
     configuredMode: "HYBRID",
   });
+});
+
+test("AUTO consumer denies Meta contingency for every Web policy block in every lifecycle", async () => {
+  const policies = [
+    { webEnabled: false },
+    { runtimeEnabled: false },
+    { outboundEnabled: false },
+    { webTenantStatus: "INACTIVE" },
+    { webFeatureEnabled: false },
+  ] as const;
+  for (const [webObservedState, webStatus] of [
+    ["CONNECTED", "connected"],
+    ["DISCONNECTED", "disconnected"],
+    ["QR_REQUIRED", "disconnected"],
+    ["CONNECTING", "pending"],
+    ["RECONNECTING", "pending"],
+    ["ERROR", "disconnected"],
+  ] as const) {
+    for (const policy of policies) {
+      const result = await resolveEffectiveWhatsappOutboundTransport({
+        prisma: makePrisma({
+          primaryTransport: null,
+          metaOperational: true,
+          webObservedState,
+          webStatus,
+          ...policy,
+        }) as never,
+        clientId: "client-1",
+        clientKey: "tenant-1",
+        clientStatus: "ACTIVE",
+        intent: "REACTIVE_AUTOMATION",
+      });
+      assert.equal(result.status, "unavailable");
+      assert.equal(result.source, "configured_unavailable");
+    }
+  }
 });
 
 test("template outbound transport is Meta-only by configured tenant mode", async () => {

@@ -222,17 +222,25 @@ function sanitizeReasonCode(value: unknown) {
   return value.trim().replace(/[^a-zA-Z0-9_.:-]/g, "_").slice(0, 80) || null;
 }
 
-function extractExplicitReasonCode(reason: unknown): string | null {
-  if (typeof reason === "string") return sanitizeReasonCode(reason);
-  if (reason instanceof Error) return sanitizeReasonCode(reason.message);
-  if (!reason || typeof reason !== "object") return null;
+function extractExplicitReasonCodes(reason: unknown, seen = new Set<unknown>(), depth = 0): string[] {
+  if (depth > 6 || reason === null || reason === undefined || seen.has(reason)) return [];
+  if (typeof reason === "string") return [sanitizeReasonCode(reason)].filter((value): value is string => Boolean(value));
+  if (reason instanceof Error) {
+    return [sanitizeReasonCode(reason.message), sanitizeReasonCode(reason.name)]
+      .filter((value): value is string => Boolean(value));
+  }
+  if (typeof reason !== "object" || Array.isArray(reason)) return [];
+  seen.add(reason);
   const record = reason as Record<string, unknown>;
-  return sanitizeReasonCode(record.reason) ??
-    sanitizeReasonCode(record.code) ??
-    sanitizeReasonCode(record.name) ??
-    sanitizeReasonCode(record.message) ??
-    extractExplicitReasonCode(record.error) ??
-    extractExplicitReasonCode(record.lastDisconnect);
+  return [
+    sanitizeReasonCode(record.reason),
+    sanitizeReasonCode(record.code),
+    sanitizeReasonCode(record.message),
+    sanitizeReasonCode(record.name),
+    ...extractExplicitReasonCodes(record.error, seen, depth + 1),
+    ...extractExplicitReasonCodes(record.lastDisconnect, seen, depth + 1),
+    ...extractExplicitReasonCodes(record.output, seen, depth + 1),
+  ].filter((value): value is string => Boolean(value));
 }
 
 function classifyByDisconnectStatusCode(statusCode: number): WebSessionDisconnectClassification | null {
@@ -244,25 +252,28 @@ function classifyByDisconnectStatusCode(statusCode: number): WebSessionDisconnec
   return null;
 }
 
-function hasExplicitAuthenticationInvalidation(reasonText: string) {
-  return reasonText.includes("logout") ||
-    reasonText.includes("loggedout") ||
-    reasonText.includes("logged_out") ||
-    reasonText.includes("logged out") ||
-    reasonText.includes("bad_session") ||
-    reasonText.includes("bad session") ||
-    reasonText.includes("badsession") ||
-    reasonText.includes("invalid_session") ||
-    reasonText.includes("invalid session") ||
-    reasonText.includes("invalid_auth") ||
-    reasonText.includes("invalid auth");
+const AUTHENTICATED_INVALIDATION_REASONS = new Set([
+  "logout",
+  "loggedout",
+  "logged_out",
+  "bad_session",
+  "badsession",
+  "invalid_session",
+  "invalid_auth",
+]);
+
+function hasExplicitAuthenticationInvalidation(reasonCodes: string[]) {
+  return reasonCodes.some((reasonCode) =>
+    AUTHENTICATED_INVALIDATION_REASONS.has(reasonCode.toLowerCase().replace(/[.:-]/g, "_"))
+  );
 }
 
 export function extractWebSessionDisconnectInfo(reason: unknown): WebSessionDisconnectInfo {
   const normalized = disconnectReasonText(reason).toLowerCase();
   const statusCode = extractDisconnectStatusCode(reason);
   const boomStatusCode = extractBoomOutputStatusCode(reason);
-  const explicitReasonCode = extractExplicitReasonCode(reason);
+  const explicitReasonCodes = extractExplicitReasonCodes(reason);
+  const explicitReasonCode = explicitReasonCodes[0] ?? null;
   if (
     normalized.includes("manual") ||
     normalized.includes("disabled") ||
@@ -277,7 +288,7 @@ export function extractWebSessionDisconnectInfo(reason: unknown): WebSessionDisc
       credentialAction: "preserve",
     };
   }
-  if (hasExplicitAuthenticationInvalidation(normalized)) {
+  if (hasExplicitAuthenticationInvalidation(explicitReasonCodes)) {
     return {
       statusCode,
       boomStatusCode,

@@ -190,6 +190,39 @@ test("ambiguous submitted Web or Meta call creates one FAILED attempt and never 
   }
 });
 
+test("durable reactive admission serializes concurrent attempts without crossing tenants", async () => {
+  const sameTenant = await fixture();
+  const sameResults = await Promise.all([
+    createReactiveBotTextOutboundMessage(sameTenant.params),
+    createReactiveBotTextOutboundMessage(sameTenant.params),
+  ]);
+  assert.equal(sameResults.filter((result) => result.ok).length, 1);
+  assert.equal(sameResults.filter((result) => !result.ok && result.error === "reactive_attempt_already_recorded").length, 1);
+  assert.equal(submissions.length, 1);
+  assert.equal(await prisma.outboundMessage.count({ where: { clientId: sameTenant.client.id } }), 1);
+  assert.equal(await prisma.event.count({ where: {
+    clientId: sameTenant.client.id,
+    eventName: "whatsapp.reactive_submission.admitted",
+    requestId: sameTenant.params.requestId,
+  } }), 1);
+
+  const first = await fixture();
+  const second = await fixture();
+  const sharedRequestId = crypto.randomUUID();
+  submissions.length = 0;
+  const isolatedResults = await Promise.all([
+    createReactiveBotTextOutboundMessage({ ...first.params, requestId: sharedRequestId }),
+    createReactiveBotTextOutboundMessage({ ...second.params, requestId: sharedRequestId }),
+  ]);
+  assert(isolatedResults.every((result) => result.ok));
+  assert.equal(submissions.length, 2);
+  assert.equal(await prisma.event.count({ where: {
+    clientId: { in: [first.client.id, second.client.id] },
+    eventName: "whatsapp.reactive_submission.admitted",
+    requestId: sharedRequestId,
+  } }), 2);
+});
+
 test("intervention during Meta call preserves accepted outbound but invalidates automatic completion", async () => {
   const f = await fixture(); await f.disconnect();
   beforeResponse = async () => { await prisma.conversationRuntimeState.update({ where: { id: f.runtime.id }, data: { mode: "HUMAN", departmentId: null, queueId: null, status: "IN_PROGRESS", version: { increment: 1 } } }); };

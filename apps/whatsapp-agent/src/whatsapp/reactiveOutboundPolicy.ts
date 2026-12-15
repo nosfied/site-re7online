@@ -1,6 +1,6 @@
 import { resolveWebSessionTextAvailability } from "../web-session/webSessionOutboundService.js";
 import { resolveTenantOutboundCredentials } from "./tenantCredentials.js";
-import type { PrismaClient } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { resolveEffectiveWhatsappOutboundTransport, type ReactiveWhatsappIntent } from "../crm/crmConversationStart.js";
 import { runtimeWriteTokenSelect, type RuntimeWriteToken } from "../conversation/runtimeWriteFence.js";
 
@@ -68,4 +68,29 @@ export async function revalidateReactiveSubmission(params: ReactiveSubmission): 
     return JSON.stringify(a) !== JSON.stringify(b);
   })) return "late_reply_dropped";
   return null;
+}
+
+// A durable, tenant-scoped admission closes the race between the final read and
+// provider I/O. A process loss after admission is intentionally treated as an
+// ambiguous attempt: replay is denied instead of risking a duplicate message.
+export async function admitReactiveSubmission(params: ReactiveSubmission): Promise<string | null> {
+  const blocked = await revalidateReactiveSubmission(params);
+  if (blocked) return blocked;
+  try {
+    await params.prisma.event.create({
+      data: {
+        clientId: params.clientId,
+        requestId: params.requestId,
+        eventName: "whatsapp.reactive_submission.admitted",
+        payloadJson: { intent: params.intent, provider: params.provider },
+      },
+      select: { id: true },
+    });
+    return null;
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return "reactive_attempt_already_recorded";
+    }
+    throw error;
+  }
 }

@@ -25,6 +25,8 @@ function makeWebSessionAccount(overrides: {
   enabled?: boolean;
   outboundEnabled?: boolean;
   runtimeEnabled?: boolean;
+  clientStatus?: string;
+  featureEnabled?: boolean;
   observedState?: string;
   desiredState?: string;
   updatedAt?: Date;
@@ -49,8 +51,8 @@ function makeWebSessionAccount(overrides: {
     client: {
       id: "client-1",
       clientKey: "tenant-1",
-      status: "ACTIVE",
-      features: { whatsappWebSession: true },
+      status: overrides.clientStatus ?? "ACTIVE",
+      features: { whatsappWebSession: overrides.featureEnabled ?? true },
     },
   };
 }
@@ -216,6 +218,44 @@ test("Web Session availability distinguishes reactive outages from policy and in
     reason: "inconsistent_lifecycle",
     reactiveFallbackEligible: false,
   });
+});
+
+test("Web Session policy gates precede every operational lifecycle state", async () => {
+  const lifecycleStates = [
+    ["CONNECTED", "connected"],
+    ["DISCONNECTED", "disconnected"],
+    ["QR_REQUIRED", "disconnected"],
+    ["CONNECTING", "pending"],
+    ["RECONNECTING", "pending"],
+    ["ERROR", "disconnected"],
+  ] as const;
+  const policies = [
+    [{ enabled: false }, "account_disabled"],
+    [{ runtimeEnabled: false }, "runtime_disabled"],
+    [{ outboundEnabled: false }, "outbound_disabled"],
+    [{ clientStatus: "INACTIVE" }, "tenant_inactive"],
+    [{ featureEnabled: false }, "feature_disabled"],
+  ] as const;
+
+  for (const [observedState, status] of lifecycleStates) {
+    for (const [policy, reason] of policies) {
+      const account = makeWebSessionAccount({ channelAccountId: "web-session-a", observedState, status, ...policy });
+      const availability = await resolveWebSessionTextAvailability({
+        prisma: { channelAccount: { findFirst: async () => account } } as never,
+        clientId: "client-1",
+        clientKey: "tenant-1",
+        channelAccountId: account.channelAccountId,
+        requireExactAccount: true,
+      });
+      assert.deepEqual(availability, { state: "policy_blocked", reason, reactiveFallbackEligible: false });
+    }
+  }
+
+  assert.deepEqual(await resolveWebSessionTextAvailability({
+    prisma: { channelAccount: { findFirst: async () => null } } as never,
+    clientId: "client-1",
+    clientKey: "tenant-1",
+  }), { state: "policy_blocked", reason: "account_missing", reactiveFallbackEligible: false });
 });
 
 test("Web Session recipient resolution uses current account when historical account is disconnected", async (t) => {
