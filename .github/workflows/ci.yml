@@ -316,7 +316,7 @@ jobs:
           CONV_STATE_READ_SOURCE: postgres
         run: |
           node --import tsx --test src/channels/hybridInboundDedupe.postgres.test.ts
-          node --import tsx --test --test-name-pattern "Demo incident|Syer legacy|completion waits" \
+          node --import tsx --test --test-name-pattern "Demo incident|Syer legacy|Syer lifecycle|SECULT lifecycle|policy disabled after connection|completion waits" \
             src/whatsapp/webhookApiWebWindow.test.ts
       - name: Reporting automation authority and cross-transport parity
         env:

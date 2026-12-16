@@ -37,6 +37,7 @@ import {
   resolveWebSessionSenderJid,
   releaseActiveWebSessionConnectionIfCurrent,
   reconcileActiveWebSessionConnections,
+  resolveLiveWebSessionInboundAuthority,
   sendMediaViaActiveWebSession,
   sendTextViaActiveWebSession,
   resolveRecipientViaActiveWebSession,
@@ -130,6 +131,9 @@ function account(overrides: Record<string, unknown> = {}) {
     channelAccountId: "session-a",
     enabled: true,
     runtimeEnabled: true,
+    inboundPersistenceEnabled: true,
+    automationEnabled: true,
+    outboundEnabled: true,
     status: "connected",
     metadata: { webSession: { desiredState: "CONNECTED" } },
     client: {
@@ -151,6 +155,87 @@ test("web session worker gates ignore non eligible accounts", () => {
   assert.equal(isEligibleWebSessionAccount(account({ enabled: false }) as never), false);
   assert.equal(isEligibleWebSessionAccount(account({ runtimeEnabled: false }) as never), false);
   assert.equal(isEligibleWebSessionAccount(account({ metadata: { webSession: { desiredState: "DISCONNECTED" } } }) as never), false);
+});
+
+test("live inbound authority rereads mutable policy fail-closed at the automation boundary", async () => {
+  const cases = [
+    { name: "disabled before inbound", overrides: { enabled: false }, reason: "channel_disabled", persists: true },
+    { name: "disabled immediately after connection", overrides: { outboundEnabled: false }, reason: "outbound_disabled", persists: true },
+    { name: "concurrent policy change", overrides: { automationEnabled: false }, reason: "automation_disabled", persists: true },
+    {
+      name: "inactive tenant",
+      overrides: { client: { ...account().client, status: "INACTIVE" } },
+      reason: "tenant_inactive",
+      persists: true,
+    },
+    {
+      name: "administratively disconnected",
+      overrides: {
+        runtimeEnabled: false,
+        status: "disconnected",
+        metadata: { webSession: { desiredState: "DISCONNECTED", observedState: "DISCONNECTED" } },
+      },
+      reason: "runtime_disabled",
+      persists: true,
+    },
+    {
+      name: "provider not connected",
+      overrides: { metadata: { webSession: { desiredState: "CONNECTED", observedState: "RECONNECTING" } } },
+      reason: "provider_not_ready",
+      persists: true,
+    },
+    {
+      name: "persistence without automation",
+      overrides: { inboundPersistenceEnabled: true, automationEnabled: false },
+      reason: "automation_disabled",
+      persists: true,
+    },
+  ] as const;
+  const captured = {
+    id: "account-a",
+    clientId: "client-a",
+    tenantKey: "tenant-a",
+    channelAccountId: "session-a",
+    metadata: { webSession: { desiredState: "CONNECTED", observedState: "CONNECTED" } },
+    enabled: true,
+    runtimeEnabled: true,
+    inboundPersistenceEnabled: true,
+    automationEnabled: true,
+    outboundEnabled: true,
+    status: "connected",
+    clientStatus: "ACTIVE",
+    lifecycle: readWebSessionLifecycle({ webSession: { desiredState: "CONNECTED", observedState: "CONNECTED" } }),
+  };
+
+  for (const candidate of cases) {
+    const authority = await resolveLiveWebSessionInboundAuthority({
+      capturedAccount: captured,
+      prisma: {
+        channelAccount: { findUnique: async () => account(candidate.overrides) },
+      } as never,
+    });
+    assert.deepEqual(authority.automationEligibility, { eligible: false, reason: candidate.reason }, candidate.name);
+    assert.equal(authority.inboundPersistenceEnabled, candidate.persists, candidate.name);
+  }
+
+  const removed = await resolveLiveWebSessionInboundAuthority({
+    capturedAccount: captured,
+    prisma: { channelAccount: { findUnique: async () => null } } as never,
+  });
+  assert.deepEqual(removed.automationEligibility, { eligible: false, reason: "channel_account_missing" });
+  assert.equal(removed.inboundPersistenceEnabled, false);
+
+  const replacedIdentity = await resolveLiveWebSessionInboundAuthority({
+    capturedAccount: captured,
+    prisma: {
+      channelAccount: { findUnique: async () => account({
+        channelAccountId: "different-session",
+        metadata: { webSession: { desiredState: "CONNECTED", observedState: "CONNECTED" } },
+      }) },
+    } as never,
+  });
+  assert.deepEqual(replacedIdentity.automationEligibility, { eligible: false, reason: "identity_unproven" });
+  assert.equal(replacedIdentity.inboundPersistenceEnabled, false);
 });
 
 test("web session worker resolves recipient candidates through active socket lookup", async (t) => {

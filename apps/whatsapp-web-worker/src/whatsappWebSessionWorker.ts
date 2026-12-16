@@ -143,6 +143,89 @@ function webSessionLogAccount(account: Pick<EligibleWebSessionAccount, "tenantKe
   return sanitizeWebSessionAccountRef(account);
 }
 
+function toEligibleWebSessionAccount(account: ChannelAccountRecord): EligibleWebSessionAccount {
+  return {
+    id: account.id,
+    clientId: account.clientId,
+    tenantKey: account.client.clientKey,
+    channelAccountId: account.channelAccountId,
+    metadata: account.metadata,
+    enabled: account.enabled,
+    runtimeEnabled: account.runtimeEnabled,
+    inboundPersistenceEnabled: account.inboundPersistenceEnabled,
+    automationEnabled: account.automationEnabled,
+    outboundEnabled: account.outboundEnabled,
+    status: account.status,
+    clientStatus: account.client.status,
+    lifecycle: readWebSessionLifecycle(account.metadata),
+  };
+}
+
+function evaluateWebSessionInboundAutomationAuthority(params: {
+  account: EligibleWebSessionAccount;
+  channelAccountPresent?: boolean;
+  identityCompatible?: boolean;
+}) {
+  return evaluateHybridInboundAutomationEligibility({
+    tenantActive: (params.account.clientStatus ?? "ACTIVE") === "ACTIVE",
+    channelAccountPresent: params.channelAccountPresent ?? Boolean(params.account.id && params.account.channelAccountId),
+    channelEnabled: params.account.enabled !== false,
+    runtimeEnabled: params.account.runtimeEnabled !== false,
+    automationEnabled: params.account.automationEnabled !== false,
+    outboundEnabled: params.account.outboundEnabled !== false,
+    providerReady:
+      (params.account.status ?? "connected") === "connected" &&
+      params.account.lifecycle.observedState === "CONNECTED" &&
+      params.account.lifecycle.desiredState === "CONNECTED",
+    identityCompatible: params.identityCompatible ?? Boolean(params.account.channelAccountId),
+  });
+}
+
+export async function resolveLiveWebSessionInboundAuthority(params: {
+  prisma: WorkerPrismaClient;
+  capturedAccount: EligibleWebSessionAccount;
+}) {
+  const record = await params.prisma.channelAccount.findUnique({
+    where: { id: params.capturedAccount.id },
+    include: {
+      client: {
+        select: {
+          id: true,
+          clientKey: true,
+          status: true,
+          features: true,
+          profile: true,
+        },
+      },
+    },
+  }) as ChannelAccountRecord | null;
+  const sameAuthority = Boolean(
+    record &&
+    record.channel === "whatsapp" &&
+    record.provider === "web_session" &&
+    record.clientId === params.capturedAccount.clientId &&
+    record.client.clientKey === params.capturedAccount.tenantKey
+  );
+  if (!record || !sameAuthority) {
+    return {
+      account: params.capturedAccount,
+      automationEligibility: evaluateWebSessionInboundAutomationAuthority({
+        account: params.capturedAccount,
+        channelAccountPresent: false,
+        identityCompatible: false,
+      }),
+      inboundPersistenceEnabled: false,
+    };
+  }
+  const account = toEligibleWebSessionAccount(record);
+  const identityCompatible = account.channelAccountId === params.capturedAccount.channelAccountId;
+  return {
+    account,
+    automationEligibility: evaluateWebSessionInboundAutomationAuthority({ account, identityCompatible }),
+    inboundPersistenceEnabled: identityCompatible && account.inboundPersistenceEnabled !== false,
+  };
+}
+
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
@@ -1208,21 +1291,7 @@ export async function listEligibleWebSessionAccounts(prisma: WorkerPrismaClient)
   }) as ChannelAccountRecord[];
   return accounts
     .filter(isEligibleWebSessionAccount)
-    .map((account) => ({
-      id: account.id,
-      clientId: account.clientId,
-      tenantKey: account.client.clientKey,
-      channelAccountId: account.channelAccountId,
-      metadata: account.metadata,
-      enabled: account.enabled,
-      runtimeEnabled: account.runtimeEnabled,
-      inboundPersistenceEnabled: account.inboundPersistenceEnabled,
-      automationEnabled: account.automationEnabled,
-      outboundEnabled: account.outboundEnabled,
-      status: account.status,
-      clientStatus: account.client.status,
-      lifecycle: readWebSessionLifecycle(account.metadata),
-    } satisfies EligibleWebSessionAccount));
+    .map(toEligibleWebSessionAccount);
 }
 
 export function shouldKeepActiveWebSessionConnection(account: ChannelAccountRecord) {
@@ -2092,7 +2161,7 @@ async function handleWebSessionMessagesUpdate(params: {
   });
 }
 
-async function handleWebSessionMessagesUpsert(params: {
+export async function handleWebSessionMessagesUpsert(params: {
   prisma: WorkerPrismaClient;
   account: EligibleWebSessionAccount;
   event: BaileysMessagesUpsertEvent;
@@ -2127,50 +2196,42 @@ async function handleWebSessionMessagesUpsert(params: {
   }
   for (const message of messages) {
     try {
+      const authority = await resolveLiveWebSessionInboundAuthority({
+        prisma: params.prisma,
+        capturedAccount: params.account,
+      });
       const resolvedSenderJid = await resolveWebSessionSenderJid({
         message: message as BaileysInboundMessageLike,
         keys: params.authKeys ?? null,
       });
       const preparedMessage = await attachInboundMedia({
-        account: params.account,
+        account: authority.account,
         message: message as BaileysInboundMessageLike,
         socket: params.socket ?? null,
       });
       const result = await ingestBaileysWebSessionMessage({
         prisma: params.prisma,
-        clientId: params.account.clientId,
-        tenantKey: params.account.tenantKey,
-        channelAccountDbId: params.account.id,
-        channelAccountId: params.account.channelAccountId,
+        clientId: authority.account.clientId,
+        tenantKey: authority.account.tenantKey,
+        channelAccountDbId: authority.account.id,
+        channelAccountId: authority.account.channelAccountId,
         message: preparedMessage,
         resolvedSenderJid,
         cutoverAt: params.cutoverAt ?? null,
-        automationEligibility: evaluateHybridInboundAutomationEligibility({
-          tenantActive: (params.account.clientStatus ?? "ACTIVE") === "ACTIVE",
-          channelAccountPresent: Boolean(params.account.id && params.account.channelAccountId),
-          channelEnabled: params.account.enabled !== false,
-          runtimeEnabled: params.account.runtimeEnabled !== false,
-          automationEnabled: params.account.automationEnabled !== false,
-          outboundEnabled: params.account.outboundEnabled !== false,
-          providerReady:
-            (params.account.status ?? "connected") === "connected" &&
-            params.account.lifecycle.observedState === "CONNECTED" &&
-            params.account.lifecycle.desiredState === "CONNECTED",
-          identityCompatible: Boolean(params.account.channelAccountId),
-        }),
-        inboundPersistenceEnabled: params.account.inboundPersistenceEnabled !== false,
+        automationEligibility: authority.automationEligibility,
+        inboundPersistenceEnabled: authority.inboundPersistenceEnabled,
         publishMessageCreatedRealtime: (event) => notifyAgentWebSessionMessageCreatedRealtime({
-          account: params.account,
+          account: authority.account,
           event,
         }),
         publishHandoffRealtime: (event) => notifyAgentWebSessionHandoffRealtime({
-          account: params.account,
+          account: authority.account,
           event,
         }),
       });
       logger.info({
         event: "whatsapp.web.inbound.processed",
-        ...webSessionLogAccount(params.account),
+        ...webSessionLogAccount(authority.account),
         action: result.action,
         reason: "reason" in result ? result.reason : null,
       });
