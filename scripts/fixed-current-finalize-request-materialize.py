@@ -149,19 +149,22 @@ def load_request(path: Path, expected: str) -> dict[str, Any]:
             "driver", "driverSha256", "wrapper", "wrapperSha256",
             "wrapperControlPlane",
             "retirementTool", "retirementToolSha256", "negativeJournalOutput",
-            "diagnosticOutput", "finalizeRequestOutput",
+            "diagnosticOutput", "workerRestartEvidence",
+            "workerRestartEvidenceSha256", "workerTemporalAuthorityOutput",
+            "finalizeRequestOutput",
         }
         if set(value) != required or value.get("schemaVersion") != 1:
             raise Denied("private_data_retirement_continuation_request_schema")
         for name in (
                 "transactionRoot", "transactionJournal", "priorRequest", "acceptance",
                 "lockPath", "driver", "wrapper", "retirementTool", "negativeJournalOutput",
-                "diagnosticOutput", "finalizeRequestOutput"):
+                "diagnosticOutput", "workerRestartEvidence",
+                "workerTemporalAuthorityOutput", "finalizeRequestOutput"):
             absolute(value.get(name), f"private_data_retirement_continuation_path:{name}")
         for name in (
                 "transactionJournalSha256", "priorRequestSha256", "acceptanceSha256",
                 "lockSha256", "driverSha256", "wrapperSha256",
-                "retirementToolSha256"):
+                "retirementToolSha256", "workerRestartEvidenceSha256"):
             if not SHA256.fullmatch(str(value.get(name, ""))):
                 raise Denied(f"private_data_retirement_continuation_sha256:{name}")
         if not SHA40.fullmatch(str(value.get("wrapperControlPlane", ""))):
@@ -1586,6 +1589,102 @@ PRIVATE_DATA_OVERLAY = {
     "state": "ACTIVE_DEPENDENCY",
     "retirableOn": "NEVER_AUTOMATIC",
 }
+P0_WORKER_RESTART_EVIDENCE_KIND = "P0_INCIDENT_SERVICE_RECOVERY_WORKER_RESTART_V1"
+P0_WORKER_RESTART_RECOVERY_KIND = (
+    "FIXED_CURRENT_AUTHORIZED_P0_WORKER_RESTART_FINALIZE_CONTINUATION_V1"
+)
+
+
+def _process_configuration(snapshot: dict[str, Any]) -> dict[str, Any]:
+    return {
+        key: value for key, value in snapshot.items()
+        if key not in {"pid", "startTicks", "restartCount"}
+    }
+
+
+def _same_restart_configuration(
+        previous: dict[str, Any], authorized: dict[str, Any]) -> bool:
+    before = _process_configuration(previous)
+    after = _process_configuration(authorized)
+    if before == after:
+        return True
+    before_logs = before.get("logs")
+    after_logs = after.get("logs")
+    if (not isinstance(before_logs, dict) or
+            not isinstance(after_logs, dict) or
+            before_logs.get("merge") is not None or
+            after_logs.get("merge") is not True):
+        return False
+    normalized = dict(before)
+    normalized["logs"] = {**before_logs, "merge": True}
+    return normalized == after
+
+
+def _derive_p0_worker_restart_authority(
+        request: dict[str, Any], journal: dict[str, Any], journal_path: Path,
+        lock_path: Path,
+) -> bytes:
+    evidence_path = Path(request["workerRestartEvidence"])
+    evidence_raw = bound_regular(
+        evidence_path, request["workerRestartEvidenceSha256"], modes={0o600})
+    evidence = json_object(evidence_raw, evidence_path.name)
+    required = {
+        "schemaVersion", "kind", "reason", "transactionRoot", "releaseId",
+        "targetCommit", "components", "journalSha256", "lockSha256",
+        "processName", "before", "after", "command", "updateEnv", "pm2Save",
+        "apiRestarted", "frontendRestarted",
+    }
+    binding = journal.get("binding", {})
+    if (set(evidence) != required or evidence.get("schemaVersion") != 1 or
+            evidence.get("kind") != P0_WORKER_RESTART_EVIDENCE_KIND or
+            evidence.get("reason") != "P0_INCIDENT_SERVICE_RECOVERY" or
+            evidence.get("transactionRoot") != str(request["transactionRoot"]) or
+            evidence.get("releaseId") != binding.get("release") or
+            evidence.get("targetCommit") != binding.get("target") or
+            evidence.get("components") != ["api", "worker"] or
+            evidence.get("journalSha256") != request["transactionJournalSha256"] or
+            evidence.get("lockSha256") != request["lockSha256"] or
+            evidence.get("processName") != "re7-whatsapp-web-worker" or
+            evidence.get("command") != ["restart", "re7-whatsapp-web-worker"] or
+            evidence.get("updateEnv") is not False or
+            evidence.get("pm2Save") is not False or
+            evidence.get("apiRestarted") is not False or
+            evidence.get("frontendRestarted") is not False):
+        raise Denied("p0_worker_restart_evidence")
+    before = evidence.get("before")
+    after = evidence.get("after")
+    historical = journal.get("candidate", {}).get("processes", {}).get("worker")
+    if (not isinstance(before, dict) or not isinstance(after, dict) or
+            before != historical or not _same_restart_configuration(before, after) or
+            not all(isinstance(snapshot.get(name), int) for snapshot in
+                    (before, after) for name in ("pid", "startTicks", "restartCount")) or
+            after["restartCount"] != before["restartCount"] + 1 or
+            after["pid"] == before["pid"] or
+            after["startTicks"] == before["startTicks"]):
+        raise Denied("p0_worker_restart_transition")
+    return canonical({
+        "schemaVersion": 1,
+        "kind": P0_WORKER_RESTART_RECOVERY_KIND,
+        "transactionRoot": str(request["transactionRoot"]),
+        "releaseId": binding["release"],
+        "targetCommit": binding["target"],
+        "components": ["api", "worker"],
+        "negativeJournal": {
+            "path": str(journal_path),
+            "sha256": request["transactionJournalSha256"],
+        },
+        "lock": {"path": str(lock_path), "sha256": request["lockSha256"]},
+        "restartEvidence": {
+            "path": str(evidence_path),
+            "sha256": request["workerRestartEvidenceSha256"],
+        },
+        "previousWorker": before,
+        "authorizedWorker": after,
+        "reason": "P0_INCIDENT_SERVICE_RECOVERY",
+        "singleRestart": True,
+        "updateEnv": False,
+        "pm2Save": False,
+    })
 
 
 def _external_handoff_private_data_contract(
@@ -1665,6 +1764,8 @@ def derive_private_data_external_retirement_finalize_continuation(
     lock_raw = bound_regular(lock_path, request["lockSha256"], modes={0o600})
     if sha256(lock_raw) != journal.get("lockDigest"):
         raise Denied("private_data_retirement_lock")
+    worker_temporal_raw = _derive_p0_worker_restart_authority(
+        request, journal, journal_path, lock_path)
 
     runtime_path = absolute(
         binding.get("runtimeManifest"), "private_data_retirement_runtime_manifest")
@@ -1844,24 +1945,31 @@ def derive_private_data_external_retirement_finalize_continuation(
                                             "sha256": request["retirementToolSha256"]},
                 "artifactContract": {"path": str(contract_path),
                                      "sha256": contract_sha},
+                "workerTemporalSuccession": {
+                    "path": request["workerTemporalAuthorityOutput"],
+                    "sha256": sha256(worker_temporal_raw),
+                },
             },
         },
     }
-    return journal_raw, diagnostic_raw, next_request
+    return journal_raw, diagnostic_raw, worker_temporal_raw, next_request
 
 
 def publish_private_data_external_retirement_finalize_continuation(
         request: dict[str, Any]
 ) -> dict[str, Any]:
-    journal_raw, diagnostic_raw, next_request = \
+    journal_raw, diagnostic_raw, worker_temporal_raw, next_request = \
         derive_private_data_external_retirement_finalize_continuation(request)
     journal_receipt = publish_raw(Path(request["negativeJournalOutput"]), journal_raw)
     diagnostic_receipt = publish_raw(Path(request["diagnosticOutput"]), diagnostic_raw)
+    worker_receipt = publish_raw(
+        Path(request["workerTemporalAuthorityOutput"]), worker_temporal_raw)
     request_receipt = publish(request, next_request)
     return {
         "result": "PRIVATE_DATA_EXTERNAL_RETIREMENT_FINALIZE_CONTINUATION_MATERIALIZED",
         "request": request_receipt, "negativeJournalAuthority": journal_receipt,
         "causalDiagnostic": diagnostic_receipt,
+        "workerTemporalSuccession": worker_receipt,
     }
 
 

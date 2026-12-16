@@ -1605,6 +1605,29 @@ class DeployFixture(unittest.TestCase):
         self.driver.acceptance.write_text("ACEITE TÉCNICO PASS\n")
         self.driver.acceptance.chmod(0o600)
 
+    def test_p0_restart_configuration_allows_only_pm2_merge_logs_normalization(
+            self) -> None:
+        before = {
+            "pid": 100, "startTicks": 200, "restartCount": 0,
+            "scriptPhysical": "/release/worker.js",
+            "environmentSha256": "a" * 64,
+            "logs": {"out": None, "error": None, "merge": None},
+        }
+        after = json.loads(json.dumps(before))
+        after.update({"pid": 101, "startTicks": 201, "restartCount": 1})
+        after["logs"]["merge"] = True
+        self.assertTrue(self.driver._same_restart_configuration(before, after))
+        for field, value in (
+                ("scriptPhysical", "/release/other.js"),
+                ("environmentSha256", "b" * 64)):
+            divergent = json.loads(json.dumps(after))
+            divergent[field] = value
+            self.assertFalse(
+                self.driver._same_restart_configuration(before, divergent))
+        divergent = json.loads(json.dumps(after))
+        divergent["logs"]["merge"] = False
+        self.assertFalse(self.driver._same_restart_configuration(before, divergent))
+
     def acceptance_materializer_request(self) -> tuple[Path, Path]:
         custody = self.base / "acceptance-custody"
         custody.mkdir(mode=0o700)
