@@ -1744,11 +1744,6 @@ def main() -> None:
                 integral_4e_successor.get("custodiedControls") == 5 and
                 integral_4e_successor.get("checkoutAbsent") is True and
                 integral_4e_successor.get("worktreeRegistrationAbsent") is True and
-                last_change.get("state") ==
-                "ACTIVE_ACCEPTED_FINALIZED_RETIREMENT_ZERO_ACTION_ADMINISTRATIVE_CLOSURES_RECORDED" and
-                last_change.get("saveCount") == 1 and
-                last_change.get("markerPresent") is True and
-                last_change.get("lockState") == "ABSENT" and
                 all(bool(SHA256.fullmatch(value or "")) for value in (
                     integral_4e_transaction.get("journalSha256"),
                     integral_4e_transaction.get("dumpSha256"),
@@ -1764,50 +1759,83 @@ def main() -> None:
                     integral_4e_successor.get("terminalReceiptSha256"),
                     integral_4e_successor.get("lifecycleSha256"),
                 )))
-            integral_4e_active_valid = (
+            ca636 = state.get("partialCa636cc1ApiWorkerActive20261216", {})
+            ca636_acceptance = ca636.get("acceptance", {})
+            ca636_transaction = ca636.get("transaction", {})
+            ca636_lock = ca636_transaction.get("lock", {})
+            ca636_runtime = ca636.get("observedRuntime", {})
+            ca636_hybrid = ca636.get("hybridInboundCorrection", {})
+            ca636_finalize = ca636.get("finalizePreparation", {})
+            ca636_documentation = ca636.get("documentationSuccessorCandidate", {})
+            ca636_active_valid = (
                 frontend_80e_historical_valid and
+                integral_4e_terminal_valid and
+                integral_4e.get("historicalSnapshot") is True and
+                integral_4e.get("supersededBy") ==
+                "partialCa636cc1ApiWorkerActive20261216" and
                 state.get("currentSelectionAuthorityKey") ==
-                "integral4e565c5bActive20261215" and
-                state.get("currentProductionSelection") == "4E565C5B_3_OF_3" and
-                integral_4e.get("productionSelection") ==
+                "partialCa636cc1ApiWorkerActive20261216" and
+                state.get("currentProductionSelection") ==
+                "API_WORKER_CA636CC1_FRONTEND_4E565C5B" and
+                ca636.get("productionSelection") ==
                 state.get("currentProductionSelection") and
-                integral_4e.get("releaseId") ==
-                "immutable-4e565c5b-external-20261215T112500Z" and
-                integral_4e.get("targetCommit") ==
-                "4e565c5b68eb0ffa917bdd9bee6261e6fcfa683b" and
-                integral_4e.get("tree") ==
-                "5ed01d35754cf9ffba72dd1d314f7635f8f92829" and
-                set(integral_4e.get("components", {}).values()) ==
+                ca636.get("releaseId") ==
+                "immutable-ca636cc1-external-20261216T010236Z" and
+                ca636.get("targetCommit") ==
+                "ca636cc1186bfb467d169d307afb9c28a997c4d9" and
+                ca636.get("tree") ==
+                "0372f42fa4f5e94ab1a0d8039a9bde711f8da476" and
+                ca636.get("promotionComponents") == ["api", "worker"] and
+                ca636.get("components") == {
+                    "api": ca636.get("releaseId"),
+                    "frontend": integral_4e.get("releaseId"),
+                    "worker": ca636.get("releaseId"),
+                } and
+                set(ca636.get("predecessorComponents", {}).values()) ==
                 {integral_4e.get("releaseId")} and
-                integral_4e.get("immediateReturns") == {
-                    "api": cb2_active.get("releaseId"),
-                    "frontend": frontend_80e.get("releaseId"),
-                    "worker": d3_active.get("releaseId"),
-                } and
-                integral_4e_acceptance.get("schemaVersion") == 2 and
-                integral_4e_acceptance.get("state") == "PASS" and
-                integral_4e_acceptance.get("inboxPermanentRequirementsPassed") == "14/14" and
-                integral_4e_runtime.get("health") == "PASS" and
-                integral_4e_runtime.get("database") == "ok" and
-                integral_4e_runtime.get("readiness") == "3/3" and
-                integral_4e_runtime.get("webSessionsLastObservation", {}).get("demo") == {
-                    "desiredState": "DISCONNECTED",
-                    "observedState": "DISCONNECTED",
-                } and
-                integral_4e_succession.get("nextImageCacheV1Eligible") is True and
-                last_change.get("productionSelection") == integral_4e.get("productionSelection") and
-                last_change.get("releaseId") == integral_4e.get("releaseId") and
-                last_change.get("targetCommit") == integral_4e.get("targetCommit") and
-                last_change.get("journalSha256") == integral_4e_transaction.get("journalSha256") and
-                (integral_4e_pending_valid or integral_4e_terminal_valid) and
-                integral_4e.get("productionPreserved") is True and
+                ca636.get("pullRequestsIntegrated") == [511] and
+                ca636_acceptance.get("schemaVersion") == 2 and
+                ca636_acceptance.get("state") == "PASS" and
+                ca636_acceptance.get("inboxPermanentRequirementsPassed") == "14/14" and
+                ca636_acceptance.get("pr511RegressionProof") == "PASS" and
+                ca636_acceptance.get("productionNaturalDiscriminatingObservation") ==
+                "NOT_OBSERVED" and
+                ca636_acceptance.get("contradictoryProductionEvidence") is False and
+                ca636_transaction.get("journalState") == "AWAITING_ACCEPTANCE" and
+                ca636_transaction.get("saveCount") == 0 and
+                ca636_transaction.get("markerPresent") is False and
+                ca636_transaction.get("finalizeExecuted") is False and
+                ca636_lock.get("state") == "BOUND" and
+                ca636_lock.get("mode") == "0600" and
+                ca636_runtime.get("health") == "PASS" and
+                ca636_runtime.get("database") == "ok" and
+                ca636_runtime.get("readiness") == "3/3" and
+                ca636_hybrid.get("postgresMatrix") == "A_TO_J_PASS" and
+                ca636_hybrid.get("demoMetaIneligibleFirstWebEligibleExactlyOnce") == "PASS" and
+                ca636_finalize.get("candidateFrontendCache") == "ABSENT" and
+                ca636_finalize.get("nextImageCacheV1Materialized") is False and
+                ca636_finalize.get("optionalAuthorities") == {} and
+                ca636_finalize.get("successorControlPlaneMaterialized") is False and
+                ca636_finalize.get("finalizeRequestPublished") is False and
+                ca636_documentation.get("base") == ca636.get("targetCommit") and
+                ca636_documentation.get("productionEffectsAuthorized") is False and
+                last_change.get("state") == ca636.get("state") and
+                last_change.get("productionSelection") == ca636.get("productionSelection") and
+                last_change.get("releaseId") == ca636.get("releaseId") and
+                last_change.get("targetCommit") == ca636.get("targetCommit") and
+                last_change.get("journalSha256") == ca636_transaction.get("journalSha256") and
+                last_change.get("saveCount") == 0 and
+                last_change.get("markerPresent") is False and
+                last_change.get("lockState") == "BOUND" and
+                ca636.get("productionPreserved") is True and
                 all(bool(SHA256.fullmatch(value or "")) for value in (
-                    integral_4e_acceptance.get("authoritySha256"),
-                    integral_4e_transaction.get("journalSha256"),
-                    integral_4e_succession.get("originalConsumedControlPlaneExecutionSha256"),
-                    integral_4e_succession.get("originalConsumedDriverSha256"),
-                    integral_4e_succession.get("wrapperSha256"),
-                    integral_4e_succession.get("requestMaterializerSha256"),
+                    ca636_acceptance.get("authoritySha256"),
+                    ca636_transaction.get("journalSha256"),
+                    ca636_lock.get("sha256"),
+                    ca636_finalize.get("consumedControlPlaneExecutionSha256"),
+                    ca636_finalize.get("originalConsumedDriverSha256"),
+                    ca636_finalize.get("wrapperSha256"),
+                    ca636_finalize.get("requestMaterializerSha256"),
                 )))
             current_change_valid = (
                 last_change.get("state") == "RETENTION_CLOSURE_DOCUMENTED" or
@@ -1815,7 +1843,7 @@ def main() -> None:
                 d3_active_valid or
                 cb2_failed_pre_save_valid or
                 frontend_3e_active_valid or
-                integral_4e_active_valid or
+                ca636_active_valid or
                 (last_change.get("state") ==
                  "ROLLED_BACK_PRODUCTION_RESTORED_LOCK_DISPOSITION_PENDING_AUTHORIZATION" and
                  last_change.get("transactionStateSha256") ==

@@ -1,7 +1,15 @@
 # Índice documental vigente
 
-- [4E565C5B: ativa 3/3, finalizada e administrativamente encerrada](CURRENT_STATE.md#4e565c5b--ativa-33-finalizada-e-administrativamente-encerrada--15122026)
-  — seleção vigente em API/frontend/worker, PRs #509/#508 integrados, acceptance
+- [CA636CC1: API+worker ativos e aceitos; finalize pendente](CURRENT_STATE.md#ca636cc1--apiworker-ativos-e-aceitos-finalize-pendente--16122026)
+  — seleção vigente API CA636CC1, frontend 4E e worker CA636CC1. Registra PR #511,
+  acceptance schema 2 `f79d53ac…c3ce`, Inbox 14/14, prova composta da correção
+  híbrida, observação produtiva discriminante `NOT_OBSERVED`, journal
+  `AWAITING_ACCEPTANCE`, lock BOUND, `saveCount=0`, marker ausente e finalize
+  pendente. O cache frontend da candidata está ausente e nenhuma autoridade
+  `NEXT_IMAGE_CACHE_V1` foi fabricada.
+- [4E565C5B: fotografia histórica 3/3; frontend preservado](CURRENT_STATE.md#4e565c5b--fotografia-histórica-33-frontend-preservado--15122026)
+  — fotografia histórica integral e seleção ainda vigente do frontend. Registra
+  PRs #509/#508 integrados, acceptance
   schema 2 e continuidade Inbox 14/14 PASS. Registra finalize V2 nominal,
   `saveCount=1`, dump, marker, retirement zero-action e lock ausente; builder 4E e
   successor CB51092D terminaram `SANITIZED/CLOSURE_RECORDED`, cinco controles estão

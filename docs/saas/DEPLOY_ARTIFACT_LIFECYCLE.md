@@ -1,10 +1,36 @@
 # Ciclo de vida dos artefatos de implantação
 
+## Snapshot CA636CC1 API+worker — 16/12/2026
+
+> Estado corrente: API e worker CA636CC1, frontend 4E preservado. A transação
+> parcial está aceita, mas ainda não finalizada.
+
+O PR #511 está integrado no target
+`ca636cc1186bfb467d169d307afb9c28a997c4d9`, tree
+`0372f42fa4f5e94ab1a0d8039a9bde711f8da476`. O acceptance schema 2
+`f79d53ac487d2f94f6d81947942ce5030597dd08511c281ec8d088b22960c3ce`
+e o perfil Inbox 14/14 passaram. O journal
+`b815a019d9a9c20bda17c2ef7627f8dd176ab2df25d0ad7c0df86ca8f247d6e0`
+permanece `AWAITING_ACCEPTANCE`, com lock BOUND
+`8ef301b1ba125c659a9066d738a1d0efd2a9f01d857012edc867f6f6555b8422`,
+`saveCount=0`, marker ausente e finalize pendente.
+
+O cache `frontend-runtime/.next/cache` da candidata física está ausente; não existe
+`NEXT_IMAGE_CACHE_V1`. O finalize nominal `api,worker` deve preservar a consumed
+execution `8a10a67f…dc6c6` e o driver original `c25aa7e…fc2a`, autenticando o wrapper
+em control plane sucessor separado. O delta documental posterior ao target é
+candidato a essa sucessão somente após integração e materialização próprias; esta
+fotografia não autoriza qualquer efeito produtivo.
+
 ## Snapshot 4E565C5B — 15/12/2026
 
+> Fotografia integral superada em API e worker pela CA636CC1. O frontend 4E
+> permanece selecionado.
+
 A release integral `immutable-4e565c5b-external-20261215T112500Z`, target
-`4e565c5b68eb0ffa917bdd9bee6261e6fcfa683b`, está selecionada em API, frontend e
-worker. Os PRs #509 e #508 estão integrados. O acceptance schema 2
+`4e565c5b68eb0ffa917bdd9bee6261e6fcfa683b`, foi selecionada em API, frontend e
+worker naquela janela e permanece no frontend atual. Os PRs #509 e #508 estão
+integrados. O acceptance schema 2
 `2323ea36…c4a83` e a continuidade permanente do Inbox 14/14 passaram. O finalize
 nominal V2 terminou em `DEPLOYED_RETENTION_INCOMPLETE`, journal
 `1ef8e424…6c83`, `saveCount=1`, dump `520274e3…6956`, marker

@@ -1,6 +1,56 @@
 # Estado canônico do Converta
 
-## 4E565C5B — ativa 3/3, finalizada e administrativamente encerrada — 15/12/2026
+## CA636CC1 — API+worker ativos e aceitos; finalize pendente — 16/12/2026
+
+**`CA636CC1_ACTIVE_API_WORKER / FRONTEND_4E565C5B_PRESERVED /
+ACCEPTANCE_SCHEMA2_PASS / INBOX_CONTINUITY_14_OF_14 /
+PR511_REGRESSION_PROOF_PASS / PRODUCTION_NATURAL_OBSERVATION_NOT_OBSERVED /
+AWAITING_ACCEPTANCE / LOCK_BOUND / SAVECOUNT_0 / MARKER_ABSENT /
+FINALIZE_PENDING`.** A release
+`immutable-ca636cc1-external-20261216T010236Z`, target
+`ca636cc1186bfb467d169d307afb9c28a997c4d9` e tree
+`0372f42fa4f5e94ab1a0d8039a9bde711f8da476` está selecionada exclusivamente em
+API e worker. O frontend permanece na release 4E565C5B, sem promoção ou restart
+nesta transação. O PR #511 está integrado; sua CI pós-merge
+`1645 / 49666058625` terminou 4/4 PASS.
+
+O acceptance permanente schema 2 foi materializado com SHA
+`f79d53ac487d2f94f6d81947942ce5030597dd08511c281ec8d088b22960c3ce`
+e a continuidade permanente do Inbox passou 14/14. As regressões autenticadas do
+PR #511 cobrem a matriz PostgreSQL A–J, concorrência real e os consumidores Meta e
+Web, incluindo o incidente Demo em que Meta inelegível chega primeiro e Web
+elegível executa exatamente uma vez. Não houve tráfego natural discriminante após
+o activate; essa observação permanece corretamente classificada como
+`NOT_OBSERVED`, sem ser promovida a PASS produtivo nem convertida em FAIL. Não foi
+encontrada evidência contraditória de mensagem lógica perdida, runtime limpo
+indevidamente, outbound duplicado ou takeover posterior a efeito.
+
+A transação
+`immutable-ca636cc1-external-20261216T010236Z-api-worker-ca636cc1-once`
+permanece em `AWAITING_ACCEPTANCE`. O journal é
+`b815a019d9a9c20bda17c2ef7627f8dd176ab2df25d0ad7c0df86ca8f247d6e0`,
+o lock BOUND é
+`8ef301b1ba125c659a9066d738a1d0efd2a9f01d857012edc867f6f6555b8422`,
+`saveCount=0` e o marker está ausente. O finalize não foi executado.
+
+O cache candidato
+`frontend-runtime/.next/cache` está ausente; nenhuma autoridade
+`NEXT_IMAGE_CACHE_V1` foi criada. A rota nominal de finalize preserva a consumed
+execution original
+`8a10a67f281925a9347a63a67242f5a27b818c70a1b3588aee7ada78825dc6c6`
+e o driver custodiado
+`c25aa7eed156d086392fd96624ec077cc7f6be152b293810ba3a027b54f6fc2a`.
+O wrapper é autoridade separada e requer um control plane sucessor canônico. Este
+delta documental preserva byte-exatamente driver, wrapper e materializador e será
+somente candidato a essa sucessão depois de revisão, integração e materialização
+administrativa próprias. Ele não autoriza finalize, `pm2 save`, marker ou
+retirement.
+
+## 4E565C5B — fotografia histórica 3/3; frontend preservado — 15/12/2026
+
+> A seleção integral 3/3 foi superada pela promoção parcial CA636CC1. A release
+> 4E565C5B permanece selecionada no frontend e é o predecessor imediato de API e
+> worker desta transação.
 
 **`4E565C5B_ACTIVE_3_OF_3 / ACCEPTANCE_SCHEMA2_PASS / INBOX_CONTINUITY_14_OF_14 /
 FINALIZE_V2_PASS / SAVECOUNT_1 / MARKER_DEPLOYED / RETIREMENT_ZERO_ACTION /
@@ -8,8 +58,9 @@ LOCK_ABSENT / BUILDER_CLOSED / SUCCESSOR_CONTROL_PLANE_CLOSED /
 PRODUCTION_HEALTHY`.** A release
 `immutable-4e565c5b-external-20261215T112500Z`, target
 `4e565c5b68eb0ffa917bdd9bee6261e6fcfa683b` e tree
-`5ed01d35754cf9ffba72dd1d314f7635f8f92829` está selecionada em API, frontend e
-worker. Os retornos imediatos continuam CB2CB40E para API, 80E058BE para frontend
+`5ed01d35754cf9ffba72dd1d314f7635f8f92829` foi selecionada em API, frontend e
+worker naquela janela e permanece no frontend atual. Os retornos imediatos daquela
+janela continuam CB2CB40E para API, 80E058BE para frontend
 e D3C32FE1 para worker; o rollback durável #444 permanece autoridade separada. O
 PR #509 está integrado e sua CI pós-merge concluiu 4/4 PASS. O PR #508 também
 está `MERGED/CLOSED` no merge assinado
