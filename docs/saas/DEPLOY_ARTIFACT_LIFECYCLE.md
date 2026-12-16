@@ -694,14 +694,17 @@ aberta: manifesto privado vincula release, target, contrato original, intenção
 transação, aceite, `saveCount=0` e identidade do diretório, e somente `finalize`
 pode consumi-lo. O manifesto não altera lifecycle nem cria autorização reutilizável.
 
-Quando essa negativa pré-save coexistir com um restart P0 autorizado do worker, a
-continuação não reclassifica o restart como efeito do deploy. Uma autoridade privada
+Sem restart, a continuação R1 preserva identidade e contrato anteriores e não publica
+authority temporal. Quando a mesma negativa pré-save coexistir com um restart P0
+autorizado do worker, a continuação R2 não reclassifica o restart como efeito do
+deploy. Uma autoridade privada
 adicional vincula a evidência operacional, o journal `FAILED`, o lock e as duas
 identidades temporais. Ela é específica da mesma transação `api,worker`, aceita um
 único avanço PID/start ticks/restart count sem mudança de configuração e é consumida
 somente pelo finalize sucessor. O request anterior, acceptance, consumed driver,
 overlay e retirement permanecem imutáveis. A authority não permite novo activate,
-segundo restart, segundo save, cross-transaction ou replay; qualquer drift posterior
+segundo restart, segundo save, cross-transaction ou replay; authority parcial nega e
+qualquer drift posterior
 preserva journal/lock e nega antes do efeito irrepetível.
 
 Portanto, `123ba` e `a959` não compartilham bootstrap: a primeira é

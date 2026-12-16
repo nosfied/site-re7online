@@ -1628,6 +1628,19 @@ class DeployFixture(unittest.TestCase):
         divergent["logs"]["merge"] = False
         self.assertFalse(self.driver._same_restart_configuration(before, divergent))
 
+    def test_finalize_denies_worker_restart_without_temporal_authority(self) -> None:
+        self.driver.preflight(); self.driver.activate(); self.acceptance()
+        self.host.pm2_mutate(
+            self.pm2, ["restart", deploy.PROCESS_NAMES["worker"]])
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(deploy.P0_WORKER_RESTART_RECOVERY_PATH_ENV, None)
+            os.environ.pop(deploy.P0_WORKER_RESTART_RECOVERY_SHA_ENV, None)
+            with self.assertRaisesRegex(
+                    deploy.Denied, "finalize_worker_changed"):
+                self.driver.finalize()
+        self.assertEqual(self.host.save_calls, 0)
+        self.assertFalse((self.driver.release_root / "DEPLOYED").exists())
+
     def acceptance_materializer_request(self) -> tuple[Path, Path]:
         custody = self.base / "acceptance-custody"
         custody.mkdir(mode=0o700)

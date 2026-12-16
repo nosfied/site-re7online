@@ -149,22 +149,30 @@ def load_request(path: Path, expected: str) -> dict[str, Any]:
             "driver", "driverSha256", "wrapper", "wrapperSha256",
             "wrapperControlPlane",
             "retirementTool", "retirementToolSha256", "negativeJournalOutput",
-            "diagnosticOutput", "workerRestartEvidence",
-            "workerRestartEvidenceSha256", "workerTemporalAuthorityOutput",
-            "finalizeRequestOutput",
+            "diagnosticOutput", "finalizeRequestOutput",
         }
+        restart = {
+            "workerRestartEvidence", "workerRestartEvidenceSha256",
+            "workerTemporalAuthorityOutput",
+        }
+        present = set(value) & restart
+        if present not in (set(), restart):
+            raise Denied("private_data_retirement_continuation_restart_binding")
+        required |= present
         if set(value) != required or value.get("schemaVersion") != 1:
             raise Denied("private_data_retirement_continuation_request_schema")
         for name in (
                 "transactionRoot", "transactionJournal", "priorRequest", "acceptance",
                 "lockPath", "driver", "wrapper", "retirementTool", "negativeJournalOutput",
-                "diagnosticOutput", "workerRestartEvidence",
-                "workerTemporalAuthorityOutput", "finalizeRequestOutput"):
+                "diagnosticOutput", "finalizeRequestOutput",
+                *(("workerRestartEvidence", "workerTemporalAuthorityOutput")
+                  if present else ())):
             absolute(value.get(name), f"private_data_retirement_continuation_path:{name}")
         for name in (
                 "transactionJournalSha256", "priorRequestSha256", "acceptanceSha256",
                 "lockSha256", "driverSha256", "wrapperSha256",
-                "retirementToolSha256", "workerRestartEvidenceSha256"):
+                "retirementToolSha256",
+                *(("workerRestartEvidenceSha256",) if present else ())):
             if not SHA256.fullmatch(str(value.get(name, ""))):
                 raise Denied(f"private_data_retirement_continuation_sha256:{name}")
         if not SHA40.fullmatch(str(value.get("wrapperControlPlane", ""))):
@@ -1739,7 +1747,7 @@ def _external_handoff_private_data_contract(
 
 def derive_private_data_external_retirement_finalize_continuation(
         request: dict[str, Any]
-) -> tuple[bytes, bytes, dict[str, Any]]:
+) -> tuple[bytes, bytes, bytes | None, dict[str, Any]]:
     """Resume only the authenticated CA636-class pre-save overlay denial."""
     root = Path(request["transactionRoot"])
     authenticate_root(root)
@@ -1764,8 +1772,9 @@ def derive_private_data_external_retirement_finalize_continuation(
     lock_raw = bound_regular(lock_path, request["lockSha256"], modes={0o600})
     if sha256(lock_raw) != journal.get("lockDigest"):
         raise Denied("private_data_retirement_lock")
-    worker_temporal_raw = _derive_p0_worker_restart_authority(
+    worker_temporal_raw = (_derive_p0_worker_restart_authority(
         request, journal, journal_path, lock_path)
+        if "workerRestartEvidence" in request else None)
 
     runtime_path = absolute(
         binding.get("runtimeManifest"), "private_data_retirement_runtime_manifest")
@@ -1945,13 +1954,15 @@ def derive_private_data_external_retirement_finalize_continuation(
                                             "sha256": request["retirementToolSha256"]},
                 "artifactContract": {"path": str(contract_path),
                                      "sha256": contract_sha},
-                "workerTemporalSuccession": {
-                    "path": request["workerTemporalAuthorityOutput"],
-                    "sha256": sha256(worker_temporal_raw),
-                },
             },
         },
     }
+    if worker_temporal_raw is not None:
+        next_request["recovery"]["externalRetirementProfile"][
+            "workerTemporalSuccession"] = {
+                "path": request["workerTemporalAuthorityOutput"],
+                "sha256": sha256(worker_temporal_raw),
+            }
     return journal_raw, diagnostic_raw, worker_temporal_raw, next_request
 
 
@@ -1962,14 +1973,16 @@ def publish_private_data_external_retirement_finalize_continuation(
         derive_private_data_external_retirement_finalize_continuation(request)
     journal_receipt = publish_raw(Path(request["negativeJournalOutput"]), journal_raw)
     diagnostic_receipt = publish_raw(Path(request["diagnosticOutput"]), diagnostic_raw)
-    worker_receipt = publish_raw(
+    worker_receipt = (publish_raw(
         Path(request["workerTemporalAuthorityOutput"]), worker_temporal_raw)
+        if worker_temporal_raw is not None else None)
     request_receipt = publish(request, next_request)
     return {
         "result": "PRIVATE_DATA_EXTERNAL_RETIREMENT_FINALIZE_CONTINUATION_MATERIALIZED",
         "request": request_receipt, "negativeJournalAuthority": journal_receipt,
         "causalDiagnostic": diagnostic_receipt,
-        "workerTemporalSuccession": worker_receipt,
+        **({"workerTemporalSuccession": worker_receipt}
+           if worker_receipt is not None else {}),
     }
 
 

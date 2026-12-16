@@ -567,13 +567,17 @@ def _private_data_external_profile(
 ) -> dict[str, Any]:
     required = {
         "kind", "diagnostic", "originalRetirementTool",
-        "successorRetirementTool", "artifactContract", "workerTemporalSuccession",
+        "successorRetirementTool", "artifactContract",
     }
-    if (set(profile) != required or profile.get("kind") !=
+    allowed = (required, required | {"workerTemporalSuccession"})
+    if (set(profile) not in allowed or profile.get("kind") !=
             "PRIVATE_DATA_OVERLAY_CONTRACT_PROPAGATION_V1"):
         raise Denied("request_external_retirement_recovery")
     bindings: dict[str, dict[str, str]] = {}
-    for name in required - {"kind"}:
+    binding_names = required - {"kind"}
+    if "workerTemporalSuccession" in profile:
+        binding_names.add("workerTemporalSuccession")
+    for name in binding_names:
         binding = profile.get(name)
         if (not isinstance(binding, dict) or set(binding) != {"path", "sha256"} or
                 not isinstance(binding.get("path"), str) or
@@ -593,13 +597,14 @@ def _private_data_external_profile(
         contract = json.loads(_bound_regular(
             Path(bindings["artifactContract"]["path"]),
             bindings["artifactContract"]["sha256"]))
-        worker_temporal = json.loads(_bound_regular(
+        worker_temporal = (json.loads(_bound_regular(
             Path(bindings["workerTemporalSuccession"]["path"]),
             bindings["workerTemporalSuccession"]["sha256"]))
+            if "workerTemporalSuccession" in bindings else None)
     except json.JSONDecodeError as error:
         raise Denied("request_external_retirement_recovery") from error
     if (not isinstance(prior, dict) or not isinstance(diagnostic, dict) or
-            not isinstance(contract, dict) or not isinstance(worker_temporal, dict) or
+            not isinstance(contract, dict) or
             contract.get("privateDataOverlay") != PRIVATE_DATA_OVERLAY or
             diagnostic.get("kind") !=
             "FIXED_CURRENT_PRIVATE_DATA_RETIREMENT_PRE_SAVE_DENIAL_V1" or
@@ -608,7 +613,10 @@ def _private_data_external_profile(
             "external_handoff_installation_verification:RELEASE_DENY:"
             "forbidden_release_entry:api-runtime/.data" or
             diagnostic.get("privateDataOverlay") != PRIVATE_DATA_OVERLAY or
-            diagnostic.get("zeroSave") is not True or
+            diagnostic.get("zeroSave") is not True):
+        raise Denied("request_external_retirement_recovery")
+    if (worker_temporal is not None and (
+            not isinstance(worker_temporal, dict) or
             worker_temporal.get("schemaVersion") != 1 or
             worker_temporal.get("kind") !=
             "FIXED_CURRENT_AUTHORIZED_P0_WORKER_RESTART_FINALIZE_CONTINUATION_V1" or
@@ -621,7 +629,7 @@ def _private_data_external_profile(
                 "path": value["lockPath"], "sha256": sha256(_bound_regular(
                     Path(value["lockPath"]), worker_temporal.get("lock", {}).get(
                         "sha256", ""))),
-            }):
+            })):
         raise Denied("request_external_retirement_recovery")
     original = prior.get("finalizeArgv")
     if not isinstance(original, list):
@@ -1393,6 +1401,8 @@ def run(request: dict[str, Any], lock_fd: int, *,
     _, descriptors = open_evidence(transaction, request.get("evidenceOutputs"))
     stdout_fd, stderr_fd, exit_fd = descriptors
     environment = dict(os.environ)
+    environment.pop("RE7_P0_WORKER_RESTART_RECOVERY_AUTHORITY", None)
+    environment.pop("RE7_P0_WORKER_RESTART_RECOVERY_AUTHORITY_SHA256", None)
     environment[LOCK_ENV] = "1"
     recovery = request.get("recovery")
     profile = (recovery.get("externalRetirementProfile")
@@ -1404,11 +1414,12 @@ def run(request: dict[str, Any], lock_fd: int, *,
             diagnostic["path"]
         environment["RE7_PRIVATE_DATA_RETIREMENT_RECOVERY_AUTHORITY_SHA256"] = \
             diagnostic["sha256"]
-        worker_temporal = profile["workerTemporalSuccession"]
-        environment["RE7_P0_WORKER_RESTART_RECOVERY_AUTHORITY"] = \
-            worker_temporal["path"]
-        environment["RE7_P0_WORKER_RESTART_RECOVERY_AUTHORITY_SHA256"] = \
-            worker_temporal["sha256"]
+        if "workerTemporalSuccession" in profile:
+            worker_temporal = profile["workerTemporalSuccession"]
+            environment["RE7_P0_WORKER_RESTART_RECOVERY_AUTHORITY"] = \
+                worker_temporal["path"]
+            environment["RE7_P0_WORKER_RESTART_RECOVERY_AUTHORITY_SHA256"] = \
+                worker_temporal["sha256"]
     completed: subprocess.CompletedProcess[Any] | None = None
     failure: BaseException | None = None
     try:

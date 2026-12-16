@@ -780,7 +780,12 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
         host.environment["no_proxy"] = environment["NO_PROXY"]
         drop_to_invoking_user(case)
         two_component = scenario in {"normal-v2-2of2", "recovery-external-retirement"}
-        api_worker_private_data = scenario == "recovery-private-data-retirement"
+        private_data_scenarios = {
+            "recovery-private-data-retirement",
+            "recovery-private-data-retirement-p0",
+        }
+        api_worker_private_data = scenario in private_data_scenarios
+        p0_worker_restart = scenario == "recovery-private-data-retirement-p0"
         if two_component:
             REAL.prepare_real_api_frontend_fixture(case, node)
             restrict_candidate_to_api_frontend(case)
@@ -870,8 +875,7 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                 operational_state_sha256=sha(case.retirement.operational_state))
             case.inputs = dataclasses.replace(
                 case.inputs, retirement=case.retirement)
-        if scenario in {"recovery-external-retirement",
-                        "recovery-private-data-retirement"}:
+        if scenario == "recovery-external-retirement" or api_worker_private_data:
             predecessor = subprocess.run([
                 "git", "-C", str(ROOT), "show",
                 (("ca636cc1186bfb467d169d307afb9c28a997c4d9"
@@ -958,8 +962,7 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             state = overlay / "baileys-auth-state.private.json"
             state.write_text('{"preserved":true}\n')
             state.chmod(0o600)
-        cache_paths = ([] if scenario in {
-            "normal-no-cache", "recovery-private-data-retirement"}
+        cache_paths = ([] if scenario == "normal-no-cache" or api_worker_private_data
                        else install_live_next_image_cache(case))
         acceptance_materializer, acceptance_request = \
             case.acceptance_materializer_request()
@@ -1007,11 +1010,13 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             "recovery-external-retirement": "recovery-external-retirement-custody",
             "recovery-private-data-retirement":
                 "recovery-private-data-retirement-custody",
+            "recovery-private-data-retirement-p0":
+                "recovery-private-data-retirement-p0-custody",
         }[scenario]
         custody = case.base / custody_name
         custody.mkdir(mode=0o700)
         journal = case.transaction / "transaction.v1.private.json"
-        if scenario == "recovery-private-data-retirement":
+        if api_worker_private_data:
             request, prior_output = normal_materialization_request(
                 case, custody, original_wrapper, original_head)
             materialized = run([
@@ -1075,36 +1080,42 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             assert exit_output.read_text() == "2\n"
 
             historical_worker = failed["candidate"]["processes"]["worker"]
-            host.pm2_mutate(pm2, ["restart", TEST.deploy.PROCESS_NAMES["worker"]])
-            restarted_worker = case.driver._worker(host.pm2_rows(pm2))
-            assert restarted_worker["restartCount"] == \
-                historical_worker["restartCount"] + 1
-            assert restarted_worker["pid"] != historical_worker["pid"]
-            assert restarted_worker["startTicks"] != historical_worker["startTicks"]
-            assert case.driver._same_restart_configuration(
-                historical_worker, restarted_worker), (
-                    case.driver._process_configuration(historical_worker),
-                    case.driver._process_configuration(restarted_worker))
-            restart_evidence = custody / "p0-worker-restart-evidence.private.json"
-            private(restart_evidence, {
-                "schemaVersion": 1,
-                "kind": "P0_INCIDENT_SERVICE_RECOVERY_WORKER_RESTART_V1",
-                "reason": "P0_INCIDENT_SERVICE_RECOVERY",
-                "transactionRoot": str(case.transaction),
-                "releaseId": case.candidate,
-                "targetCommit": case.target,
-                "components": ["api", "worker"],
-                "journalSha256": sha(journal),
-                "lockSha256": sha(case.lock),
-                "processName": TEST.deploy.PROCESS_NAMES["worker"],
-                "before": historical_worker,
-                "after": restarted_worker,
-                "command": ["restart", TEST.deploy.PROCESS_NAMES["worker"]],
-                "updateEnv": False,
-                "pm2Save": False,
-                "apiRestarted": False,
-                "frontendRestarted": False,
-            })
+            restarted_worker = None
+            restart_evidence = None
+            if p0_worker_restart:
+                host.pm2_mutate(
+                    pm2, ["restart", TEST.deploy.PROCESS_NAMES["worker"]])
+                restarted_worker = case.driver._worker(host.pm2_rows(pm2))
+                assert restarted_worker["restartCount"] == \
+                    historical_worker["restartCount"] + 1
+                assert restarted_worker["pid"] != historical_worker["pid"]
+                assert restarted_worker["startTicks"] != \
+                    historical_worker["startTicks"]
+                assert case.driver._same_restart_configuration(
+                    historical_worker, restarted_worker), (
+                        case.driver._process_configuration(historical_worker),
+                        case.driver._process_configuration(restarted_worker))
+                restart_evidence = \
+                    custody / "p0-worker-restart-evidence.private.json"
+                private(restart_evidence, {
+                    "schemaVersion": 1,
+                    "kind": "P0_INCIDENT_SERVICE_RECOVERY_WORKER_RESTART_V1",
+                    "reason": "P0_INCIDENT_SERVICE_RECOVERY",
+                    "transactionRoot": str(case.transaction),
+                    "releaseId": case.candidate,
+                    "targetCommit": case.target,
+                    "components": ["api", "worker"],
+                    "journalSha256": sha(journal),
+                    "lockSha256": sha(case.lock),
+                    "processName": TEST.deploy.PROCESS_NAMES["worker"],
+                    "before": historical_worker,
+                    "after": restarted_worker,
+                    "command": ["restart", TEST.deploy.PROCESS_NAMES["worker"]],
+                    "updateEnv": False,
+                    "pm2Save": False,
+                    "apiRestarted": False,
+                    "frontendRestarted": False,
+                })
 
             successor_source = case.base / "private-data-retirement-successor-source"
             subprocess.run([
@@ -1119,8 +1130,10 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             output = custody / "finalize-private-data-retirement.private.json"
             negative = custody / "failed-journal.private.json"
             diagnostic = custody / "private-data-retirement-diagnostic.private.json"
-            worker_temporal = custody / "p0-worker-temporal-succession.private.json"
-            private(continuation_request, {
+            worker_temporal = (custody /
+                "p0-worker-temporal-succession.private.json"
+                if p0_worker_restart else None)
+            continuation_request_value = {
                 "schemaVersion": 1,
                 "action":
                     "materialize_private_data_external_retirement_finalize_continuation",
@@ -1140,11 +1153,16 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                 "retirementToolSha256": sha(retirement_tool),
                 "negativeJournalOutput": str(negative),
                 "diagnosticOutput": str(diagnostic),
-                "workerRestartEvidence": str(restart_evidence),
-                "workerRestartEvidenceSha256": sha(restart_evidence),
-                "workerTemporalAuthorityOutput": str(worker_temporal),
                 "finalizeRequestOutput": str(output),
-            })
+            }
+            if p0_worker_restart:
+                assert restart_evidence is not None and worker_temporal is not None
+                continuation_request_value.update({
+                    "workerRestartEvidence": str(restart_evidence),
+                    "workerRestartEvidenceSha256": sha(restart_evidence),
+                    "workerTemporalAuthorityOutput": str(worker_temporal),
+                })
+            private(continuation_request, continuation_request_value)
             successor_materializer = load(
                 "private_data_retirement_recovery_materializer", materializer)
             continuation_value = json.loads(continuation_request.read_text())
@@ -1162,49 +1180,84 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                     raise AssertionError(
                         f"private_data_retirement_negative_not_denied:{label}")
 
-            for label, key, value in (
+            binding_negatives = [
                 ("lock_divergent", "lockSha256", "0" * 64),
                 ("successor_driver_divergent", "driverSha256", "0" * 64),
                 ("prior_request_divergent", "priorRequestSha256", "0" * 64),
                 ("acceptance_divergent", "acceptanceSha256", "0" * 64),
-                ("restart_evidence_divergent", "workerRestartEvidenceSha256", "0" * 64),
                 ("cross_transaction", "transactionRoot", str(custody)),
-            ):
+            ]
+            if p0_worker_restart:
+                binding_negatives.append((
+                    "restart_evidence_divergent",
+                    "workerRestartEvidenceSha256", "0" * 64))
+            for label, key, value in binding_negatives:
                 candidate = dict(continuation_value); candidate[key] = value
                 recovery_denied(label, candidate)
 
-            restart_evidence_raw = restart_evidence.read_bytes()
-            try:
-                evidence_mutations = {
-                    "restart_not_authorized": lambda value: value.update(
-                        {"reason": "UNAUTHORIZED_RESTART"}),
-                    "release_divergent": lambda value: value.update(
-                        {"releaseId": case.rollback}),
-                    "component_outside_scope": lambda value: value.update(
-                        {"components": ["api", "frontend", "worker"]}),
-                    "restart_command_divergent": lambda value: value.update(
-                        {"command": ["restart", "all"]}),
-                    "old_identity_incompatible": lambda value: value["after"].update(
-                        {"pid": value["before"]["pid"]}),
-                    "second_drift_after_observation": lambda value: value["after"].update(
-                        {"restartCount": value["before"]["restartCount"] + 2}),
-                    "runtime_path_drift": lambda value: value["after"].update(
-                        {"scriptPhysical": str(custody / "other-worker.js")}),
-                    "definition_environment_drift": lambda value: value["after"].update(
-                        {"environmentSha256": "0" * 64}),
-                    "cross_lock_evidence": lambda value: value.update(
-                        {"lockSha256": "0" * 64}),
+            partial = custody / "partial-worker-restart-request.private.json"
+            exceptional_fields = (
+                "workerRestartEvidence", "workerRestartEvidenceSha256",
+                "workerTemporalAuthorityOutput",
+            )
+            for field in exceptional_fields:
+                altered = {
+                    key: value for key, value in continuation_value.items()
+                    if key not in exceptional_fields
                 }
-                for label, mutate in evidence_mutations.items():
-                    altered = json.loads(restart_evidence_raw)
-                    mutate(altered)
-                    private(restart_evidence, altered)
-                    candidate = dict(continuation_value)
-                    candidate["workerRestartEvidenceSha256"] = sha(restart_evidence)
-                    recovery_denied(label, candidate)
-            finally:
-                restart_evidence.write_bytes(restart_evidence_raw)
-                restart_evidence.chmod(0o600)
+                altered[field] = continuation_value.get(
+                    field, str(custody / field))
+                if field == "workerRestartEvidenceSha256":
+                    altered[field] = "0" * 64
+                private(partial, altered)
+                try:
+                    successor_materializer.load_request(partial, sha(partial))
+                except successor_materializer.Denied:
+                    negative_assertions.append(
+                        f"partial_restart_binding:{field}")
+                else:
+                    raise AssertionError(
+                        f"partial_restart_binding_not_denied:{field}")
+            partial.unlink()
+
+            if p0_worker_restart:
+                assert restart_evidence is not None
+                restart_evidence_raw = restart_evidence.read_bytes()
+                try:
+                    evidence_mutations = {
+                        "restart_not_authorized": lambda value: value.update(
+                            {"reason": "UNAUTHORIZED_RESTART"}),
+                        "release_divergent": lambda value: value.update(
+                            {"releaseId": case.rollback}),
+                        "component_outside_scope": lambda value: value.update(
+                            {"components": ["api", "frontend", "worker"]}),
+                        "restart_command_divergent": lambda value: value.update(
+                            {"command": ["restart", "all"]}),
+                        "old_identity_incompatible": lambda value: value["after"].update(
+                            {"pid": value["before"]["pid"]}),
+                        "second_drift_after_observation":
+                            lambda value: value["after"].update({
+                                "restartCount":
+                                    value["before"]["restartCount"] + 2}),
+                        "runtime_path_drift": lambda value: value["after"].update(
+                            {"scriptPhysical": str(custody / "other-worker.js")}),
+                        "definition_environment_drift":
+                            lambda value: value["after"].update(
+                                {"environmentSha256": "0" * 64}),
+                        "cross_lock_evidence": lambda value: value.update(
+                            {"lockSha256": "0" * 64}),
+                    }
+                    for label, mutate in evidence_mutations.items():
+                        altered = json.loads(restart_evidence_raw)
+                        mutate(altered)
+                        private(restart_evidence, altered)
+                        candidate = dict(continuation_value)
+                        candidate["workerRestartEvidenceSha256"] = \
+                            sha(restart_evidence)
+                        recovery_denied(label, candidate)
+                finally:
+                    restart_evidence.write_bytes(restart_evidence_raw)
+                    restart_evidence.chmod(0o600)
 
             journal_raw = journal.read_bytes()
             try:
@@ -1278,14 +1331,19 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             assert causal["successorDriver"] == {
                 "path": str(successor_driver), "sha256": sha(successor_driver)}
             assert "--runtime-cache-reconciliation" not in continuation["finalizeArgv"]
-            assert set(continuation["recovery"]["externalRetirementProfile"]) == {
+            expected_profile = {
                 "kind", "diagnostic", "originalRetirementTool",
-                "successorRetirementTool", "artifactContract",
-                "workerTemporalSuccession"}
-            temporal = json.loads(worker_temporal.read_text())
-            assert temporal["previousWorker"] == historical_worker
-            assert temporal["authorizedWorker"] == restarted_worker
-            assert temporal["reason"] == "P0_INCIDENT_SERVICE_RECOVERY"
+                "successorRetirementTool", "artifactContract"}
+            if p0_worker_restart:
+                expected_profile.add("workerTemporalSuccession")
+            assert set(continuation["recovery"][
+                "externalRetirementProfile"]) == expected_profile
+            if p0_worker_restart:
+                assert worker_temporal is not None
+                temporal = json.loads(worker_temporal.read_text())
+                assert temporal["previousWorker"] == historical_worker
+                assert temporal["authorizedWorker"] == restarted_worker
+                assert temporal["reason"] == "P0_INCIDENT_SERVICE_RECOVERY"
             case.retirement = dataclasses.replace(
                 case.retirement, tool=retirement_tool,
                 tool_sha256=sha(retirement_tool))
@@ -1294,13 +1352,30 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                 path.relative_to(overlay).as_posix(): sha(path)
                 for path in overlay.rglob("*") if path.is_file()
             }
-            completed = run([
-                sys.executable, "-B", str(wrapper), "--request", str(output),
-                "--request-sha256", sha(output),
-            ], environment, check=False)
+            if not p0_worker_restart:
+                environment["RE7_P0_WORKER_RESTART_RECOVERY_AUTHORITY"] = \
+                    str(custody / "must-not-propagate.private.json")
+                environment["RE7_P0_WORKER_RESTART_RECOVERY_AUTHORITY_SHA256"] = \
+                    "0" * 64
+            try:
+                completed = run([
+                    sys.executable, "-B", str(wrapper), "--request", str(output),
+                    "--request-sha256", sha(output),
+                ], environment, check=False)
+            finally:
+                environment.pop(
+                    "RE7_P0_WORKER_RESTART_RECOVERY_AUTHORITY", None)
+                environment.pop(
+                    "RE7_P0_WORKER_RESTART_RECOVERY_AUTHORITY_SHA256", None)
             result = assert_terminal(
                 case, retirement_fixture, wrapper, output, environment, completed,
-                "FAILED_PRIVATE_DATA_RETIREMENT_PHYSICAL_RECOVERY_PASS")
+                ("FAILED_PRIVATE_DATA_RETIREMENT_P0_PHYSICAL_RECOVERY_PASS"
+                 if p0_worker_restart else
+                 "FAILED_PRIVATE_DATA_RETIREMENT_PHYSICAL_RECOVERY_PASS"))
+            terminal_journal = json.loads(journal.read_text())
+            restart_binding = terminal_journal.get("finalize", {}).get(
+                "authorizedWorkerRestart")
+            assert (restart_binding is not None) is p0_worker_restart
             overlay_after = {
                 path.relative_to(overlay).as_posix(): sha(path)
                 for path in overlay.rglob("*") if path.is_file()
@@ -1314,10 +1389,6 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                 "initialJournalSha256": sha(negative),
                 "initialRequestSha256": sha(prior_output),
                 "causalDiagnosticSha256": sha(diagnostic),
-                "workerRestartEvidenceSha256": sha(restart_evidence),
-                "workerTemporalSuccessionSha256": sha(worker_temporal),
-                "workerBefore": historical_worker,
-                "workerAfter": restarted_worker,
                 "originalConsumedDriver": str(consumed_driver),
                 "originalConsumedDriverSha256": sha(consumed_driver),
                 "successorControlPlane": successor,
@@ -1325,7 +1396,16 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                 "privateDataOverlayPreserved": overlay_before,
                 "negativeAssertions": sorted(negative_assertions),
                 "dumpPreservedThroughDenial": dump_before_failure,
+                "p0WorkerRestart": p0_worker_restart,
             })
+            if p0_worker_restart:
+                assert restart_evidence is not None and worker_temporal is not None
+                result.update({
+                    "workerRestartEvidenceSha256": sha(restart_evidence),
+                    "workerTemporalSuccessionSha256": sha(worker_temporal),
+                    "workerBefore": historical_worker,
+                    "workerAfter": restarted_worker,
+                })
         elif scenario == "normal-no-cache":
             request, output = normal_materialization_request(
                 case, custody, original_wrapper, original_head)
@@ -1772,7 +1852,8 @@ def main() -> None:
     parser.add_argument("--node", type=Path, required=True)
     parser.add_argument("--scenario", choices=(
         "normal-no-cache", "normal-v2-2of2", "normal-v2-3of3", "recovery-v3",
-        "recovery-external-retirement", "recovery-private-data-retirement"),
+        "recovery-external-retirement", "recovery-private-data-retirement",
+        "recovery-private-data-retirement-p0"),
                         required=True)
     parser.add_argument("--inside-namespace", action="store_true")
     args = parser.parse_args()

@@ -149,6 +149,12 @@ jobs:
             --node "$(command -v node)" \
             --scenario recovery-private-data-retirement \
             --inside-namespace
+          sudo -E unshare -mn -- \
+            python3 -B scripts/ci/verify-normal-consumed-finalize-isolated.py \
+            --pm2 "$RUNNER_TEMP/re7-pm2-definition-tools/node_modules/.bin/pm2" \
+            --node "$(command -v node)" \
+            --scenario recovery-private-data-retirement-p0 \
+            --inside-namespace
       - name: Validate disposable builder terminal lifecycle
         run: PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest -v scripts/ci/test-disposable-builder-lifecycle.py
       - name: Prove privileged V2 builder closure through the real helper
