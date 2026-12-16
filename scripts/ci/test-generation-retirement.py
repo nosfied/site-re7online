@@ -1221,6 +1221,83 @@ class GenerationRetirementTest(unittest.TestCase):
             MODULE.external_payload_verification_required(
                 True, fixed_current_v2, "fixed-current")
 
+    def test_external_handoff_verifier_propagates_contract_only_for_modern_profile(self):
+        with tempfile.TemporaryDirectory(prefix="external-handoff-contract-") as temporary:
+            root = Path(temporary)
+            contract = root / "generation-artifacts.private.json"
+            private_json(contract, {
+                "privateDataOverlay": {
+                    "path": "api-runtime/.data",
+                    "classification": "PRIVATE_DATA_NEVER_RETIRE",
+                    "state": "ACTIVE_DEPENDENCY",
+                    "retirableOn": "NEVER_AUTOMATIC",
+                },
+            })
+            verifier = root / "converta-release.py"
+            target = "c" * 40
+            manifest_sha = "d" * 64
+            index_sha = "e" * 64
+            verifier.write_text(
+                "#!/usr/bin/env python3\n"
+                "import hashlib,json,sys\n"
+                f"target={target!r}; manifest={manifest_sha!r}; index={index_sha!r}\n"
+                "release=sys.argv[sys.argv.index('--release-id')+1]\n"
+                "bound='--artifact-contract' in sys.argv\n"
+                "if release == 'immutable-ca636-api-worker' and not bound:\n"
+                " print('RELEASE_DENY:forbidden_release_entry:api-runtime/.data', file=sys.stderr); raise SystemExit(2)\n"
+                "if release == 'immutable-legacy' and bound:\n"
+                " print('RELEASE_DENY:unexpected_artifact_contract', file=sys.stderr); raise SystemExit(2)\n"
+                "if bound:\n"
+                " path=sys.argv[sys.argv.index('--artifact-contract')+1]\n"
+                " expected=sys.argv[sys.argv.index('--artifact-contract-sha256')+1]\n"
+                " if hashlib.sha256(open(path,'rb').read()).hexdigest() != expected:\n"
+                "  print('RELEASE_DENY:private_data_contract_identity', file=sys.stderr); raise SystemExit(2)\n"
+                "print(json.dumps({'result':'RELEASE VERIFIED','releaseId':release,'targetCommit':target,"
+                "'manifestSha256':manifest,'indexSha256':index}))\n"
+            )
+            verifier.chmod(0o600)
+
+            def descriptor(release_id):
+                return {"targetCommit": target, "releaseId": release_id,
+                        "canonicalVerifierSha256": sha(verifier),
+                        "manifest": {"sha256": manifest_sha},
+                        "index": {"sha256": index_sha}}
+
+            with patch.object(MODULE, "canonical_release_verifier", return_value=verifier):
+                with self.assertRaisesRegex(
+                        MODULE.Denied,
+                        "external_handoff_installation_verification:RELEASE_DENY:"
+                        "forbidden_release_entry:api-runtime/.data"):
+                    MODULE._run_legacy_verifier(
+                        descriptor("immutable-ca636-api-worker"),
+                        ["--release-root", str(root / "installed")],
+                        "external_handoff_installation_verification",
+                        components=("api", "frontend", "worker"))
+
+                verified = MODULE._run_legacy_verifier(
+                    descriptor("immutable-ca636-api-worker"),
+                    ["--release-root", str(root / "installed")],
+                    "external_handoff_installation_verification",
+                    components=("api", "frontend", "worker"),
+                    artifact_contract=(contract, sha(contract)))
+                self.assertRegex(verified["stdoutSha256"], r"^[0-9a-f]{64}$")
+
+                legacy = MODULE._run_legacy_verifier(
+                    descriptor("immutable-legacy"),
+                    ["--release-root", str(root / "legacy-installed")],
+                    "legacy_installed_release_verification")
+                self.assertRegex(legacy["stdoutSha256"], r"^[0-9a-f]{64}$")
+
+                with self.assertRaisesRegex(
+                        MODULE.Denied,
+                        "external_handoff_installation_verification:artifact_contract"):
+                    MODULE._run_legacy_verifier(
+                        descriptor("immutable-ca636-api-worker"),
+                        ["--release-root", str(root / "installed")],
+                        "external_handoff_installation_verification",
+                        components=("api", "frontend", "worker"),
+                        artifact_contract=(contract, "not-a-sha"))
+
     def test_worker_only_activation_evidence_updates_worker_role_without_reclassifying_api_frontend(self):
         with tempfile.TemporaryDirectory(prefix="worker-only-graph-") as temporary:
             root = Path(temporary)
