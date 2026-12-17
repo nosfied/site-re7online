@@ -362,6 +362,21 @@ compatibilidade anterior é a continuação `finalize` da transação `0fdec` j�
 por manifesto privado autenticado e vinculado ao contrato, intenção, transação,
 aceite, `saveCount=0` e identidade física observada; ela não pode iniciar preflight.
 
+Uma intervenção P0 posterior à ativação não é continuidade de deploy. Quando ela
+reinicia exclusivamente o registro worker já selecionado, sem `--update-env`, save,
+API ou frontend, o finalize nominal continua negando drift. A continuação R1 sem
+restart preserva o contrato e a identidade originais, sem authority temporal nem
+variáveis excepcionais. Quando houve o P0, a única exceção é a continuação R2
+sucessora fechada: evidência privada do restart, journal negativo
+`FAILED/recoveryAction=finalize/saveCount=0`, marker ausente, lock idêntico,
+transação/release/target/componentes `api,worker`, request e acceptance originais e
+identidades worker anterior/posterior são autenticados em conjunto. PID, start ticks
+e restart count podem avançar uma única vez; runtime, paths, argumentos e ambiente
+permanecem iguais. A representação PM2 comprovada `merge_logs: null → true` é aceita
+somente nesse par e não relaxa qualquer outro campo. Novo drift, replay ou restart
+não autorizado é `DENY`; presença parcial da authority também nega. Preflight,
+activate e acceptance não são repetidos em nenhum dos dois perfis.
+
 O encerramento é determinístico e limitado ao contrato daquela geração. Ele não
 refaz inventário global nem comparação entre todas as releases. Package,
 manifest, index, evidências, releases no grafo active/rollback/transitive-return e

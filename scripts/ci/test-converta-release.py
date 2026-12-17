@@ -1991,6 +1991,51 @@ class ReleaseProducerTest(unittest.TestCase):
                              deployment_lock=lock)
         self.assertEqual(checked.returncode, 0, checked.stderr)
         self.assertEqual(json.loads(checked.stdout)["result"], "EXTERNAL_RETIREMENT_READY")
+
+        private_data = installed / "api-runtime/.data"
+        private_data.mkdir(mode=0o755)
+        private_state = private_data / "state.json"
+        write(private_state, "initial private state\n", 0o600)
+        with_private_data = retirement(
+            "check-external-retirement", intent=intent,
+            authorization=authorization, deployment_lock=lock)
+        self.assertEqual(with_private_data.returncode, 0, with_private_data.stderr)
+        write(private_state, "changed private state\n", 0o600)
+        changed_private_data = retirement(
+            "check-external-retirement", intent=intent,
+            authorization=authorization, deployment_lock=lock)
+        self.assertEqual(changed_private_data.returncode, 0, changed_private_data.stderr)
+
+        extra = installed / "api-runtime/unindexed.txt"
+        write(extra, "not private data\n", 0o600)
+        rejected = retirement(
+            "check-external-retirement", intent=intent,
+            authorization=authorization, deployment_lock=lock)
+        self.assertEqual(rejected.returncode, 2, rejected.stderr)
+        self.assertIn("release_index_inventory", rejected.stderr)
+        extra.unlink()
+
+        shutil.rmtree(private_data)
+        private_target = installed / "api-runtime/private-target"
+        private_target.mkdir(mode=0o755)
+        private_data.symlink_to(private_target)
+        rejected = retirement(
+            "check-external-retirement", intent=intent,
+            authorization=authorization, deployment_lock=lock)
+        self.assertEqual(rejected.returncode, 2, rejected.stderr)
+        self.assertIn("private_data_overlay_identity", rejected.stderr)
+        private_data.unlink()
+        private_target.rmdir()
+
+        private_data.mkdir(mode=0o775)
+        private_data.chmod(0o775)
+        rejected = retirement(
+            "check-external-retirement", intent=intent,
+            authorization=authorization, deployment_lock=lock)
+        self.assertEqual(rejected.returncode, 2, rejected.stderr)
+        self.assertIn("private_data_overlay_identity", rejected.stderr)
+        private_data.rmdir()
+
         current.unlink()
         current.symlink_to(installed)
         snapshot(deployed=True)
@@ -2235,6 +2280,7 @@ class ReleaseProducerTest(unittest.TestCase):
 
     def test_private_data_overlay_contract_is_installed_only_and_hash_bound(self) -> None:
         contract = self.output_a / "generation-artifacts.private.json"
+        original_contract = json.loads(contract.read_text())
         package = invoke(
             "verify", "--package", str(self.package), "--target", self.target,
             "--release-id", self.release_id, "--components", COMPONENTS,
@@ -2255,6 +2301,12 @@ class ReleaseProducerTest(unittest.TestCase):
         write(contract, json.dumps(missing, sort_keys=True, separators=(",", ":")) + "\n", 0o600)
         absent = self.verify_contract_overlay(root)
         self.assert_denied(absent, "private_data_contract_schema")
+
+        wrong_path = original_contract
+        wrong_path["privateDataOverlay"]["path"] = "api-runtime/.other"
+        write(contract, json.dumps(wrong_path, sort_keys=True, separators=(",", ":")) + "\n", 0o600)
+        mismatched = self.verify_contract_overlay(root)
+        self.assert_denied(mismatched, "private_data_contract_overlay")
 
     def test_a959_installed_overlay_is_closed_and_does_not_relax_package_inventory(self) -> None:
         root, marker_sha = self.copy_a959_release("a959-overlay-valid")
