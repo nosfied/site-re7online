@@ -1177,16 +1177,24 @@ def durable_disposable_request(raw: bytes) -> dict[str, Any]:
     normal_lifecycle = (lifecycle.get("state") == "EXPORTED" and
                         lifecycle.get("event") == "AUTHORITY_EXPORTED")
     recovery = value.get("retirementRecovery")
+    recovery_common = {
+        "schemaVersion", "kind", "decision", "authorizationId", "owner",
+        "lifecycleSha256", "intentSha256", "authorizationSha256",
+        "consumptionSha256", "executorSuccessionSha256", "automaticRetry",
+    }
+    recovery_predicate = lifecycle.get("failurePredicate")
+    recovery_fields_expected = (recovery_common if recovery_predicate ==
+        "disposable_privileged_observer_execution" else
+        recovery_common | {"failurePredicate", "identityRecoverySuccessionSha256",
+                           "authenticatedProcessObserverSha256"})
     recovery_lifecycle = (
         value.get("phase") == "EXECUTE" and recovery_present and
         lifecycle.get("state") == "RETENTION_DEBT" and
         lifecycle.get("event") == "RETIREMENT_INTERRUPTED" and
-        lifecycle.get("failurePredicate") == "disposable_privileged_observer_execution" and
+        recovery_predicate in {"disposable_privileged_observer_execution",
+                               "disposable_privileged_observer_identity"} and
         lifecycle.get("terminalReceiptSha256") is None and
-        isinstance(recovery, dict) and set(recovery) == {
-            "schemaVersion", "kind", "decision", "authorizationId", "owner",
-            "lifecycleSha256", "intentSha256", "authorizationSha256",
-            "consumptionSha256", "executorSuccessionSha256", "automaticRetry"} and
+        isinstance(recovery, dict) and set(recovery) == recovery_fields_expected and
         recovery.get("schemaVersion") == 1 and
         recovery.get("kind") == "DISPOSABLE_BUILDER_RETIREMENT_RECOVERY_AUTHORIZE_ONCE" and
         recovery.get("decision") == "AUTHORIZE_ONCE" and
@@ -1201,6 +1209,12 @@ def durable_disposable_request(raw: bytes) -> dict[str, Any]:
         len(recovery["consumptionSha256"]) == SHA256_LENGTH and
         isinstance(recovery.get("executorSuccessionSha256"), str) and
         len(recovery["executorSuccessionSha256"]) == SHA256_LENGTH and
+        (recovery_predicate != "disposable_privileged_observer_identity" or
+         (recovery.get("failurePredicate") == recovery_predicate and
+          isinstance(recovery.get("identityRecoverySuccessionSha256"), str) and
+          len(recovery["identityRecoverySuccessionSha256"]) == SHA256_LENGTH and
+          isinstance(recovery.get("authenticatedProcessObserverSha256"), str) and
+          len(recovery["authenticatedProcessObserverSha256"]) == SHA256_LENGTH)) and
         recovery.get("automaticRetry") is False)
     if (not isinstance(lifecycle, dict) or lifecycle.get("schemaVersion") != 1 or
             lifecycle.get("generationId") != generation or lifecycle.get("targetCommit") != target or

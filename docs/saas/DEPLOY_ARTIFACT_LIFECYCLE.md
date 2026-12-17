@@ -2214,6 +2214,25 @@ nova negativa pré-efeito mesmo que o lifecycle conserve o mesmo SHA; a mesma
 autorização não pode ser reutilizada, e outra tentativa exige nova decisão
 explícita com identidade e hash próprios.
 
+Uma negativa ainda mais precoce, literal
+`disposable_privileged_observer_identity`, não é convertida na recuperação acima.
+O perfil fechado de identidade exige `RETENTION_DEBT/RETIREMENT_INTERRUPTED`,
+journal e receipt terminal ausentes, root/worktree/contrato/export/intent e
+autorização históricos intactos, além da divergência explícita entre o SHA
+fornecido e o SHA autenticado pela succession V5 original. O produtor
+`materialize-identity-recovery-succession` sela a succession original, seu
+lifecycle histórico, o lifecycle atual e o helper/executor sucessores V6. A nova
+`AUTHORIZE_ONCE` vincula essa autoridade e é consumida antes da observação
+privilegiada. Predicado diferente, conjunto parcial, autoridade cruzada, journal,
+efeito anterior, drift físico ou replay negam.
+
+Nesse perfil, o SHA do helper V6 é derivado da succession autenticada e não é
+aceito novamente como argumento manual de `execute`. O instalador V6 aceita
+somente o helper V5 autenticado como predecessor, conserva o comando sudoers e
+publica receipt próprio. A intenção e a autorização históricas não são
+reescritas, o lifecycle não retorna artificialmente a `EXPORTED` e os dois
+comandos de retirada permanecem exatamente os já selados.
+
 Para control plane cujo `consume` terminou em dívida antes de copiar controles,
 `resolve-failed-consume` autentica lifecycle e failure receipt históricos,
 materialization receipt V2, request, commit, tree, `physicalTreeSha256` e uma
