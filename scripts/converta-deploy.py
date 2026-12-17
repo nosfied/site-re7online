@@ -27,6 +27,24 @@ SHA256 = re.compile(r"^[0-9a-f]{64}$")
 PRIVATE_DATA_OVERLAY = PurePosixPath("api-runtime/.data")
 PRIVATE_DATA_POLICY = "PRIVATE_DATA_NEVER_RETIRE"
 PRIVATE_DATA_RECONCILIATION_KIND = "LEGACY_PRIVATE_DATA_OVERLAY_FINALIZE_RECONCILIATION"
+PRIVATE_DATA_RETIREMENT_RECOVERY_KIND = (
+    "FIXED_CURRENT_PRIVATE_DATA_RETIREMENT_PRE_SAVE_DENIAL_V1"
+)
+PRIVATE_DATA_RETIREMENT_RECOVERY_PATH_ENV = (
+    "RE7_PRIVATE_DATA_RETIREMENT_RECOVERY_AUTHORITY"
+)
+PRIVATE_DATA_RETIREMENT_RECOVERY_SHA_ENV = (
+    "RE7_PRIVATE_DATA_RETIREMENT_RECOVERY_AUTHORITY_SHA256"
+)
+P0_WORKER_RESTART_RECOVERY_KIND = (
+    "FIXED_CURRENT_AUTHORIZED_P0_WORKER_RESTART_FINALIZE_CONTINUATION_V1"
+)
+P0_WORKER_RESTART_RECOVERY_PATH_ENV = (
+    "RE7_P0_WORKER_RESTART_RECOVERY_AUTHORITY"
+)
+P0_WORKER_RESTART_RECOVERY_SHA_ENV = (
+    "RE7_P0_WORKER_RESTART_RECOVERY_AUTHORITY_SHA256"
+)
 RUNTIME_CACHE_RECONCILIATION_KIND = "FIXED_CURRENT_RUNTIME_CACHE_FINALIZE_RECONCILIATION_V1"
 WORKER_ROLLBACK_CONTINUATION_KIND = "WORKER_PM2_REAL_LOG_ROLLBACK_CONTINUATION_V1"
 LEGACY_0FDEC_RELEASE = "immutable-0fdec8b0-vps-20261028T224726Z"
@@ -679,6 +697,144 @@ class Driver:
         self.acceptance = inputs.transaction_root / "acceptance.private.txt"
         self.release_root = releases / inputs.release
 
+    @staticmethod
+    def _process_configuration(snapshot: dict[str, Any]) -> dict[str, Any]:
+        """Return the immutable process projection across an authorized restart."""
+        return {
+            key: value for key, value in snapshot.items()
+            if key not in {"pid", "startTicks", "restartCount"}
+        }
+
+    @classmethod
+    def _same_restart_configuration(
+            cls, previous: dict[str, Any], authorized: dict[str, Any]) -> bool:
+        before = cls._process_configuration(previous)
+        after = cls._process_configuration(authorized)
+        if before == after:
+            return True
+        # PM2 exposes merge_logs as null on the first jlist after start and as
+        # true after an ordinary restart, even though the bound definition is
+        # unchanged. Admit only that closed representational transition.
+        before_logs = before.get("logs")
+        after_logs = after.get("logs")
+        if (not isinstance(before_logs, dict) or
+                not isinstance(after_logs, dict) or
+                before_logs.get("merge") is not None or
+                after_logs.get("merge") is not True):
+            return False
+        normalized = dict(before)
+        normalized["logs"] = {**before_logs, "merge": True}
+        return normalized == after
+
+    def _p0_worker_restart_recovery(
+        self, journal: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """Authenticate the one closed post-activation worker restart exception."""
+        cached = getattr(self, "_p0_worker_restart_recovery_cache", None)
+        if isinstance(cached, dict):
+            return cached
+        path_value = os.environ.get(P0_WORKER_RESTART_RECOVERY_PATH_ENV)
+        sha_value = os.environ.get(P0_WORKER_RESTART_RECOVERY_SHA_ENV)
+        if path_value is None and sha_value is None:
+            return None
+        if (path_value is None or sha_value is None or
+                not Path(path_value).is_absolute() or not SHA256.fullmatch(sha_value)):
+            deny("p0_worker_restart_recovery_binding")
+        path = Path(path_value)
+        raw, info = stable_regular_bytes(path, required_mode=0o600)
+        if ((info.st_uid, info.st_gid) != (os.geteuid(), os.getegid()) or
+                hashlib.sha256(raw).hexdigest() != sha_value):
+            deny("p0_worker_restart_recovery_identity")
+        value = json_object(raw, path.name)
+        required = {
+            "schemaVersion", "kind", "transactionRoot", "releaseId",
+            "targetCommit", "components", "negativeJournal", "lock",
+            "restartEvidence", "previousWorker", "authorizedWorker",
+            "reason", "singleRestart", "updateEnv", "pm2Save",
+        }
+        if (set(value) != required or value.get("schemaVersion") != 1 or
+                value.get("kind") != P0_WORKER_RESTART_RECOVERY_KIND or
+                value.get("reason") != "P0_INCIDENT_SERVICE_RECOVERY" or
+                value.get("singleRestart") is not True or
+                value.get("updateEnv") is not False or
+                value.get("pm2Save") is not False):
+            deny("p0_worker_restart_recovery_schema")
+        if (value.get("transactionRoot") != str(self.inputs.transaction_root) or
+                value.get("releaseId") != self.inputs.release or
+                value.get("targetCommit") != self.inputs.target or
+                value.get("components") != ["api", "worker"] or
+                self.inputs.components != API_WORKER_COMPONENTS):
+            deny("p0_worker_restart_recovery_scope")
+        negative = value.get("negativeJournal")
+        lock = value.get("lock")
+        evidence = value.get("restartEvidence")
+        for label, binding in (("journal", negative), ("lock", lock),
+                               ("evidence", evidence)):
+            if (not isinstance(binding, dict) or
+                    set(binding) != {"path", "sha256"} or
+                    not isinstance(binding.get("path"), str) or
+                    not Path(binding["path"]).is_absolute() or
+                    not SHA256.fullmatch(str(binding.get("sha256", "")))):
+                deny(f"p0_worker_restart_recovery_{label}")
+        if (Path(negative["path"]) != self.journal or
+                hashlib.sha256(raw_journal := stable_regular_bytes(
+                    self.journal, required_mode=0o600)[0]).hexdigest() !=
+                negative["sha256"] or json_object(raw_journal, self.journal.name) != journal):
+            deny("p0_worker_restart_recovery_journal")
+        lock_path = Path(lock["path"])
+        if (lock_path != self.lock or digest(lock_path) != lock["sha256"] or
+                journal.get("lockDigest") != lock["sha256"]):
+            deny("p0_worker_restart_recovery_lock")
+        evidence_raw, _ = stable_regular_bytes(
+            Path(evidence["path"]), required_mode=0o600)
+        if hashlib.sha256(evidence_raw).hexdigest() != evidence["sha256"]:
+            deny("p0_worker_restart_recovery_evidence")
+        evidence_value = json_object(evidence_raw, Path(evidence["path"]).name)
+        evidence_required = {
+            "schemaVersion", "kind", "reason", "transactionRoot", "releaseId",
+            "targetCommit", "components", "journalSha256", "lockSha256",
+            "processName", "before", "after", "command", "updateEnv",
+            "pm2Save", "apiRestarted", "frontendRestarted",
+        }
+        if (set(evidence_value) != evidence_required or
+                evidence_value.get("schemaVersion") != 1 or
+                evidence_value.get("kind") != "P0_INCIDENT_SERVICE_RECOVERY_WORKER_RESTART_V1" or
+                evidence_value.get("reason") != "P0_INCIDENT_SERVICE_RECOVERY" or
+                evidence_value.get("transactionRoot") != str(self.inputs.transaction_root) or
+                evidence_value.get("releaseId") != self.inputs.release or
+                evidence_value.get("targetCommit") != self.inputs.target or
+                evidence_value.get("components") != ["api", "worker"] or
+                evidence_value.get("journalSha256") != negative["sha256"] or
+                evidence_value.get("lockSha256") != lock["sha256"] or
+                evidence_value.get("processName") != PROCESS_NAMES["worker"] or
+                evidence_value.get("command") != ["restart", PROCESS_NAMES["worker"]] or
+                evidence_value.get("updateEnv") is not False or
+                evidence_value.get("pm2Save") is not False or
+                evidence_value.get("apiRestarted") is not False or
+                evidence_value.get("frontendRestarted") is not False):
+            deny("p0_worker_restart_recovery_evidence")
+        previous = value.get("previousWorker")
+        authorized = value.get("authorizedWorker")
+        if (not isinstance(previous, dict) or not isinstance(authorized, dict) or
+                evidence_value.get("before") != previous or
+                evidence_value.get("after") != authorized or
+                journal.get("state") != "FAILED" or
+                journal.get("recoveryAction") != "finalize" or
+                journal.get("saveCount") != 0 or
+                journal.get("deployedMarkerCreated") is not False or
+                journal.get("candidate", {}).get("processes", {}).get("worker") != previous):
+            deny("p0_worker_restart_recovery_state")
+        if (not self._same_restart_configuration(previous, authorized) or
+                not all(isinstance(snapshot.get(name), int) for snapshot in
+                        (previous, authorized) for name in
+                        ("pid", "startTicks", "restartCount")) or
+                authorized["restartCount"] != previous["restartCount"] + 1 or
+                authorized["pid"] == previous["pid"] or
+                authorized["startTicks"] == previous["startTicks"]):
+            deny("p0_worker_restart_recovery_transition")
+        self._p0_worker_restart_recovery_cache = value
+        return value
+
     def _enforce_durable_persistence(self, manifest: dict[str, Any], phase: str) -> dict[str, Any] | None:
         binding = manifest.get("durablePersistence")
         if binding is None:
@@ -1323,9 +1479,18 @@ class Driver:
         if self.inputs.consumed_control_plane_execution is not None:
             if self.inputs.worker_rollback_continuation is not None:
                 deny("consumed_control_plane_continuation_conflict")
+            private_data_recovery = (
+                os.environ.get(PRIVATE_DATA_RETIREMENT_RECOVERY_PATH_ENV) is not None or
+                os.environ.get(PRIVATE_DATA_RETIREMENT_RECOVERY_SHA_ENV) is not None
+            )
+            if private_data_recovery:
+                if self.inputs.retirement is None:
+                    deny("private_data_retirement_recovery_binding")
+                self._private_data_retirement_recovery_tool(self.inputs.retirement)
             self._consumed_control_plane_head(
                 executing_driver_is_consumed=
-                self.inputs.runtime_cache_reconciliation is None)
+                self.inputs.runtime_cache_reconciliation is None and
+                not private_data_recovery)
             if self.inputs.runtime_cache_reconciliation is None:
                 return
             # Continue into the existing cache authority checks to authenticate
@@ -2564,7 +2729,7 @@ class Driver:
                 binding.review_output.parent.name != f"{self.inputs.release}-external-import"):
             return
         self._authenticate_retirement()
-        tool = binding.tool
+        tool = self._private_data_retirement_recovery_tool(binding)
         cache_authority: dict[str, Any] | None = None
         live_cache = (self.release_root / "frontend-runtime/.next/cache").exists()
         if live_cache and self.inputs.runtime_cache_reconciliation is not None:
@@ -2602,6 +2767,115 @@ class Driver:
                     "indexSha256": digest(self.release_root / "index.sha256")}
         if report != expected:
             deny("external_retirement_identity")
+
+    def _private_data_retirement_recovery_tool(
+            self, binding: RetirementBinding) -> Path:
+        """Authenticate the sole no-cache, pre-save private-data recovery seam.
+
+        The recovery authority is supplied only by the authenticated continuation
+        wrapper.  It is deliberately outside Inputs.binding(): the FAILED journal
+        remains bound to the original transaction and retirement consumer.  This
+        method permits only the already-proven consumer correction while keeping
+        the original consumed execution authoritative for every other role.
+        """
+        path_value = os.environ.get(PRIVATE_DATA_RETIREMENT_RECOVERY_PATH_ENV)
+        sha_value = os.environ.get(PRIVATE_DATA_RETIREMENT_RECOVERY_SHA_ENV)
+        if path_value is None and sha_value is None:
+            return binding.tool
+        if (not path_value or not sha_value or not SHA256.fullmatch(sha_value)):
+            deny("private_data_retirement_recovery_environment")
+        path = Path(path_value)
+        if not path.is_absolute():
+            deny("private_data_retirement_recovery_authority")
+        raw, _ = stable_regular_bytes(path, required_mode=0o600)
+        if hashlib.sha256(raw).hexdigest() != sha_value:
+            deny("private_data_retirement_recovery_authority")
+        authority = json_object(raw, path.name)
+        required = {
+            "schemaVersion", "kind", "transactionRoot", "releaseId",
+            "targetCommit", "components", "priorRequestSha256",
+            "negativeJournalSha256", "lockSha256", "consumedExecution",
+            "originalDriver", "successorDriver", "originalRetirementTool",
+            "successorRetirementTool", "artifactContract", "stdoutSha256",
+            "stderrSha256", "exitCode", "outerPredicate", "internalPredicate",
+            "privateDataOverlay", "zeroSave",
+        }
+        if (set(authority) != required or authority.get("schemaVersion") != 1 or
+                authority.get("kind") != PRIVATE_DATA_RETIREMENT_RECOVERY_KIND or
+                authority.get("transactionRoot") != str(self.inputs.transaction_root) or
+                authority.get("releaseId") != self.inputs.release or
+                authority.get("targetCommit") != self.inputs.target or
+                authority.get("components") != ["api", "worker"] or
+                tuple(self.inputs.components) != API_WORKER_COMPONENTS or
+                authority.get("outerPredicate") !=
+                "external_retirement_verification" or
+                authority.get("internalPredicate") !=
+                "external_handoff_installation_verification:RELEASE_DENY:"
+                "forbidden_release_entry:api-runtime/.data" or
+                authority.get("stdoutSha256") != hashlib.sha256(b"").hexdigest() or
+                authority.get("stderrSha256") != hashlib.sha256(
+                    b"GENERATION_RETIREMENT_DENY:"
+                    b"external_handoff_installation_verification:"
+                    b"RELEASE_DENY:forbidden_release_entry:api-runtime/.data\n"
+                ).hexdigest() or
+                authority.get("privateDataOverlay") != {
+                    "path": str(PRIVATE_DATA_OVERLAY),
+                    "classification": PRIVATE_DATA_POLICY,
+                    "state": "ACTIVE_DEPENDENCY", "retirableOn": "NEVER_AUTOMATIC",
+                } or authority.get("zeroSave") is not True or
+                authority.get("exitCode") != 2):
+            deny("private_data_retirement_recovery_authority")
+        if (self.inputs.runtime_cache_reconciliation is not None or
+                self.inputs.private_data_reconciliation is not None):
+            deny("private_data_retirement_recovery_authority")
+        consumed = self.inputs.consumed_control_plane_execution
+        if (consumed is None or authority.get("consumedExecution") != {
+                "authority": str(consumed.authority),
+                "authoritySha256": consumed.authority_sha256,
+        }):
+            deny("private_data_retirement_recovery_consumed_execution")
+        _, execution, _ = self._canonical_private_binding(
+            {"path": str(consumed.authority), "sha256": consumed.authority_sha256},
+            "recovery_execution")
+        if authority.get("originalDriver") != execution.get("driver"):
+            deny("private_data_retirement_recovery_original_driver")
+        expected_original = {"path": str(binding.tool), "sha256": binding.tool_sha256}
+        if authority.get("originalRetirementTool") != expected_original:
+            deny("private_data_retirement_recovery_original_tool")
+        successor_driver = authority.get("successorDriver")
+        executing = Path(__file__).resolve()
+        if (not isinstance(successor_driver, dict) or
+                successor_driver != {"path": str(executing), "sha256": digest(executing)}):
+            deny("private_data_retirement_recovery_successor_driver")
+        successor = authority.get("successorRetirementTool")
+        if (not isinstance(successor, dict) or
+                set(successor) != {"path", "sha256"} or
+                not SHA256.fullmatch(str(successor.get("sha256", "")))):
+            deny("private_data_retirement_recovery_successor_tool")
+        successor_path = Path(str(successor.get("path", "")))
+        successor_raw, _ = stable_regular_bytes(successor_path)
+        if (successor_path.parent != executing.parent or
+                hashlib.sha256(successor_raw).hexdigest() != successor["sha256"] or
+                successor == expected_original):
+            deny("private_data_retirement_recovery_successor_tool")
+        contract = authority.get("artifactContract")
+        if (not isinstance(contract, dict) or set(contract) != {"path", "sha256"}):
+            deny("private_data_retirement_recovery_contract")
+        contract_raw, _ = stable_regular_bytes(
+            Path(str(contract.get("path", ""))), required_mode=0o600)
+        if hashlib.sha256(contract_raw).hexdigest() != contract.get("sha256"):
+            deny("private_data_retirement_recovery_contract")
+        contract_value = json_object(contract_raw, "artifact-contract")
+        if contract_value.get("privateDataOverlay") != authority["privateDataOverlay"]:
+            deny("private_data_retirement_recovery_contract")
+        journal = read_json(self.journal)
+        if (journal.get("state") not in {"FAILED", "FINALIZING"} or
+                (journal.get("state"), journal.get("saveCount")) not in {
+                    ("FAILED", 0), ("FINALIZING", 0), ("FINALIZING", 1)} or
+                journal.get("deployedMarkerCreated") is not False or
+                journal.get("lockDigest") != authority.get("lockSha256")):
+            deny("private_data_retirement_recovery_journal")
+        return successor_path
 
     @staticmethod
     def _closed_file_binding(value: Any, label: str) -> tuple[Path, str, bytes]:
@@ -2821,7 +3095,7 @@ class Driver:
             return state, {"result": state, "receiptSha256": hashlib.sha256(raw).hexdigest(),
                            "resumedFromDurableReceipt": True}
         final_operational, final_operational_sha = self._retirement_final_operational(binding, journal)
-        effective_tool = binding.tool
+        effective_tool = self._private_data_retirement_recovery_tool(binding)
         if self.inputs.runtime_cache_reconciliation is not None:
             effective_tool = self._retirement_tool_for_external_check(
                 binding, self._runtime_cache_manifest())
@@ -4402,6 +4676,7 @@ class Driver:
             self._control_head(journal); self._authenticated_runtime_manifest()
             release = self._release(continuation_journal=journal)
             self._validate_private_data_continuity(journal, release)
+            p0_worker_restart = self._p0_worker_restart_recovery(journal)
             if journal["saveCount"] == 0 and self.inputs.retirement is not None:
                 self._check_external_retirement(self.inputs.retirement)
             final_readiness: dict[str, Any] = {}
@@ -4417,6 +4692,8 @@ class Driver:
                     self._row(self.host.pm2_rows(self._resolve_pm2()), self._process_name(component)),
                     component, expected_runtime)
                 activated = journal.get("candidate", {}).get("processes", {}).get(component, {})
+                if component == "worker" and p0_worker_restart is not None:
+                    activated = p0_worker_restart["authorizedWorker"]
                 if current != activated:
                     deny(f"finalize_identity_changed:{component}")
                 final_readiness[component] = self._readiness(
@@ -4429,6 +4706,8 @@ class Driver:
             expected_worker = (journal.get("candidate", {}).get("processes", {}).get("worker")
                                if "worker" in self.inputs.components else
                                journal.get("previous", {}).get("worker"))
+            if p0_worker_restart is not None:
+                expected_worker = p0_worker_restart["authorizedWorker"]
             if worker != expected_worker: deny("finalize_worker_changed")
             if self.inputs.runtime_cache_reconciliation is not None:
                 recaptured_release = self._release(continuation_journal=journal)
@@ -4438,6 +4717,14 @@ class Driver:
             finalize = journal.setdefault("finalize", {})
             first_finalize = not finalize
             finalize["readiness"] = final_readiness
+            if p0_worker_restart is not None:
+                recovery_binding = {
+                    "path": os.environ[P0_WORKER_RESTART_RECOVERY_PATH_ENV],
+                    "sha256": os.environ[P0_WORKER_RESTART_RECOVERY_SHA_ENV],
+                }
+                if finalize.get("authorizedWorkerRestart") not in (None, recovery_binding):
+                    deny("p0_worker_restart_recovery_replay")
+                finalize["authorizedWorkerRestart"] = recovery_binding
             if first_finalize:
                 if marker.exists(): deny("deployed_marker_exists")
                 finalize.update(preSaveDump=private_file_identity(self.dump),

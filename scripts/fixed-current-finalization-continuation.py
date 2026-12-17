@@ -62,6 +62,12 @@ RUNTIME_CACHE_RECONCILIATION_KIND_V3 = (
 )
 RUNTIME_CACHE_POLICY_V2 = "NEXT_IMAGE_CACHE_V1"
 RELEASES_ROOT = Path("/opt/re7online/releases")
+PRIVATE_DATA_OVERLAY = {
+    "path": "api-runtime/.data",
+    "classification": "PRIVATE_DATA_NEVER_RETIRE",
+    "state": "ACTIVE_DEPENDENCY",
+    "retirableOn": "NEVER_AUTOMATIC",
+}
 
 
 class Denied(RuntimeError):
@@ -556,6 +562,121 @@ def _validate_wrapper_checkout(value: dict[str, Any]) -> None:
         raise Denied("request_wrapper_checkout")
 
 
+def _private_data_external_profile(
+        value: dict[str, Any], argv: list[str], profile: dict[str, Any]
+) -> dict[str, Any]:
+    required = {
+        "kind", "diagnostic", "originalRetirementTool",
+        "successorRetirementTool", "artifactContract",
+    }
+    allowed = (required, required | {"workerTemporalSuccession"})
+    if (set(profile) not in allowed or profile.get("kind") !=
+            "PRIVATE_DATA_OVERLAY_CONTRACT_PROPAGATION_V1"):
+        raise Denied("request_external_retirement_recovery")
+    bindings: dict[str, dict[str, str]] = {}
+    binding_names = required - {"kind"}
+    if "workerTemporalSuccession" in profile:
+        binding_names.add("workerTemporalSuccession")
+    for name in binding_names:
+        binding = profile.get(name)
+        if (not isinstance(binding, dict) or set(binding) != {"path", "sha256"} or
+                not isinstance(binding.get("path"), str) or
+                not Path(binding["path"]).is_absolute() or
+                not _sha256_value(binding.get("sha256"))):
+            raise Denied("request_external_retirement_recovery")
+        _bound_regular(Path(binding["path"]), binding["sha256"])
+        bindings[name] = binding
+    recovery = value["recovery"]
+    prior_raw = _bound_regular(
+        Path(recovery["priorRequest"]), recovery["priorRequestSha256"])
+    try:
+        prior = json.loads(prior_raw)
+        diagnostic = json.loads(_bound_regular(
+            Path(bindings["diagnostic"]["path"]),
+            bindings["diagnostic"]["sha256"]))
+        contract = json.loads(_bound_regular(
+            Path(bindings["artifactContract"]["path"]),
+            bindings["artifactContract"]["sha256"]))
+        worker_temporal = (json.loads(_bound_regular(
+            Path(bindings["workerTemporalSuccession"]["path"]),
+            bindings["workerTemporalSuccession"]["sha256"]))
+            if "workerTemporalSuccession" in bindings else None)
+    except json.JSONDecodeError as error:
+        raise Denied("request_external_retirement_recovery") from error
+    if (not isinstance(prior, dict) or not isinstance(diagnostic, dict) or
+            not isinstance(contract, dict) or
+            contract.get("privateDataOverlay") != PRIVATE_DATA_OVERLAY or
+            diagnostic.get("kind") !=
+            "FIXED_CURRENT_PRIVATE_DATA_RETIREMENT_PRE_SAVE_DENIAL_V1" or
+            diagnostic.get("outerPredicate") != "external_retirement_verification" or
+            diagnostic.get("internalPredicate") !=
+            "external_handoff_installation_verification:RELEASE_DENY:"
+            "forbidden_release_entry:api-runtime/.data" or
+            diagnostic.get("privateDataOverlay") != PRIVATE_DATA_OVERLAY or
+            diagnostic.get("zeroSave") is not True):
+        raise Denied("request_external_retirement_recovery")
+    if (worker_temporal is not None and (
+            not isinstance(worker_temporal, dict) or
+            worker_temporal.get("schemaVersion") != 1 or
+            worker_temporal.get("kind") !=
+            "FIXED_CURRENT_AUTHORIZED_P0_WORKER_RESTART_FINALIZE_CONTINUATION_V1" or
+            worker_temporal.get("transactionRoot") != value["transactionRoot"] or
+            worker_temporal.get("components") != ["api", "worker"] or
+            worker_temporal.get("negativeJournal") != {
+                "path": value["recovery"]["negativeJournal"],
+                "sha256": value["recovery"]["negativeJournalSha256"],
+            } or worker_temporal.get("lock") != {
+                "path": value["lockPath"], "sha256": sha256(_bound_regular(
+                    Path(value["lockPath"]), worker_temporal.get("lock", {}).get(
+                        "sha256", ""))),
+            })):
+        raise Denied("request_external_retirement_recovery")
+    original = prior.get("finalizeArgv")
+    if not isinstance(original, list):
+        raise Denied("request_external_retirement_recovery")
+    original_tool = bindings["originalRetirementTool"]
+    successor_tool = bindings["successorRetirementTool"]
+    if (original_tool != {
+            "path": _argv_value(original, "--generation-retirement-tool"),
+            "sha256": _argv_value(
+                original, "--generation-retirement-tool-sha256")} or
+            original_tool != {
+                "path": _argv_value(argv, "--generation-retirement-tool"),
+                "sha256": _argv_value(
+                    argv, "--generation-retirement-tool-sha256")} or
+            original_tool == successor_tool):
+        raise Denied("request_external_retirement_tool")
+    tool = Path(successor_tool["path"])
+    if tool.parent != Path(value["wrapper"]).parent:
+        raise Denied("request_external_retirement_tool")
+    blob = subprocess.run([
+        "git", "-C", str(tool.parent.parent), "show",
+        f"{value['wrapperControlPlane']}:scripts/generation-retirement.py",
+    ], check=False, capture_output=True)
+    if blob.returncode or sha256(blob.stdout) != successor_tool["sha256"]:
+        raise Denied("request_external_retirement_tool")
+    driver = Path(value["driver"])
+    driver_blob = subprocess.run([
+        "git", "-C", str(driver.parent.parent), "show",
+        f"{value['wrapperControlPlane']}:scripts/converta-deploy.py",
+    ], check=False, capture_output=True)
+    if (driver.parent != Path(value["wrapper"]).parent or
+            driver_blob.returncode or sha256(driver_blob.stdout) !=
+            value["driverSha256"] or diagnostic.get("successorDriver") != {
+                "path": str(driver), "sha256": value["driverSha256"]} or
+            diagnostic.get("successorRetirementTool") != successor_tool or
+            diagnostic.get("originalRetirementTool") != original_tool or
+            diagnostic.get("artifactContract") != bindings["artifactContract"] or
+            diagnostic.get("transactionRoot") != value["transactionRoot"] or
+            diagnostic.get("components") != ["api", "worker"] or
+            diagnostic.get("priorRequestSha256") !=
+            value["recovery"]["priorRequestSha256"] or
+            diagnostic.get("negativeJournalSha256") !=
+            value["recovery"]["negativeJournalSha256"]):
+        raise Denied("request_external_retirement_recovery")
+    return diagnostic
+
+
 def _validate_consumed_driver(value: dict[str, Any], argv: list[str]) -> None:
     cache_binding = _runtime_cache_arguments(argv)
     authority_path = Path(_argv_value(argv, "--consumed-control-plane-execution"))
@@ -586,9 +707,18 @@ def _validate_consumed_driver(value: dict[str, Any], argv: list[str]) -> None:
                 not _sha256_value(binding.get("sha256"))):
             raise Denied("request_consumed_driver_authority")
         _bound_regular(Path(binding["path"]), binding["sha256"])
+    recovery = value.get("recovery")
+    external = (recovery.get("externalRetirementProfile")
+                if isinstance(recovery, dict) else None)
     if cache_binding is None:
-        if (execution["driver"] != {
-                "path": value["driver"], "sha256": value["driverSha256"]}):
+        if external is not None:
+            if not isinstance(external, dict):
+                raise Denied("request_external_retirement_recovery")
+            diagnostic = _private_data_external_profile(value, argv, external)
+            if execution["driver"] != diagnostic.get("originalDriver"):
+                raise Denied("request_consumed_driver_binding")
+        elif execution["driver"] != {
+                "path": value["driver"], "sha256": value["driverSha256"]}:
             raise Denied("request_consumed_driver_binding")
         return
     cache_raw = _bound_regular(Path(cache_binding[0]), cache_binding[1])
@@ -596,9 +726,6 @@ def _validate_consumed_driver(value: dict[str, Any], argv: list[str]) -> None:
         cache = json.loads(cache_raw)
     except json.JSONDecodeError as error:
         raise Denied("request_consumed_driver_cache") from error
-    recovery = value.get("recovery")
-    external = (recovery.get("externalRetirementProfile")
-                if isinstance(recovery, dict) else None)
     if external is None:
         if (not isinstance(cache, dict) or
                 cache.get("kind") != RUNTIME_CACHE_RECONCILIATION_KIND_V3 or
@@ -606,6 +733,8 @@ def _validate_consumed_driver(value: dict[str, Any], argv: list[str]) -> None:
                 cache.get("continuationDriverSha256") != value["driverSha256"]):
             raise Denied("request_consumed_driver_cache")
         return
+    if external.get("kind") == "PRIVATE_DATA_OVERLAY_CONTRACT_PROPAGATION_V1":
+        raise Denied("request_external_retirement_recovery")
     prior_raw = _bound_regular(
         Path(recovery["priorRequest"]), recovery["priorRequestSha256"])
     try:
@@ -772,6 +901,7 @@ def _validate_finalize_continuation(value: dict[str, Any], argv: list[str]) -> N
             frozenset(recovery) not in {frozenset(base_recovery),
                                         frozenset(base_recovery | {"externalRetirementProfile"})}):
         raise Denied("request_recovery_schema")
+    external_profile = recovery.get("externalRetirementProfile")
     prior_request_path = Path(recovery.get("priorRequest", ""))
     prior_raw = _bound_regular(prior_request_path, recovery.get("priorRequestSha256", ""))
     try:
@@ -798,8 +928,18 @@ def _validate_finalize_continuation(value: dict[str, Any], argv: list[str]) -> N
     prior_cache = _runtime_cache_arguments(prior["finalizeArgv"])
     current_cache = _runtime_cache_arguments(argv)
     if current_cache is None:
-        if prior_cache is not None or prior["finalizeArgv"][4:] != argv[4:] or \
-                prior.get("driverSha256") != value["driverSha256"]:
+        current_tail = list(argv)
+        if (isinstance(external_profile, dict) and
+                external_profile.get("kind") ==
+                "PRIVATE_DATA_OVERLAY_CONTRACT_PROPAGATION_V1"):
+            if not isinstance(external_profile.get("originalRetirementTool"), dict):
+                raise Denied("request_external_retirement_recovery")
+        private_recovery = (isinstance(external_profile, dict) and
+                            external_profile.get("kind") ==
+                            "PRIVATE_DATA_OVERLAY_CONTRACT_PROPAGATION_V1")
+        if prior_cache is not None or prior["finalizeArgv"][4:] != current_tail[4:] or \
+                (not private_recovery and
+                 prior.get("driverSha256") != value["driverSha256"]):
             raise Denied("request_recovery_prior_binding")
     elif prior_cache is None:
         if (_without_runtime_cache_arguments(argv)[4:] != prior["finalizeArgv"][4:] or
@@ -809,7 +949,6 @@ def _validate_finalize_continuation(value: dict[str, Any], argv: list[str]) -> N
           prior.get("driverSha256") != value["driverSha256"]):
         prior_tail = _without_runtime_cache_arguments(prior["finalizeArgv"])
         current_tail = _without_runtime_cache_arguments(argv)
-        external_profile = recovery.get("externalRetirementProfile")
         if external_profile is None:
             if prior_tail[4:] != current_tail[4:]:
                 raise Denied("request_recovery_prior_binding")
@@ -875,6 +1014,18 @@ def _validate_finalize_continuation(value: dict[str, Any], argv: list[str]) -> N
             journal.get("recoveryAction") != "finalize" or
             journal.get("saveCount") not in {0, 1}):
         raise Denied("request_recovery_journal_state")
+    if (isinstance(external_profile, dict) and
+            external_profile.get("kind") ==
+            "PRIVATE_DATA_OVERLAY_CONTRACT_PROPAGATION_V1"):
+        binding = journal.get("binding")
+        if (journal.get("saveCount") != 0 or
+                journal.get("deployedMarkerCreated") is not False or
+                journal.get("lockDigest") != sha256(_bound_regular(
+                    Path(value["lockPath"]), journal.get("lockDigest", ""))) or
+                not isinstance(binding, dict) or
+                binding.get("components") != ["api", "worker"] or
+                binding.get("transactionRoot") != value["transactionRoot"]):
+            raise Denied("request_external_retirement_recovery")
 
     prior_evidence = recovery.get("priorEvidence")
     if not isinstance(prior_evidence, dict) or set(prior_evidence) != {"stdout", "stderr", "exit"}:
@@ -1250,7 +1401,25 @@ def run(request: dict[str, Any], lock_fd: int, *,
     _, descriptors = open_evidence(transaction, request.get("evidenceOutputs"))
     stdout_fd, stderr_fd, exit_fd = descriptors
     environment = dict(os.environ)
+    environment.pop("RE7_P0_WORKER_RESTART_RECOVERY_AUTHORITY", None)
+    environment.pop("RE7_P0_WORKER_RESTART_RECOVERY_AUTHORITY_SHA256", None)
     environment[LOCK_ENV] = "1"
+    recovery = request.get("recovery")
+    profile = (recovery.get("externalRetirementProfile")
+               if isinstance(recovery, dict) else None)
+    if (isinstance(profile, dict) and profile.get("kind") ==
+            "PRIVATE_DATA_OVERLAY_CONTRACT_PROPAGATION_V1"):
+        diagnostic = profile["diagnostic"]
+        environment["RE7_PRIVATE_DATA_RETIREMENT_RECOVERY_AUTHORITY"] = \
+            diagnostic["path"]
+        environment["RE7_PRIVATE_DATA_RETIREMENT_RECOVERY_AUTHORITY_SHA256"] = \
+            diagnostic["sha256"]
+        if "workerTemporalSuccession" in profile:
+            worker_temporal = profile["workerTemporalSuccession"]
+            environment["RE7_P0_WORKER_RESTART_RECOVERY_AUTHORITY"] = \
+                worker_temporal["path"]
+            environment["RE7_P0_WORKER_RESTART_RECOVERY_AUTHORITY_SHA256"] = \
+                worker_temporal["sha256"]
     completed: subprocess.CompletedProcess[Any] | None = None
     failure: BaseException | None = None
     try:

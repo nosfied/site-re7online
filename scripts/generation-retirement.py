@@ -2953,12 +2953,15 @@ def authenticate_external_handoff(
                       if marker.exists() or marker.is_symlink() else None)
         if live_cache and marker_sha is None:
             deny("external_handoff_runtime_cache_marker")
+        private_data = installed / "api-runtime/.data"
         verification = _run_legacy_verifier(
             {"targetCommit": target, "releaseId": release,
              "canonicalVerifierSha256": handoff["canonicalVerifierSha256"],
              "manifest": {"sha256": hashes["manifestSha256"]}, "index": {"sha256": hashes["indexSha256"]}},
             ["--release-root", str(installed)], "external_handoff_installation_verification",
             components=components,
+            artifact_contract=((bindings["contract"][0], bindings["contract"][1])
+                               if private_data.exists() or private_data.is_symlink() else None),
             runtime_cache_overlay=live_cache, deployed_marker_sha256=marker_sha,
             durable_persistence=(Path(str(durable_binding["path"])),
                                  str(durable_binding["sha256"]))
@@ -3033,6 +3036,7 @@ def materialize_external_handoff_v5(args: argparse.Namespace) -> None:
     predecessor = object_json(stable_private(args.handoff, args.handoff_sha256)[0],
                               "external-handoff-predecessor")
     components = tuple(manifest.get("components", []))
+    private_data = Path(evidence["installedPath"]) / "api-runtime/.data"
     _run_legacy_verifier(
         {"targetCommit": evidence["targetCommit"], "releaseId": evidence["releaseId"],
          "canonicalVerifierSha256": predecessor["canonicalVerifierSha256"],
@@ -3040,6 +3044,9 @@ def materialize_external_handoff_v5(args: argparse.Namespace) -> None:
          "index": {"sha256": evidence["indexSha256"]}},
         ["--release-root", evidence["installedPath"]],
         "external_handoff_installation_verification", components=components,
+        artifact_contract=((Path(str(predecessor["contract"]["path"])),
+                            str(predecessor["contract"]["sha256"]))
+                           if private_data.exists() or private_data.is_symlink() else None),
         durable_persistence=(args.durable_persistence_request,
                              args.durable_persistence_request_sha256))
     raw = canonical(successor)
@@ -4225,6 +4232,7 @@ def _run_legacy_installed_verifier(descriptor: dict[str, Any]) -> dict[str, Any]
 def _run_legacy_verifier(
         descriptor: dict[str, Any], source: list[str], predicate: str, *,
         components: tuple[str, ...] = ("api", "frontend"),
+        artifact_contract: tuple[Path, str] | None = None,
         durable_persistence: tuple[Path, str] | None = None,
         runtime_cache_overlay: bool = False,
         deployed_marker_sha256: str | None = None,
@@ -4266,6 +4274,13 @@ def _run_legacy_verifier(
             os.close(fd)
             deny(f"{predicate}:runtime_cache_component")
         command.extend(["--runtime-cache-policy", "NEXT_IMAGE_CACHE_V1"])
+    if artifact_contract is not None:
+        contract, contract_sha256 = artifact_contract
+        if not SHA256.fullmatch(str(contract_sha256)):
+            os.close(fd)
+            deny(f"{predicate}:artifact_contract")
+        command.extend(["--artifact-contract", str(contract),
+                        "--artifact-contract-sha256", contract_sha256])
     if durable_persistence is not None:
         request, request_sha256 = durable_persistence
         command.extend(["--durable-persistence-request", str(request),
