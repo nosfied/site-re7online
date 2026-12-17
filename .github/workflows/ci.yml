@@ -281,6 +281,9 @@ jobs:
         working-directory: .
         run: npm ci
       - run: npm ci
+      - name: Install WhatsApp Web worker dependencies
+        working-directory: apps/whatsapp-web-worker
+        run: npm ci
       - run: npm run db:generate
       - run: npm run db:deploy
       - name: Create isolated tenant operational config database
