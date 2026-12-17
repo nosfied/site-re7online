@@ -648,3 +648,24 @@ reactive send result before recording logical completion.
 This correction preserves `runtimeWriteToken`/`updateRuntimeIfUnchanged()` as the runtime
 write fence, Web authentication, Inbox contracts and the #509 outbound contingency rules. It
 does not implement the separate `#encerrar#` backlog item.
+
+### Live inbound policy authority - 2026-12-16, REVIEW PENDING
+
+The Baileys socket lifetime and the mutable inbound policy lifetime are deliberately
+separate. A socket may remain authenticated and connected while an administrator changes
+`enabled`, `runtimeEnabled`, `inboundPersistenceEnabled`, `automationEnabled` or
+`outboundEnabled`, or while the persisted lifecycle moves between reconnecting and
+connected. The account object captured when the socket was created is therefore not an
+automation authority.
+
+The worker now rereads the tenant-scoped `ChannelAccount` immediately before evaluating
+each real `messages.upsert`/`notify` message. This is option B of the incident review. Merely
+refreshing the captured object in the existing reconcile loop (option A) would avoid a
+restart but retain a stale interval between polls and could lose a concurrent policy change.
+The live read supplies both automation eligibility and the independent inbound-persistence
+flag. Missing, replaced, disabled, inactive, disconnected or identity-incompatible accounts
+remain fail-closed before hybrid ownership, runtime mutation and outbound admission.
+
+This read does not reconnect the socket, clear auth, replay history or add another polling
+loop. Existing Web auth, reconnect ownership, #511 A-J arbitration, tenant isolation and
+the post-effect exactly-once fences remain unchanged.

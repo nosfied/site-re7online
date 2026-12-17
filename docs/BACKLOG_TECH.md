@@ -1,5 +1,29 @@
 # BACKLOG — RE7ONLINE WHATSAPP AGENT
 
+## P1 em revisão — autoridade viva da política Web Session pós-CA636/#511 — 16/12/2026
+
+**`STALE CONNECTION POLICY SNAPSHOT / CORREÇÃO ISOLADA / REVIEW PENDING /
+NOT DEPLOYED / PRODUÇÃO PRESERVADA`.**
+
+O worker mantinha no callback Baileys a fotografia de `ChannelAccount` capturada na
+criação da conexão. O reconcile periódico relia o banco para decidir manter ou encerrar
+o socket, mas não atualizava as flags mutáveis consumidas pelo inbound. Assim, preparar
+o canal com flags transitórias e restaurá-las sem recriar a conexão podia conservar
+`automationEnabled=false`, `outboundEnabled=false` ou readiness antiga até um restart.
+
+A candidata relê a autoridade tenant/account-scoped imediatamente antes da eligibility
+de cada mensagem `notify`. A alternativa de apenas atualizar a fotografia durante o
+reconcile foi rejeitada porque conservaria uma janela stale entre ciclos e na corrida
+com alteração administrativa. Persistência continua separada de automação; estado
+inelegível não conquista claim, não muda runtime/fluxo e não produz outbound. A prova
+atravessa os consumidores Web e Meta reais, incluindo Syer, SECULT e o incidente Demo
+do #511, sem reconnect, reset de auth, schema, migration ou regra por tenant.
+
+Backlog separado, não implementado nesta frente:
+`META_GENERIC_CLOSE_VISIBILITY_REGRESSION` — auditar a visibilidade/recuperação de
+conversas Meta genéricas encerradas (incidente Demo 3410), sem acoplar sua solução ao
+lifecycle ou à autoridade de policy do Web Session.
+
 ## P0 em revisão — arbitragem inbound híbrida pós-#509 — 15/12/2026
 
 **`REGRESSÃO FUNCIONAL PÓS-HOMOLOGAÇÃO 4E / CORREÇÃO ISOLADA / REVIEW PENDING /

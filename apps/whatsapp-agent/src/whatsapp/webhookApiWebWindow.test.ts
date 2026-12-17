@@ -10,6 +10,7 @@ import {
   HYBRID_INBOUND_COMPLETED_EVENT,
   HYBRID_INBOUND_INELIGIBLE_EVENT,
 } from "../channels/hybridInboundDedupe.js";
+import { readWebSessionLifecycle } from "../web-session/webSessionLifecycle.js";
 
 process.env.ENV = "test";
 process.env.WHATSAPP_ACCESS_TOKEN = "synthetic-access-token";
@@ -25,13 +26,18 @@ process.env.AI_ASSISTANT_ENABLED = "true";
 process.env.WHATSAPP_AI_ENABLED = "true";
 
 type PrismaHandle = Awaited<ReturnType<typeof import("../db.js")["getPrisma"]>>;
+type WebWorkerUpsertHandler = (params: {
+  prisma: PrismaHandle;
+  account: unknown;
+  event: { type?: string; messages?: unknown[] };
+}) => Promise<void>;
 
 const prefix = `api-web-window-${process.pid}-${Date.now()}`;
 const originalFetch = globalThis.fetch;
 const originalCwd = process.cwd();
 let prisma: PrismaHandle;
 let receiveWebhook: typeof import("./webhook.controller.js")["receiveWebhook"];
-let ingestBaileysWebSessionMessage: typeof import("../web-session/webSessionInbound.js")["ingestBaileysWebSessionMessage"];
+let handleWebSessionMessagesUpsert: WebWorkerUpsertHandler;
 let saveTenants: typeof import("../config/tenantConfig.js")["saveTenants"];
 let getChatbotFlowStructureHash: typeof import("../chatbot/chatbotFlow.js")["getChatbotFlowStructureHash"];
 let validateChatbotFlowDefinition: typeof import("../chatbot/chatbotFlow.js")["validateChatbotFlowDefinition"];
@@ -49,7 +55,9 @@ test.before(async () => {
   const db = await import("../db.js");
   prisma = db.getPrisma();
   ({ receiveWebhook } = await import("./webhook.controller.js"));
-  ({ ingestBaileysWebSessionMessage } = await import("../web-session/webSessionInbound.js"));
+  const webWorkerModuleUrl = new URL("../../../whatsapp-web-worker/src/whatsappWebSessionWorker.ts", import.meta.url).href;
+  const webWorkerModule = await import(webWorkerModuleUrl) as { handleWebSessionMessagesUpsert: WebWorkerUpsertHandler };
+  ({ handleWebSessionMessagesUpsert } = webWorkerModule);
   ({ saveTenants } = await import("../config/tenantConfig.js"));
   ({ getChatbotFlowStructureHash, validateChatbotFlowDefinition } = await import("../chatbot/chatbotFlow.js"));
   ({ hashWhatsAppExternalUser } = await import("../channels/whatsappBackfillDryRun.js"));
@@ -95,7 +103,15 @@ test.after(async () => {
   await prisma.$disconnect();
 });
 
-async function fixture(name: string) {
+async function fixture(name: string, webState: {
+  enabled?: boolean;
+  runtimeEnabled?: boolean;
+  inboundPersistenceEnabled?: boolean;
+  automationEnabled?: boolean;
+  outboundEnabled?: boolean;
+  status?: string;
+  metadata?: Prisma.InputJsonValue;
+} = {}) {
   const client = await prisma.client.create({
     data: {
       clientKey: `${prefix}-${name}`,
@@ -115,12 +131,13 @@ async function fixture(name: string) {
       provider: "web_session",
       channel: "whatsapp",
       channelAccountId: `web-${name}`,
-      enabled: true,
-      runtimeEnabled: true,
-      outboundEnabled: true,
-      automationEnabled: true,
-      status: "connected",
-      metadata: { webSession: { desiredState: "CONNECTED", observedState: "CONNECTED" } },
+      enabled: webState.enabled ?? true,
+      runtimeEnabled: webState.runtimeEnabled ?? true,
+      inboundPersistenceEnabled: webState.inboundPersistenceEnabled ?? true,
+      outboundEnabled: webState.outboundEnabled ?? true,
+      automationEnabled: webState.automationEnabled ?? true,
+      status: webState.status ?? "connected",
+      metadata: webState.metadata ?? { webSession: { desiredState: "CONNECTED", observedState: "CONNECTED" } },
     },
   });
   await prisma.channelAccount.create({
@@ -488,6 +505,66 @@ function metaWebhook(params: { phoneNumberId: string; waId: string; text: string
   };
 }
 
+function capturedWebWorkerAccount(params: {
+  client: { id: string; clientKey: string; status: string };
+  account: {
+    id: string;
+    clientId: string;
+    channelAccountId: string;
+    metadata: unknown;
+    enabled: boolean;
+    runtimeEnabled: boolean;
+    inboundPersistenceEnabled: boolean;
+    automationEnabled: boolean;
+    outboundEnabled: boolean;
+    status: string;
+  };
+  overrides?: Record<string, unknown>;
+}) {
+  return {
+    id: params.account.id,
+    clientId: params.account.clientId,
+    tenantKey: params.client.clientKey,
+    channelAccountId: params.account.channelAccountId,
+    metadata: params.account.metadata,
+    enabled: params.account.enabled,
+    runtimeEnabled: params.account.runtimeEnabled,
+    inboundPersistenceEnabled: params.account.inboundPersistenceEnabled,
+    automationEnabled: params.account.automationEnabled,
+    outboundEnabled: params.account.outboundEnabled,
+    status: params.account.status,
+    clientStatus: params.client.status,
+    lifecycle: readWebSessionLifecycle(params.account.metadata),
+    ...params.overrides,
+  };
+}
+
+async function deliverWebWorkerInbound(params: {
+  client: { id: string; clientKey: string; status: string };
+  account: Parameters<typeof capturedWebWorkerAccount>[0]["account"];
+  waId: string;
+  stanzaId: string;
+  capturedOverrides?: Record<string, unknown>;
+  timestamp?: Date;
+}) {
+  await handleWebSessionMessagesUpsert({
+    prisma,
+    account: capturedWebWorkerAccount({
+      client: params.client,
+      account: params.account,
+      overrides: params.capturedOverrides,
+    }) as never,
+    event: {
+      type: "notify",
+      messages: [{
+        key: { id: params.stanzaId, remoteJid: `${params.waId}@s.whatsapp.net`, fromMe: false },
+        messageTimestamp: Math.floor((params.timestamp ?? new Date()).getTime() / 1000),
+        message: { conversation: "1" },
+      }],
+    },
+  });
+}
+
 test("Demo incident: policy-ineligible Meta observation cannot block eligible Web automation for the same stanza", async () => {
   const synthetic = await fixture("demo-hybrid-inbound-policy");
   const stanzaId = "AC44D70432A205C6B36D137B98A3C5B5";
@@ -526,22 +603,13 @@ test("Demo incident: policy-ineligible Meta observation cannot block eligible We
   assert.equal(await prisma.event.count({ where: { clientId: synthetic.client.id, eventName: HYBRID_INBOUND_CLAIM_EVENT } }), 0);
   assert.equal(await prisma.event.count({ where: { clientId: synthetic.client.id, eventName: "flow.runtime_coherence.cleared" } }), 0);
 
-  const webResult = await ingestBaileysWebSessionMessage({
-    prisma,
-    clientId: synthetic.client.id,
-    tenantKey: synthetic.client.clientKey,
-    channelAccountDbId: webAccount.id,
-    channelAccountId: webAccount.channelAccountId,
-    automationEligibility: { eligible: true, reason: "eligible" },
-    inboundPersistenceEnabled: true,
-    message: {
-      key: { id: stanzaId, remoteJid: `${synthetic.waId}@s.whatsapp.net`, fromMe: false },
-      messageTimestamp: Math.floor(Date.now() / 1000),
-      message: { conversation: "1" },
-    },
+  await deliverWebWorkerInbound({
+    client: synthetic.client,
+    account: webAccount,
+    waId: synthetic.waId,
+    stanzaId,
   });
 
-  assert.equal(webResult.action, "persisted");
   assert.equal(sends, sendsBefore + 1);
   assert.equal(await prisma.event.count({ where: { clientId: synthetic.client.id, eventName: HYBRID_INBOUND_CLAIM_EVENT } }), 1);
   assert.equal(await prisma.event.count({ where: { clientId: synthetic.client.id, eventName: HYBRID_INBOUND_COMPLETED_EVENT } }), 1);
@@ -571,24 +639,119 @@ test("Syer legacy Meta identity without an operational ChannelAccount cannot blo
 
   assert.equal(await prisma.event.count({ where: { clientId: synthetic.client.id, eventName: HYBRID_INBOUND_CLAIM_EVENT } }), 0);
   assert.equal(sends, sendsBefore);
-  const webResult = await ingestBaileysWebSessionMessage({
-    prisma,
-    clientId: synthetic.client.id,
-    tenantKey: synthetic.client.clientKey,
-    channelAccountDbId: webAccount.id,
-    channelAccountId: webAccount.channelAccountId,
-    automationEligibility: { eligible: true, reason: "eligible" },
-    inboundPersistenceEnabled: true,
-    message: {
-      key: { id: stanzaId, remoteJid: `${synthetic.waId}@s.whatsapp.net`, fromMe: false },
-      messageTimestamp: Math.floor(Date.now() / 1000),
-      message: { conversation: "1" },
-    },
+  await deliverWebWorkerInbound({
+    client: synthetic.client,
+    account: webAccount,
+    waId: synthetic.waId,
+    stanzaId,
   });
-  assert.equal(webResult.action, "persisted");
   assert.equal(sends, sendsBefore + 1);
   assert.equal(await prisma.event.count({ where: { clientId: synthetic.client.id, eventName: HYBRID_INBOUND_CLAIM_EVENT } }), 1);
   assert.equal(await prisma.event.count({ where: { clientId: synthetic.client.id, eventName: HYBRID_INBOUND_COMPLETED_EVENT } }), 1);
+});
+
+test("Syer lifecycle: restored policy is reread by the same live Web connection before ownership", async () => {
+  const synthetic = await fixture("syer-live-policy-refresh", { outboundEnabled: false });
+  const connectionSnapshot = await prisma.channelAccount.findFirstOrThrow({
+    where: { clientId: synthetic.client.id, provider: "web_session", channel: "whatsapp" },
+  });
+  await prisma.channelAccount.update({
+    where: { id: connectionSnapshot.id },
+    data: {
+      enabled: true,
+      runtimeEnabled: true,
+      inboundPersistenceEnabled: true,
+      automationEnabled: true,
+      outboundEnabled: true,
+      status: "connected",
+      metadata: { webSession: { desiredState: "CONNECTED", observedState: "CONNECTED" } },
+    },
+  });
+  const sendsBefore = sends;
+  await deliverWebWorkerInbound({
+    client: synthetic.client,
+    account: connectionSnapshot,
+    waId: synthetic.waId,
+    stanzaId: "AC55D70432A205C6B36D137B98A3C5B5",
+  });
+
+  assert.equal(sends, sendsBefore + 1);
+  assert.equal(await prisma.event.count({ where: { clientId: synthetic.client.id, eventName: HYBRID_INBOUND_CLAIM_EVENT } }), 1);
+  assert.equal(await prisma.event.count({ where: { clientId: synthetic.client.id, eventName: HYBRID_INBOUND_COMPLETED_EVENT } }), 1);
+  assert.equal(await prisma.outboundMessage.count({ where: { clientId: synthetic.client.id } }), 1);
+});
+
+test("SECULT lifecycle: connected authority replaces a reconnecting snapshot before persistence and runtime window mutation", async () => {
+  const synthetic = await fixture("secult-live-readiness-refresh", {
+    status: "pending",
+    metadata: {
+      webSession: {
+        desiredState: "CONNECTED",
+        observedState: "RECONNECTING",
+        reconnectCount: 1,
+        lastErrorCode: "connection_open_timeout",
+      },
+    },
+  });
+  const connectionSnapshot = await prisma.channelAccount.findFirstOrThrow({
+    where: { clientId: synthetic.client.id, provider: "web_session", channel: "whatsapp" },
+  });
+  const inboundAt = new Date("2026-12-16T14:08:08.000Z");
+  await prisma.channelAccount.update({
+    where: { id: connectionSnapshot.id },
+    data: {
+      status: "connected",
+      metadata: { webSession: { desiredState: "CONNECTED", observedState: "CONNECTED" } },
+    },
+  });
+  await deliverWebWorkerInbound({
+    client: synthetic.client,
+    account: connectionSnapshot,
+    waId: synthetic.waId,
+    stanzaId: "AC66D70432A205C6B36D137B98A3C5B5",
+    timestamp: inboundAt,
+  });
+
+  const inbound = await prisma.inboundMessage.findFirstOrThrow({
+    where: { clientId: synthetic.client.id, externalMessageId: "AC66D70432A205C6B36D137B98A3C5B5" },
+  });
+  const runtime = await prisma.conversationRuntimeState.findUniqueOrThrow({
+    where: { clientId_waId: { clientId: synthetic.client.id, waId: synthetic.waId } },
+  });
+  assert.equal(inbound.externalMessageId, "AC66D70432A205C6B36D137B98A3C5B5");
+  assert.equal(runtime.lastInboundAt?.toISOString(), inboundAt.toISOString());
+  assert.equal(runtime.windowIsOpen, true);
+  assert.equal(await prisma.event.count({ where: { clientId: synthetic.client.id, eventName: HYBRID_INBOUND_CLAIM_EVENT } }), 1);
+});
+
+test("a policy disabled after connection remains fail-closed before hybrid ownership and runtime effects", async () => {
+  const synthetic = await fixture("web-live-policy-concurrent-disable");
+  const webAccount = await prisma.channelAccount.findFirstOrThrow({
+    where: { clientId: synthetic.client.id, provider: "web_session", channel: "whatsapp" },
+  });
+  const runtimeBefore = await prisma.conversationRuntimeState.findUniqueOrThrow({
+    where: { clientId_waId: { clientId: synthetic.client.id, waId: synthetic.waId } },
+  });
+  await prisma.channelAccount.update({
+    where: { id: webAccount.id },
+    data: { automationEnabled: false, inboundPersistenceEnabled: true },
+  });
+  const sendsBefore = sends;
+  await deliverWebWorkerInbound({
+    client: synthetic.client,
+    account: webAccount,
+    waId: synthetic.waId,
+    stanzaId: "AC77D70432A205C6B36D137B98A3C5B5",
+  });
+
+  const runtimeAfter = await prisma.conversationRuntimeState.findUniqueOrThrow({
+    where: { clientId_waId: { clientId: synthetic.client.id, waId: synthetic.waId } },
+  });
+  assert.equal(sends, sendsBefore);
+  assert.equal(await prisma.inboundMessage.count({ where: { clientId: synthetic.client.id, externalMessageId: "AC77D70432A205C6B36D137B98A3C5B5" } }), 1);
+  assert.equal(await prisma.event.count({ where: { clientId: synthetic.client.id, eventName: HYBRID_INBOUND_CLAIM_EVENT } }), 0);
+  assert.equal(runtimeAfter.updatedAt.toISOString(), runtimeBefore.updatedAt.toISOString());
+  assert.deepEqual(runtimeAfter.answers, runtimeBefore.answers);
 });
 
 test("hybrid inbound completion waits for the reactive provider result to become terminal", async () => {
