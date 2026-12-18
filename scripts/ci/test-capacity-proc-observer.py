@@ -278,6 +278,21 @@ class ProcObserverTests(unittest.TestCase):
             OBSERVER.validate_request(request(nine + [OBSERVER.NPM_CACHE], "execute"))
         with self.assertRaisesRegex(OBSERVER.Refused, "P00_NINE_PRIVATE_SCOPE"):
             OBSERVER.validate_request(request(nine, "audit"))
+        installed_release = "/opt/re7online/releases/immutable-71432fdd-external-fixture"
+        self.assertEqual(
+            OBSERVER.validate_request(request([installed_release], "prepare"))["candidatePaths"],
+            [installed_release])
+        self.assertEqual(
+            OBSERVER.validate_request(request([installed_release], "execute"))["candidatePaths"],
+            [installed_release])
+        for paths, phase, predicate in (
+                ([installed_release], "audit", "EXTERNAL_ADMINISTRATIVE_RELEASE_SCOPE"),
+                ([installed_release, OBSERVER.NPM_CACHE], "prepare",
+                 "EXTERNAL_ADMINISTRATIVE_RELEASE_SCOPE"),
+                ([installed_release + "/api-runtime"], "prepare", "CANDIDATE_SCOPE"),
+                (["/opt/re7online/releases/71432fdd"], "prepare", "CANDIDATE_SCOPE")):
+            with self.assertRaisesRegex(OBSERVER.Refused, predicate):
+                OBSERVER.validate_request(request(paths, phase))
         preserve = json.loads(request([OBSERVER.LEGACY_EMPTY_TRANSACTION]))
         preserve["phase"] = "preserve"
         preserve["preservationRequestSha256"] = "1" * 64
@@ -314,13 +329,17 @@ class ProcObserverTests(unittest.TestCase):
             with self.assertRaisesRegex(OBSERVER.Refused, "CANDIDATE_SCOPE"):
                 OBSERVER.validate_request(request([path + "-other"]))
         for path in OBSERVER.P00_EXCEPTIONAL_TEN_PATHS:
-            with self.assertRaisesRegex(OBSERVER.Refused, "CANDIDATE_SCOPE"):
+            predicate = ("EXTERNAL_ADMINISTRATIVE_RELEASE_SCOPE"
+                         if Path(path).name.startswith("immutable-")
+                         else "CANDIDATE_SCOPE")
+            with self.assertRaisesRegex(OBSERVER.Refused, predicate):
                 OBSERVER.validate_request(request([path + "-other"]))
         for path in OBSERVER.P00_EXCEPTIONAL_CAMPAIGN_API_PATHS:
             with self.assertRaisesRegex(OBSERVER.Refused, "CANDIDATE_SCOPE"):
                 OBSERVER.validate_request(request([path + "-other"]))
         for path in OBSERVER.P00_EXCEPTIONAL_NINE_PRIVATE_PATHS:
-            with self.assertRaisesRegex(OBSERVER.Refused, "CANDIDATE_SCOPE"):
+            with self.assertRaisesRegex(OBSERVER.Refused,
+                                        "EXTERNAL_ADMINISTRATIVE_RELEASE_SCOPE"):
                 OBSERVER.validate_request(request([path + "-other"]))
 
     def test_preservation_attestation_is_exclusive_and_requires_complete_observation(self):
@@ -379,6 +398,43 @@ class ProcObserverTests(unittest.TestCase):
                 self.binding(), ["/tmp/candidate"], "execute")
         self.assertEqual(evidence["phase"], "execute")
         self.assertEqual(fresh[0], [(77, 88, "fd/9", "/tmp/candidate/file")])
+
+    def test_installed_release_parser_composes_with_capacity_consumer(self):
+        candidate = "/opt/re7online/releases/immutable-71432fdd-external-fixture"
+        installed = self.installed()
+
+        def runner(argv, **kwargs):
+            self.assertEqual(tuple(argv), RECOVERY.PROC_OBSERVER_COMMAND)
+            request = OBSERVER.validate_request(kwargs["input"])
+            self.assertEqual(request["candidatePaths"], [candidate])
+            self.assertEqual(request["phase"], "prepare")
+            with tempfile.TemporaryDirectory() as raw:
+                observation = OBSERVER.scan_proc([candidate], request["deployUid"], Path(raw))
+            mechanism = {**installed, "sha256": self.binding()["sha256"],
+                         "interpreter": {"path": "/usr/bin/python3",
+                                         "identity": {"root": True}}}
+            now = time.time_ns()
+            response = {"schemaVersion": 1, "kind": "CAPACITY_PROC_OBSERVATION",
+                        "state": "COMPLETE", "phase": request["phase"],
+                        "nonce": request["nonce"],
+                        "requestSha256": hashlib.sha256(kwargs["input"]).hexdigest(),
+                        "candidatePaths": request["candidatePaths"],
+                        "deployUid": request["deployUid"], "consumer": request["consumer"],
+                        "mechanism": mechanism, "capturedAtNs": now,
+                        "finishedAtNs": now, "durationMs": 0,
+                        "observation": observation}
+            return SimpleNamespace(returncode=0, stdout=OBSERVER.canonical(response), stderr=b"")
+
+        with mock.patch.object(RECOVERY, "_proc_observer_installation", return_value=installed), \
+                mock.patch.object(RECOVERY, "deploy_identity", return_value=(1000, 1000)), \
+                mock.patch.object(RECOVERY, "_read_start_ticks", return_value=44), \
+                mock.patch.object(RECOVERY.subprocess, "run", side_effect=runner):
+            scan, evidence = RECOVERY._privileged_proc_targets(
+                self.binding(), [candidate], "prepare")
+        self.assertTrue(scan[2])
+        self.assertEqual(scan[0], [])
+        self.assertEqual(scan[1], [])
+        self.assertEqual(evidence["mechanism"]["sha256"], self.binding()["sha256"])
 
 
 if __name__ == "__main__":

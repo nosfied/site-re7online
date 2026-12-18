@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from types import SimpleNamespace
@@ -4513,6 +4514,940 @@ class GenerationRetirementTest(unittest.TestCase):
             with self.assertRaisesRegex(MODULE.Denied, "evidence_destination_parent_identity"):
                 MODULE.evidence_destination(destination, operational)
 
+
+
+class ExternalAdministrativeRetirementTests(unittest.TestCase):
+    REAL_SUBPROCESS_RUN = staticmethod(subprocess.run)
+
+    def setUp(self):
+        capacity = MODULE._capacity_recovery_module()
+        identity = patch.object(
+            capacity, "deploy_identity",
+            return_value=(os.geteuid(), os.getegid()))
+        identity.start()
+        self.addCleanup(identity.stop)
+
+    def make_fixture(self):
+        fixture = Fixture(active=False, rollback=False, candidate=False, installed=True,
+                          deployed=False, release_id="immutable-external-administrative")
+        active = fixture.releases_root / "immutable-current-production"
+        active.mkdir()
+        fixture.current.unlink()
+        os.symlink(active, fixture.current)
+
+        lifecycle = json.loads(fixture.lifecycle.read_text())
+        lifecycle["externalHandoff"] = {
+            "path": str(fixture.evidence_root / "handoff.schema5.private.json"),
+            "sha256": "1" * 64,
+        }
+        lifecycle["externalEvidence"] = {"fixture": True}
+        private_json(fixture.lifecycle, lifecycle)
+        contract = json.loads(fixture.contract.read_text())
+        contract["artifacts"] = [item for item in contract["artifacts"]
+                                 if item["class"] in {"EVIDENCE_PRESERVE", "RELEASE_RUNTIME"}]
+        lifecycle_artifact = next(item for item in contract["artifacts"]
+                                  if item["class"] == "EVIDENCE_PRESERVE")
+        lifecycle_info = fixture.lifecycle.lstat()
+        lifecycle_artifact.update(
+            MODULE.structural_metrics(fixture.lifecycle),
+            digest={"sha256": sha(fixture.lifecycle)},
+            initialIdentity={"device": lifecycle_info.st_dev, "inode": lifecycle_info.st_ino},
+            observedIdentity={"device": lifecycle_info.st_dev, "inode": lifecycle_info.st_ino},
+        )
+        runtime = next(item for item in contract["artifacts"]
+                       if item["class"] == "RELEASE_RUNTIME")
+        runtime["structuralSha256"] = None
+        private_json(fixture.contract, contract)
+
+        graph = {
+            "activeReleases": [active.name], "rollbackReleases": [],
+            "transitiveReturnReleases": [], "candidateReleases": [],
+            "installedVerifiedReleases": [fixture.release_id, active.name],
+            "supersededCandidates": [],
+        }
+        private_json(fixture.graph, graph)
+        operational = json.loads(fixture.operational.read_text())
+        operational.update(graph)
+        operational["currentPaths"] = [str(active)]
+        operational["deploymentState"] = {"state": "DEPLOYED"}
+        operational["observations"]["currentLinks"] = [
+            {"path": str(fixture.current), "target": str(active)}]
+        operational["observations"]["releaseGraph"]["sha256"] = sha(fixture.graph)
+        private_json(fixture.operational, operational)
+
+        transaction = fixture.evidence_root / f"{fixture.release_id}-transaction"
+        transaction.mkdir(mode=0o700)
+        historical_dump = transaction / "historical-dump.private.json"
+        private_json(historical_dump, {"apps": ["historical"]})
+        marker = fixture.installed_release / "DEPLOYED"
+        private_json(marker, {
+            "release": fixture.release_id,
+            "target": fixture.target, "dumpSha256": sha(historical_dump),
+            "accepted": "ACEITE TÉCNICO PASS", "controlPlane": fixture.target,
+            "deployedAtUnix": 1,
+        })
+        retirement = transaction / "retirement-receipt.private.json"
+        private_json(retirement, {
+            "schemaVersion": 1, "state": "DEPLOYED_SANITIZED",
+            "intentSha256": "2" * 64, "automaticRetry": False,
+            "attemptedCommands": 0, "completedCommands": 0,
+            "removedPaths": [],
+        })
+        journal = transaction / "transaction.v1.private.json"
+        private_json(journal, {
+            "binding": {"release": fixture.release_id, "target": fixture.target},
+            "state": "DEPLOYED_SANITIZED", "saveCount": 1,
+            "deployedMarkerCreated": True, "deployedMarkerSha256": sha(marker),
+            "finalDumpSha256": sha(historical_dump),
+            "generationRetirementState": "DEPLOYED_SANITIZED",
+            "generationRetirement": {"result": "DEPLOYED_SANITIZED",
+                                     "receiptSha256": sha(retirement)},
+        })
+        finalize = transaction / "finalize-receipt.private.json"
+        private_json(finalize, {
+            "schemaVersion": 1, "action": "RELEASE_TERMINAL_DEPLOYMENT_LOCK",
+            "state": "DEPLOYED_SANITIZED", "transactionRoot": str(transaction),
+            "transactionJournalSha256": sha(journal), "lockPath": str(fixture.deploy_lock),
+            "lockSha256": sha(fixture.deploy_lock), "lockDevice": fixture.deploy_lock.stat().st_dev,
+            "lockInode": fixture.deploy_lock.stat().st_ino, "released": True,
+        })
+        observer = fixture.root / "capacity-proc-observer.py"
+        observer.write_text("# fixture privileged observer\n"); observer.chmod(0o500)
+        observer_info = observer.stat()
+        interpreter = Path(sys.executable).resolve()
+        observer_installation = {
+            "path": str(MODULE.capacity_recovery.PROC_OBSERVER_PATH),
+            "identity": MODULE.capacity_recovery.stat_identity(observer_info),
+            "ancestors": [],
+        }
+        observer_binding = {**observer_installation, "sha256": sha(observer),
+            "interpreter": {"path": str(interpreter),
+                            "identity": MODULE.capacity_recovery.stat_identity(
+                                interpreter.lstat())}}
+        authority = fixture.evidence_root / "external-administrative-authority.private.json"
+        custody = fixture.evidence_root / "external-administrative-history"
+        prepare_observation = fixture.evidence_root / "external-administrative-prepare-observation.private.json"
+        execute_observation = fixture.evidence_root / "external-administrative-execute-observation.private.json"
+        evidence = {"releaseId": fixture.release_id, "targetCommit": fixture.target,
+                    "installedPath": str(fixture.installed_release)}
+        history = {"marker": marker, "dump": historical_dump, "journal": journal,
+                   "finalize": finalize, "retirement": retirement, "observer": observer,
+                   "observerBinding": observer_binding,
+                   "observerInstallation": observer_installation, "custody": custody,
+                   "prepareObservation": prepare_observation,
+                   "executeObservation": execute_observation}
+        fixture.deploy_lock.unlink()
+        return fixture, evidence, marker, historical_dump, history, authority
+
+    def authority_args(self, fixture, marker, dump, history, authority):
+        return SimpleNamespace(
+            contract=fixture.contract, contract_sha256=sha(fixture.contract),
+            lifecycle=fixture.lifecycle, lifecycle_sha256=sha(fixture.lifecycle),
+            operational_state=fixture.operational,
+            operational_state_sha256=sha(fixture.operational),
+            root_policy=fixture.policy, root_policy_sha256=sha(fixture.policy),
+            historical_marker=marker, historical_marker_sha256=sha(marker),
+            historical_dump=dump, historical_dump_sha256=sha(dump),
+            historical_journal=history["journal"],
+            historical_journal_sha256=sha(history["journal"]),
+            finalize_receipt=history["finalize"],
+            finalize_receipt_sha256=sha(history["finalize"]),
+            retirement_receipt=history["retirement"],
+            retirement_receipt_sha256=sha(history["retirement"]),
+            deployment_lock=fixture.deploy_lock,
+            process_observer=MODULE.capacity_recovery.PROC_OBSERVER_PATH,
+            process_observer_sha256=history["observerBinding"]["sha256"],
+            historical_custody_root=history["custody"],
+            process_observation_output=history["prepareObservation"],
+            output=authority,
+        )
+
+    def observer_result(self, history, kwargs, *, references=None, active_writers=None):
+        request = json.loads(kwargs["input"])
+        now = time.time_ns()
+        response = {"schemaVersion": 1, "kind": "CAPACITY_PROC_OBSERVATION",
+            "state": "COMPLETE", "phase": request["phase"], "nonce": request["nonce"],
+            "requestSha256": MODULE.digest_bytes(kwargs["input"]),
+            "candidatePaths": request["candidatePaths"], "deployUid": request["deployUid"],
+            "consumer": request["consumer"], "mechanism": history["observerBinding"],
+            "capturedAtNs": now, "finishedAtNs": now, "durationMs": 0,
+            "observation": {"complete": True,
+                            "references": [] if references is None else references,
+                            "activeWriters": [] if active_writers is None else active_writers,
+                            "failures": [], "failureDetailsTruncated": 0,
+                            "summary": {"processesObserved": 1}}}
+        return subprocess.CompletedProcess([], 0, MODULE.canonical(response), b"")
+
+    def run_with_observer(self, history, *args, **kwargs):
+        if "input" in kwargs:
+            try:
+                request = json.loads(kwargs["input"])
+            except (TypeError, json.JSONDecodeError):
+                request = None
+            if isinstance(request, dict) and request.get("kind") == "CAPACITY_PROC_OBSERVATION_REQUEST":
+                return self.observer_result(history, kwargs)
+        return self.REAL_SUBPROCESS_RUN(*args, **kwargs)
+
+    def materialize(self, fixture, evidence, marker, dump, history, authority):
+        args = self.authority_args(fixture, marker, dump, history, authority)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
+                patch.object(MODULE.subprocess, "run",
+                             side_effect=lambda *a, **kw: self.run_with_observer(
+                                 history, *a, **kw)), \
+                redirect_stdout(io.StringIO()):
+            MODULE.materialize_external_administrative_retirement(args)
+        return args
+
+    def install_real_handoff_projection(self, fixture, history):
+        """Build a schema-3 handoff and traverse the real central authenticator.
+
+        Only the leaf release verifier is represented by a closed fixture result;
+        authenticate_external_handoff/projection and the administrative producer
+        remain the production consumers.
+        """
+        builder = fixture.root / "external-builder"
+        roots = {name: builder / name for name in
+                 ("repository", "worktrees", "outputs", "releases", "staging")}
+        for path in roots.values():
+            path.mkdir(parents=True, mode=0o755)
+        output = roots["outputs"] / f"{fixture.release_id}-producer"
+        payload = output / fixture.release_id
+        api = payload / "api-runtime"; api.mkdir(parents=True)
+        frontend = payload / "frontend-runtime"; frontend.mkdir()
+        (api / "app.js").write_text("api fixture\n")
+        (frontend / "server.js").write_text("frontend fixture\n")
+        manifest = payload / "manifest.json"
+        manifest.write_text('{"components":["api","frontend"]}\n')
+        index = payload / "index.sha256"; index.write_text("{}\n")
+        package = output / f"{fixture.release_id}.tar.xz"
+        package.write_bytes(b"external administrative package\n")
+        producer_lifecycle = output / "generation-lifecycle.private.json"
+        producer_contract = output / "generation-artifacts.private.json"
+        lifecycle_value = {
+            "schemaVersion": 1, "generationId": fixture.release_id,
+            "targetCommit": fixture.target, "state": "COMPLETE",
+            "packageSha256": sha(package), "manifestSha256": sha(manifest),
+            "indexSha256": sha(index), "releaseRoot": str(payload),
+            "package": str(package), "artifactContract": str(producer_contract),
+        }
+        private_json(producer_lifecycle, lifecycle_value)
+        writer_lock = roots["outputs"] / ".generation-build.lock"
+        writer_lock.write_text(""); writer_lock.chmod(0o600)
+        builder_runtime = roots["releases"] / fixture.release_id
+        builder_runtime.mkdir()
+        worktree = roots["worktrees"] / "source"; worktree.mkdir()
+        staging = roots["outputs"] / "staging"; staging.mkdir()
+
+        def artifact(path, kind, digest, *, state="ACTIVE_DEPENDENCY", removed=False):
+            info = path.lstat()
+            value = {
+                "path": str(path), "releaseId": fixture.release_id,
+                "targetCommit": fixture.target,
+                "expectedType": "directory" if path.is_dir() else "regular_file",
+                "initialIdentity": {"device": info.st_dev, "inode": info.st_ino},
+                "observedIdentity": {"device": info.st_dev, "inode": info.st_ino},
+                **MODULE.structural_metrics(path), "digest": digest, "class": kind,
+                "state": state, "retirableOn": "fixture", "dependencies": [],
+            }
+            if removed:
+                value["removedAtProducerCompletion"] = True
+            return value
+
+        contract_value = {
+            "schemaVersion": 1, "generationId": fixture.release_id,
+            "releaseId": fixture.release_id, "targetCommit": fixture.target,
+            "state": "COMPLETE", "writerLockPath": str(writer_lock),
+            "classes": sorted(MODULE.PRESERVE_CLASSES | MODULE.DERIVED_CLASSES |
+                              {"RELEASE_RUNTIME"}),
+            "privateDataPolicy": "PRIVATE_DATA_NEVER_RETIRE",
+            "privateDataOverlay": {
+                "path": "api-runtime/.data", "classification": "PRIVATE_DATA_NEVER_RETIRE",
+                "state": "ACTIVE_DEPENDENCY", "retirableOn": "NEVER_AUTOMATIC",
+            },
+            "artifacts": [
+                artifact(package, "PACKAGE_PRESERVE", {"sha256": sha(package)}),
+                artifact(manifest, "PACKAGE_PRESERVE", {"sha256": sha(manifest)}),
+                artifact(index, "PACKAGE_PRESERVE", {"sha256": sha(index)}),
+                artifact(producer_lifecycle, "EVIDENCE_PRESERVE",
+                         {"sha256": sha(producer_lifecycle)}),
+                artifact(builder_runtime, "RELEASE_RUNTIME", {"indexSha256": sha(index)}),
+                artifact(worktree, "DERIVED_WORKTREE", {"gitCommit": fixture.target}),
+                artifact(api, "DERIVED_OUTPUT_RUNTIME", {"indexSha256": sha(index)}),
+                artifact(frontend, "DERIVED_OUTPUT_RUNTIME", {"indexSha256": sha(index)}),
+                artifact(staging, "DERIVED_STAGING", {"packageSha256": sha(package)},
+                         state="SANITIZED", removed=True),
+            ],
+        }
+        private_json(producer_contract, contract_value)
+
+        def policy_entry(path):
+            info = path.lstat()
+            return {"path": str(path), "ownerUid": info.st_uid, "groupGid": info.st_gid,
+                    "allowedModes": [f"0{stat.S_IMODE(info.st_mode):03o}"]}
+
+        builder_evidence = builder / "evidence"; builder_evidence.mkdir(mode=0o750)
+        builder_policy_source = builder_evidence / "root-policy.private.json"
+        private_json(builder_policy_source, {"schemaVersion": 1, "canonicalRoots": {
+            **{name: policy_entry(path) for name, path in roots.items()},
+            "evidence": [policy_entry(builder_evidence)],
+        }})
+        copied = {}
+        for name, source in (("builder-policy", builder_policy_source),
+                             ("producer-contract", producer_contract),
+                             ("producer-lifecycle", producer_lifecycle)):
+            destination = fixture.evidence_root / f"{name}.private.json"
+            shutil.copyfile(source, destination); destination.chmod(0o600)
+            copied[name] = destination
+        package_copy = fixture.evidence_root / package.name
+        shutil.copyfile(package, package_copy); package_copy.chmod(0o600)
+        installed_manifest = fixture.installed_release / "manifest.json"
+        installed_index = fixture.installed_release / "index.sha256"
+        shutil.copyfile(manifest, installed_manifest); installed_manifest.chmod(0o644)
+        shutil.copyfile(index, installed_index); installed_index.chmod(0o644)
+
+        disposable_root = fixture.root / "disposable-builder-root"
+        disposable_custody = fixture.root / "disposable-builder-custody"
+        disposable_root.mkdir(mode=0o700); disposable_custody.mkdir(mode=0o700)
+        root_info = disposable_root.lstat()
+        root_identity = {"path": str(disposable_root), "device": root_info.st_dev,
+                         "inode": root_info.st_ino, "ownerUid": root_info.st_uid,
+                         "groupGid": root_info.st_gid, "mode": "0700"}
+        disposable_contract = fixture.evidence_root / "disposable-contract.private.json"
+        private_json(disposable_contract, {
+            "schemaVersion": 1, "generationId": fixture.release_id,
+            "targetCommit": fixture.target, "disposableRoot": str(disposable_root),
+            "custodyRoot": str(disposable_custody),
+        })
+        export_receipt = fixture.evidence_root / "builder-export-receipt.private.json"
+        private_json(export_receipt, {
+            "schemaVersion": 1, "kind": "DISPOSABLE_BUILDER_EXPORT",
+            "generationId": fixture.release_id,
+            "contractSha256": sha(disposable_contract), "outcome": "SUCCESS",
+            "artifacts": [
+                {"name": name, "path": str(path), "sha256": expected}
+                for name, path, expected in (
+                    ("package", package, sha(package)),
+                    ("manifest", manifest, sha(manifest)),
+                    ("index", index, sha(index)),
+                    ("generation-contract", copied["producer-contract"],
+                     sha(copied["producer-contract"])),
+                    ("generation-lifecycle", copied["producer-lifecycle"],
+                     sha(copied["producer-lifecycle"])),
+                )
+            ],
+        })
+        disposable_lifecycle = fixture.evidence_root / "disposable-lifecycle.private.json"
+        private_json(disposable_lifecycle, {
+            "schemaVersion": 1, "generationId": fixture.release_id,
+            "targetCommit": fixture.target, "contractSha256": sha(disposable_contract),
+            "state": "EXPORTED", "event": "AUTHORITY_EXPORTED",
+            "rootIdentity": root_identity, "exportReceiptSha256": sha(export_receipt),
+        })
+        installation = fixture.evidence_root / "installation.private.json"
+        installation_value = {
+            "result": "RELEASE INSTALLED", "releaseId": fixture.release_id,
+            "targetCommit": fixture.target, "releasePath": str(fixture.installed_release),
+            "packageSha256": sha(package), "manifestSha256": sha(manifest),
+            "indexSha256": sha(index), "apiEntrySha256": "1" * 64,
+            "buildId": "fixture-build", "indexEntries": 2,
+        }
+        private_json(installation, installation_value)
+        bind = lambda path: {"path": str(path), "sha256": sha(path)}
+        handoff = fixture.evidence_root / "handoff.schema3.private.json"
+        private_json(handoff, {
+            "schemaVersion": 3, "builderPolicy": bind(copied["builder-policy"]),
+            "contract": bind(copied["producer-contract"]),
+            "lifecycle": bind(copied["producer-lifecycle"]),
+            "disposableContract": bind(disposable_contract),
+            "disposableLifecycle": bind(disposable_lifecycle),
+            "exportReceipt": bind(export_receipt),
+            "retentionDebt": {
+                "state": "PENDING_RETENTION_DEBT", "generationId": fixture.release_id,
+                "targetCommit": fixture.target, "disposableRoot": str(disposable_root),
+                "rootIdentity": root_identity, "custodyRoot": str(disposable_custody),
+                "retainedBytes": 0, "retainedInodes": 1,
+                "preservedPaths": [str(disposable_root)],
+            },
+            "installation": bind(installation), "packagePath": str(package_copy),
+            "canonicalVerifierSha256": "f" * 64,
+        })
+        verifier_result = dict(installation_value)
+        verifier_result.pop("result"); verifier_result.pop("releasePath")
+        verifier_result.pop("packageSha256"); verifier_result.pop("manifestSha256")
+        verifier_result.pop("indexSha256")
+        local_writer_lock = fixture.output_root / ".generation-build.lock"
+        local_writer_lock.write_text(""); local_writer_lock.chmod(0o600)
+        with patch.object(MODULE, "_run_legacy_verifier", return_value=verifier_result), \
+                redirect_stdout(io.StringIO()):
+            MODULE.materialize_external_retirement(SimpleNamespace(
+                handoff=handoff, handoff_sha256=sha(handoff),
+                root_policy=fixture.policy, root_policy_sha256=sha(fixture.policy)))
+        external = fixture.output_root / f"{fixture.release_id}-external-import"
+        fixture.contract = external / "generation-artifacts.private.json"
+        fixture.lifecycle = external / "generation-lifecycle.private.json"
+        fixture.review = external / "generation-review.private.json"
+        fixture.writer_lock = fixture.output_root / ".generation-build.lock"
+        return handoff, verifier_result
+
+    def prepare_args(self, fixture, authority=None, history=None):
+        values = [
+            "prepare", "--contract", str(fixture.contract), "--contract-sha256", sha(fixture.contract),
+            "--lifecycle", str(fixture.lifecycle), "--lifecycle-sha256", sha(fixture.lifecycle),
+            "--operational-state", str(fixture.operational), "--operational-state-sha256", sha(fixture.operational),
+            "--root-policy", str(fixture.policy), "--root-policy-sha256", sha(fixture.policy),
+            "--deployment-lock", str(fixture.deploy_lock), "--intent-output", str(fixture.intent),
+            "--commands-output", str(fixture.commands), "--review-output", str(fixture.review),
+            "--reviewer", "fixture-owner", "--reason", "external administrative retirement",
+        ]
+        if authority is not None:
+            values.extend(["--external-administrative-authority", str(authority),
+                           "--external-administrative-authority-sha256", sha(authority)])
+            if history is not None:
+                values.extend(["--external-administrative-execution-observation",
+                               str(history["executeObservation"])])
+        return MODULE.parser().parse_args(values)
+
+    def execute_args(self, fixture, authority, authorization, receipt):
+        return MODULE.parser().parse_args([
+            "execute", "--intent", str(fixture.intent), "--intent-sha256", sha(fixture.intent),
+            "--authorization", str(authorization), "--authorization-sha256", sha(authorization),
+            "--operational-state", str(fixture.operational), "--operational-state-sha256", sha(fixture.operational),
+            "--root-policy", str(fixture.policy), "--root-policy-sha256", sha(fixture.policy),
+            "--deployment-lock", str(fixture.deploy_lock), "--receipt-root", str(receipt),
+            "--review-output", str(fixture.review),
+            "--external-administrative-authority", str(authority),
+            "--external-administrative-authority-sha256", sha(authority),
+        ])
+
+    def test_full_external_administrative_prepare_authorize_execute_and_replay_denial(self):
+        fixture, evidence, marker, dump, history, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        self.materialize(fixture, evidence, marker, dump, history, authority)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                redirect_stdout(io.StringIO()):
+            with patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                              return_value=history["observerInstallation"]):
+                MODULE.prepare(self.prepare_args(fixture, authority, history))
+        intent = json.loads(fixture.intent.read_text())
+        self.assertEqual([item["path"] for item in intent["commands"]],
+                         [str(fixture.installed_release)])
+        self.assertEqual(intent["externalAdministrativeRetirement"],
+                         {"path": str(authority), "sha256": sha(authority)})
+        authorization = fixture.authorize("external-administrative-once")
+        receipt = fixture.evidence_root / "external-administrative-receipt"
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
+                patch.object(MODULE.subprocess, "run",
+                             side_effect=lambda *a, **kw: self.run_with_observer(
+                                 history, *a, **kw)), \
+                redirect_stdout(io.StringIO()):
+            MODULE.execute(self.execute_args(fixture, authority, authorization, receipt))
+        self.assertFalse(fixture.installed_release.exists())
+        self.assertEqual(fixture.deploy_lock.read_text(), sha(fixture.intent) + "\n")
+        self.assertEqual(stat.S_IMODE(fixture.deploy_lock.stat().st_mode), 0o600)
+        terminal_sentinel = MODULE.acquire_existing_lock(fixture.deploy_lock)
+        os.close(terminal_sentinel)
+        saved = json.loads((receipt / "execution-receipt.private.json").read_text())
+        self.assertEqual(saved["attemptedCommands"], 1)
+        self.assertEqual(saved["completedCommands"], 1)
+        self.assertEqual(saved["state"], "DEPLOYED_SANITIZED")
+        for name, filename, source in (
+                ("marker", "DEPLOYED.private.json", marker),
+                ("dump", "historical-pm2-dump.private.json", dump),
+                ("journal", "transaction-journal.private.json", history["journal"]),
+                ("finalizeReceipt", "finalize-receipt.private.json", history["finalize"]),
+                ("retirementReceipt", "retirement-receipt.private.json", history["retirement"])):
+            custody = history["custody"] / filename
+            self.assertTrue(custody.is_file())
+            self.assertEqual(sha(custody), sha(source) if source.exists() else
+                             json.loads(authority.read_text())["historicalDeployment"][
+                                 name
+                             ]["custody"]["sha256"])
+        closure = {"kind": "CANONICAL_RETIREMENT", "chain": [{
+            "intent": {"path": str(fixture.intent), "sha256": sha(fixture.intent)},
+            "receipt": {"path": str(receipt / "execution-receipt.private.json"),
+                        "sha256": sha(receipt / "execution-receipt.private.json")},
+            "journal": {"path": str(receipt / "command-results.private.jsonl"),
+                        "sha256": sha(receipt / "command-results.private.jsonl")},
+        }]}
+        normalized = MODULE._canonical_retirement_closure(
+            closure, fixture.release_id, fixture.target, sha(fixture.contract),
+            sha(fixture.lifecycle), json.loads(fixture.review.read_text()))
+        self.assertEqual(normalized, closure)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]):
+            with self.assertRaisesRegex(MODULE.Denied, "external_administrative|private_read"):
+                MODULE.execute(self.execute_args(
+                    fixture, authority, authorization,
+                    fixture.evidence_root / "external-administrative-replay"))
+
+    def test_real_external_handoff_authenticator_composes_administrative_retirement(self):
+        fixture, _, marker, dump, history, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        _, verifier_result = self.install_real_handoff_projection(fixture, history)
+        authority_args = self.authority_args(
+            fixture, marker, dump, history, authority)
+        with patch.object(MODULE, "_run_legacy_verifier", return_value=verifier_result), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
+                patch.object(MODULE.subprocess, "run",
+                             side_effect=lambda *a, **kw: self.run_with_observer(
+                                 history, *a, **kw)), \
+                redirect_stdout(io.StringIO()):
+            MODULE.materialize_external_administrative_retirement(authority_args)
+            MODULE.prepare(self.prepare_args(fixture, authority, history))
+        authorization = fixture.authorize("real-handoff-administrative-once")
+        receipt = fixture.evidence_root / "real-handoff-administrative-receipt"
+        with patch.object(MODULE, "_run_legacy_verifier", return_value=verifier_result), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
+                patch.object(MODULE.subprocess, "run",
+                             side_effect=lambda *a, **kw: self.run_with_observer(
+                                 history, *a, **kw)), \
+                redirect_stdout(io.StringIO()):
+            MODULE.execute(self.execute_args(fixture, authority, authorization, receipt))
+        terminal = json.loads((receipt / "execution-receipt.private.json").read_text())
+        self.assertEqual(terminal["state"], "DEPLOYED_SANITIZED")
+        self.assertEqual(terminal["attemptedCommands"], 1)
+        self.assertEqual(terminal["completedCommands"], 1)
+        self.assertFalse(fixture.installed_release.exists())
+
+    def test_external_administrative_denies_artifact_substitution(self):
+        fixture, evidence, marker, dump, history, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        self.materialize(fixture, evidence, marker, dump, history, authority)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
+                redirect_stdout(io.StringIO()):
+            MODULE.prepare(self.prepare_args(fixture, authority, history))
+        authorization = fixture.authorize("artifact-substitution")
+        substitute = fixture.evidence_root / "substituted-authority.private.json"
+        shutil.copyfile(authority, substitute); substitute.chmod(0o600)
+        args = self.execute_args(
+            fixture, substitute, authorization,
+            fixture.evidence_root / "artifact-substitution-receipt")
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence):
+            with self.assertRaisesRegex(
+                    MODULE.Denied, "external_administrative_authority_binding"):
+                MODULE.execute(args)
+        self.assertTrue(fixture.installed_release.is_dir())
+
+    def test_external_administrative_denies_external_process_reference(self):
+        fixture, evidence, marker, dump, history, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        self.materialize(fixture, evidence, marker, dump, history, authority)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
+                redirect_stdout(io.StringIO()):
+            MODULE.prepare(self.prepare_args(fixture, authority, history))
+        authorization = fixture.authorize("external-reference")
+        receipt = fixture.evidence_root / "external-reference-receipt"
+
+        def referenced(*args, **kwargs):
+            if "input" in kwargs:
+                try:
+                    request = json.loads(kwargs["input"])
+                except (TypeError, json.JSONDecodeError):
+                    request = None
+                if (isinstance(request, dict) and
+                        request.get("kind") == "CAPACITY_PROC_OBSERVATION_REQUEST"):
+                    return self.observer_result(history, kwargs, references=[{
+                        "candidatePath": str(fixture.installed_release),
+                        "pid": 998, "startTicks": 9911,
+                        "uids": {"real": 1000, "effective": 1000,
+                                 "saved": 1000, "fs": 1000},
+                        "source": "fd/7",
+                        "target": str(fixture.installed_release / "api-runtime"),
+                    }])
+            return self.REAL_SUBPROCESS_RUN(*args, **kwargs)
+
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
+                patch.object(MODULE.subprocess, "run", side_effect=referenced):
+            with self.assertRaisesRegex(
+                    MODULE.Denied,
+                    "external_administrative_(process_observation|privileged_observation)"):
+                MODULE.execute(self.execute_args(fixture, authority, authorization, receipt))
+        self.assertTrue(fixture.installed_release.is_dir())
+        denied_receipt = json.loads(
+            (receipt / "execution-receipt.private.json").read_text())
+        self.assertEqual(denied_receipt["state"], "DEPLOYED_RETENTION_INCOMPLETE")
+        self.assertEqual(denied_receipt["attemptedCommands"], 0)
+        self.assertEqual(denied_receipt["removedPaths"], [])
+        self.assertEqual(fixture.deploy_lock.read_bytes(), b"")
+
+    def test_external_administrative_denies_writer_and_concurrent_lock(self):
+        fixture, evidence, marker, dump, history, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        self.materialize(fixture, evidence, marker, dump, history, authority)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
+                redirect_stdout(io.StringIO()):
+            MODULE.prepare(self.prepare_args(fixture, authority, history))
+        authorization = fixture.authorize("writer-and-lock-negative")
+        fixture.deploy_lock.write_text("concurrent\n"); fixture.deploy_lock.chmod(0o600)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                self.assertRaisesRegex(
+                    MODULE.Denied, "external_administrative_canonical_lock_no_longer_absent"):
+            MODULE.execute(self.execute_args(
+                fixture, authority, authorization,
+                fixture.evidence_root / "concurrent-lock-receipt"))
+        fixture, evidence, marker, dump, history, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        self.materialize(fixture, evidence, marker, dump, history, authority)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
+                redirect_stdout(io.StringIO()):
+            MODULE.prepare(self.prepare_args(fixture, authority, history))
+        authorization = fixture.authorize("writer-negative")
+
+        def writer(*args, **kwargs):
+            if "input" in kwargs:
+                request = json.loads(kwargs["input"])
+                if request.get("kind") == "CAPACITY_PROC_OBSERVATION_REQUEST":
+                    return self.observer_result(history, kwargs, active_writers=[{
+                        "pid": 997, "startTicks": 9900, "uid": os.geteuid(),
+                        "commandSha256": "a" * 64,
+                    }])
+            return self.REAL_SUBPROCESS_RUN(*args, **kwargs)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
+                patch.object(MODULE.subprocess, "run", side_effect=writer), \
+                self.assertRaisesRegex(MODULE.Denied,
+                                      "external_administrative_privileged_observation"):
+            MODULE.execute(self.execute_args(
+                fixture, authority, authorization,
+                fixture.evidence_root / "writer-reference-receipt"))
+        self.assertTrue(fixture.installed_release.is_dir())
+        self.assertEqual(fixture.deploy_lock.read_bytes(), b"")
+
+    def test_external_administrative_exclusive_creation_race_preserves_foreign_lock(self):
+        fixture, evidence, marker, dump, history, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        self.materialize(fixture, evidence, marker, dump, history, authority)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
+                redirect_stdout(io.StringIO()):
+            MODULE.prepare(self.prepare_args(fixture, authority, history))
+        authorization = fixture.authorize("exclusive-creation-race")
+        real_open = MODULE.os.open
+        raced = False
+
+        def create_competing_sentinel(path, flags, mode=0o777, *args, **kwargs):
+            nonlocal raced
+            if (not raced and Path(path) == fixture.deploy_lock and
+                    flags & os.O_CREAT and flags & os.O_EXCL):
+                raced = True
+                rival = real_open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                try:
+                    os.write(rival, b"concurrent-owner\n")
+                    os.fsync(rival)
+                finally:
+                    os.close(rival)
+            return real_open(path, flags, mode, *args, **kwargs)
+
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.os, "open", side_effect=create_competing_sentinel), \
+                self.assertRaisesRegex(MODULE.Denied, "lock_creation_race"):
+            MODULE.execute(self.execute_args(
+                fixture, authority, authorization,
+                fixture.evidence_root / "exclusive-creation-race-receipt"))
+        self.assertTrue(raced)
+        self.assertEqual(fixture.deploy_lock.read_bytes(), b"concurrent-owner\n")
+        self.assertTrue(fixture.installed_release.is_dir())
+
+    def test_external_administrative_pre_effect_release_restores_same_empty_sentinel(self):
+        for boundary in ("writer-acquisition", "post-lock-validation"):
+            with self.subTest(boundary=boundary):
+                fixture, evidence, marker, dump, history, authority = self.make_fixture()
+                self.addCleanup(fixture.close)
+                self.materialize(fixture, evidence, marker, dump, history, authority)
+                with patch.object(MODULE, "authenticate_external_projection",
+                                  return_value=evidence), \
+                        patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                                     return_value=history["observerInstallation"]), \
+                        redirect_stdout(io.StringIO()):
+                    MODULE.prepare(self.prepare_args(fixture, authority, history))
+                authorization = fixture.authorize("release-flock-" + boundary)
+                receipt = fixture.evidence_root / ("release-flock-" + boundary)
+                real_unlink = Path.unlink
+                real_acquire = MODULE.acquire_or_authenticate_lock
+                real_ftruncate = MODULE.os.ftruncate
+                observed: dict[str, object] = {}
+
+                def acquire_with_preopened_contender(*args, **kwargs):
+                    fd = real_acquire(*args, **kwargs)
+                    contender = os.open(
+                        fixture.deploy_lock,
+                        os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
+                    canonical = os.fstat(fd)
+                    rival = os.fstat(contender)
+                    self.assertEqual((rival.st_dev, rival.st_ino),
+                                     (canonical.st_dev, canonical.st_ino))
+                    observed.update(fd=contender, identity=(rival.st_dev, rival.st_ino))
+                    return fd
+
+                def truncate_while_contender_is_blocked(fd, size):
+                    contender = observed["fd"]
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    observed["blockedAtTruncate"] = True
+                    return real_ftruncate(fd, size)
+
+                def reject_lock_unlink(path, *args, **kwargs):
+                    if path == fixture.deploy_lock:
+                        self.fail("pre-effect administrative sentinel must not be unlinked")
+                    return real_unlink(path, *args, **kwargs)
+
+                held_writer = None
+                if boundary == "writer-acquisition":
+                    held_writer = MODULE.acquire_existing_lock(fixture.writer_lock)
+                try:
+                    if boundary == "writer-acquisition":
+                        with patch.object(MODULE, "authenticate_external_projection",
+                                          return_value=evidence), \
+                                patch.object(MODULE, "acquire_or_authenticate_lock",
+                                             side_effect=acquire_with_preopened_contender), \
+                                patch.object(MODULE.os, "ftruncate",
+                                             side_effect=truncate_while_contender_is_blocked), \
+                                patch.object(Path, "unlink", autospec=True,
+                                             side_effect=reject_lock_unlink), \
+                                self.assertRaises(MODULE.Denied):
+                            MODULE.execute(self.execute_args(
+                                fixture, authority, authorization, receipt))
+                    else:
+                        with patch.object(MODULE, "authenticate_external_projection",
+                                          return_value=evidence), \
+                                patch.object(MODULE, "acquire_or_authenticate_lock",
+                                             side_effect=acquire_with_preopened_contender), \
+                                patch.object(MODULE.os, "ftruncate",
+                                             side_effect=truncate_while_contender_is_blocked), \
+                                patch.object(Path, "unlink", autospec=True,
+                                             side_effect=reject_lock_unlink), \
+                                patch.object(
+                                    MODULE, "authenticate_external_administrative_retirement",
+                                    side_effect=MODULE.Denied(
+                                        "fixture_post_lock_validation")), \
+                                self.assertRaises(MODULE.Denied):
+                            MODULE.execute(self.execute_args(
+                                fixture, authority, authorization, receipt))
+                finally:
+                    if held_writer is not None:
+                        os.close(held_writer)
+                contender = observed["fd"]
+                self.assertTrue(observed.get("blockedAtTruncate"))
+                fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                current = fixture.deploy_lock.lstat()
+                self.assertEqual((current.st_dev, current.st_ino), observed["identity"])
+                self.assertEqual(fixture.deploy_lock.read_bytes(), b"")
+                self.assertEqual(stat.S_IMODE(current.st_mode), 0o600)
+                fcntl.flock(contender, fcntl.LOCK_UN)
+                os.close(contender)
+                adopted = MODULE.acquire_existing_lock(fixture.deploy_lock)
+                self.assertEqual((os.fstat(adopted).st_dev, os.fstat(adopted).st_ino),
+                                 observed["identity"])
+                os.close(adopted)
+                self.assertTrue(fixture.installed_release.is_dir())
+
+                if boundary == "writer-acquisition":
+                    successor_authority = (
+                        fixture.evidence_root /
+                        "external-administrative-authority-successor.private.json")
+                    successor_observation = (
+                        fixture.evidence_root /
+                        "external-administrative-prepare-observation-successor.private.json")
+                    successor_args = self.authority_args(
+                        fixture, marker, dump, history, successor_authority)
+                    successor_args.process_observation_output = successor_observation
+                    with patch.object(MODULE, "authenticate_external_projection",
+                                      return_value=evidence), \
+                            patch.object(MODULE.capacity_recovery,
+                                         "_proc_observer_installation",
+                                         return_value=history["observerInstallation"]), \
+                            patch.object(MODULE.subprocess, "run",
+                                         side_effect=lambda *a, **kw: self.run_with_observer(
+                                             history, *a, **kw)), \
+                            redirect_stdout(io.StringIO()):
+                        MODULE.materialize_external_administrative_retirement(successor_args)
+                    successor = json.loads(successor_authority.read_text())
+                    lock_binding = successor["executionLocks"]["canonical"]
+                    self.assertNotIn("state", lock_binding)
+                    self.assertEqual((lock_binding["device"], lock_binding["inode"]),
+                                     observed["identity"])
+                    fixture.intent.unlink(); fixture.commands.unlink()
+                    with patch.object(MODULE, "authenticate_external_projection",
+                                      return_value=evidence), \
+                            patch.object(MODULE.capacity_recovery,
+                                         "_proc_observer_installation",
+                                         return_value=history["observerInstallation"]), \
+                            redirect_stdout(io.StringIO()):
+                        MODULE.prepare(self.prepare_args(
+                            fixture, successor_authority, history))
+                    successor_intent = json.loads(fixture.intent.read_text())
+                    self.assertEqual(
+                        successor_intent["externalAdministrativeExecution"]
+                        ["executionLocks"]["canonical"], lock_binding)
+
+    def test_external_administrative_denies_missing_historical_custody(self):
+        fixture, evidence, marker, dump, history, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        self.materialize(fixture, evidence, marker, dump, history, authority)
+        (history["custody"] / "DEPLOYED.private.json").unlink()
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]):
+            with self.assertRaisesRegex(MODULE.Denied, "private_read|historical_custody"):
+                MODULE.prepare(self.prepare_args(fixture, authority, history))
+        self.assertFalse(fixture.intent.exists())
+
+    def test_external_administrative_reuses_complete_historical_custody(self):
+        fixture, evidence, marker, dump, history, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        self.materialize(fixture, evidence, marker, dump, history, authority)
+        before = {path.name: (path.read_bytes(), path.stat().st_ino)
+                  for path in history["custody"].iterdir()}
+        second = fixture.evidence_root / "external-administrative-authority-2.private.json"
+        args = self.authority_args(fixture, marker, dump, history, second)
+        args.process_observation_output = (
+            fixture.evidence_root / "external-administrative-prepare-observation-2.private.json")
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
+                patch.object(MODULE.subprocess, "run",
+                             side_effect=lambda *a, **kw: self.run_with_observer(
+                                 history, *a, **kw)), \
+                redirect_stdout(io.StringIO()):
+            MODULE.materialize_external_administrative_retirement(args)
+        self.assertTrue(second.is_file())
+        self.assertEqual(before, {path.name: (path.read_bytes(), path.stat().st_ino)
+                                  for path in history["custody"].iterdir()})
+
+    def test_external_zero_action_cannot_be_promoted_by_execute_arguments(self):
+        fixture, evidence, marker, dump, history, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        graph = json.loads(fixture.graph.read_text())
+        graph["candidateReleases"] = [fixture.release_id]
+        private_json(fixture.graph, graph)
+        operational = json.loads(fixture.operational.read_text())
+        operational["candidateReleases"] = [fixture.release_id]
+        operational["observations"]["releaseGraph"]["sha256"] = sha(fixture.graph)
+        private_json(fixture.operational, operational)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                redirect_stdout(io.StringIO()):
+            MODULE.prepare(self.prepare_args(fixture))
+        intent = json.loads(fixture.intent.read_text())
+        self.assertEqual(intent["commands"], [])
+        self.assertNotIn("externalAdministrativeRetirement", intent)
+        authorization = fixture.authorize("zero-action-no-widening")
+        private_json(authority, {"schemaVersion": 1})
+        with self.assertRaisesRegex(
+                MODULE.Denied, "external_administrative_argument_without_intent"):
+            MODULE.execute(self.execute_args(
+                fixture, authority, authorization,
+                fixture.evidence_root / "zero-action-widening-receipt"))
+        self.assertTrue(fixture.installed_release.is_dir())
+
+    def test_external_administrative_authority_is_required(self):
+        fixture, evidence, *_ = self.make_fixture()
+        self.addCleanup(fixture.close)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence):
+            with self.assertRaisesRegex(MODULE.Denied, "external_projection_candidate"):
+                MODULE.prepare(self.prepare_args(fixture))
+        self.assertFalse(fixture.intent.exists())
+
+    def test_external_administrative_authority_cannot_widen_non_external_prepare(self):
+        fixture = Fixture(active=False, rollback=False, candidate=False,
+                          installed=True, deployed=False)
+        self.addCleanup(fixture.close)
+        authority = fixture.evidence_root / "untrusted-authority.private.json"
+        private_json(authority, {"schemaVersion": 1})
+        with self.assertRaisesRegex(
+                MODULE.Denied, "external_administrative_authority_without_handoff"):
+            MODULE.prepare(self.prepare_args(fixture, authority))
+        self.assertFalse(fixture.intent.exists())
+
+    def test_external_administrative_denies_protected_private_and_referenced_release(self):
+        for drift, predicate in (("active", "release_not_retirable"),
+                                 ("rollback", "release_not_retirable"),
+                                 ("immediate", "release_not_retirable"),
+                                 ("reference", "release_not_retirable"),
+                                 ("private", "private_data")):
+            fixture, evidence, marker, dump, history, authority = self.make_fixture()
+            try:
+                operational = json.loads(fixture.operational.read_text())
+                graph = json.loads(fixture.graph.read_text())
+                if drift == "active":
+                    operational["activeReleases"].append(fixture.release_id)
+                    graph["activeReleases"].append(fixture.release_id)
+                elif drift == "rollback":
+                    operational["rollbackReleases"].append(fixture.release_id)
+                    graph["rollbackReleases"].append(fixture.release_id)
+                elif drift == "immediate":
+                    operational["rollbackReleases"].append(fixture.release_id)
+                    graph["rollbackReleases"].append(fixture.release_id)
+                    operational["immediateRollbackReleases"] = {
+                        "api": fixture.release_id, "frontend": fixture.release_id}
+                    graph["immediateRollbackReleases"] = {
+                        "api": fixture.release_id, "frontend": fixture.release_id}
+                elif drift == "reference":
+                    operational["dependencies"].append(str(fixture.installed_release / "api-runtime"))
+                else:
+                    (fixture.installed_release / "api-runtime" / ".data").mkdir(parents=True)
+                private_json(fixture.graph, graph)
+                operational["observations"]["releaseGraph"]["sha256"] = sha(fixture.graph)
+                private_json(fixture.operational, operational)
+                with patch.object(MODULE, "authenticate_external_projection", return_value=evidence):
+                    with self.assertRaisesRegex(MODULE.Denied, predicate):
+                        MODULE.materialize_external_administrative_retirement(
+                            self.authority_args(fixture, marker, dump, history, authority))
+                self.assertFalse(authority.exists())
+            finally:
+                fixture.close()
+
+    def test_external_administrative_denies_historical_marker_mismatch_and_operational_drift(self):
+        fixture, evidence, marker, dump, history, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        marker_value = json.loads(marker.read_text())
+        marker_value["target"] = "b" * 40
+        private_json(marker, marker_value)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence):
+            with self.assertRaisesRegex(
+                    MODULE.Denied,
+                    "external_administrative_(marker|historical_journal)"):
+                MODULE.materialize_external_administrative_retirement(
+                    self.authority_args(fixture, marker, dump, history, authority))
+
+        marker_value["target"] = fixture.target
+        private_json(marker, marker_value)
+        self.materialize(fixture, evidence, marker, dump, history, authority)
+        fixture.pm2_state.write_text(json.dumps([{**fixture.pm2_rows[0], "pid": 999}]))
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence):
+            with self.assertRaisesRegex(MODULE.Denied, "fresh_pm2_changed|authority_drift"):
+                with patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                                  return_value=history["observerInstallation"]):
+                    MODULE.prepare(self.prepare_args(fixture, authority, history))
+        self.assertFalse(fixture.intent.exists())
+
+    def test_external_administrative_denies_missing_historical_authority(self):
+        fixture, evidence, marker, dump, history, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        args = self.authority_args(fixture, marker, dump, history, authority)
+        marker.unlink()
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence):
+            with self.assertRaisesRegex(MODULE.Denied, "private_read:DEPLOYED"):
+                MODULE.materialize_external_administrative_retirement(args)
+        self.assertFalse(authority.exists())
 
 
 if __name__ == "__main__":

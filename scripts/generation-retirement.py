@@ -49,6 +49,33 @@ operational_state_contract = importlib.util.module_from_spec(_operational_contra
 exec(compile(_operational_contract_raw, str(_operational_contract_path), "exec"),
      operational_state_contract.__dict__)
 
+CAPACITY_RECOVERY_SHA256 = "24a42444c0db890616de3fb40b8e46812f66433b230547835f7010e30632ff09"
+capacity_recovery = None
+
+
+def _capacity_recovery_module():
+    """Load the existing observer protocol only for the administrative route.
+
+    Historical consumers intentionally copy this file as a standalone control.
+    Eagerly adding a new sibling dependency would invalidate those homologated
+    interfaces even though they never enter external administrative retirement.
+    """
+    global capacity_recovery
+    if capacity_recovery is not None:
+        return capacity_recovery
+    path = Path(__file__).resolve().parent / "capacity-recovery.py"
+    try:
+        raw = path.read_bytes()
+    except OSError as error:
+        raise RuntimeError("capacity_recovery_dependency_missing") from error
+    if hashlib.sha256(raw).hexdigest() != CAPACITY_RECOVERY_SHA256:
+        raise RuntimeError("capacity_recovery_dependency_drift")
+    spec = importlib.util.spec_from_file_location("capacity_recovery", path)
+    module = importlib.util.module_from_spec(spec)
+    exec(compile(raw, str(path), "exec"), module.__dict__)
+    capacity_recovery = module
+    return module
+
 SHA256 = re.compile(r"[0-9a-f]{64}")
 FIXED_CURRENT_LOCK_PREFIX = b"CONVERTA_FIXED_CURRENT_V1:"
 FRONTEND_ONLY_LOCK_PREFIX = b"CONVERTA_FRONTEND_ONLY_V1:"
@@ -67,6 +94,12 @@ RUNTIME_CACHE_RECONCILIATION_KIND_V3 = (
     "FIXED_CURRENT_FAILED_RUNTIME_CACHE_FINALIZE_RECONCILIATION_V3"
 )
 RUNTIME_CACHE_POLICY_V2 = "NEXT_IMAGE_CACHE_V1"
+EXTERNAL_ADMINISTRATIVE_RETIREMENT_KIND = (
+    "CONVERTA_EXTERNAL_ADMINISTRATIVE_RETIREMENT_AUTHORITY_V1"
+)
+EXTERNAL_ADMINISTRATIVE_OBSERVER = Path(
+    "/usr/local/libexec/re7online/capacity-proc-observer.py"
+)
 F160_CACHE_CLASS = "EPHEMERAL_RUNTIME_CACHE"
 DERIVED_CLASSES = {"DERIVED_WORKTREE", "DERIVED_OUTPUT_RUNTIME", "DERIVED_STAGING"}
 RETIRABLE_CLASSES = DERIVED_CLASSES | {"RELEASE_RUNTIME"}
@@ -731,10 +764,46 @@ def acquire_existing_lock(path: Path):
     return fd
 
 
+def restore_created_lock_to_empty(path: Path, fd: int, created: os.stat_result,
+                                  creation_binding: str) -> None:
+    """Restore this execution's pre-effect sentinel without replacing its inode."""
+    try:
+        current = path.lstat()
+        opened = os.fstat(fd)
+    except OSError:
+        deny("external_administrative_canonical_lock_release")
+    expected_identity = (created.st_dev, created.st_ino, created.st_uid, created.st_gid,
+                         stat.S_IMODE(created.st_mode), created.st_nlink)
+    observed_identity = lambda value: (
+        value.st_dev, value.st_ino, value.st_uid, value.st_gid,
+        stat.S_IMODE(value.st_mode), value.st_nlink)
+    if (path.is_symlink() or not stat.S_ISREG(opened.st_mode) or
+            expected_identity != observed_identity(opened) or
+            expected_identity != observed_identity(current) or
+            expected_identity[2:] != (os.geteuid(), os.getegid(), 0o600, 1) or
+            os.pread(fd, 65, 0) != (creation_binding + "\n").encode()):
+        deny("external_administrative_canonical_lock_release")
+    os.ftruncate(fd, 0)
+    os.fsync(fd)
+    fsync_dir(path.parent)
+    after_fd = os.fstat(fd)
+    after_path = path.lstat()
+    if (path.is_symlink() or expected_identity != observed_identity(after_fd) or
+            expected_identity != observed_identity(after_path) or
+            after_fd.st_size != 0 or after_path.st_size != 0 or os.pread(fd, 1, 0) != b""):
+        deny("external_administrative_canonical_lock_release")
+
+
 def acquire_or_authenticate_lock(path: Path, inherited_fd: int | None,
-                                 creation_binding: str | None = None):
+                                 creation_binding: str | None = None,
+                                 require_exclusive_creation: bool = False):
+    if require_exclusive_creation and inherited_fd is not None:
+        deny("external_administrative_canonical_lock_inherited")
     if inherited_fd is None:
-        if not path.exists() and not path.is_symlink():
+        absent = not path.exists() and not path.is_symlink()
+        if require_exclusive_creation and not absent:
+            deny("external_administrative_canonical_lock_no_longer_absent")
+        if absent:
             if not isinstance(creation_binding, str) or not SHA256.fullmatch(creation_binding):
                 deny("lock_creation_binding")
             path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -5145,6 +5214,539 @@ def enforce_durable_persistence(contract: dict[str, Any]) -> dict[str, Any] | No
     return helper.enforce(persistence, "retirement", deny, base=helper_path.parent)
 
 
+def _external_administrative_protected_releases(
+        operational: dict[str, Any],
+) -> set[str]:
+    protected: set[str] = set()
+    for key in ("activeReleases", "rollbackReleases", "transitiveReturnReleases",
+                "candidateReleases"):
+        protected.update(operational.get(key, []))
+    immediate = operational.get("immediateRollbackReleases", {})
+    if isinstance(immediate, dict):
+        protected.update(value for value in immediate.values() if isinstance(value, str))
+    elif isinstance(immediate, list):
+        protected.update(value for value in immediate if isinstance(value, str))
+    else:
+        deny("external_administrative_release_graph")
+    return protected
+
+
+def _external_administrative_file_identity(path: Path, predicate: str) -> dict[str, Any]:
+    try:
+        info = path.lstat()
+    except OSError:
+        deny(predicate)
+    if (path.is_symlink() or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+            stat.S_IMODE(info.st_mode) not in {0o500, 0o600, 0o640, 0o644}):
+        deny(predicate)
+    return {"device": info.st_dev, "inode": info.st_ino, "uid": info.st_uid,
+            "gid": info.st_gid, "mode": f"{stat.S_IMODE(info.st_mode):04o}",
+            "size": info.st_size}
+
+
+def _external_administrative_lock_identity(path: Path, predicate: str) -> dict[str, Any]:
+    try:
+        info = path.lstat()
+    except OSError:
+        deny(predicate)
+    if (path.is_symlink() or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+            (info.st_uid, info.st_gid) != (os.geteuid(), os.getegid()) or
+            stat.S_IMODE(info.st_mode) not in {0o600, 0o640, 0o660, 0o664}):
+        deny(predicate)
+    return {"path": str(path), "device": info.st_dev, "inode": info.st_ino,
+            "uid": info.st_uid, "gid": info.st_gid,
+            "mode": f"{stat.S_IMODE(info.st_mode):04o}", "nlink": info.st_nlink}
+
+
+def _external_administrative_canonical_lock(path: Path) -> dict[str, Any]:
+    if not path.exists() and not path.is_symlink():
+        try:
+            parent = path.parent.lstat()
+        except OSError:
+            deny("external_administrative_canonical_lock_parent")
+        if (path.parent.is_symlink() or not stat.S_ISDIR(parent.st_mode) or
+                parent.st_uid != os.geteuid() or parent.st_gid != os.getegid() or
+                stat.S_IMODE(parent.st_mode) & 0o077):
+            deny("external_administrative_canonical_lock_parent")
+        return {"path": str(path), "state": "ABSENT",
+                "parent": _capacity_recovery_module().stat_identity(parent)}
+    return _external_administrative_lock_identity(
+        path, "external_administrative_canonical_lock")
+
+
+def _external_administrative_historical_chain(
+        release: str, target: str, installed: Path,
+        marker_path: Path, marker_sha256: str, historical_dump_path: Path,
+        historical_dump_sha256: str, journal_path: Path, journal_sha256: str,
+        finalize_receipt_path: Path, finalize_receipt_sha256: str,
+        retirement_receipt_path: Path, retirement_receipt_sha256: str,
+) -> dict[str, Any]:
+    if marker_path != installed / "DEPLOYED":
+        deny("external_administrative_marker_path")
+    marker_raw, _ = stable_private(marker_path, marker_sha256)
+    dump_raw, _ = stable_private(historical_dump_path, historical_dump_sha256)
+    journal_raw, _ = stable_private(journal_path, journal_sha256)
+    finalize_raw, _ = stable_private(finalize_receipt_path, finalize_receipt_sha256)
+    retirement_raw, _ = stable_private(retirement_receipt_path, retirement_receipt_sha256)
+    marker = object_json(marker_raw, "external-administrative-marker")
+    journal = object_json(journal_raw, "external-administrative-journal")
+    finalize = object_json(finalize_raw, "external-administrative-finalize-receipt")
+    retirement = object_json(retirement_raw, "external-administrative-retirement-receipt")
+    binding = journal.get("binding")
+    terminal = {"DEPLOYED", "DEPLOYED_SANITIZED", "DEPLOYED_RETENTION_INCOMPLETE"}
+    if (not isinstance(binding, dict) or binding.get("release") != release or
+            binding.get("target") != target or journal.get("state") not in terminal or
+            journal.get("saveCount") != 1 or journal.get("deployedMarkerCreated") is not True or
+            journal.get("deployedMarkerSha256") != marker_sha256 or
+            journal.get("finalDumpSha256") != historical_dump_sha256):
+        deny("external_administrative_historical_journal")
+    generation_retirement = journal.get("generationRetirement")
+    if (not isinstance(generation_retirement, dict) or
+            generation_retirement.get("receiptSha256") != retirement_receipt_sha256 or
+            journal.get("generationRetirementState") not in
+            {"DEPLOYED_SANITIZED", "DEPLOYED_RETENTION_INCOMPLETE"}):
+        deny("external_administrative_historical_retirement")
+    marker_expected = {"release": release, "target": target,
+                       "dumpSha256": historical_dump_sha256,
+                       "accepted": "ACEITE TÉCNICO PASS"}
+    if any(marker.get(key) != value for key, value in marker_expected.items()):
+        deny("external_administrative_marker")
+    transaction_root = journal_path.parent
+    if (not transaction_root.is_absolute() or release not in transaction_root.name or
+            finalize_receipt_path.parent != transaction_root or
+            retirement_receipt_path.parent != transaction_root):
+        deny("external_administrative_historical_transaction")
+    fixed_current_receipt = (
+        finalize.get("action") == "RELEASE_TERMINAL_DEPLOYMENT_LOCK" and
+        finalize.get("transactionRoot") == str(transaction_root) and
+        finalize.get("transactionJournalSha256") == journal_sha256 and
+        finalize.get("state") == journal.get("state") and
+        finalize.get("released") is True
+    )
+    frontend_receipt = (
+        finalize.get("state") == journal.get("state") and
+        finalize.get("saveCount") == 1 and
+        finalize.get("dumpSha256") == historical_dump_sha256 and
+        finalize.get("retirementReceiptSha256") == retirement_receipt_sha256 and
+        finalize.get("restartCountDuringFinalize") == 0
+    )
+    if not (fixed_current_receipt or frontend_receipt):
+        deny("external_administrative_historical_finalize")
+    if (retirement.get("state") not in
+            {"DEPLOYED_SANITIZED", "DEPLOYED_RETENTION_INCOMPLETE"} or
+            retirement.get("intentSha256") is None or
+            retirement.get("automaticRetry") is not False):
+        deny("external_administrative_historical_retirement")
+    return {
+        "transactionRoot": str(transaction_root),
+        "marker": {"path": str(marker_path), "sha256": marker_sha256,
+                   "identity": _external_administrative_file_identity(
+                       marker_path, "external_administrative_marker_identity")},
+        "dump": {"path": str(historical_dump_path), "sha256": historical_dump_sha256,
+                 "identity": _external_administrative_file_identity(
+                     historical_dump_path, "external_administrative_dump_identity")},
+        "journal": {"path": str(journal_path), "sha256": journal_sha256,
+                    "identity": _external_administrative_file_identity(
+                        journal_path, "external_administrative_journal_identity")},
+        "finalizeReceipt": {"path": str(finalize_receipt_path),
+                            "sha256": finalize_receipt_sha256,
+                            "identity": _external_administrative_file_identity(
+                                finalize_receipt_path,
+                                "external_administrative_finalize_identity")},
+        "retirementReceipt": {"path": str(retirement_receipt_path),
+                              "sha256": retirement_receipt_sha256,
+                              "identity": _external_administrative_file_identity(
+                                  retirement_receipt_path,
+                                  "external_administrative_retirement_identity")},
+        "dumpBytesSha256": digest_bytes(dump_raw),
+    }
+
+
+def _external_administrative_observer_installation(
+        mechanism: dict[str, Any],
+) -> dict[str, Any]:
+    capacity = _capacity_recovery_module()
+    if (not isinstance(mechanism, dict) or
+            set(mechanism) != {"path", "sha256", "identity", "ancestors", "interpreter"}):
+        deny("external_administrative_observer_binding")
+    binding = {"path": mechanism.get("path"), "sha256": mechanism.get("sha256")}
+    try:
+        binding = capacity._validate_proc_observer_binding(binding)
+        installed = capacity._proc_observer_installation(binding)
+    except capacity.Denied:
+        deny("external_administrative_observer_binding")
+    interpreter = mechanism.get("interpreter")
+    if (mechanism.get("identity") != installed["identity"] or
+            mechanism.get("ancestors") != installed["ancestors"] or
+            not isinstance(interpreter, dict) or set(interpreter) != {"path", "identity"} or
+            not isinstance(interpreter.get("path"), str) or
+            not Path(interpreter["path"]).is_absolute() or
+            not isinstance(interpreter.get("identity"), dict)):
+        deny("external_administrative_observer_identity")
+    try:
+        interpreter_info = Path(interpreter["path"]).lstat()
+    except OSError:
+        deny("external_administrative_observer_identity")
+    if (Path(interpreter["path"]).is_symlink() or
+            capacity.stat_identity(interpreter_info) != interpreter["identity"]):
+        deny("external_administrative_observer_identity")
+    return mechanism
+
+
+def _external_administrative_observe(
+        observer: dict[str, Any], installed: Path, phase: str, output: Path,
+        operational: dict[str, Any],
+) -> dict[str, Any]:
+    capacity = _capacity_recovery_module()
+    if phase not in {"prepare", "execute"}:
+        deny("external_administrative_observer_phase")
+    if output.exists() or output.is_symlink():
+        deny("external_administrative_observation_destination")
+    evidence_destination(output, operational)
+    if set(observer) == {"path", "sha256", "identity", "ancestors", "interpreter"}:
+        _external_administrative_observer_installation(observer)
+        observer_binding = {"path": observer["path"], "sha256": observer["sha256"]}
+    else:
+        observer_binding = observer
+    try:
+        process_data, evidence = capacity._privileged_proc_targets(
+            observer_binding, [str(installed)], phase)
+    except capacity.Denied:
+        deny("external_administrative_privileged_observation")
+    references, writers, complete, summary = process_data
+    response = evidence.get("response")
+    mechanism = evidence.get("mechanism")
+    if (references or writers or complete is not True or
+            not isinstance(summary, dict) or
+            not isinstance(response, dict) or response.get("state") != "COMPLETE" or
+            response.get("observation", {}).get("failures") != [] or
+            _external_administrative_observer_installation(mechanism) != mechanism):
+        deny("external_administrative_privileged_observation")
+    response_raw = canonical(response)
+    write_exclusive(output, response_raw)
+    return {"path": str(output), "sha256": digest_bytes(response_raw),
+            "requestSha256": evidence["requestSha256"], "phase": phase,
+            "observer": mechanism,
+            "command": list(capacity.PROC_OBSERVER_COMMAND)}
+
+
+def _external_administrative_copy_custody(
+        custody_root: Path, historical: dict[str, Any], operational: dict[str, Any],
+) -> dict[str, Any]:
+    existing = custody_root.exists() or custody_root.is_symlink()
+    evidence_destination(
+        custody_root / ".authenticated-existing-custody" if existing else custody_root,
+        operational)
+    if custody_root.is_symlink():
+        deny("external_administrative_custody_destination")
+    if existing:
+        info = custody_root.lstat()
+        if (not stat.S_ISDIR(info.st_mode) or
+                (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) !=
+                (os.geteuid(), os.getegid(), 0o700)):
+            deny("external_administrative_custody_destination")
+    else:
+        custody_root.mkdir(mode=0o700)
+        fsync_dir(custody_root.parent)
+    copied: dict[str, Any] = {}
+    expected_names = {
+        "marker": "DEPLOYED.private.json",
+        "dump": "historical-pm2-dump.private.json",
+        "journal": "transaction-journal.private.json",
+        "finalizeReceipt": "finalize-receipt.private.json",
+        "retirementReceipt": "retirement-receipt.private.json",
+    }
+    if existing and {path.name for path in custody_root.iterdir()} != set(expected_names.values()):
+        deny("external_administrative_custody_destination")
+    for name in ("marker", "dump", "journal", "finalizeReceipt", "retirementReceipt"):
+        source = historical[name]
+        source_path = Path(source["path"])
+        raw, _ = stable_private(source_path, source["sha256"])
+        destination = custody_root / expected_names[name]
+        if existing:
+            prior, _ = stable_private(destination, source["sha256"])
+            if prior != raw:
+                deny("external_administrative_custody_readback")
+        else:
+            write_exclusive(destination, raw)
+        readback, _ = stable_private(destination, source["sha256"])
+        if readback != raw:
+            deny("external_administrative_custody_readback")
+        copied[name] = {"source": source,
+                        "custody": {"path": str(destination),
+                                    "sha256": source["sha256"],
+                                    "identity": _external_administrative_file_identity(
+                                        destination,
+                                        "external_administrative_custody_identity")}}
+    fsync_dir(custody_root)
+    return {"root": str(custody_root), "transactionRoot": historical["transactionRoot"],
+            **copied}
+
+
+def _qualify_external_administrative_retirement(
+        contract: dict[str, Any], lifecycle: dict[str, Any], operational: dict[str, Any],
+        contract_path: Path, contract_sha256: str, lifecycle_path: Path,
+        lifecycle_sha256: str, operational_path: Path, operational_sha256: str,
+        marker_path: Path, marker_sha256: str, historical_dump_path: Path,
+        historical_dump_sha256: str, journal_path: Path, journal_sha256: str,
+        finalize_receipt_path: Path, finalize_receipt_sha256: str,
+        retirement_receipt_path: Path, retirement_receipt_sha256: str,
+        args: argparse.Namespace, *, canonical_lock_binding: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    evidence = authenticate_external_projection(
+        contract, lifecycle, contract_path, lifecycle_path, lifecycle_sha256, args)
+    release, target = evidence["releaseId"], evidence["targetCommit"]
+    installed = Path(evidence["installedPath"])
+    runtime = [item for item in contract["artifacts"]
+               if item.get("class") == "RELEASE_RUNTIME"]
+    if len(runtime) != 1 or runtime[0].get("path") != str(installed):
+        deny("external_administrative_release_not_retirable")
+    private_data = installed / "api-runtime/.data"
+    if (private_data.exists() or private_data.is_symlink() or
+            release_runtime_private_dependency(runtime[0], contract)):
+        deny("external_administrative_private_data")
+    if (
+            release not in operational["installedVerifiedReleases"] or
+            release in _external_administrative_protected_releases(operational) or
+            path_referenced(str(installed), operational) or
+            classify(runtime[0], contract, operational) != "RETIREMENT_READY"):
+        deny("external_administrative_release_not_retirable")
+    historical = _external_administrative_historical_chain(
+        release, target, installed, marker_path, marker_sha256,
+        historical_dump_path, historical_dump_sha256, journal_path, journal_sha256,
+        finalize_receipt_path, finalize_receipt_sha256,
+        retirement_receipt_path, retirement_receipt_sha256)
+    graph_binding = operational["observations"]["releaseGraph"]
+    graph_raw, _ = stable_private(Path(graph_binding["path"]), graph_binding["sha256"])
+    graph = object_json(graph_raw, "external-administrative-release-graph")
+    graph_expected = {key: operational[key] for key in (
+        "activeReleases", "rollbackReleases", "transitiveReturnReleases",
+        "candidateReleases", "installedVerifiedReleases", "supersededCandidates")}
+    if "immediateRollbackReleases" in operational:
+        graph_expected["immediateRollbackReleases"] = operational["immediateRollbackReleases"]
+    if graph != graph_expected:
+        deny("external_administrative_release_graph")
+    return {
+        "schemaVersion": 1,
+        "kind": EXTERNAL_ADMINISTRATIVE_RETIREMENT_KIND,
+        "releaseId": release,
+        "targetCommit": target,
+        "installedPath": str(installed),
+        "contract": {"path": str(contract_path), "sha256": contract_sha256},
+        "lifecycle": {"path": str(lifecycle_path), "sha256": lifecycle_sha256},
+        "externalHandoff": lifecycle["externalHandoff"],
+        "operationalState": {"path": str(operational_path), "sha256": operational_sha256},
+        "releaseGraph": {"path": graph_binding["path"], "sha256": graph_binding["sha256"]},
+        "historicalDeployment": historical,
+        "executionLocks": {
+            "canonical": (canonical_lock_binding if canonical_lock_binding is not None else
+                          _external_administrative_canonical_lock(args.deployment_lock)),
+            "writer": _external_administrative_lock_identity(
+                Path(contract["writerLockPath"]), "external_administrative_writer_lock"),
+        },
+        "qualifiedAbsence": {
+            "active": True, "rollback": True, "immediateRollback": True,
+            "transitiveReturn": True, "candidate": True, "runtimeReferences": True,
+            "privateData": True,
+        },
+    }
+
+
+def materialize_external_administrative_retirement(args: argparse.Namespace) -> None:
+    contract_raw, _ = stable_private(args.contract, args.contract_sha256)
+    lifecycle_raw, _ = stable_private(args.lifecycle, args.lifecycle_sha256)
+    operational_raw, _ = stable_private(args.operational_state, args.operational_state_sha256)
+    policy_raw, _ = stable_policy(args.root_policy, args.root_policy_sha256)
+    contract = object_json(contract_raw, "artifact-contract")
+    lifecycle = object_json(lifecycle_raw, "generation-lifecycle")
+    operational = object_json(operational_raw, "operational-state")
+    policy = validate_root_policy(policy_raw, args.root_policy_sha256)
+    validate_contract(contract)
+    validate_operational(operational, contract, policy)
+    enforce_durable_persistence(contract)
+    validate_artifact_roots(contract, operational, policy)
+    evidence_destination(args.output, operational)
+    evidence_destination(args.process_observation_output, operational)
+    authority = _qualify_external_administrative_retirement(
+        contract, lifecycle, operational, args.contract, args.contract_sha256,
+        args.lifecycle, args.lifecycle_sha256, args.operational_state,
+        args.operational_state_sha256, args.historical_marker,
+        args.historical_marker_sha256, args.historical_dump,
+        args.historical_dump_sha256, args.historical_journal,
+        args.historical_journal_sha256, args.finalize_receipt,
+        args.finalize_receipt_sha256, args.retirement_receipt,
+        args.retirement_receipt_sha256, args)
+    observer = {"path": str(args.process_observer),
+                "sha256": args.process_observer_sha256}
+    authority["processObservation"] = _external_administrative_observe(
+        observer, Path(authority["installedPath"]), "prepare",
+        args.process_observation_output, operational)
+    authority["historicalDeployment"] = _external_administrative_copy_custody(
+        args.historical_custody_root, authority["historicalDeployment"], operational)
+    authority["freshObservation"] = capture_fresh_operational(operational)
+    raw = canonical(authority)
+    write_exclusive(args.output, raw)
+    print(canonical({"result": "EXTERNAL_ADMINISTRATIVE_RETIREMENT_QUALIFIED",
+                     "authority": str(args.output), "authoritySha256": digest_bytes(raw),
+                     "releaseId": authority["releaseId"]}).decode().strip())
+
+
+def authenticate_external_administrative_retirement(
+        args: argparse.Namespace, contract: dict[str, Any], lifecycle: dict[str, Any],
+        operational: dict[str, Any], *, binding: dict[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    capacity = _capacity_recovery_module() if (
+        binding is not None or
+        getattr(args, "external_administrative_authority", None) is not None or
+        getattr(args, "external_administrative_authority_sha256", None) is not None
+    ) else None
+    authority_path = getattr(args, "external_administrative_authority", None)
+    authority_sha = getattr(args, "external_administrative_authority_sha256", None)
+    if binding is not None:
+        if not isinstance(binding, dict) or set(binding) != {"path", "sha256"}:
+            deny("external_administrative_authority_binding")
+        bound_path, bound_sha = Path(str(binding["path"])), binding["sha256"]
+        if authority_path is None and authority_sha is None:
+            authority_path, authority_sha = bound_path, bound_sha
+        elif Path(authority_path) != bound_path or authority_sha != bound_sha:
+            deny("external_administrative_authority_binding")
+    if authority_path is None and authority_sha is None:
+        return None
+    if authority_path is None or authority_sha is None:
+        deny("external_administrative_authority_binding")
+    authority_path = Path(authority_path)
+    raw, _ = stable_private(authority_path, authority_sha)
+    value = object_json(raw, "external-administrative-authority")
+    required = {"schemaVersion", "kind", "releaseId", "targetCommit", "installedPath",
+                "contract", "lifecycle", "externalHandoff", "operationalState",
+                "releaseGraph", "historicalDeployment", "qualifiedAbsence",
+                "executionLocks", "processObservation", "freshObservation"}
+    if (set(value) != required or value.get("schemaVersion") != 1 or
+            value.get("kind") != EXTERNAL_ADMINISTRATIVE_RETIREMENT_KIND):
+        deny("external_administrative_authority_schema")
+    historical = value.get("historicalDeployment")
+    historical_names = {"marker", "dump", "journal", "finalizeReceipt",
+                        "retirementReceipt"}
+    if (not isinstance(historical, dict) or
+            set(historical) != {"root", "transactionRoot", *historical_names}):
+        deny("external_administrative_authority_schema")
+    def closed(value_binding: Any, label: str) -> tuple[Path, str]:
+        if (not isinstance(value_binding, dict) or set(value_binding) != {"path", "sha256"} or
+                not isinstance(value_binding.get("path"), str) or
+                not SHA256.fullmatch(str(value_binding.get("sha256", "")))):
+            deny(f"external_administrative_{label}_binding")
+        return Path(value_binding["path"]), value_binding["sha256"]
+    contract_path, contract_sha = closed(value["contract"], "contract")
+    lifecycle_path, lifecycle_sha = closed(value["lifecycle"], "lifecycle")
+    operational_path, operational_sha = closed(value["operationalState"], "operational")
+    sources: dict[str, tuple[Path, str]] = {}
+    for name in historical_names:
+        pair = historical[name]
+        if not isinstance(pair, dict) or set(pair) != {"source", "custody"}:
+            deny("external_administrative_historical_binding")
+        source_value = pair["source"]
+        custody_value = pair["custody"]
+        if (not isinstance(source_value, dict) or "identity" not in source_value or
+                not isinstance(custody_value, dict) or "identity" not in custody_value):
+            deny("external_administrative_historical_binding")
+        source_path, source_sha = closed(
+            {key: source_value[key] for key in ("path", "sha256")}, name)
+        custody_path, custody_sha = closed(
+            {key: custody_value[key] for key in ("path", "sha256")}, f"{name}_custody")
+        source_raw, _ = stable_private(source_path, source_sha)
+        custody_raw, _ = stable_private(custody_path, custody_sha)
+        if (source_sha != custody_sha or source_raw != custody_raw or
+                source_value["identity"] != _external_administrative_file_identity(
+                    source_path, f"external_administrative_{name}_source_identity") or
+                custody_value["identity"] != _external_administrative_file_identity(
+                    custody_path, f"external_administrative_{name}_custody_identity") or
+                custody_path.parent != Path(historical["root"])):
+            deny("external_administrative_historical_custody")
+        sources[name] = (source_path, source_sha)
+    if (contract_path != args.contract or contract_sha != args.contract_sha256 or
+            lifecycle_path != args.lifecycle or lifecycle_sha != args.lifecycle_sha256 or
+            operational_path != args.operational_state or
+            operational_sha != args.operational_state_sha256):
+        deny("external_administrative_authority_sources")
+    expected = _qualify_external_administrative_retirement(
+        contract, lifecycle, operational, contract_path, contract_sha, lifecycle_path,
+        lifecycle_sha, operational_path, operational_sha,
+        sources["marker"][0], sources["marker"][1],
+        sources["dump"][0], sources["dump"][1],
+        sources["journal"][0], sources["journal"][1],
+        sources["finalizeReceipt"][0], sources["finalizeReceipt"][1],
+        sources["retirementReceipt"][0], sources["retirementReceipt"][1], args,
+        canonical_lock_binding=value.get("executionLocks", {}).get("canonical"))
+    expected["historicalDeployment"] = historical
+    process_observation = value.get("processObservation")
+    if (not isinstance(process_observation, dict) or
+            set(process_observation) != {"path", "sha256", "requestSha256", "phase",
+                                        "observer", "command"} or
+            process_observation.get("phase") != "prepare"):
+        deny("external_administrative_process_observation_binding")
+    observation_raw, _ = stable_private(
+        Path(str(process_observation.get("path", ""))),
+        str(process_observation.get("sha256", "")))
+    observation = object_json(observation_raw, "external-administrative-process-observation")
+    required_response = {"schemaVersion", "kind", "state", "phase", "nonce",
+                         "requestSha256", "candidatePaths", "deployUid", "consumer",
+                         "mechanism", "capturedAtNs", "finishedAtNs", "durationMs",
+                         "observation"}
+    observation_body = observation.get("observation")
+    consumer = observation.get("consumer")
+    reconstructed_request = {
+        "schemaVersion": 1,
+        "kind": "CAPACITY_PROC_OBSERVATION_REQUEST",
+        "phase": "prepare",
+        "nonce": observation.get("nonce"),
+        "deployUid": observation.get("deployUid"),
+        "candidatePaths": observation.get("candidatePaths"),
+        "consumer": consumer,
+    }
+    if (set(observation) != required_response or canonical(observation) != observation_raw or
+            observation.get("schemaVersion") != 1 or
+            observation.get("kind") != "CAPACITY_PROC_OBSERVATION" or
+            observation.get("state") != "COMPLETE" or
+            observation.get("phase") != "prepare" or
+            observation.get("requestSha256") != process_observation.get("requestSha256") or
+            observation.get("requestSha256") != digest_bytes(canonical(reconstructed_request)) or
+            observation.get("candidatePaths") != [value.get("installedPath")] or
+            observation.get("mechanism") != process_observation.get("observer") or
+            not isinstance(observation.get("nonce"), str) or
+            not SHA256.fullmatch(observation["nonce"]) or
+            capacity is None or observation.get("deployUid") != capacity.deploy_identity()[0] or
+            not isinstance(consumer, dict) or set(consumer) != {"pid", "startTicks"} or
+            not isinstance(consumer.get("pid"), int) or consumer["pid"] <= 1 or
+            not isinstance(consumer.get("startTicks"), int) or consumer["startTicks"] <= 0 or
+            not all(isinstance(observation.get(key), int)
+                    for key in ("capturedAtNs", "finishedAtNs", "durationMs")) or
+            observation["capturedAtNs"] <= 0 or
+            observation["capturedAtNs"] > observation["finishedAtNs"] or
+            observation["durationMs"] < 0 or
+            observation["durationMs"] > capacity.PROC_OBSERVER_TIMEOUT_SECONDS * 1000 or
+            not isinstance(observation_body, dict) or set(observation_body) !=
+            {"complete", "references", "activeWriters", "failures",
+             "failureDetailsTruncated", "summary"} or
+            observation_body.get("complete") is not True or
+            observation_body.get("references") != [] or
+            observation_body.get("activeWriters") != [] or
+            observation_body.get("failures") != [] or
+            observation_body.get("failureDetailsTruncated") != 0 or
+            not isinstance(observation_body.get("summary"), dict)):
+        deny("external_administrative_process_observation_binding")
+    observer = process_observation.get("observer")
+    if (not isinstance(observer, dict) or
+            process_observation.get("command") !=
+            list(capacity.PROC_OBSERVER_COMMAND) or
+            _external_administrative_observer_installation(observer) != observer):
+        deny("external_administrative_observer_binding")
+    expected["processObservation"] = process_observation
+    expected["freshObservation"] = value["freshObservation"]
+    if value != expected or capture_fresh_operational(operational) != value["freshObservation"]:
+        deny("external_administrative_authority_drift")
+    return value
+
+
 def prepare(args: argparse.Namespace) -> None:
     contract_raw, _ = stable_private(args.contract, args.contract_sha256)
     lifecycle_raw, _ = stable_private(args.lifecycle, args.lifecycle_sha256)
@@ -5187,13 +5789,30 @@ def prepare(args: argparse.Namespace) -> None:
     try:
         fresh = capture_fresh_operational(operational)
         external = "externalHandoff" in lifecycle
+        external_administrative = None
+        if (not external and
+                (getattr(args, "external_administrative_authority", None) is not None or
+                 getattr(args, "external_administrative_authority_sha256", None) is not None or
+                 getattr(args, "external_administrative_execution_observation", None) is not None)):
+            deny("external_administrative_authority_without_handoff")
         if external:
             authenticate_external_projection(contract, lifecycle, args.contract, args.lifecycle,
                                              args.lifecycle_sha256, args)
-            if (contract["releaseId"] not in operational["candidateReleases"] or
-                    contract["releaseId"] not in operational["installedVerifiedReleases"] or
-                    contract["releaseId"] in operational["activeReleases"]):
-                deny("external_projection_candidate")
+            external_administrative = authenticate_external_administrative_retirement(
+                args, contract, lifecycle, operational)
+            if external_administrative is not None:
+                execution_output = getattr(
+                    args, "external_administrative_execution_observation", None)
+                if execution_output is None:
+                    deny("external_administrative_execution_observation_binding")
+                evidence_destination(execution_output, operational)
+                if execution_output.exists() or execution_output.is_symlink():
+                    deny("external_administrative_execution_observation_destination")
+            if external_administrative is None:
+                if (contract["releaseId"] not in operational["candidateReleases"] or
+                        contract["releaseId"] not in operational["installedVerifiedReleases"] or
+                        contract["releaseId"] in operational["activeReleases"]):
+                    deny("external_projection_candidate")
         failed_build_worktree = authenticate_failed_build_worktree_disposition(
             contract, lifecycle, operational, args.contract, args.contract_sha256,
             args.lifecycle, args.lifecycle_sha256)
@@ -5266,9 +5885,21 @@ def prepare(args: argparse.Namespace) -> None:
         if failed_build_worktree is not None:
             intent["failedBuildWorktreeDisposition"] = failed_build_worktree
         if external:
-            if commands:
+            if commands and external_administrative is None:
                 deny("external_projection_command_scope")
             intent["externalHandoff"] = lifecycle["externalHandoff"]
+            if external_administrative is not None:
+                intent["externalAdministrativeRetirement"] = {
+                    "path": str(args.external_administrative_authority),
+                    "sha256": args.external_administrative_authority_sha256,
+                }
+                intent["externalAdministrativeExecution"] = {
+                    "processObserver": external_administrative["processObservation"]["observer"],
+                    "observationOutput": str(
+                        args.external_administrative_execution_observation),
+                    "installedPath": external_administrative["installedPath"],
+                    "executionLocks": external_administrative["executionLocks"],
+                }
         intent_raw = canonical(intent)
         commands_raw = ("\n".join(command["literal"] for command in commands) + ("\n" if commands else "")).encode()
         write_exclusive(args.commands_output, commands_raw)
@@ -5322,7 +5953,8 @@ def validate_intent(intent: dict[str, Any], operational: dict[str, Any], policy_
                 "executionContract", "canonicalRoots", "controlPlaneArtifacts", "freshObservation",
                 "rootPolicySha256", "reviewOutput", "reconciliation"}
     required.add("legacyMigration")
-    optional = {"failedBuildWorktreeDisposition", "externalHandoff", "residueSuccessorInputs"}
+    optional = {"failedBuildWorktreeDisposition", "externalHandoff", "residueSuccessorInputs",
+                "externalAdministrativeRetirement", "externalAdministrativeExecution"}
     if (not required.issubset(intent) or not set(intent).issubset(required | optional) or
             intent.get("schemaVersion") != 3 or
             intent.get("state") != "SEALED_FOR_EXPLICIT_AUTHORIZATION" or
@@ -5391,9 +6023,32 @@ def validate_intent(intent: dict[str, Any], operational: dict[str, Any], policy_
                 len(commands) != 1 or
                 commands[0]["class"] != "DERIVED_WORKTREE"):
             deny("intent_failed_build_worktree_commands")
-    if "externalHandoff" in intent and (commands or failed_build_worktree is not None or
-            intent["reconciliation"] != {"chain": [], "completed": [], "subordinateAbsences": []}):
-        deny("external_projection_command_scope")
+    if "externalHandoff" not in intent and (
+            "externalAdministrativeRetirement" in intent or
+            "externalAdministrativeExecution" in intent):
+        deny("external_administrative_without_handoff")
+    if "externalHandoff" in intent:
+        administrative = intent.get("externalAdministrativeRetirement")
+        administrative_execution = intent.get("externalAdministrativeExecution")
+        if administrative is None and (commands or failed_build_worktree is not None or
+                administrative_execution is not None or
+                intent["reconciliation"] != {"chain": [], "completed": [],
+                                               "subordinateAbsences": []}):
+            deny("external_projection_command_scope")
+        if administrative is not None and (
+                failed_build_worktree is not None or
+                not isinstance(administrative_execution, dict) or
+                set(administrative_execution) != {"processObserver", "observationOutput",
+                                                   "installedPath", "executionLocks"} or
+                not Path(str(administrative_execution.get("observationOutput", ""))).is_absolute() or
+                intent["reconciliation"] != {"chain": [], "completed": [],
+                                               "subordinateAbsences": []} or
+                len(commands) != 1 or commands[0].get("class") != "RELEASE_RUNTIME" or
+                commands[0].get("path") != next(
+                    (item.get("path") for item in artifacts
+                     if item.get("class") == "RELEASE_RUNTIME"), None) or
+                administrative_execution.get("installedPath") != commands[0].get("path")):
+            deny("external_administrative_command_scope")
     return commands
 
 
@@ -5419,6 +6074,14 @@ def execute(args: argparse.Namespace) -> None:
             not isinstance(authorization.get("owner"), str) or not authorization["owner"].strip()):
         deny("authorization_invalid")
     commands = validate_intent(intent, operational, args.root_policy_sha256)
+    administrative_binding = intent.get("externalAdministrativeRetirement")
+    supplied_administrative = (
+        getattr(args, "external_administrative_authority", None),
+        getattr(args, "external_administrative_authority_sha256", None),
+    )
+    if administrative_binding is None and any(value is not None
+                                               for value in supplied_administrative):
+        deny("external_administrative_argument_without_intent")
     if not isinstance(commands, list) or authorization.get("approvedPaths") != [item["path"] for item in commands]:
         deny("authorization_scope")
     validate_artifact_roots({"artifacts": intent["artifacts"]}, operational, policy)
@@ -5440,6 +6103,10 @@ def execute(args: argparse.Namespace) -> None:
     persisted_lifecycle_raw, _ = stable_private(lifecycle_path, intent["lifecycleSha256"])
     persisted_contract = object_json(persisted_contract_raw, "artifact-contract")
     persisted_lifecycle = object_json(persisted_lifecycle_raw, "generation-lifecycle")
+    args.contract = contract_path
+    args.contract_sha256 = intent["contractSha256"]
+    args.lifecycle = lifecycle_path
+    args.lifecycle_sha256 = intent["lifecycleSha256"]
     if successor_inputs is not None:
         validate_contract(persisted_contract)
         if ("worktreeResidueReconciliation" not in persisted_contract or
@@ -5449,29 +6116,105 @@ def execute(args: argparse.Namespace) -> None:
     canonical_review_destination(args.review_output, contract_path, lifecycle_path, policy)
     if str(args.review_output) != intent["reviewOutput"]:
         deny("intent_review_output")
-    canonical_fd = acquire_or_authenticate_lock(
-        args.deployment_lock, getattr(args, "deployment_lock_fd", None), args.intent_sha256)
-    writer_fd = acquire_existing_lock(Path(intent["executionContract"]["writerLock"]))
+    if (administrative_binding is not None and
+            (Path(intent["executionContract"]["canonicalLock"]) != args.deployment_lock or
+             Path(intent["executionContract"]["writerLock"]) !=
+             Path(persisted_contract["writerLockPath"]))):
+        deny("intent_execution_lock_binding")
+    administrative_canonical = None
+    canonical_created = False
+    if administrative_binding is not None:
+        administrative_canonical = intent.get("externalAdministrativeExecution", {}).get(
+            "executionLocks", {}).get("canonical")
+        if (isinstance(administrative_canonical, dict) and
+                administrative_canonical.get("state") == "ABSENT"):
+            if args.deployment_lock.exists() or args.deployment_lock.is_symlink():
+                deny("external_administrative_canonical_lock_no_longer_absent")
+            try:
+                parent = args.deployment_lock.parent.lstat()
+            except OSError:
+                deny("external_administrative_canonical_lock_parent")
+            if administrative_canonical.get("parent") != _capacity_recovery_module().stat_identity(parent):
+                deny("external_administrative_canonical_lock_parent")
     attempted = completed = 0
     removed: list[str] = []
     external_debt = None
+    external_execution_observation = None
+    administrative_terminal = False
+    canonical_fd = acquire_or_authenticate_lock(
+        args.deployment_lock, getattr(args, "deployment_lock_fd", None), args.intent_sha256,
+        require_exclusive_creation=(administrative_canonical is not None and
+                                    administrative_canonical.get("state") == "ABSENT"))
+    # Creator ownership comes only from the successful O_CREAT|O_EXCL path
+    # above.  A prior observation of ABSENT never authorizes adopting or
+    # releasing a sentinel created by a concurrent execution.
+    canonical_created = (administrative_canonical is not None and
+                         administrative_canonical.get("state") == "ABSENT")
+    canonical_info = os.fstat(canonical_fd)
+    try:
+        writer_fd = acquire_existing_lock(Path(intent["executionContract"]["writerLock"]))
+    except BaseException:
+        try:
+            if canonical_created:
+                restore_created_lock_to_empty(
+                    args.deployment_lock, canonical_fd, canonical_info, args.intent_sha256)
+        finally:
+            os.close(canonical_fd)
+        raise
     receipt_state = "DEPLOYED_SANITIZED" if operational["deploymentState"]["state"] == "DEPLOYED" else "SANITIZED"
     try:
         # These observations happen only after both locks and before the first
         # ATTEMPT. A stale prepare snapshot cannot authorize a deletion.
         validate_artifact_roots({"artifacts": intent["artifacts"]}, operational, policy)
         fresh = capture_fresh_operational(operational)
+        external_administrative = authenticate_external_administrative_retirement(
+            args, persisted_contract, persisted_lifecycle, operational,
+            binding=administrative_binding)
+        if external_administrative is not None:
+            execution = intent.get("externalAdministrativeExecution")
+            command = commands[0] if len(commands) == 1 else None
+            if (not isinstance(execution, dict) or
+                    execution.get("processObserver") !=
+                    external_administrative["processObservation"]["observer"] or
+                    execution.get("executionLocks") !=
+                    external_administrative["executionLocks"] or
+                    execution.get("installedPath") != external_administrative["installedPath"] or
+                    intent.get("externalHandoff") != external_administrative["externalHandoff"] or
+                    not isinstance(command, dict) or command.get("class") != "RELEASE_RUNTIME" or
+                    command.get("path") != external_administrative["installedPath"] or
+                    command.get("argv") != ["/usr/bin/rm", "-r", "--",
+                                             external_administrative["installedPath"]]):
+                deny("external_administrative_execution_scope")
+            for label, fd in (("canonical", canonical_fd), ("writer", writer_fd)):
+                info = os.fstat(fd)
+                expected_lock = external_administrative["executionLocks"][label]
+                observed = {"path": str(args.deployment_lock) if label == "canonical" else
+                            str(intent["executionContract"]["writerLock"]),
+                            "device": info.st_dev, "inode": info.st_ino,
+                            "uid": info.st_uid, "gid": info.st_gid,
+                            "mode": f"{stat.S_IMODE(info.st_mode):04o}", "nlink": info.st_nlink}
+                if label == "canonical" and expected_lock.get("state") == "ABSENT":
+                    if (not canonical_created or observed["uid"] != os.geteuid() or
+                            observed["gid"] != os.getegid() or observed["mode"] != "0600" or
+                            observed["nlink"] != 1 or
+                            os.pread(canonical_fd, 65, 0) !=
+                            (args.intent_sha256 + "\n").encode()):
+                        deny("external_administrative_lock_identity")
+                elif observed != expected_lock:
+                    deny("external_administrative_lock_identity")
         if "externalHandoff" in intent or "externalHandoff" in persisted_lifecycle:
-            if operational["deploymentState"]["state"] != "DEPLOYED":
-                deny("external_projection_deployed_required")
-            evidence = authenticate_external_retirement_intent(args, intent)
-            external_debt = evidence.get("externalRetentionDebt")
-            marker_raw, _ = stable_private(Path(evidence["installedPath"]) / "DEPLOYED")
-            marker = object_json(marker_raw, "external-projection-marker")
-            if (marker.get("release") != evidence["releaseId"] or marker.get("target") != evidence["targetCommit"] or
-                    marker.get("accepted") != "ACEITE TÉCNICO PASS" or
-                    marker.get("dumpSha256") != fresh["dumpSha256"]):
-                deny("external_projection_marker")
+            if external_administrative is None:
+                if operational["deploymentState"]["state"] != "DEPLOYED":
+                    deny("external_projection_deployed_required")
+                evidence = authenticate_external_retirement_intent(args, intent)
+                external_debt = evidence.get("externalRetentionDebt")
+                marker_raw, _ = stable_private(Path(evidence["installedPath"]) / "DEPLOYED")
+                marker = object_json(marker_raw, "external-projection-marker")
+                if (marker.get("release") != evidence["releaseId"] or
+                        marker.get("target") != evidence["targetCommit"] or
+                        marker.get("accepted") != "ACEITE TÉCNICO PASS" or
+                        marker.get("dumpSha256") != fresh["dumpSha256"]):
+                    deny("external_projection_marker")
         failed_build_worktree = authenticate_failed_build_worktree_disposition(
             persisted_contract, persisted_lifecycle, operational,
             contract_path, intent["contractSha256"],
@@ -5480,7 +6223,8 @@ def execute(args: argparse.Namespace) -> None:
             deny("intent_failed_build_worktree_binding")
         failed_absent_paths = (set(failed_build_worktree["absentArtifactPaths"])
                                if failed_build_worktree is not None else set())
-        if operational["deploymentState"]["state"] == "DEPLOYED":
+        if (operational["deploymentState"]["state"] == "DEPLOYED" and
+                external_administrative is None):
             release = intent["releaseId"]
             if (release not in operational["activeReleases"] or
                     release not in operational["installedVerifiedReleases"] or
@@ -5507,6 +6251,14 @@ def execute(args: argparse.Namespace) -> None:
             fresh_before_attempt = capture_fresh_operational(operational)
             if fresh_before_attempt != fresh:
                 deny("fresh_operational_changed_before_attempt")
+            if external_administrative is not None:
+                external_execution_observation = _external_administrative_observe(
+                    intent["externalAdministrativeExecution"]["processObserver"],
+                    Path(external_administrative["installedPath"]), "execute",
+                    Path(intent["externalAdministrativeExecution"]["observationOutput"]),
+                    operational)
+                if capture_fresh_operational(operational) != fresh_before_attempt:
+                    deny("external_administrative_observation_drift")
             by_path = {item["path"]: item for item in intent["artifacts"]}
             execution_contract = {**contract_identity, "artifacts": intent["artifacts"]}
             executable = []
@@ -5554,6 +6306,11 @@ def execute(args: argparse.Namespace) -> None:
                        "intentSha256": args.intent_sha256, "automaticRetry": False,
                        "commandLogSha256": digest_bytes(journal.read_bytes()) if journal.exists() else digest_bytes(b""),
                        "freshObservation": fresh}
+            if administrative_binding is not None:
+                receipt["externalAdministrativeRetirement"] = {
+                    "authority": administrative_binding,
+                    "processObservation": external_execution_observation,
+                }
             subordinate_absences = _receipt_subordinate_absences(reconciliation)
             if subordinate_absences:
                 receipt["subordinateAbsences"] = subordinate_absences
@@ -5596,6 +6353,11 @@ def execute(args: argparse.Namespace) -> None:
                    "remainingDerivedPaths": remaining, "freshObservation": fresh,
                    "lock": {"canonicalHeldThroughReceiptFsync": True,
                             "writerHeldThroughReceiptFsync": True}}
+        if administrative_binding is not None:
+            receipt["externalAdministrativeRetirement"] = {
+                "authority": administrative_binding,
+                "processObservation": external_execution_observation,
+            }
         subordinate_absences = _receipt_subordinate_absences(reconciliation)
         if subordinate_absences:
             receipt["subordinateAbsences"] = subordinate_absences
@@ -5613,8 +6375,36 @@ def execute(args: argparse.Namespace) -> None:
         fsync_dir(args.receipt_root)
         print(canonical({"result": receipt_state, "receiptSha256": digest_bytes(receipt_raw),
                          "removedPaths": len(removed), "remainingDerivedPaths": len(remaining)}).decode().strip())
+        administrative_terminal = True
     finally:
-        os.close(writer_fd); os.close(canonical_fd)
+        os.close(writer_fd)
+        # The autonomous terminal-retirement sentinel remains physical and
+        # free after its receipt, exactly as documented for later fixed-current
+        # adoption.  A pre-effect denial restores its own sentinel to empty on
+        # the same inode while this FD still holds the exclusive flock.  Once
+        # an effect was attempted, the intent-bound sentinel remains for review.
+        try:
+            if canonical_created and (administrative_terminal or attempted == 0):
+                try:
+                    current = args.deployment_lock.lstat()
+                except OSError:
+                    deny("external_administrative_canonical_lock_release")
+                if (args.deployment_lock.is_symlink() or
+                        (current.st_dev, current.st_ino) !=
+                        (canonical_info.st_dev, canonical_info.st_ino) or
+                        current.st_nlink != 1):
+                    deny("external_administrative_canonical_lock_release")
+                if administrative_terminal:
+                    if os.pread(canonical_fd, 65, 0) != (args.intent_sha256 + "\n").encode():
+                        deny("external_administrative_canonical_lock_release")
+                    os.fsync(canonical_fd)
+                    fsync_dir(args.deployment_lock.parent)
+                else:
+                    restore_created_lock_to_empty(
+                        args.deployment_lock, canonical_fd, canonical_info,
+                        args.intent_sha256)
+        finally:
+            os.close(canonical_fd)
 
 
 RICH_GRAPH_KEYS = {
@@ -5885,6 +6675,33 @@ def _canonical_retirement_closure(value: Any, release: str, target: str,
                 receipt.get("state") not in
                 RECONCILIATION_TERMINAL_RECEIPTS | RECONCILIATION_INCOMPLETE_RECEIPTS):
             deny("release_reconciliation_receipt_identity")
+        administrative = intent.get("externalAdministrativeRetirement")
+        if administrative is not None:
+            administrative_receipt = receipt.get("externalAdministrativeRetirement")
+            observation = (administrative_receipt.get("processObservation")
+                           if isinstance(administrative_receipt, dict) else None)
+            if (not isinstance(administrative_receipt, dict) or
+                    set(administrative_receipt) != {"authority", "processObservation"} or
+                    administrative_receipt.get("authority") != administrative or
+                    not isinstance(observation, dict) or
+                    set(observation) != {"path", "sha256", "requestSha256", "phase",
+                                        "observer", "command"} or
+                    observation.get("phase") != "execute" or
+                    observation.get("command") !=
+                    list(_capacity_recovery_module().PROC_OBSERVER_COMMAND)):
+                deny("release_reconciliation_external_administrative_receipt")
+            observation_path, observation_sha, observation_raw = _closed_file_binding(
+                {"path": observation.get("path"), "sha256": observation.get("sha256")},
+                f"{release}:external-administrative-observation")
+            observation_value = object_json(
+                observation_raw, f"{release}:external-administrative-observation")
+            detail = observation_value.get("observation")
+            if (not observation_path.is_absolute() or observation_sha != observation["sha256"] or
+                    observation_value.get("state") != "COMPLETE" or
+                    not isinstance(detail, dict) or detail.get("complete") is not True or
+                    detail.get("references") != [] or detail.get("activeWriters") != [] or
+                    detail.get("failures") != []):
+                deny("release_reconciliation_external_administrative_receipt")
         commands = {entry.get("ordinal"): entry for entry in intent.get("commands", [])
                     if isinstance(entry, dict) and isinstance(entry.get("ordinal"), int)}
         progress: dict[int, list[dict[str, Any]]] = {}
@@ -6959,6 +7776,8 @@ def parser() -> argparse.ArgumentParser:
     durable_handoff_parser.add_argument("--output", type=Path, required=True)
     durable_handoff_parser.set_defaults(handler=materialize_external_handoff_v5)
     materialize_parser = commands.add_parser("materialize-external-retirement")
+    administrative_parser = commands.add_parser(
+        "materialize-external-administrative-retirement")
     check_parser = commands.add_parser("check-external-retirement")
     for operation_parser, input_name in ((materialize_parser, "handoff"), (check_parser, "intent")):
         for name in (input_name, "root-policy"):
@@ -6972,6 +7791,17 @@ def parser() -> argparse.ArgumentParser:
         check_parser.add_argument(f"--{name}", type=Path)
         check_parser.add_argument(f"--{name}-sha256")
     materialize_parser.set_defaults(handler=materialize_external_retirement)
+    for name in ("contract", "lifecycle", "operational-state", "root-policy",
+                 "historical-marker", "historical-dump", "historical-journal",
+                 "finalize-receipt", "retirement-receipt", "process-observer"):
+        administrative_parser.add_argument(f"--{name}", type=Path, required=True)
+        administrative_parser.add_argument(f"--{name}-sha256", required=True)
+    administrative_parser.add_argument("--deployment-lock", type=Path, required=True)
+    administrative_parser.add_argument("--historical-custody-root", type=Path, required=True)
+    administrative_parser.add_argument("--process-observation-output", type=Path, required=True)
+    administrative_parser.add_argument("--output", type=Path, required=True)
+    administrative_parser.set_defaults(
+        handler=materialize_external_administrative_retirement)
     check_parser.set_defaults(handler=check_external_retirement)
     bootstrap_parser = commands.add_parser("bootstrap-legacy")
     bootstrap_parser.add_argument("--descriptor", type=Path, required=True)
@@ -7043,6 +7873,9 @@ def parser() -> argparse.ArgumentParser:
     prepare_parser.add_argument("--reviewer", required=True)
     prepare_parser.add_argument("--reason", required=True)
     prepare_parser.add_argument("--legacy-review-sha256")
+    prepare_parser.add_argument("--external-administrative-authority", type=Path)
+    prepare_parser.add_argument("--external-administrative-authority-sha256")
+    prepare_parser.add_argument("--external-administrative-execution-observation", type=Path)
     for name in ("prior-intent", "prior-receipt", "prior-journal"):
         prepare_parser.add_argument(f"--{name}", type=Path)
         prepare_parser.add_argument(f"--{name}-sha256")
@@ -7066,6 +7899,8 @@ def parser() -> argparse.ArgumentParser:
     execute_parser.add_argument("--deployment-lock-fd", type=int)
     execute_parser.add_argument("--receipt-root", type=Path, required=True)
     execute_parser.add_argument("--review-output", type=Path, required=True)
+    execute_parser.add_argument("--external-administrative-authority", type=Path)
+    execute_parser.add_argument("--external-administrative-authority-sha256")
     execute_parser.set_defaults(handler=execute)
     preservation_lock = commands.add_parser("materialize-builder-preservation-lock")
     preservation_lock.add_argument("--request", type=Path, required=True)

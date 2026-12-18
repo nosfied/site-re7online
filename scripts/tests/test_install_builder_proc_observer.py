@@ -12,6 +12,12 @@ INSTALLER_PATH = (Path(__file__).resolve().parents[1] /
 SPEC = importlib.util.spec_from_file_location("builder_installer", INSTALLER_PATH)
 installer = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(installer)
+EXTERNAL_INSTALLER_PATH = (Path(__file__).resolve().parents[1] /
+                           "install-capacity-proc-observer-external-administrative.py")
+EXTERNAL_SPEC = importlib.util.spec_from_file_location(
+    "external_administrative_installer", EXTERNAL_INSTALLER_PATH)
+external_installer = importlib.util.module_from_spec(EXTERNAL_SPEC)
+EXTERNAL_SPEC.loader.exec_module(external_installer)
 
 
 class BuilderObserverInstaller(unittest.TestCase):
@@ -78,6 +84,7 @@ class BuilderObserverInstaller(unittest.TestCase):
         self.assertNotEqual(self.target.stat().st_ino, old_inode)
         self.assertEqual(self.target.read_bytes(), installer.SOURCE.read_bytes())
         self.assertFalse(installer.TEMPORARY.exists())
+
 
     def test_installed_v5_predecessor_is_atomically_upgraded(self):
         installer.ensure_target_parent()
@@ -197,6 +204,95 @@ class BuilderObserverInstaller(unittest.TestCase):
         self.assertEqual(result["helper"]["sha256"], installer.SOURCE_SHA256)
         self.assertEqual(self.target.stat().st_nlink, 1)
         self.assertFalse(installer.TEMPORARY.exists())
+
+
+class ExternalAdministrativeObserverInstaller(unittest.TestCase):
+    def setUp(self):
+        temp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        base = temp / "usr-local"; base.mkdir(mode=0o755); base.chmod(0o755)
+        custody = temp / "custody"; custody.mkdir(mode=0o700)
+        installer_copy = custody / EXTERNAL_INSTALLER_PATH.name
+        engine = custody / INSTALLER_PATH.name
+        source = custody / "capacity-proc-observer.py"
+        shutil.copyfile(EXTERNAL_INSTALLER_PATH, installer_copy)
+        shutil.copyfile(INSTALLER_PATH, engine)
+        shutil.copyfile(Path(__file__).resolve().parents[1] /
+                        "capacity-proc-observer.py", source)
+        for path in (installer_copy, engine, source):
+            path.chmod(0o600)
+        sudoers = temp / "sudoers"; sudoers.write_bytes(b"closed sudoers\n")
+        sudoers.chmod(0o440)
+        target = base / "libexec/re7online/capacity-proc-observer.py"
+        target.parent.mkdir(parents=True, mode=0o755)
+        (base / "libexec").chmod(0o755); target.parent.chmod(0o755)
+        predecessor = (Path(__file__).resolve().parents[1] /
+                       "capacity-proc-observer-builder-a838bd33.py").read_bytes()
+        target.write_bytes(predecessor); target.chmod(0o500)
+        self.enterContext(patch.multiple(
+            external_installer, INSTALLER=installer_copy, ENGINE=engine,
+            ENGINE_SHA256=external_installer.digest(engine.read_bytes()), SOURCE=source,
+            SOURCE_SHA256=external_installer.digest(source.read_bytes()),
+            PREDECESSOR_SHA256=external_installer.digest(predecessor), TARGET_BASE=base,
+            TARGET=target,
+            TEMPORARY=target.with_name(
+                ".capacity-proc-observer.py.external-administrative.installing"),
+            SUDOERS=sudoers,
+            SUDOERS_SHA256=external_installer.digest(sudoers.read_bytes()),
+            ROOT_UID=os.getuid(), ROOT_GID=os.getgid()))
+        self.target = target
+        self.engine = engine
+        self.sudoers = sudoers
+        self.predecessor = predecessor
+
+    def restore_predecessor(self):
+        self.target.chmod(0o600)
+        self.target.write_bytes(self.predecessor)
+        self.target.chmod(0o500)
+
+    def test_versioned_bindings_match_repository_bytes(self):
+        root = Path(__file__).resolve().parents[1]
+        self.assertEqual(
+            external_installer.ENGINE_SHA256,
+            external_installer.digest((root / INSTALLER_PATH.name).read_bytes()))
+        self.assertEqual(
+            external_installer.SOURCE_SHA256,
+            external_installer.digest((root / "capacity-proc-observer.py").read_bytes()))
+        self.assertEqual(
+            external_installer.PREDECESSOR_SHA256,
+            external_installer.digest(
+                (root / "capacity-proc-observer-builder-a838bd33.py").read_bytes()))
+
+    def test_authenticated_predecessor_upgrades_and_recovers(self):
+        previous_inode = self.target.stat().st_ino
+        first = external_installer.install()
+        self.assertEqual(first["state"], "UPGRADED")
+        self.assertEqual(first["kind"],
+                         "EXTERNAL_ADMINISTRATIVE_PROC_OBSERVER_INSTALLATION")
+        self.assertEqual(first["previous"]["sha256"],
+                         external_installer.PREDECESSOR_SHA256)
+        self.assertEqual(first["helper"]["sha256"],
+                         external_installer.SOURCE_SHA256)
+        self.assertNotEqual(first["helper"]["inode"], previous_inode)
+        self.assertFalse(first["sudoersChanged"])
+        self.assertEqual(first["sudoers"]["sha256"],
+                         external_installer.SUDOERS_SHA256)
+        second = external_installer.install()
+        self.assertEqual(second["state"], "RECOVERED")
+        self.assertEqual(second["helper"]["inode"], first["helper"]["inode"])
+
+    def test_foreign_predecessor_engine_and_sudoers_are_denied(self):
+        self.target.chmod(0o600); self.target.write_bytes(b"foreign\n"); self.target.chmod(0o500)
+        with self.assertRaisesRegex(RuntimeError, "IDENTITY"):
+            external_installer.install()
+        self.restore_predecessor()
+        self.engine.write_bytes(b"tampered engine\n")
+        with self.assertRaisesRegex(RuntimeError, "IDENTITY"):
+            external_installer.install()
+        shutil.copyfile(INSTALLER_PATH, self.engine); self.engine.chmod(0o600)
+        self.sudoers.chmod(0o600); self.sudoers.write_bytes(b"changed sudoers\n")
+        self.sudoers.chmod(0o440)
+        with self.assertRaisesRegex(RuntimeError, "IDENTITY"):
+            external_installer.install()
 
 
 if __name__ == "__main__":
