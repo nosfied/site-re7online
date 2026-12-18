@@ -4946,7 +4946,10 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
                 redirect_stdout(io.StringIO()):
             MODULE.execute(self.execute_args(fixture, authority, authorization, receipt))
         self.assertFalse(fixture.installed_release.exists())
-        self.assertFalse(fixture.deploy_lock.exists())
+        self.assertEqual(fixture.deploy_lock.read_text(), sha(fixture.intent) + "\n")
+        self.assertEqual(stat.S_IMODE(fixture.deploy_lock.stat().st_mode), 0o600)
+        terminal_sentinel = MODULE.acquire_existing_lock(fixture.deploy_lock)
+        os.close(terminal_sentinel)
         saved = json.loads((receipt / "execution-receipt.private.json").read_text())
         self.assertEqual(saved["attemptedCommands"], 1)
         self.assertEqual(saved["completedCommands"], 1)
@@ -5163,6 +5166,66 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
         self.assertTrue(raced)
         self.assertEqual(fixture.deploy_lock.read_bytes(), b"concurrent-owner\n")
         self.assertTrue(fixture.installed_release.is_dir())
+
+    def test_external_administrative_pre_effect_release_keeps_flock_until_unlink(self):
+        for boundary in ("writer-acquisition", "post-lock-validation"):
+            with self.subTest(boundary=boundary):
+                fixture, evidence, marker, dump, history, authority = self.make_fixture()
+                self.addCleanup(fixture.close)
+                self.materialize(fixture, evidence, marker, dump, history, authority)
+                with patch.object(MODULE, "authenticate_external_projection",
+                                  return_value=evidence), \
+                        patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                                     return_value=history["observerInstallation"]), \
+                        redirect_stdout(io.StringIO()):
+                    MODULE.prepare(self.prepare_args(fixture, authority, history))
+                authorization = fixture.authorize("release-flock-" + boundary)
+                receipt = fixture.evidence_root / ("release-flock-" + boundary)
+                real_unlink = Path.unlink
+                observed: list[tuple[int, int]] = []
+
+                def require_held_flock(path, *args, **kwargs):
+                    if path == fixture.deploy_lock:
+                        contender = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
+                        try:
+                            info = os.fstat(contender)
+                            with self.assertRaises(BlockingIOError):
+                                fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                            observed.append((info.st_dev, info.st_ino))
+                        finally:
+                            os.close(contender)
+                    return real_unlink(path, *args, **kwargs)
+
+                held_writer = None
+                if boundary == "writer-acquisition":
+                    held_writer = MODULE.acquire_existing_lock(fixture.writer_lock)
+                try:
+                    if boundary == "writer-acquisition":
+                        with patch.object(MODULE, "authenticate_external_projection",
+                                          return_value=evidence), \
+                                patch.object(Path, "unlink", autospec=True,
+                                             side_effect=require_held_flock), \
+                                self.assertRaises(MODULE.Denied):
+                            MODULE.execute(self.execute_args(
+                                fixture, authority, authorization, receipt))
+                    else:
+                        with patch.object(MODULE, "authenticate_external_projection",
+                                          return_value=evidence), \
+                                patch.object(Path, "unlink", autospec=True,
+                                             side_effect=require_held_flock), \
+                                patch.object(
+                                    MODULE, "authenticate_external_administrative_retirement",
+                                    side_effect=MODULE.Denied(
+                                        "fixture_post_lock_validation")), \
+                                self.assertRaises(MODULE.Denied):
+                            MODULE.execute(self.execute_args(
+                                fixture, authority, authorization, receipt))
+                finally:
+                    if held_writer is not None:
+                        os.close(held_writer)
+                self.assertEqual(len(observed), 1)
+                self.assertFalse(fixture.deploy_lock.exists())
+                self.assertTrue(fixture.installed_release.is_dir())
 
     def test_external_administrative_denies_missing_historical_custody(self):
         fixture, evidence, marker, dump, history, authority = self.make_fixture()

@@ -6124,19 +6124,23 @@ def execute(args: argparse.Namespace) -> None:
     try:
         writer_fd = acquire_existing_lock(Path(intent["executionContract"]["writerLock"]))
     except BaseException:
-        os.close(canonical_fd)
-        if canonical_created:
-            try:
-                current = args.deployment_lock.lstat()
-            except OSError:
-                deny("external_administrative_canonical_lock_release")
-            if (args.deployment_lock.is_symlink() or
-                    (current.st_dev, current.st_ino) !=
-                    (canonical_info.st_dev, canonical_info.st_ino) or
-                    current.st_nlink != 1):
-                deny("external_administrative_canonical_lock_release")
-            args.deployment_lock.unlink()
-            fsync_dir(args.deployment_lock.parent)
+        try:
+            if canonical_created:
+                try:
+                    current = args.deployment_lock.lstat()
+                except OSError:
+                    deny("external_administrative_canonical_lock_release")
+                if (args.deployment_lock.is_symlink() or
+                        (current.st_dev, current.st_ino) !=
+                        (canonical_info.st_dev, canonical_info.st_ino) or
+                        current.st_nlink != 1):
+                    deny("external_administrative_canonical_lock_release")
+                # The creator may unlink its pre-effect sentinel only while
+                # the same inode is still protected by its exclusive flock.
+                args.deployment_lock.unlink()
+                fsync_dir(args.deployment_lock.parent)
+        finally:
+            os.close(canonical_fd)
         raise
     receipt_state = "DEPLOYED_SANITIZED" if operational["deploymentState"]["state"] == "DEPLOYED" else "SANITIZED"
     try:
@@ -6354,23 +6358,33 @@ def execute(args: argparse.Namespace) -> None:
                          "removedPaths": len(removed), "remainingDerivedPaths": len(remaining)}).decode().strip())
         administrative_terminal = True
     finally:
-        os.close(writer_fd); os.close(canonical_fd)
-        # An administratively-created canonical lock is transactional state,
-        # not historical evidence.  Release it after terminal success and also
-        # after a denial that happened before the first destructive ATTEMPT.
-        # Once an effect was attempted the lock remains bound for review.
-        if canonical_created and (administrative_terminal or attempted == 0):
-            try:
-                current = args.deployment_lock.lstat()
-            except OSError:
-                deny("external_administrative_canonical_lock_release")
-            if (args.deployment_lock.is_symlink() or
-                    (current.st_dev, current.st_ino) !=
-                    (canonical_info.st_dev, canonical_info.st_ino) or
-                    current.st_nlink != 1):
-                deny("external_administrative_canonical_lock_release")
-            args.deployment_lock.unlink()
-            fsync_dir(args.deployment_lock.parent)
+        os.close(writer_fd)
+        # The autonomous terminal-retirement sentinel remains physical and
+        # free after its receipt, exactly as documented for later fixed-current
+        # adoption.  A pre-effect denial may remove only its own sentinel and
+        # only while this FD still holds the exclusive flock.  Once an effect
+        # was attempted, the bound sentinel remains for review.
+        try:
+            if canonical_created and (administrative_terminal or attempted == 0):
+                try:
+                    current = args.deployment_lock.lstat()
+                except OSError:
+                    deny("external_administrative_canonical_lock_release")
+                if (args.deployment_lock.is_symlink() or
+                        (current.st_dev, current.st_ino) !=
+                        (canonical_info.st_dev, canonical_info.st_ino) or
+                        current.st_nlink != 1):
+                    deny("external_administrative_canonical_lock_release")
+                if administrative_terminal:
+                    if os.pread(canonical_fd, 65, 0) != (args.intent_sha256 + "\n").encode():
+                        deny("external_administrative_canonical_lock_release")
+                    os.fsync(canonical_fd)
+                    fsync_dir(args.deployment_lock.parent)
+                else:
+                    args.deployment_lock.unlink()
+                    fsync_dir(args.deployment_lock.parent)
+        finally:
+            os.close(canonical_fd)
 
 
 RICH_GRAPH_KEYS = {
