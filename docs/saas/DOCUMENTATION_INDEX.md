@@ -9,8 +9,9 @@
   mínima e o inventário de capacidade sem autorizar retirada genérica de releases,
   retornos, snapshots, custódias ou lifecycles `OPEN`. O registro especializado é
   [WEB_SESSION_POLICY_REFRESH_B6B1935E_2026-12-17_DEPLOYED_RETENTION_CLOSED.json](releases/WEB_SESSION_POLICY_REFRESH_B6B1935E_2026-12-17_DEPLOYED_RETENTION_CLOSED.json).
-- [4E565C5B: ativa 3/3, finalizada e administrativamente encerrada](CURRENT_STATE.md#4e565c5b--ativa-33-finalizada-e-administrativamente-encerrada--15122026)
-  — seleção vigente em API/frontend/worker, PRs #509/#508 integrados, acceptance
+- [4E565C5B: fotografia histórica 3/3, finalizada e administrativamente encerrada](CURRENT_STATE.md#4e565c5b--fotografia-histórica-33-finalizada-e-administrativamente-encerrada--15122026)
+  — fotografia integral superada pelas promoções parciais posteriores; seu frontend
+  permanece selecionado na composição vigente B6. Registra PRs #509/#508, acceptance
   schema 2 e continuidade Inbox 14/14 PASS. Registra finalize V2 nominal,
   `saveCount=1`, dump, marker, retirement zero-action e lock ausente; builder 4E e
   successor CB51092D terminaram `SANITIZED/CLOSURE_RECORDED`, cinco controles estão

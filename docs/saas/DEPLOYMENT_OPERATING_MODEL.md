@@ -1,15 +1,18 @@
 # Modelo operacional canônico de implantação do Converta
 
-**Status: CANÔNICO / FRONTEND 3E1E46F9 / API CB2CB40E / WORKER D3C32FE1 / SAVE ÚNICO / PRODUÇÃO PRESERVADA**
+**Status: CANÔNICO / API B6B1935E / FRONTEND 4E565C5B / WORKER B6B1935E / SAVE ÚNICO / PRODUÇÃO PRESERVADA**
 
-A seleção vigente é frontend 3E1E46F9, API CB2CB40E e worker D3C32FE1. Os
-retornos imediatos são frontend→CB2, API→D3 e worker→9B1B; o rollback durável
-#444 permanece uma autoridade separada. A implantação 3E concluiu acceptance
-técnico controlado e permanente 14/14, finalize,
-`saveCount=1`, dump, marker, retirement VPS zero-action e liberação do lock. O
-builder e control plane 3E estão `SANITIZED/CLOSURE_RECORDED`, com 19 controles
-custodiados e driver authority autenticada. O control plane CB2 e suas custódias
-permanecem protegidos até a resolução de sua dívida administrativa histórica.
+A seleção vigente é API/worker B6B1935E com frontend 4E565C5B preservado. As
+predecessoras efetivamente selecionadas antes de B6 eram CA636CC1 para API/worker
+e 4E para frontend; os retornos imediatos autenticados são CA636CC1 para
+API/worker e 80E058BE para frontend. O runtime manifest conserva separadamente
+os retornos históricos 4E para API/worker e 80E para frontend, e C282/#444 segue
+como rollback durável. B6 concluiu acceptance permanente 14/14, finalize,
+`saveCount=1`, dump, marker, retirement VPS zero-action, liberação do lock e
+closures administrativas do builder e dos dois control planes.
+
+**Fotografia histórica da seleção 3E/CB2/D3, superada pelas promoções
+posteriores:**
 
 **Fotografia histórica de 11/12/2026, superada pela promoção frontend-only
 3E1E46F9:**

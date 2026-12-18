@@ -110,6 +110,19 @@ contradictory_priority["lastOperationalChange"]["nextFront"] = ""
 require(bool(selection_errors(contradictory_priority)),
         "missing current priority authority must be rejected")
 
+stale_4e_reintroduction = copy.deepcopy(state)
+stale_4e_reintroduction["currentSelectionAuthorityKey"] = \
+    "integral4e565c5bActive20261215"
+stale_4e_reintroduction["currentProductionSelection"] = "4E565C5B_3_OF_3"
+stale_4e_reintroduction["lastOperationalChange"]["productionSelection"] = \
+    "4E565C5B_3_OF_3"
+stale_4e_reintroduction["lastOperationalChange"]["releaseId"] = \
+    stale_4e_reintroduction["integral4e565c5bActive20261215"]["releaseId"]
+stale_4e_reintroduction["lastOperationalChange"]["targetCommit"] = \
+    stale_4e_reintroduction["integral4e565c5bActive20261215"]["targetCommit"]
+require(bool(selection_errors(stale_4e_reintroduction)),
+        "historical 4E integral selection cannot be reintroduced while B6 is active")
+
 frontend_714 = state.get("frontendOnly71432fddActive20261208", {})
 require(frontend_714.get("acceptance", {}).get("human") ==
         {"pass": 7, "fail": 0, "notTested": 0} and

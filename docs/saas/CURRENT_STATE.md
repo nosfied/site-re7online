@@ -84,7 +84,7 @@ Permanecem frentes independentes e preservadas: builder/dívida administrativa
 CA636, PR #512, PR #515, retirement administrativo CB2 e gerações `FAILED` sem
 autoridade terminal. Nenhuma foi reaberta pelo encerramento B6.
 
-## 4E565C5B — ativa 3/3, finalizada e administrativamente encerrada — 15/12/2026
+## 4E565C5B — fotografia histórica 3/3, finalizada e administrativamente encerrada — 15/12/2026
 
 **`4E565C5B_ACTIVE_3_OF_3 / ACCEPTANCE_SCHEMA2_PASS / INBOX_CONTINUITY_14_OF_14 /
 FINALIZE_V2_PASS / SAVECOUNT_1 / MARKER_DEPLOYED / RETIREMENT_ZERO_ACTION /
@@ -92,9 +92,11 @@ LOCK_ABSENT / BUILDER_CLOSED / SUCCESSOR_CONTROL_PLANE_CLOSED /
 PRODUCTION_HEALTHY`.** A release
 `immutable-4e565c5b-external-20261215T112500Z`, target
 `4e565c5b68eb0ffa917bdd9bee6261e6fcfa683b` e tree
-`5ed01d35754cf9ffba72dd1d314f7635f8f92829` está selecionada em API, frontend e
-worker. Os retornos imediatos continuam CB2CB40E para API, 80E058BE para frontend
-e D3C32FE1 para worker; o rollback durável #444 permanece autoridade separada. O
+`5ed01d35754cf9ffba72dd1d314f7635f8f92829` esteve selecionada em API, frontend e
+worker nesta fotografia. Promoções parciais posteriores a superaram em API e
+worker; seu frontend permanece ativo na composição B6 vigente. Os retornos
+imediatos daquela transação eram CB2CB40E para API, 80E058BE para frontend e
+D3C32FE1 para worker; o rollback durável #444 permanece autoridade separada. O
 PR #509 está integrado e sua CI pós-merge concluiu 4/4 PASS. O PR #508 também
 está `MERGED/CLOSED` no merge assinado
 `cb51092d5bb3c6e6d908af73c2563ac8b01b1e28`; seus resíduos exclusivos de
@@ -266,13 +268,12 @@ O campo legado `activeDeploymentRecord` permanece apontando para o registro
 7F8870F4 exclusivamente por compatibilidade com consumidores schema 9. Ele não é
 a autoridade da seleção vigente. Esta fotografia histórica permanece em
 `frontendOnly3e1e46f9Active20261212`; a seleção atual deriva de
-`currentSelectionAuthorityKey=integral4e565c5bActive20261215` e da composição 4E
-3/3 registrada no início deste documento.
+`currentSelectionAuthorityKey=partialB6b1935eActive20261217` e da composição
+API/worker B6 com frontend 4E registrada no início deste documento.
 
-As próximas prioridades são: resolver independentemente o retirement
-administrativo histórico CB2 sem repetir finalize/save; concluir a homologação
-e conciliação contratual CRA-PR, preservando a distinção entre aceite técnico do
-Owner e aceite contratual.
+O próximo front vigente é o saneamento estrutural SHA-bound posterior ao
+encerramento B6. O retirement administrativo histórico CB2 e a homologação
+contratual CRA-PR permanecem pendências independentes, sem prioridade automática.
 
 ## CB2CB40E — fotografia histórica da seleção API/frontend e negativa pré-save — 11/12/2026
 

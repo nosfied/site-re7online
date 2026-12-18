@@ -1744,11 +1744,6 @@ def main() -> None:
                 integral_4e_successor.get("custodiedControls") == 5 and
                 integral_4e_successor.get("checkoutAbsent") is True and
                 integral_4e_successor.get("worktreeRegistrationAbsent") is True and
-                last_change.get("state") ==
-                "ACTIVE_ACCEPTED_FINALIZED_RETIREMENT_ZERO_ACTION_ADMINISTRATIVE_CLOSURES_RECORDED" and
-                last_change.get("saveCount") == 1 and
-                last_change.get("markerPresent") is True and
-                last_change.get("lockState") == "ABSENT" and
                 all(bool(SHA256.fullmatch(value or "")) for value in (
                     integral_4e_transaction.get("journalSha256"),
                     integral_4e_transaction.get("dumpSha256"),
@@ -1764,13 +1759,12 @@ def main() -> None:
                     integral_4e_successor.get("terminalReceiptSha256"),
                     integral_4e_successor.get("lifecycleSha256"),
                 )))
-            integral_4e_active_valid = (
+            integral_4e_historical_valid = (
                 frontend_80e_historical_valid and
-                state.get("currentSelectionAuthorityKey") ==
-                "integral4e565c5bActive20261215" and
-                state.get("currentProductionSelection") == "4E565C5B_3_OF_3" and
-                integral_4e.get("productionSelection") ==
-                state.get("currentProductionSelection") and
+                integral_4e.get("historicalSnapshot") is True and
+                integral_4e.get("supersededBy") ==
+                "partialB6b1935eActive20261217" and
+                integral_4e.get("productionSelection") == "4E565C5B_3_OF_3" and
                 integral_4e.get("releaseId") ==
                 "immutable-4e565c5b-external-20261215T112500Z" and
                 integral_4e.get("targetCommit") ==
@@ -1795,10 +1789,6 @@ def main() -> None:
                     "observedState": "DISCONNECTED",
                 } and
                 integral_4e_succession.get("nextImageCacheV1Eligible") is True and
-                last_change.get("productionSelection") == integral_4e.get("productionSelection") and
-                last_change.get("releaseId") == integral_4e.get("releaseId") and
-                last_change.get("targetCommit") == integral_4e.get("targetCommit") and
-                last_change.get("journalSha256") == integral_4e_transaction.get("journalSha256") and
                 (integral_4e_pending_valid or integral_4e_terminal_valid) and
                 integral_4e.get("productionPreserved") is True and
                 all(bool(SHA256.fullmatch(value or "")) for value in (
@@ -1809,13 +1799,89 @@ def main() -> None:
                     integral_4e_succession.get("wrapperSha256"),
                     integral_4e_succession.get("requestMaterializerSha256"),
                 )))
+            partial_b6 = state.get("partialB6b1935eActive20261217", {})
+            partial_b6_acceptance = partial_b6.get("acceptance", {})
+            partial_b6_transaction = partial_b6.get("transaction", {})
+            partial_b6_retirement = partial_b6_transaction.get("retirement", {})
+            partial_b6_closures = partial_b6.get("administrativeClosures", {})
+            partial_b6_active_valid = (
+                integral_4e_historical_valid and
+                state.get("currentSelectionAuthorityKey") ==
+                "partialB6b1935eActive20261217" and
+                state.get("currentProductionSelection") ==
+                "API_B6B1935E_FRONTEND_4E565C5B_WORKER_B6B1935E" and
+                partial_b6.get("productionSelection") ==
+                state.get("currentProductionSelection") and
+                partial_b6.get("releaseId") ==
+                "immutable-b6b1935e-external-20261217T134417Z" and
+                partial_b6.get("targetCommit") ==
+                "b6b1935ec01be86ebc6f3834317821641478f4ae" and
+                partial_b6.get("tree") ==
+                "557568c5c170f6e34ff46769f69340ad994a2a86" and
+                partial_b6.get("promotionComponents") == ["api", "worker"] and
+                partial_b6.get("physicalPackageComponents") ==
+                ["api", "frontend", "worker"] and
+                partial_b6.get("components") == {
+                    "api": partial_b6.get("releaseId"),
+                    "frontend": integral_4e.get("releaseId"),
+                    "worker": partial_b6.get("releaseId"),
+                } and
+                partial_b6.get("predecessorReleases") == {
+                    "api": "immutable-ca636cc1-external-20261216T010236Z",
+                    "frontend": integral_4e.get("releaseId"),
+                    "worker": "immutable-ca636cc1-external-20261216T010236Z",
+                } and
+                partial_b6.get("immediateRollbackReleases") == {
+                    "api": "immutable-ca636cc1-external-20261216T010236Z",
+                    "frontend": frontend_80e.get("releaseId"),
+                    "worker": "immutable-ca636cc1-external-20261216T010236Z",
+                } and
+                partial_b6_acceptance.get("schemaVersion") == 2 and
+                partial_b6_acceptance.get("state") == "PASS" and
+                partial_b6_acceptance.get("inboxPermanentRequirementsPassed") == "14/14" and
+                partial_b6_transaction.get("journalStateLiteral") ==
+                "DEPLOYED_RETENTION_INCOMPLETE" and
+                partial_b6_transaction.get("saveCount") == 1 and
+                partial_b6_transaction.get("lock") == {"state": "ABSENT"} and
+                partial_b6_retirement.get("state") == "ZERO_ACTION_COMPLETE" and
+                partial_b6_retirement.get("pathsRemoved") == 0 and
+                partial_b6_closures.get("builder", {}).get("state") ==
+                "SANITIZED_CLOSURE_RECORDED" and
+                partial_b6_closures.get("originalControlPlane", {}).get("state") ==
+                "SANITIZED_CLOSURE_RECORDED" and
+                partial_b6_closures.get("wrapperControlPlane", {}).get("state") ==
+                "SANITIZED_CLOSURE_RECORDED" and
+                partial_b6.get("productionPreserved") is True and
+                last_change.get("state") ==
+                "ACTIVE_ACCEPTED_FINALIZED_RETIREMENT_ZERO_ACTION_ADMINISTRATIVE_CLOSURES_RECORDED" and
+                last_change.get("productionSelection") ==
+                partial_b6.get("productionSelection") and
+                last_change.get("releaseId") == partial_b6.get("releaseId") and
+                last_change.get("targetCommit") == partial_b6.get("targetCommit") and
+                last_change.get("journalSha256") ==
+                partial_b6_transaction.get("journalSha256") and
+                last_change.get("saveCount") == 1 and
+                last_change.get("markerPresent") is True and
+                last_change.get("lockState") == "ABSENT" and
+                all(bool(SHA256.fullmatch(value or "")) for value in (
+                    partial_b6.get("releaseGraphSha256"),
+                    partial_b6.get("runtimeManifestSchema6Sha256"),
+                    partial_b6_acceptance.get("authoritySha256"),
+                    partial_b6_transaction.get("journalSha256"),
+                    partial_b6_transaction.get("dumpSha256"),
+                    partial_b6_transaction.get("markerSha256"),
+                    partial_b6_retirement.get("receiptSha256"),
+                    partial_b6_closures.get("builder", {}).get("terminalReceiptSha256"),
+                    partial_b6_closures.get("originalControlPlane", {}).get("terminalReceiptSha256"),
+                    partial_b6_closures.get("wrapperControlPlane", {}).get("terminalReceiptSha256"),
+                )))
             current_change_valid = (
                 last_change.get("state") == "RETENTION_CLOSURE_DOCUMENTED" or
                 frontend_active_valid or
                 d3_active_valid or
                 cb2_failed_pre_save_valid or
                 frontend_3e_active_valid or
-                integral_4e_active_valid or
+                partial_b6_active_valid or
                 (last_change.get("state") ==
                  "ROLLED_BACK_PRODUCTION_RESTORED_LOCK_DISPOSITION_PENDING_AUTHORIZATION" and
                  last_change.get("transactionStateSha256") ==
