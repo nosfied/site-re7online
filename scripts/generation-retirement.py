@@ -764,6 +764,36 @@ def acquire_existing_lock(path: Path):
     return fd
 
 
+def restore_created_lock_to_empty(path: Path, fd: int, created: os.stat_result,
+                                  creation_binding: str) -> None:
+    """Restore this execution's pre-effect sentinel without replacing its inode."""
+    try:
+        current = path.lstat()
+        opened = os.fstat(fd)
+    except OSError:
+        deny("external_administrative_canonical_lock_release")
+    expected_identity = (created.st_dev, created.st_ino, created.st_uid, created.st_gid,
+                         stat.S_IMODE(created.st_mode), created.st_nlink)
+    observed_identity = lambda value: (
+        value.st_dev, value.st_ino, value.st_uid, value.st_gid,
+        stat.S_IMODE(value.st_mode), value.st_nlink)
+    if (path.is_symlink() or not stat.S_ISREG(opened.st_mode) or
+            expected_identity != observed_identity(opened) or
+            expected_identity != observed_identity(current) or
+            expected_identity[2:] != (os.geteuid(), os.getegid(), 0o600, 1) or
+            os.pread(fd, 65, 0) != (creation_binding + "\n").encode()):
+        deny("external_administrative_canonical_lock_release")
+    os.ftruncate(fd, 0)
+    os.fsync(fd)
+    fsync_dir(path.parent)
+    after_fd = os.fstat(fd)
+    after_path = path.lstat()
+    if (path.is_symlink() or expected_identity != observed_identity(after_fd) or
+            expected_identity != observed_identity(after_path) or
+            after_fd.st_size != 0 or after_path.st_size != 0 or os.pread(fd, 1, 0) != b""):
+        deny("external_administrative_canonical_lock_release")
+
+
 def acquire_or_authenticate_lock(path: Path, inherited_fd: int | None,
                                  creation_binding: str | None = None,
                                  require_exclusive_creation: bool = False):
@@ -6126,19 +6156,8 @@ def execute(args: argparse.Namespace) -> None:
     except BaseException:
         try:
             if canonical_created:
-                try:
-                    current = args.deployment_lock.lstat()
-                except OSError:
-                    deny("external_administrative_canonical_lock_release")
-                if (args.deployment_lock.is_symlink() or
-                        (current.st_dev, current.st_ino) !=
-                        (canonical_info.st_dev, canonical_info.st_ino) or
-                        current.st_nlink != 1):
-                    deny("external_administrative_canonical_lock_release")
-                # The creator may unlink its pre-effect sentinel only while
-                # the same inode is still protected by its exclusive flock.
-                args.deployment_lock.unlink()
-                fsync_dir(args.deployment_lock.parent)
+                restore_created_lock_to_empty(
+                    args.deployment_lock, canonical_fd, canonical_info, args.intent_sha256)
         finally:
             os.close(canonical_fd)
         raise
@@ -6361,9 +6380,9 @@ def execute(args: argparse.Namespace) -> None:
         os.close(writer_fd)
         # The autonomous terminal-retirement sentinel remains physical and
         # free after its receipt, exactly as documented for later fixed-current
-        # adoption.  A pre-effect denial may remove only its own sentinel and
-        # only while this FD still holds the exclusive flock.  Once an effect
-        # was attempted, the bound sentinel remains for review.
+        # adoption.  A pre-effect denial restores its own sentinel to empty on
+        # the same inode while this FD still holds the exclusive flock.  Once
+        # an effect was attempted, the intent-bound sentinel remains for review.
         try:
             if canonical_created and (administrative_terminal or attempted == 0):
                 try:
@@ -6381,8 +6400,9 @@ def execute(args: argparse.Namespace) -> None:
                     os.fsync(canonical_fd)
                     fsync_dir(args.deployment_lock.parent)
                 else:
-                    args.deployment_lock.unlink()
-                    fsync_dir(args.deployment_lock.parent)
+                    restore_created_lock_to_empty(
+                        args.deployment_lock, canonical_fd, canonical_info,
+                        args.intent_sha256)
         finally:
             os.close(canonical_fd)
 

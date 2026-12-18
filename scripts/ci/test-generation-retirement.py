@@ -5081,7 +5081,7 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
         self.assertEqual(denied_receipt["state"], "DEPLOYED_RETENTION_INCOMPLETE")
         self.assertEqual(denied_receipt["attemptedCommands"], 0)
         self.assertEqual(denied_receipt["removedPaths"], [])
-        self.assertFalse(fixture.deploy_lock.exists())
+        self.assertEqual(fixture.deploy_lock.read_bytes(), b"")
 
     def test_external_administrative_denies_writer_and_concurrent_lock(self):
         fixture, evidence, marker, dump, history, authority = self.make_fixture()
@@ -5129,7 +5129,7 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
                 fixture, authority, authorization,
                 fixture.evidence_root / "writer-reference-receipt"))
         self.assertTrue(fixture.installed_release.is_dir())
-        self.assertFalse(fixture.deploy_lock.exists())
+        self.assertEqual(fixture.deploy_lock.read_bytes(), b"")
 
     def test_external_administrative_exclusive_creation_race_preserves_foreign_lock(self):
         fixture, evidence, marker, dump, history, authority = self.make_fixture()
@@ -5167,7 +5167,7 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
         self.assertEqual(fixture.deploy_lock.read_bytes(), b"concurrent-owner\n")
         self.assertTrue(fixture.installed_release.is_dir())
 
-    def test_external_administrative_pre_effect_release_keeps_flock_until_unlink(self):
+    def test_external_administrative_pre_effect_release_restores_same_empty_sentinel(self):
         for boundary in ("writer-acquisition", "post-lock-validation"):
             with self.subTest(boundary=boundary):
                 fixture, evidence, marker, dump, history, authority = self.make_fixture()
@@ -5182,18 +5182,32 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
                 authorization = fixture.authorize("release-flock-" + boundary)
                 receipt = fixture.evidence_root / ("release-flock-" + boundary)
                 real_unlink = Path.unlink
-                observed: list[tuple[int, int]] = []
+                real_acquire = MODULE.acquire_or_authenticate_lock
+                real_ftruncate = MODULE.os.ftruncate
+                observed: dict[str, object] = {}
 
-                def require_held_flock(path, *args, **kwargs):
+                def acquire_with_preopened_contender(*args, **kwargs):
+                    fd = real_acquire(*args, **kwargs)
+                    contender = os.open(
+                        fixture.deploy_lock,
+                        os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
+                    canonical = os.fstat(fd)
+                    rival = os.fstat(contender)
+                    self.assertEqual((rival.st_dev, rival.st_ino),
+                                     (canonical.st_dev, canonical.st_ino))
+                    observed.update(fd=contender, identity=(rival.st_dev, rival.st_ino))
+                    return fd
+
+                def truncate_while_contender_is_blocked(fd, size):
+                    contender = observed["fd"]
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    observed["blockedAtTruncate"] = True
+                    return real_ftruncate(fd, size)
+
+                def reject_lock_unlink(path, *args, **kwargs):
                     if path == fixture.deploy_lock:
-                        contender = os.open(path, os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
-                        try:
-                            info = os.fstat(contender)
-                            with self.assertRaises(BlockingIOError):
-                                fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                            observed.append((info.st_dev, info.st_ino))
-                        finally:
-                            os.close(contender)
+                        self.fail("pre-effect administrative sentinel must not be unlinked")
                     return real_unlink(path, *args, **kwargs)
 
                 held_writer = None
@@ -5203,16 +5217,24 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
                     if boundary == "writer-acquisition":
                         with patch.object(MODULE, "authenticate_external_projection",
                                           return_value=evidence), \
+                                patch.object(MODULE, "acquire_or_authenticate_lock",
+                                             side_effect=acquire_with_preopened_contender), \
+                                patch.object(MODULE.os, "ftruncate",
+                                             side_effect=truncate_while_contender_is_blocked), \
                                 patch.object(Path, "unlink", autospec=True,
-                                             side_effect=require_held_flock), \
+                                             side_effect=reject_lock_unlink), \
                                 self.assertRaises(MODULE.Denied):
                             MODULE.execute(self.execute_args(
                                 fixture, authority, authorization, receipt))
                     else:
                         with patch.object(MODULE, "authenticate_external_projection",
                                           return_value=evidence), \
+                                patch.object(MODULE, "acquire_or_authenticate_lock",
+                                             side_effect=acquire_with_preopened_contender), \
+                                patch.object(MODULE.os, "ftruncate",
+                                             side_effect=truncate_while_contender_is_blocked), \
                                 patch.object(Path, "unlink", autospec=True,
-                                             side_effect=require_held_flock), \
+                                             side_effect=reject_lock_unlink), \
                                 patch.object(
                                     MODULE, "authenticate_external_administrative_retirement",
                                     side_effect=MODULE.Denied(
@@ -5223,9 +5245,59 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
                 finally:
                     if held_writer is not None:
                         os.close(held_writer)
-                self.assertEqual(len(observed), 1)
-                self.assertFalse(fixture.deploy_lock.exists())
+                contender = observed["fd"]
+                self.assertTrue(observed.get("blockedAtTruncate"))
+                fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                current = fixture.deploy_lock.lstat()
+                self.assertEqual((current.st_dev, current.st_ino), observed["identity"])
+                self.assertEqual(fixture.deploy_lock.read_bytes(), b"")
+                self.assertEqual(stat.S_IMODE(current.st_mode), 0o600)
+                fcntl.flock(contender, fcntl.LOCK_UN)
+                os.close(contender)
+                adopted = MODULE.acquire_existing_lock(fixture.deploy_lock)
+                self.assertEqual((os.fstat(adopted).st_dev, os.fstat(adopted).st_ino),
+                                 observed["identity"])
+                os.close(adopted)
                 self.assertTrue(fixture.installed_release.is_dir())
+
+                if boundary == "writer-acquisition":
+                    successor_authority = (
+                        fixture.evidence_root /
+                        "external-administrative-authority-successor.private.json")
+                    successor_observation = (
+                        fixture.evidence_root /
+                        "external-administrative-prepare-observation-successor.private.json")
+                    successor_args = self.authority_args(
+                        fixture, marker, dump, history, successor_authority)
+                    successor_args.process_observation_output = successor_observation
+                    with patch.object(MODULE, "authenticate_external_projection",
+                                      return_value=evidence), \
+                            patch.object(MODULE.capacity_recovery,
+                                         "_proc_observer_installation",
+                                         return_value=history["observerInstallation"]), \
+                            patch.object(MODULE.subprocess, "run",
+                                         side_effect=lambda *a, **kw: self.run_with_observer(
+                                             history, *a, **kw)), \
+                            redirect_stdout(io.StringIO()):
+                        MODULE.materialize_external_administrative_retirement(successor_args)
+                    successor = json.loads(successor_authority.read_text())
+                    lock_binding = successor["executionLocks"]["canonical"]
+                    self.assertNotIn("state", lock_binding)
+                    self.assertEqual((lock_binding["device"], lock_binding["inode"]),
+                                     observed["identity"])
+                    fixture.intent.unlink(); fixture.commands.unlink()
+                    with patch.object(MODULE, "authenticate_external_projection",
+                                      return_value=evidence), \
+                            patch.object(MODULE.capacity_recovery,
+                                         "_proc_observer_installation",
+                                         return_value=history["observerInstallation"]), \
+                            redirect_stdout(io.StringIO()):
+                        MODULE.prepare(self.prepare_args(
+                            fixture, successor_authority, history))
+                    successor_intent = json.loads(fixture.intent.read_text())
+                    self.assertEqual(
+                        successor_intent["externalAdministrativeExecution"]
+                        ["executionLocks"]["canonical"], lock_binding)
 
     def test_external_administrative_denies_missing_historical_custody(self):
         fixture, evidence, marker, dump, history, authority = self.make_fixture()
