@@ -20,13 +20,15 @@ journal `13c8efcf…20ec8` e terminal receipt `9a00b86d…f09d`, com 2/2 comando
 `832ff6a1…0874`, com cinco controles custodiados. Ambos os checkouts e registros
 Git estão ausentes.
 
-O runtime manifest schema 6 `bd235d56…6af5` mantém papéis distintos. Em
-`predecessorReleases`, CA636CC1 é a seleção imediatamente anterior de API/worker
-e 4E é a seleção do frontend. Em `rollbackReleases`, a transação autorizou 4E
-para API/worker e 80E058BE para frontend. Retornos históricos por componente não
-são inferidos como rollback B6, e o rollback durável #444 permanece autoridade
-separada. A presença física do pacote 3/3 não reclassifica o frontend B6 como
-selecionado, predecessor promovido ou retorno.
+O runtime manifest schema 6 `bd235d56…6af5` e o release graph terminal
+`2054a7d5…afea` mantêm papéis distintos. Em `predecessorReleases`, CA636CC1 é a
+seleção imediatamente anterior de API/worker e 4E é a seleção do frontend. O
+release graph emite em `immediateRollbackReleases` CA636CC1 para API/worker e
+80E058BE para frontend. O `rollbackReleases` do runtime manifest conserva a cadeia
+histórica 4E para API/worker e 80E058BE para frontend, sem transformá-la no retorno
+imediato B6. C282/#444 é retorno transitivo e rollback durável separado. A presença
+física do pacote 3/3 não reclassifica o frontend B6 como selecionado, predecessor
+promovido ou retorno.
 
 ### Política permanente de retenção local
 

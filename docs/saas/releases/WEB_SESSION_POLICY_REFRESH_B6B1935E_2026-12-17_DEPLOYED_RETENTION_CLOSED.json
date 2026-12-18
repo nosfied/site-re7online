@@ -18,22 +18,32 @@
   },
   "returns": {
     "runtimeManifestSchema6Sha256": "bd235d56e49bf19953570e6b550b785f9ba2599e7730d18d00c8f0631eac6af5",
+    "releaseGraphSha256": "2054a7d52745a9cac26aeabcb1561c3b06c63285e4a7af3895d935def882afea",
     "predecessor": {
       "api": "immutable-ca636cc1-external-20261216T010236Z",
       "frontend": "immutable-4e565c5b-external-20261215T112500Z",
       "worker": "immutable-ca636cc1-external-20261216T010236Z"
     },
-    "immediateRollback": {
+    "runtimeManifestRollbackReleases": {
       "api": "immutable-4e565c5b-external-20261215T112500Z",
       "frontend": "immutable-80e058be-external-20261213T221820Z",
       "worker": "immutable-4e565c5b-external-20261215T112500Z"
     },
-    "durableRollbackAuthority": "#444"
+    "immediateRollbackReleases": {
+      "api": "immutable-ca636cc1-external-20261216T010236Z",
+      "frontend": "immutable-80e058be-external-20261213T221820Z",
+      "worker": "immutable-ca636cc1-external-20261216T010236Z"
+    },
+    "transitiveReturnReleases": [
+      "immutable-c2829640-rollback-external-20261125T124933Z"
+    ],
+    "durableRollbackAuthority": "#444 / immutable-c2829640-rollback-external-20261125T124933Z"
   },
   "roleSeparation": {
     "predecessorReleasesMeaning": "SELECTION_IMMEDIATELY_BEFORE_B6",
-    "rollbackReleasesMeaning": "TRANSACTION_AUTHORIZED_COMPONENT_ROLLBACK",
-    "historicalComponentReturnsAreTransactionRollback": false,
+    "runtimeManifestRollbackReleasesMeaning": "HISTORICAL_COMPONENT_RETURN_CHAIN",
+    "immediateRollbackReleasesMeaning": "TRANSACTION_AUTHORIZED_IMMEDIATE_RETURN",
+    "historicalComponentReturnsAreImmediateTransactionRollback": false,
     "durableRollbackIsIndependent": true
   },
   "acceptance": {

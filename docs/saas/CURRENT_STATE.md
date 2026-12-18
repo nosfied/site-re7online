@@ -12,11 +12,13 @@ ORIGINAL_AND_WRAPPER_CONTROL_PLANES_CLOSED / PRODUCTION_HEALTHY`.** A release
 frontend continua selecionado na release
 `immutable-4e565c5b-external-20261215T112500Z`; o pacote físico B6 3/3 não promoveu
 frontend. Em `predecessorReleases`, a seleção imediatamente anterior é CA636CC1
-para API/worker e 4E para frontend. Separadamente, a autoridade
-`rollbackReleases` emitida pela transação B6 vincula 4E para API/worker e
-80E058BE para frontend. Retornos históricos por componente registrados nas
-fotografias anteriores não são promovidos a rollback desta transação; o rollback
-durável #444 permanece uma quarta autoridade, independente.
+para API/worker e 4E para frontend. O release graph terminal
+`2054a7d52745a9cac26aeabcb1561c3b06c63285e4a7af3895d935def882afea`
+emite como `immediateRollbackReleases` CA636CC1 para API/worker e 80E058BE para
+frontend. Separadamente, o runtime manifest conserva em `rollbackReleases` a
+cadeia histórica por componente 4E para API/worker e 80E058BE para frontend; ela
+não é o retorno imediato B6. O retorno transitivo C282/#444 permanece autoridade
+durável independente.
 
 O acceptance schema 2
 `d6de809e301fb32467e62da12f2c9fe94b2d2911d42fd4d9ffc8bfd7a1d33259`
