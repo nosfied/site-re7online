@@ -5396,8 +5396,8 @@ def prepare(args: argparse.Namespace) -> None:
         external = "externalHandoff" in lifecycle
         external_administrative = None
         if (not external and
-                (args.external_administrative_authority is not None or
-                 args.external_administrative_authority_sha256 is not None)):
+                (getattr(args, "external_administrative_authority", None) is not None or
+                 getattr(args, "external_administrative_authority_sha256", None) is not None)):
             deny("external_administrative_authority_without_handoff")
         if external:
             authenticate_external_projection(contract, lifecycle, args.contract, args.lifecycle,
