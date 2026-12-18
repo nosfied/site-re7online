@@ -4515,5 +4515,226 @@ class GenerationRetirementTest(unittest.TestCase):
 
 
 
+class ExternalAdministrativeRetirementTests(unittest.TestCase):
+    def make_fixture(self):
+        fixture = Fixture(active=False, rollback=False, candidate=False, installed=True,
+                          deployed=False, release_id="immutable-external-administrative")
+        active = fixture.releases_root / "immutable-current-production"
+        active.mkdir()
+        fixture.current.unlink()
+        os.symlink(active, fixture.current)
+
+        lifecycle = json.loads(fixture.lifecycle.read_text())
+        lifecycle["externalHandoff"] = {
+            "path": str(fixture.evidence_root / "handoff.schema5.private.json"),
+            "sha256": "1" * 64,
+        }
+        lifecycle["externalEvidence"] = {"fixture": True}
+        private_json(fixture.lifecycle, lifecycle)
+        contract = json.loads(fixture.contract.read_text())
+        contract["artifacts"] = [item for item in contract["artifacts"]
+                                 if item["class"] in {"EVIDENCE_PRESERVE", "RELEASE_RUNTIME"}]
+        lifecycle_artifact = next(item for item in contract["artifacts"]
+                                  if item["class"] == "EVIDENCE_PRESERVE")
+        lifecycle_info = fixture.lifecycle.lstat()
+        lifecycle_artifact.update(
+            MODULE.structural_metrics(fixture.lifecycle),
+            digest={"sha256": sha(fixture.lifecycle)},
+            initialIdentity={"device": lifecycle_info.st_dev, "inode": lifecycle_info.st_ino},
+            observedIdentity={"device": lifecycle_info.st_dev, "inode": lifecycle_info.st_ino},
+        )
+        runtime = next(item for item in contract["artifacts"]
+                       if item["class"] == "RELEASE_RUNTIME")
+        runtime["structuralSha256"] = None
+        private_json(fixture.contract, contract)
+
+        graph = {
+            "activeReleases": [active.name], "rollbackReleases": [],
+            "transitiveReturnReleases": [], "candidateReleases": [],
+            "installedVerifiedReleases": [fixture.release_id, active.name],
+            "supersededCandidates": [],
+        }
+        private_json(fixture.graph, graph)
+        operational = json.loads(fixture.operational.read_text())
+        operational.update(graph)
+        operational["currentPaths"] = [str(active)]
+        operational["deploymentState"] = {"state": "DEPLOYED"}
+        operational["observations"]["currentLinks"] = [
+            {"path": str(fixture.current), "target": str(active)}]
+        operational["observations"]["releaseGraph"]["sha256"] = sha(fixture.graph)
+        private_json(fixture.operational, operational)
+
+        historical_dump = fixture.evidence_root / "historical-dump.private.json"
+        private_json(historical_dump, {"apps": ["historical"]})
+        marker = fixture.installed_release / "DEPLOYED"
+        private_json(marker, {
+            "state": "DEPLOYED", "release": fixture.release_id,
+            "target": fixture.target, "dumpSha256": sha(historical_dump),
+            "saveCount": 1, "accepted": "ACEITE TÉCNICO PASS",
+        })
+        terminal = fixture.evidence_root / f"{fixture.release_id}-terminal.private.json"
+        private_json(terminal, {
+            "state": "DEPLOYED_SANITIZED", "saveCount": 1,
+            "dumpSha256": sha(historical_dump),
+            "binding": {"release": fixture.release_id, "target": fixture.target},
+            "deployedMarkerCreated": True,
+        })
+        authority = fixture.evidence_root / "external-administrative-authority.private.json"
+        evidence = {"releaseId": fixture.release_id, "targetCommit": fixture.target,
+                    "installedPath": str(fixture.installed_release)}
+        return fixture, evidence, marker, historical_dump, terminal, authority
+
+    def authority_args(self, fixture, marker, dump, terminal, authority):
+        return SimpleNamespace(
+            contract=fixture.contract, contract_sha256=sha(fixture.contract),
+            lifecycle=fixture.lifecycle, lifecycle_sha256=sha(fixture.lifecycle),
+            operational_state=fixture.operational,
+            operational_state_sha256=sha(fixture.operational),
+            root_policy=fixture.policy, root_policy_sha256=sha(fixture.policy),
+            historical_marker=marker, historical_marker_sha256=sha(marker),
+            historical_dump=dump, historical_dump_sha256=sha(dump),
+            terminal_evidence=terminal, terminal_evidence_sha256=sha(terminal),
+            output=authority,
+        )
+
+    def materialize(self, fixture, evidence, marker, dump, terminal, authority):
+        args = self.authority_args(fixture, marker, dump, terminal, authority)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                redirect_stdout(io.StringIO()):
+            MODULE.materialize_external_administrative_retirement(args)
+        return args
+
+    def prepare_args(self, fixture, authority=None):
+        values = [
+            "prepare", "--contract", str(fixture.contract), "--contract-sha256", sha(fixture.contract),
+            "--lifecycle", str(fixture.lifecycle), "--lifecycle-sha256", sha(fixture.lifecycle),
+            "--operational-state", str(fixture.operational), "--operational-state-sha256", sha(fixture.operational),
+            "--root-policy", str(fixture.policy), "--root-policy-sha256", sha(fixture.policy),
+            "--deployment-lock", str(fixture.deploy_lock), "--intent-output", str(fixture.intent),
+            "--commands-output", str(fixture.commands), "--review-output", str(fixture.review),
+            "--reviewer", "fixture-owner", "--reason", "external administrative retirement",
+        ]
+        if authority is not None:
+            values.extend(["--external-administrative-authority", str(authority),
+                           "--external-administrative-authority-sha256", sha(authority)])
+        return MODULE.parser().parse_args(values)
+
+    def execute_args(self, fixture, authority, authorization, receipt):
+        return MODULE.parser().parse_args([
+            "execute", "--intent", str(fixture.intent), "--intent-sha256", sha(fixture.intent),
+            "--authorization", str(authorization), "--authorization-sha256", sha(authorization),
+            "--operational-state", str(fixture.operational), "--operational-state-sha256", sha(fixture.operational),
+            "--root-policy", str(fixture.policy), "--root-policy-sha256", sha(fixture.policy),
+            "--deployment-lock", str(fixture.deploy_lock), "--receipt-root", str(receipt),
+            "--review-output", str(fixture.review),
+            "--external-administrative-authority", str(authority),
+            "--external-administrative-authority-sha256", sha(authority),
+        ])
+
+    def test_full_external_administrative_prepare_authorize_execute_and_replay_denial(self):
+        fixture, evidence, marker, dump, terminal, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        self.materialize(fixture, evidence, marker, dump, terminal, authority)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                redirect_stdout(io.StringIO()):
+            MODULE.prepare(self.prepare_args(fixture, authority))
+        intent = json.loads(fixture.intent.read_text())
+        self.assertEqual([item["path"] for item in intent["commands"]],
+                         [str(fixture.installed_release)])
+        self.assertEqual(intent["externalAdministrativeRetirement"],
+                         {"path": str(authority), "sha256": sha(authority)})
+        authorization = fixture.authorize("external-administrative-once")
+        receipt = fixture.evidence_root / "external-administrative-receipt"
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                redirect_stdout(io.StringIO()):
+            MODULE.execute(self.execute_args(fixture, authority, authorization, receipt))
+        self.assertFalse(fixture.installed_release.exists())
+        saved = json.loads((receipt / "execution-receipt.private.json").read_text())
+        self.assertEqual(saved["attemptedCommands"], 1)
+        self.assertEqual(saved["completedCommands"], 1)
+        self.assertEqual(saved["state"], "DEPLOYED_SANITIZED")
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence):
+            with self.assertRaisesRegex(MODULE.Denied, "external_administrative|private_read"):
+                MODULE.execute(self.execute_args(
+                    fixture, authority, authorization,
+                    fixture.evidence_root / "external-administrative-replay"))
+
+    def test_external_administrative_authority_is_required(self):
+        fixture, evidence, *_ = self.make_fixture()
+        self.addCleanup(fixture.close)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence):
+            with self.assertRaisesRegex(MODULE.Denied, "external_projection_candidate"):
+                MODULE.prepare(self.prepare_args(fixture))
+        self.assertFalse(fixture.intent.exists())
+
+    def test_external_administrative_denies_protected_private_and_referenced_release(self):
+        for drift, predicate in (("active", "release_not_retirable"),
+                                 ("rollback", "release_not_retirable"),
+                                 ("immediate", "release_not_retirable"),
+                                 ("reference", "release_not_retirable"),
+                                 ("private", "private_data")):
+            fixture, evidence, marker, dump, terminal, authority = self.make_fixture()
+            try:
+                operational = json.loads(fixture.operational.read_text())
+                graph = json.loads(fixture.graph.read_text())
+                if drift == "active":
+                    operational["activeReleases"].append(fixture.release_id)
+                    graph["activeReleases"].append(fixture.release_id)
+                elif drift == "rollback":
+                    operational["rollbackReleases"].append(fixture.release_id)
+                    graph["rollbackReleases"].append(fixture.release_id)
+                elif drift == "immediate":
+                    operational["rollbackReleases"].append(fixture.release_id)
+                    graph["rollbackReleases"].append(fixture.release_id)
+                    operational["immediateRollbackReleases"] = {
+                        "api": fixture.release_id, "frontend": fixture.release_id}
+                    graph["immediateRollbackReleases"] = {
+                        "api": fixture.release_id, "frontend": fixture.release_id}
+                elif drift == "reference":
+                    operational["dependencies"].append(str(fixture.installed_release / "api-runtime"))
+                else:
+                    (fixture.installed_release / "api-runtime" / ".data").mkdir(parents=True)
+                private_json(fixture.graph, graph)
+                operational["observations"]["releaseGraph"]["sha256"] = sha(fixture.graph)
+                private_json(fixture.operational, operational)
+                with patch.object(MODULE, "authenticate_external_projection", return_value=evidence):
+                    with self.assertRaisesRegex(MODULE.Denied, predicate):
+                        MODULE.materialize_external_administrative_retirement(
+                            self.authority_args(fixture, marker, dump, terminal, authority))
+                self.assertFalse(authority.exists())
+            finally:
+                fixture.close()
+
+    def test_external_administrative_denies_historical_marker_mismatch_and_operational_drift(self):
+        fixture, evidence, marker, dump, terminal, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        marker_value = json.loads(marker.read_text())
+        marker_value["target"] = "b" * 40
+        private_json(marker, marker_value)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence):
+            with self.assertRaisesRegex(MODULE.Denied, "external_administrative_marker"):
+                MODULE.materialize_external_administrative_retirement(
+                    self.authority_args(fixture, marker, dump, terminal, authority))
+
+        marker_value["target"] = fixture.target
+        private_json(marker, marker_value)
+        self.materialize(fixture, evidence, marker, dump, terminal, authority)
+        fixture.pm2_state.write_text(json.dumps([{**fixture.pm2_rows[0], "pid": 999}]))
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence):
+            with self.assertRaisesRegex(MODULE.Denied, "fresh_pm2_changed|authority_drift"):
+                MODULE.prepare(self.prepare_args(fixture, authority))
+        self.assertFalse(fixture.intent.exists())
+
+    def test_external_administrative_denies_missing_historical_authority(self):
+        fixture, evidence, marker, dump, terminal, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        args = self.authority_args(fixture, marker, dump, terminal, authority)
+        marker.unlink()
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence):
+            with self.assertRaisesRegex(MODULE.Denied, "private_read:DEPLOYED"):
+                MODULE.materialize_external_administrative_retirement(args)
+        self.assertFalse(authority.exists())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
