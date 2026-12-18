@@ -12,13 +12,13 @@ from typing import Any
 
 INSTALLER = Path(__file__).resolve()
 SOURCE = INSTALLER.with_name("capacity-proc-observer-builder-a838bd33.py")
-SOURCE_SHA256 = "13310318a4b7880cdce82d30e87e2c961a0a3e94096677ca510eeb1fb1cb1906"
-PREDECESSOR_SHA256 = "49c5f6f04bb4bcc6c76b008cbc6b52d93616779b44e0bbf46a18c07cd2ffdd74"
+SOURCE_SHA256 = "bd97111f322bfda2e5fb7c7767a7a8a4766c5754da861ac76637322a76ca54b0"
+PREDECESSOR_SHA256 = "13310318a4b7880cdce82d30e87e2c961a0a3e94096677ca510eeb1fb1cb1906"
 INSTALLED_V5_PREDECESSOR_SHA256 = (
     "3d4d8953279c090aedaf45e933c9060cc0c81fa966dfc11f8b2ae995629f042e")
 TARGET_BASE = Path("/usr/local")
 TARGET = TARGET_BASE / "libexec/re7online/capacity-proc-observer.py"
-TEMPORARY = TARGET.with_name(".capacity-proc-observer.py.durable-v5.installing")
+TEMPORARY = TARGET.with_name(".capacity-proc-observer.py.durable-v6.installing")
 ROOT_UID = 0
 ROOT_GID = 0
 
@@ -239,7 +239,7 @@ def install() -> dict[str, Any]:
         state = "RECOVERED"
     if (current.st_uid, current.st_gid) != (ROOT_UID, ROOT_GID):
         raise RuntimeError("TARGET_IDENTITY")
-    return {"schemaVersion": 1, "kind": "DISPOSABLE_BUILDER_DURABLE_PROC_V5_INSTALLATION",
+    return {"schemaVersion": 1, "kind": "DISPOSABLE_BUILDER_DURABLE_PROC_V6_INSTALLATION",
             "state": state, "installerSha256": digest(installer_raw),
             "helper": target_projection(current_raw, current),
             "createdDirectories": created, "sudoersChanged": False}
