@@ -765,9 +765,15 @@ def acquire_existing_lock(path: Path):
 
 
 def acquire_or_authenticate_lock(path: Path, inherited_fd: int | None,
-                                 creation_binding: str | None = None):
+                                 creation_binding: str | None = None,
+                                 require_exclusive_creation: bool = False):
+    if require_exclusive_creation and inherited_fd is not None:
+        deny("external_administrative_canonical_lock_inherited")
     if inherited_fd is None:
-        if not path.exists() and not path.is_symlink():
+        absent = not path.exists() and not path.is_symlink()
+        if require_exclusive_creation and not absent:
+            deny("external_administrative_canonical_lock_no_longer_absent")
+        if absent:
             if not isinstance(creation_binding, str) or not SHA256.fullmatch(creation_binding):
                 deny("lock_creation_binding")
             path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -6100,14 +6106,20 @@ def execute(args: argparse.Namespace) -> None:
                 deny("external_administrative_canonical_lock_parent")
             if administrative_canonical.get("parent") != _capacity_recovery_module().stat_identity(parent):
                 deny("external_administrative_canonical_lock_parent")
-            canonical_created = True
     attempted = completed = 0
     removed: list[str] = []
     external_debt = None
     external_execution_observation = None
     administrative_terminal = False
     canonical_fd = acquire_or_authenticate_lock(
-        args.deployment_lock, getattr(args, "deployment_lock_fd", None), args.intent_sha256)
+        args.deployment_lock, getattr(args, "deployment_lock_fd", None), args.intent_sha256,
+        require_exclusive_creation=(administrative_canonical is not None and
+                                    administrative_canonical.get("state") == "ABSENT"))
+    # Creator ownership comes only from the successful O_CREAT|O_EXCL path
+    # above.  A prior observation of ABSENT never authorizes adopting or
+    # releasing a sentinel created by a concurrent execution.
+    canonical_created = (administrative_canonical is not None and
+                         administrative_canonical.get("state") == "ABSENT")
     canonical_info = os.fstat(canonical_fd)
     try:
         writer_fd = acquire_existing_lock(Path(intent["executionContract"]["writerLock"]))

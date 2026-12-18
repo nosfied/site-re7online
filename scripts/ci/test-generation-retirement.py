@@ -5128,6 +5128,42 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
         self.assertTrue(fixture.installed_release.is_dir())
         self.assertFalse(fixture.deploy_lock.exists())
 
+    def test_external_administrative_exclusive_creation_race_preserves_foreign_lock(self):
+        fixture, evidence, marker, dump, history, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        self.materialize(fixture, evidence, marker, dump, history, authority)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
+                redirect_stdout(io.StringIO()):
+            MODULE.prepare(self.prepare_args(fixture, authority, history))
+        authorization = fixture.authorize("exclusive-creation-race")
+        real_open = MODULE.os.open
+        raced = False
+
+        def create_competing_sentinel(path, flags, mode=0o777, *args, **kwargs):
+            nonlocal raced
+            if (not raced and Path(path) == fixture.deploy_lock and
+                    flags & os.O_CREAT and flags & os.O_EXCL):
+                raced = True
+                rival = real_open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                try:
+                    os.write(rival, b"concurrent-owner\n")
+                    os.fsync(rival)
+                finally:
+                    os.close(rival)
+            return real_open(path, flags, mode, *args, **kwargs)
+
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.os, "open", side_effect=create_competing_sentinel), \
+                self.assertRaisesRegex(MODULE.Denied, "lock_creation_race"):
+            MODULE.execute(self.execute_args(
+                fixture, authority, authorization,
+                fixture.evidence_root / "exclusive-creation-race-receipt"))
+        self.assertTrue(raced)
+        self.assertEqual(fixture.deploy_lock.read_bytes(), b"concurrent-owner\n")
+        self.assertTrue(fixture.installed_release.is_dir())
+
     def test_external_administrative_denies_missing_historical_custody(self):
         fixture, evidence, marker, dump, history, authority = self.make_fixture()
         self.addCleanup(fixture.close)
