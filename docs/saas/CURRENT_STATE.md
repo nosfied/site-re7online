@@ -1,5 +1,87 @@
 # Estado canônico do Converta
 
+## B6B1935E — API/worker ativos, frontend 4E preservado e retenção encerrada — 17/12/2026
+
+**`B6B1935E_API_WORKER_ACTIVE / FRONTEND_4E_PRESERVED /
+ACCEPTANCE_SCHEMA2_PASS / INBOX_CONTINUITY_14_OF_14 / SAVECOUNT_1 /
+MARKER_DEPLOYED / RETIREMENT_ZERO_ACTION / LOCK_ABSENT / BUILDER_CLOSED /
+ORIGINAL_AND_WRAPPER_CONTROL_PLANES_CLOSED / PRODUCTION_HEALTHY`.** A release
+`immutable-b6b1935e-external-20261217T134417Z`, target
+`b6b1935ec01be86ebc6f3834317821641478f4ae` e tree
+`557568c5c170f6e34ff46769f69340ad994a2a86` está selecionada em API e worker. O
+frontend continua selecionado na release
+`immutable-4e565c5b-external-20261215T112500Z`; o pacote físico B6 3/3 não promoveu
+frontend. Em `predecessorReleases`, a seleção imediatamente anterior é CA636CC1
+para API/worker e 4E para frontend. Separadamente, a autoridade
+`rollbackReleases` emitida pela transação B6 vincula 4E para API/worker e
+80E058BE para frontend. Retornos históricos por componente registrados nas
+fotografias anteriores não são promovidos a rollback desta transação; o rollback
+durável #444 permanece uma quarta autoridade, independente.
+
+O acceptance schema 2
+`d6de809e301fb32467e62da12f2c9fe94b2d2911d42fd4d9ffc8bfd7a1d33259`
+passou com os 14 requisitos permanentes do Inbox. Não se fabrica aceite humano:
+essa autoridade registra acceptance técnico e continuidade operacional. A
+transação preserva literalmente o estado histórico `DEPLOYED_RETENTION_INCOMPLETE`
+no journal
+`78ed767826ed7a8a5ef2402f8e4a705063ad26af9c789c7f08281926393a4315`;
+os receipts administrativos posteriores complementam, sem reescrever, essa
+fotografia. O finalize terminou com `saveCount=1`, dump
+`773933d3b8debfaa8ad37acaad87ee3973535950d680e1ae02e12096dc6cee0f`,
+marker `DEPLOYED`
+`a49ce361b471e23927cddf26eff4ebd41bfa3320e3609f82686a3f672bec0800`,
+retirement zero-action
+`21a908245934256fdee48591f30b9e7b850145e2344c99f24163fdf7c52672b7`
+e lock ausente.
+
+O builder B6 encerrou `SANITIZED/CLOSURE_RECORDED`, 2/2 comandos, com lifecycle
+`e3a4ce2680ab64cff48e78228bee7a7d80d4e7782e0bac35ca8b2cfa437a3e61`,
+journal `13c8efcf6f5e3db6de87f0ce1fd3b3058c6c5ec3aa115461ec88786362920ec8`
+e terminal receipt
+`9a00b86d2e32294361ccdd56b5cadb7d80161ed4a043639266f1cc604522f09d`.
+Raiz, worktree e registro Git estão ausentes; a custódia exportada e o pacote
+`d52213dc8e7f6c658fdca1c465e9d637944b472cbcdab8953f4e6ec4feb63169`
+permanecem preservados. O receipt registra 3.397.865.472 bytes e 92.294 inodes
+retirados.
+
+Os dois control planes B6 também terminaram `SANITIZED/CLOSURE_RECORDED`. O
+control plane original tem lifecycle
+`26551fc39cf70fdf8e2e059cddebb10b9520ac3f2360d458d4e127b2c70ecfdc`,
+operation receipt `36a7bcf27c6ac534025747f687aafbbe966b41027174ce776c60176592ebb351`
+e terminal receipt `f380a21d4410f5ac6e15e14062667d22144a6f4a257131f8521d3b155b2084bd`;
+a consumed execution original é
+`efdc1d5b3bd5d0f6294488e704872dcbaea6a3e36536d96a788e693bcc5340aa`.
+O control plane rematerializado do wrapper tem lifecycle
+`c5059fb80421de0162e5f76f01ed5d27d2b16e5b21d965836c556eda420bebd3`,
+operation receipt `2a3cad9115f4bca18d1c398c797141ccfdadfdff3bfac4122659a6dede0be62a`
+e terminal receipt `832ff6a17b0c11a3c5ae52058eeae4a53c89aaf9bba8a1a2075759b05af30874`;
+cinco controles foram custodiados, checkout/registro Git estão ausentes e
+82.923.520 bytes/3.792 inodes foram retirados.
+
+A ocupação da VPS observada após essas closures é 94%, com 5.009.170.432 bytes
+disponíveis. A concentração física é: releases
+31.806.812.160 bytes, `backups/converta-persistent` 20.548.591.616 bytes
+(incluindo preparations 17.241.030.656 bytes) e control planes 4.698.476.544
+bytes. Dos control planes presentes, 13 `OPEN` ocupam 1.037.463.552 bytes e 47
+sem lifecycle consumível associado ocupam 3.660.210.176 bytes; nenhum checkout
+presente possui lifecycle terminal `SANITIZED`. Esse inventário não autoriza
+retirada genérica: releases ativas, retornos, snapshots e custódias únicas
+continuam protegidos. Os demais candidatos
+devem ser fechados por lote SHA-bound pelos consumidores de retirement/consume
+existentes, sem `rm`, `chmod` ou disposição Git ad hoc.
+
+A política permanente do Owner passa a ser: retenção local mínima dos runtimes
+ativos e retornos autenticados; histórico operacional essencial compacto por no
+máximo dois meses; retenção local zero de derivados descartáveis após cumprirem
+sua finalidade; custódia externa somente do material histórico necessário;
+fechamento tempestivo de reservas administrativas; e proibição de acumular
+resíduos entre implantações. A política não altera consumidores nem converte
+idade, por si só, em autoridade de exclusão.
+
+Permanecem frentes independentes e preservadas: builder/dívida administrativa
+CA636, PR #512, PR #515, retirement administrativo CB2 e gerações `FAILED` sem
+autoridade terminal. Nenhuma foi reaberta pelo encerramento B6.
+
 ## 4E565C5B — ativa 3/3, finalizada e administrativamente encerrada — 15/12/2026
 
 **`4E565C5B_ACTIVE_3_OF_3 / ACCEPTANCE_SCHEMA2_PASS / INBOX_CONTINUITY_14_OF_14 /
