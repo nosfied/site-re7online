@@ -1,5 +1,71 @@
 # Ciclo de vida dos artefatos de implantação
 
+## Snapshot B6B1935E — 17/12/2026
+
+A release parcial `immutable-b6b1935e-external-20261217T134417Z`, target
+`b6b1935ec01be86ebc6f3834317821641478f4ae`, está selecionada em API e worker; o
+frontend permanece na 4E. O acceptance schema 2 `d6de809e…3259` e a continuidade
+permanente do Inbox 14/14 passaram. O journal `78ed7678…4315` conserva
+literalmente `DEPLOYED_RETENTION_INCOMPLETE`; `saveCount=1`, dump
+`773933d3…e0f`, marker `a49ce361…0800`, retirement zero-action
+`21a90824…72b7` e lock ausente estão autenticados por autoridades posteriores.
+
+O builder terminou `SANITIZED/CLOSURE_RECORDED`, lifecycle `e3a4ce26…a3e61`,
+journal `13c8efcf…20ec8` e terminal receipt `9a00b86d…f09d`, com 2/2 comandos e
+3.397.865.472 bytes/92.294 inodes retirados. A custódia exportada e o pacote
+`d52213dc…3169` foram preservados. O control plane original terminou no lifecycle
+`26551fc3…fdc`, operation receipt `36a7bcf2…351` e terminal receipt
+`f380a21d…84bd`; o wrapper rematerializado terminou no lifecycle
+`c5059fb8…ebd3`, operation receipt `2a3cad91…62a` e terminal receipt
+`832ff6a1…0874`, com cinco controles custodiados. Ambos os checkouts e registros
+Git estão ausentes.
+
+O runtime manifest schema 6 `bd235d56…6af5` e o release graph terminal
+`2054a7d5…afea` mantêm papéis distintos. Em `predecessorReleases`, CA636CC1 é a
+seleção imediatamente anterior de API/worker e 4E é a seleção do frontend. O
+release graph emite em `immediateRollbackReleases` CA636CC1 para API/worker e
+80E058BE para frontend. O `rollbackReleases` do runtime manifest conserva a cadeia
+histórica 4E para API/worker e 80E058BE para frontend, sem transformá-la no retorno
+imediato B6. C282/#444 é retorno transitivo e rollback durável separado. A presença
+física do pacote 3/3 não reclassifica o frontend B6 como selecionado, predecessor
+promovido ou retorno.
+
+### Política permanente de retenção local
+
+Por decisão do Owner, as próximas fronteiras aplicam cumulativamente:
+
+- runtimes locais limitados à seleção ativa e aos retornos autenticados exigidos
+  pelo grafo vigente;
+- histórico operacional essencial compactado e retido localmente por no máximo
+  dois meses;
+- derivados descartáveis com retenção local zero após cumprirem sua finalidade;
+- custódia externa apenas do material histórico necessário e recuperável;
+- encerramento tempestivo de builders, control planes, reservations e output
+  roots administrativos;
+- nenhum acúmulo progressivo de resíduos entre implantações.
+
+Idade ou volume não constituem autoridade de retirada. O lote deve autenticar
+dependências, conteúdo único, retorno, lifecycle, custody e consumidor; releases
+ativas, retornos, snapshots protegidos, `.data`, tenant data e lifecycles `OPEN`
+continuam fail-closed. A execução reutiliza os consumidores P00, retirement e
+consume existentes, com request/intenção/autorização SHA-bound e receipt
+terminal; não usa `rm`, `chmod` ou `git worktree remove` ad hoc.
+
+### Inventário material pós-closure B6
+
+Na observação de 17/12/2026, `/dev/vda1` tinha 5.009.170.432
+bytes livres (94% usados). As maiores classes eram releases 31.806.812.160 bytes,
+`backups/converta-persistent` 20.548.591.616 bytes — dos quais preparations
+17.241.030.656 — e control planes 4.698.476.544 bytes. Treze lifecycles de
+control plane estavam explicitamente `OPEN` e ocupavam 1.037.463.552 bytes; 47
+checkouts sem lifecycle consumível associado ocupavam 3.660.210.176 bytes. Nenhum
+checkout presente tinha lifecycle terminal `SANITIZED`; dezenas de worktrees
+ainda estavam registradas. Portanto a closure B6 não autoriza uma limpeza global
+por pathname.
+O próximo lote deve excluir previamente ativos, retornos, snapshots, custódias
+únicas, dívidas CA636/CB2/FAILED e frentes #512/#515, e somente então selar os
+candidatos terminais restantes.
+
 ## Snapshot 4E565C5B — 15/12/2026
 
 A release integral `immutable-4e565c5b-external-20261215T112500Z`, target
