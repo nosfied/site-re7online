@@ -6028,9 +6028,10 @@ def execute(args: argparse.Namespace) -> None:
     canonical_review_destination(args.review_output, contract_path, lifecycle_path, policy)
     if str(args.review_output) != intent["reviewOutput"]:
         deny("intent_review_output")
-    if (Path(intent["executionContract"]["canonicalLock"]) != args.deployment_lock or
-            Path(intent["executionContract"]["writerLock"]) !=
-            Path(persisted_contract["writerLockPath"])):
+    if (administrative_binding is not None and
+            (Path(intent["executionContract"]["canonicalLock"]) != args.deployment_lock or
+             Path(intent["executionContract"]["writerLock"]) !=
+             Path(persisted_contract["writerLockPath"]))):
         deny("intent_execution_lock_binding")
     canonical_fd = acquire_or_authenticate_lock(
         args.deployment_lock, getattr(args, "deployment_lock_fd", None), args.intent_sha256)
