@@ -14,6 +14,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stdout
 from types import SimpleNamespace
@@ -4518,6 +4519,14 @@ class GenerationRetirementTest(unittest.TestCase):
 class ExternalAdministrativeRetirementTests(unittest.TestCase):
     REAL_SUBPROCESS_RUN = staticmethod(subprocess.run)
 
+    def setUp(self):
+        capacity = MODULE._capacity_recovery_module()
+        identity = patch.object(
+            capacity, "deploy_identity",
+            return_value=(os.geteuid(), os.getegid()))
+        identity.start()
+        self.addCleanup(identity.stop)
+
     def make_fixture(self):
         fixture = Fixture(active=False, rollback=False, candidate=False, installed=True,
                           deployed=False, release_id="immutable-external-administrative")
@@ -4605,10 +4614,16 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
         observer = fixture.root / "capacity-proc-observer.py"
         observer.write_text("# fixture privileged observer\n"); observer.chmod(0o500)
         observer_info = observer.stat()
-        observer_binding = {"path": str(observer), "sha256": sha(observer),
-            "identity": {"device": observer_info.st_dev, "inode": observer_info.st_ino,
-                         "uid": observer_info.st_uid, "gid": observer_info.st_gid,
-                         "mode": "0500"}, "ancestors": []}
+        interpreter = Path(sys.executable).resolve()
+        observer_installation = {
+            "path": str(MODULE.capacity_recovery.PROC_OBSERVER_PATH),
+            "identity": MODULE.capacity_recovery.stat_identity(observer_info),
+            "ancestors": [],
+        }
+        observer_binding = {**observer_installation, "sha256": sha(observer),
+            "interpreter": {"path": str(interpreter),
+                            "identity": MODULE.capacity_recovery.stat_identity(
+                                interpreter.lstat())}}
         authority = fixture.evidence_root / "external-administrative-authority.private.json"
         custody = fixture.evidence_root / "external-administrative-history"
         prepare_observation = fixture.evidence_root / "external-administrative-prepare-observation.private.json"
@@ -4617,9 +4632,11 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
                     "installedPath": str(fixture.installed_release)}
         history = {"marker": marker, "dump": historical_dump, "journal": journal,
                    "finalize": finalize, "retirement": retirement, "observer": observer,
-                   "observerBinding": observer_binding, "custody": custody,
+                   "observerBinding": observer_binding,
+                   "observerInstallation": observer_installation, "custody": custody,
                    "prepareObservation": prepare_observation,
                    "executeObservation": execute_observation}
+        fixture.deploy_lock.unlink()
         return fixture, evidence, marker, historical_dump, history, authority
 
     def authority_args(self, fixture, marker, dump, history, authority):
@@ -4638,8 +4655,8 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
             retirement_receipt=history["retirement"],
             retirement_receipt_sha256=sha(history["retirement"]),
             deployment_lock=fixture.deploy_lock,
-            process_observer=history["observer"],
-            process_observer_sha256=sha(history["observer"]),
+            process_observer=MODULE.capacity_recovery.PROC_OBSERVER_PATH,
+            process_observer_sha256=history["observerBinding"]["sha256"],
             historical_custody_root=history["custody"],
             process_observation_output=history["prepareObservation"],
             output=authority,
@@ -4647,12 +4664,13 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
 
     def observer_result(self, history, kwargs, *, references=None, active_writers=None):
         request = json.loads(kwargs["input"])
+        now = time.time_ns()
         response = {"schemaVersion": 1, "kind": "CAPACITY_PROC_OBSERVATION",
             "state": "COMPLETE", "phase": request["phase"], "nonce": request["nonce"],
             "requestSha256": MODULE.digest_bytes(kwargs["input"]),
             "candidatePaths": request["candidatePaths"], "deployUid": request["deployUid"],
             "consumer": request["consumer"], "mechanism": history["observerBinding"],
-            "capturedAtNs": 1, "finishedAtNs": 2, "durationMs": 0,
+            "capturedAtNs": now, "finishedAtNs": now, "durationMs": 0,
             "observation": {"complete": True,
                             "references": [] if references is None else references,
                             "activeWriters": [] if active_writers is None else active_writers,
@@ -4673,8 +4691,8 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
     def materialize(self, fixture, evidence, marker, dump, history, authority):
         args = self.authority_args(fixture, marker, dump, history, authority)
         with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
-                patch.object(MODULE, "_external_administrative_observer_identity",
-                             return_value=history["observerBinding"]), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
                 patch.object(MODULE.subprocess, "run",
                              side_effect=lambda *a, **kw: self.run_with_observer(
                                  history, *a, **kw)), \
@@ -4909,8 +4927,8 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
         self.materialize(fixture, evidence, marker, dump, history, authority)
         with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
                 redirect_stdout(io.StringIO()):
-            with patch.object(MODULE, "_external_administrative_observer_identity",
-                              return_value=history["observerBinding"]):
+            with patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                              return_value=history["observerInstallation"]):
                 MODULE.prepare(self.prepare_args(fixture, authority, history))
         intent = json.loads(fixture.intent.read_text())
         self.assertEqual([item["path"] for item in intent["commands"]],
@@ -4920,14 +4938,15 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
         authorization = fixture.authorize("external-administrative-once")
         receipt = fixture.evidence_root / "external-administrative-receipt"
         with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
-                patch.object(MODULE, "_external_administrative_observer_identity",
-                             return_value=history["observerBinding"]), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
                 patch.object(MODULE.subprocess, "run",
                              side_effect=lambda *a, **kw: self.run_with_observer(
                                  history, *a, **kw)), \
                 redirect_stdout(io.StringIO()):
             MODULE.execute(self.execute_args(fixture, authority, authorization, receipt))
         self.assertFalse(fixture.installed_release.exists())
+        self.assertFalse(fixture.deploy_lock.exists())
         saved = json.loads((receipt / "execution-receipt.private.json").read_text())
         self.assertEqual(saved["attemptedCommands"], 1)
         self.assertEqual(saved["completedCommands"], 1)
@@ -4956,8 +4975,8 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
             sha(fixture.lifecycle), json.loads(fixture.review.read_text()))
         self.assertEqual(normalized, closure)
         with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
-                patch.object(MODULE, "_external_administrative_observer_identity",
-                             return_value=history["observerBinding"]):
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]):
             with self.assertRaisesRegex(MODULE.Denied, "external_administrative|private_read"):
                 MODULE.execute(self.execute_args(
                     fixture, authority, authorization,
@@ -4970,8 +4989,8 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
         authority_args = self.authority_args(
             fixture, marker, dump, history, authority)
         with patch.object(MODULE, "_run_legacy_verifier", return_value=verifier_result), \
-                patch.object(MODULE, "_external_administrative_observer_identity",
-                             return_value=history["observerBinding"]), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
                 patch.object(MODULE.subprocess, "run",
                              side_effect=lambda *a, **kw: self.run_with_observer(
                                  history, *a, **kw)), \
@@ -4981,8 +5000,8 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
         authorization = fixture.authorize("real-handoff-administrative-once")
         receipt = fixture.evidence_root / "real-handoff-administrative-receipt"
         with patch.object(MODULE, "_run_legacy_verifier", return_value=verifier_result), \
-                patch.object(MODULE, "_external_administrative_observer_identity",
-                             return_value=history["observerBinding"]), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
                 patch.object(MODULE.subprocess, "run",
                              side_effect=lambda *a, **kw: self.run_with_observer(
                                  history, *a, **kw)), \
@@ -4999,8 +5018,8 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
         self.addCleanup(fixture.close)
         self.materialize(fixture, evidence, marker, dump, history, authority)
         with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
-                patch.object(MODULE, "_external_administrative_observer_identity",
-                             return_value=history["observerBinding"]), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
                 redirect_stdout(io.StringIO()):
             MODULE.prepare(self.prepare_args(fixture, authority, history))
         authorization = fixture.authorize("artifact-substitution")
@@ -5020,8 +5039,8 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
         self.addCleanup(fixture.close)
         self.materialize(fixture, evidence, marker, dump, history, authority)
         with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
-                patch.object(MODULE, "_external_administrative_observer_identity",
-                             return_value=history["observerBinding"]), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
                 redirect_stdout(io.StringIO()):
             MODULE.prepare(self.prepare_args(fixture, authority, history))
         authorization = fixture.authorize("external-reference")
@@ -5036,14 +5055,18 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
                 if (isinstance(request, dict) and
                         request.get("kind") == "CAPACITY_PROC_OBSERVATION_REQUEST"):
                     return self.observer_result(history, kwargs, references=[{
-                        "pid": 998, "fd": 7,
-                        "path": str(fixture.installed_release / "api-runtime"),
+                        "candidatePath": str(fixture.installed_release),
+                        "pid": 998, "startTicks": 9911,
+                        "uids": {"real": 1000, "effective": 1000,
+                                 "saved": 1000, "fs": 1000},
+                        "source": "fd/7",
+                        "target": str(fixture.installed_release / "api-runtime"),
                     }])
             return self.REAL_SUBPROCESS_RUN(*args, **kwargs)
 
         with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
-                patch.object(MODULE, "_external_administrative_observer_identity",
-                             return_value=history["observerBinding"]), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
                 patch.object(MODULE.subprocess, "run", side_effect=referenced):
             with self.assertRaisesRegex(
                     MODULE.Denied,
@@ -5055,6 +5078,55 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
         self.assertEqual(denied_receipt["state"], "DEPLOYED_RETENTION_INCOMPLETE")
         self.assertEqual(denied_receipt["attemptedCommands"], 0)
         self.assertEqual(denied_receipt["removedPaths"], [])
+        self.assertFalse(fixture.deploy_lock.exists())
+
+    def test_external_administrative_denies_writer_and_concurrent_lock(self):
+        fixture, evidence, marker, dump, history, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        self.materialize(fixture, evidence, marker, dump, history, authority)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
+                redirect_stdout(io.StringIO()):
+            MODULE.prepare(self.prepare_args(fixture, authority, history))
+        authorization = fixture.authorize("writer-and-lock-negative")
+        fixture.deploy_lock.write_text("concurrent\n"); fixture.deploy_lock.chmod(0o600)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                self.assertRaisesRegex(
+                    MODULE.Denied, "external_administrative_canonical_lock_no_longer_absent"):
+            MODULE.execute(self.execute_args(
+                fixture, authority, authorization,
+                fixture.evidence_root / "concurrent-lock-receipt"))
+        fixture, evidence, marker, dump, history, authority = self.make_fixture()
+        self.addCleanup(fixture.close)
+        self.materialize(fixture, evidence, marker, dump, history, authority)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
+                redirect_stdout(io.StringIO()):
+            MODULE.prepare(self.prepare_args(fixture, authority, history))
+        authorization = fixture.authorize("writer-negative")
+
+        def writer(*args, **kwargs):
+            if "input" in kwargs:
+                request = json.loads(kwargs["input"])
+                if request.get("kind") == "CAPACITY_PROC_OBSERVATION_REQUEST":
+                    return self.observer_result(history, kwargs, active_writers=[{
+                        "pid": 997, "startTicks": 9900, "uid": os.geteuid(),
+                        "commandSha256": "a" * 64,
+                    }])
+            return self.REAL_SUBPROCESS_RUN(*args, **kwargs)
+        with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
+                patch.object(MODULE.subprocess, "run", side_effect=writer), \
+                self.assertRaisesRegex(MODULE.Denied,
+                                      "external_administrative_privileged_observation"):
+            MODULE.execute(self.execute_args(
+                fixture, authority, authorization,
+                fixture.evidence_root / "writer-reference-receipt"))
+        self.assertTrue(fixture.installed_release.is_dir())
+        self.assertFalse(fixture.deploy_lock.exists())
 
     def test_external_administrative_denies_missing_historical_custody(self):
         fixture, evidence, marker, dump, history, authority = self.make_fixture()
@@ -5062,8 +5134,8 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
         self.materialize(fixture, evidence, marker, dump, history, authority)
         (history["custody"] / "DEPLOYED.private.json").unlink()
         with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
-                patch.object(MODULE, "_external_administrative_observer_identity",
-                             return_value=history["observerBinding"]):
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]):
             with self.assertRaisesRegex(MODULE.Denied, "private_read|historical_custody"):
                 MODULE.prepare(self.prepare_args(fixture, authority, history))
         self.assertFalse(fixture.intent.exists())
@@ -5079,8 +5151,8 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
         args.process_observation_output = (
             fixture.evidence_root / "external-administrative-prepare-observation-2.private.json")
         with patch.object(MODULE, "authenticate_external_projection", return_value=evidence), \
-                patch.object(MODULE, "_external_administrative_observer_identity",
-                             return_value=history["observerBinding"]), \
+                patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                             return_value=history["observerInstallation"]), \
                 patch.object(MODULE.subprocess, "run",
                              side_effect=lambda *a, **kw: self.run_with_observer(
                                  history, *a, **kw)), \
@@ -5191,8 +5263,8 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
         fixture.pm2_state.write_text(json.dumps([{**fixture.pm2_rows[0], "pid": 999}]))
         with patch.object(MODULE, "authenticate_external_projection", return_value=evidence):
             with self.assertRaisesRegex(MODULE.Denied, "fresh_pm2_changed|authority_drift"):
-                with patch.object(MODULE, "_external_administrative_observer_identity",
-                                  return_value=history["observerBinding"]):
+                with patch.object(MODULE.capacity_recovery, "_proc_observer_installation",
+                                  return_value=history["observerInstallation"]):
                     MODULE.prepare(self.prepare_args(fixture, authority, history))
         self.assertFalse(fixture.intent.exists())
 

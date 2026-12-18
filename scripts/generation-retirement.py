@@ -49,6 +49,33 @@ operational_state_contract = importlib.util.module_from_spec(_operational_contra
 exec(compile(_operational_contract_raw, str(_operational_contract_path), "exec"),
      operational_state_contract.__dict__)
 
+CAPACITY_RECOVERY_SHA256 = "24a42444c0db890616de3fb40b8e46812f66433b230547835f7010e30632ff09"
+capacity_recovery = None
+
+
+def _capacity_recovery_module():
+    """Load the existing observer protocol only for the administrative route.
+
+    Historical consumers intentionally copy this file as a standalone control.
+    Eagerly adding a new sibling dependency would invalidate those homologated
+    interfaces even though they never enter external administrative retirement.
+    """
+    global capacity_recovery
+    if capacity_recovery is not None:
+        return capacity_recovery
+    path = Path(__file__).resolve().parent / "capacity-recovery.py"
+    try:
+        raw = path.read_bytes()
+    except OSError as error:
+        raise RuntimeError("capacity_recovery_dependency_missing") from error
+    if hashlib.sha256(raw).hexdigest() != CAPACITY_RECOVERY_SHA256:
+        raise RuntimeError("capacity_recovery_dependency_drift")
+    spec = importlib.util.spec_from_file_location("capacity_recovery", path)
+    module = importlib.util.module_from_spec(spec)
+    exec(compile(raw, str(path), "exec"), module.__dict__)
+    capacity_recovery = module
+    return module
+
 SHA256 = re.compile(r"[0-9a-f]{64}")
 FIXED_CURRENT_LOCK_PREFIX = b"CONVERTA_FIXED_CURRENT_V1:"
 FRONTEND_ONLY_LOCK_PREFIX = b"CONVERTA_FRONTEND_ONLY_V1:"
@@ -5195,6 +5222,22 @@ def _external_administrative_lock_identity(path: Path, predicate: str) -> dict[s
             "mode": f"{stat.S_IMODE(info.st_mode):04o}", "nlink": info.st_nlink}
 
 
+def _external_administrative_canonical_lock(path: Path) -> dict[str, Any]:
+    if not path.exists() and not path.is_symlink():
+        try:
+            parent = path.parent.lstat()
+        except OSError:
+            deny("external_administrative_canonical_lock_parent")
+        if (path.parent.is_symlink() or not stat.S_ISDIR(parent.st_mode) or
+                parent.st_uid != os.geteuid() or parent.st_gid != os.getegid() or
+                stat.S_IMODE(parent.st_mode) & 0o077):
+            deny("external_administrative_canonical_lock_parent")
+        return {"path": str(path), "state": "ABSENT",
+                "parent": _capacity_recovery_module().stat_identity(parent)}
+    return _external_administrative_lock_identity(
+        path, "external_administrative_canonical_lock")
+
+
 def _external_administrative_historical_chain(
         release: str, target: str, installed: Path,
         marker_path: Path, marker_sha256: str, historical_dump_path: Path,
@@ -5283,111 +5326,72 @@ def _external_administrative_historical_chain(
     }
 
 
-def _external_administrative_start_ticks() -> int:
-    raw = Path("/proc/self/stat").read_text()
-    closing = raw.rfind(") ")
-    if closing < 0:
-        deny("external_administrative_observer_consumer")
-    try:
-        return int(raw[closing + 2:].split()[19])
-    except (IndexError, ValueError):
-        deny("external_administrative_observer_consumer")
-
-
-def _external_administrative_observer_identity(path: Path, sha256: str) -> dict[str, Any]:
-    if path != EXTERNAL_ADMINISTRATIVE_OBSERVER or not SHA256.fullmatch(str(sha256)):
+def _external_administrative_observer_installation(
+        mechanism: dict[str, Any],
+) -> dict[str, Any]:
+    capacity = _capacity_recovery_module()
+    if (not isinstance(mechanism, dict) or
+            set(mechanism) != {"path", "sha256", "identity", "ancestors", "interpreter"}):
         deny("external_administrative_observer_binding")
+    binding = {"path": mechanism.get("path"), "sha256": mechanism.get("sha256")}
     try:
-        before = path.lstat()
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
-        with os.fdopen(fd, "rb") as stream:
-            opened = os.fstat(stream.fileno())
-            raw = stream.read()
-            closed = os.fstat(stream.fileno())
-        after = path.lstat()
+        binding = capacity._validate_proc_observer_binding(binding)
+        installed = capacity._proc_observer_installation(binding)
+    except capacity.Denied:
+        deny("external_administrative_observer_binding")
+    interpreter = mechanism.get("interpreter")
+    if (mechanism.get("identity") != installed["identity"] or
+            mechanism.get("ancestors") != installed["ancestors"] or
+            not isinstance(interpreter, dict) or set(interpreter) != {"path", "identity"} or
+            not isinstance(interpreter.get("path"), str) or
+            not Path(interpreter["path"]).is_absolute() or
+            not isinstance(interpreter.get("identity"), dict)):
+        deny("external_administrative_observer_identity")
+    try:
+        interpreter_info = Path(interpreter["path"]).lstat()
     except OSError:
         deny("external_administrative_observer_identity")
-    identity = lambda item: (item.st_dev, item.st_ino, item.st_mode, item.st_uid,
-                             item.st_gid, item.st_size, item.st_mtime_ns, item.st_ctime_ns)
-    info = after
-    if (path.is_symlink() or not stat.S_ISREG(info.st_mode) or
-            (info.st_uid, info.st_gid, stat.S_IMODE(info.st_mode)) != (0, 0, 0o500) or
-            identity(before) != identity(opened) or identity(opened) != identity(closed) or
-            identity(closed) != identity(after) or digest_bytes(raw) != sha256):
+    if (Path(interpreter["path"]).is_symlink() or
+            capacity.stat_identity(interpreter_info) != interpreter["identity"]):
         deny("external_administrative_observer_identity")
-    ancestors = []
-    for parent in (Path("/usr"), Path("/usr/local"), Path("/usr/local/libexec"), path.parent):
-        try:
-            parent_info = parent.lstat()
-        except OSError:
-            deny("external_administrative_observer_ancestor")
-        if (parent.is_symlink() or not stat.S_ISDIR(parent_info.st_mode) or
-                parent_info.st_uid != 0 or parent_info.st_gid != 0 or
-                stat.S_IMODE(parent_info.st_mode) & 0o022):
-            deny("external_administrative_observer_ancestor")
-        ancestors.append({"path": str(parent), "device": parent_info.st_dev,
-                          "inode": parent_info.st_ino, "uid": parent_info.st_uid,
-                          "gid": parent_info.st_gid,
-                          "mode": f"{stat.S_IMODE(parent_info.st_mode):04o}"})
-    return {"path": str(path), "sha256": digest_bytes(raw),
-            "identity": {"device": info.st_dev, "inode": info.st_ino,
-                         "uid": info.st_uid, "gid": info.st_gid,
-                         "mode": f"{stat.S_IMODE(info.st_mode):04o}"},
-            "ancestors": ancestors}
+    return mechanism
 
 
 def _external_administrative_observe(
         observer: dict[str, Any], installed: Path, phase: str, output: Path,
         operational: dict[str, Any],
 ) -> dict[str, Any]:
+    capacity = _capacity_recovery_module()
     if phase not in {"prepare", "execute"}:
         deny("external_administrative_observer_phase")
     if output.exists() or output.is_symlink():
         deny("external_administrative_observation_destination")
     evidence_destination(output, operational)
-    consumer = {"pid": os.getpid(), "startTicks": _external_administrative_start_ticks()}
-    request = {"schemaVersion": 1, "kind": "CAPACITY_PROC_OBSERVATION_REQUEST",
-               "phase": phase, "nonce": hashlib.sha256(os.urandom(32)).hexdigest(),
-               "deployUid": os.getuid(), "candidatePaths": [str(installed)],
-               "consumer": consumer}
-    request_raw = canonical(request)
-    command = ["/usr/bin/sudo", "-n", "/usr/bin/python3", "-I", "-B", "-E", "-s",
-               observer["path"], "collect"]
+    if set(observer) == {"path", "sha256", "identity", "ancestors", "interpreter"}:
+        _external_administrative_observer_installation(observer)
+        observer_binding = {"path": observer["path"], "sha256": observer["sha256"]}
+    else:
+        observer_binding = observer
     try:
-        result = subprocess.run(command, input=request_raw, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, timeout=30, check=False,
-                                env={"PATH": "/usr/bin:/bin", "LANG": "C", "LC_ALL": "C"})
-    except (OSError, subprocess.TimeoutExpired):
+        process_data, evidence = capacity._privileged_proc_targets(
+            observer_binding, [str(installed)], phase)
+    except capacity.Denied:
         deny("external_administrative_privileged_observation")
-    if result.returncode or result.stderr:
+    references, writers, complete, summary = process_data
+    response = evidence.get("response")
+    mechanism = evidence.get("mechanism")
+    if (references or writers or complete is not True or
+            not isinstance(summary, dict) or
+            not isinstance(response, dict) or response.get("state") != "COMPLETE" or
+            response.get("observation", {}).get("failures") != [] or
+            _external_administrative_observer_installation(mechanism) != mechanism):
         deny("external_administrative_privileged_observation")
-    response = object_json(result.stdout, "external-administrative-process-observation")
-    observation = response.get("observation")
-    mechanism = response.get("mechanism")
-    required = {"schemaVersion", "kind", "state", "phase", "nonce", "requestSha256",
-                "candidatePaths", "deployUid", "consumer", "mechanism", "capturedAtNs",
-                "finishedAtNs", "durationMs", "observation"}
-    observation_keys = {"complete", "references", "activeWriters", "failures",
-                        "failureDetailsTruncated", "summary"}
-    if (set(response) != required or canonical(response) != result.stdout or
-            response.get("schemaVersion") != 1 or
-            response.get("kind") != "CAPACITY_PROC_OBSERVATION" or
-            response.get("state") != "COMPLETE" or response.get("phase") != phase or
-            response.get("nonce") != request["nonce"] or
-            response.get("requestSha256") != digest_bytes(request_raw) or
-            response.get("candidatePaths") != [str(installed)] or
-            response.get("deployUid") != os.getuid() or response.get("consumer") != consumer or
-            mechanism != observer or
-            not isinstance(observation, dict) or set(observation) != observation_keys or
-            observation.get("complete") is not True or observation.get("references") != [] or
-            observation.get("activeWriters") != [] or observation.get("failures") != [] or
-            observation.get("failureDetailsTruncated") != 0 or
-            not isinstance(observation.get("summary"), dict)):
-        deny("external_administrative_privileged_observation")
-    write_exclusive(output, result.stdout)
-    return {"path": str(output), "sha256": digest_bytes(result.stdout),
-            "requestSha256": digest_bytes(request_raw), "phase": phase,
-            "observer": observer}
+    response_raw = canonical(response)
+    write_exclusive(output, response_raw)
+    return {"path": str(output), "sha256": digest_bytes(response_raw),
+            "requestSha256": evidence["requestSha256"], "phase": phase,
+            "observer": mechanism,
+            "command": list(capacity.PROC_OBSERVER_COMMAND)}
 
 
 def _external_administrative_copy_custody(
@@ -5451,7 +5455,7 @@ def _qualify_external_administrative_retirement(
         historical_dump_sha256: str, journal_path: Path, journal_sha256: str,
         finalize_receipt_path: Path, finalize_receipt_sha256: str,
         retirement_receipt_path: Path, retirement_receipt_sha256: str,
-        args: argparse.Namespace,
+        args: argparse.Namespace, *, canonical_lock_binding: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     evidence = authenticate_external_projection(
         contract, lifecycle, contract_path, lifecycle_path, lifecycle_sha256, args)
@@ -5499,8 +5503,8 @@ def _qualify_external_administrative_retirement(
         "releaseGraph": {"path": graph_binding["path"], "sha256": graph_binding["sha256"]},
         "historicalDeployment": historical,
         "executionLocks": {
-            "canonical": _external_administrative_lock_identity(
-                args.deployment_lock, "external_administrative_canonical_lock"),
+            "canonical": (canonical_lock_binding if canonical_lock_binding is not None else
+                          _external_administrative_canonical_lock(args.deployment_lock)),
             "writer": _external_administrative_lock_identity(
                 Path(contract["writerLockPath"]), "external_administrative_writer_lock"),
         },
@@ -5536,8 +5540,8 @@ def materialize_external_administrative_retirement(args: argparse.Namespace) -> 
         args.historical_journal_sha256, args.finalize_receipt,
         args.finalize_receipt_sha256, args.retirement_receipt,
         args.retirement_receipt_sha256, args)
-    observer = _external_administrative_observer_identity(
-        args.process_observer, args.process_observer_sha256)
+    observer = {"path": str(args.process_observer),
+                "sha256": args.process_observer_sha256}
     authority["processObservation"] = _external_administrative_observe(
         observer, Path(authority["installedPath"]), "prepare",
         args.process_observation_output, operational)
@@ -5555,6 +5559,11 @@ def authenticate_external_administrative_retirement(
         args: argparse.Namespace, contract: dict[str, Any], lifecycle: dict[str, Any],
         operational: dict[str, Any], *, binding: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
+    capacity = _capacity_recovery_module() if (
+        binding is not None or
+        getattr(args, "external_administrative_authority", None) is not None or
+        getattr(args, "external_administrative_authority_sha256", None) is not None
+    ) else None
     authority_path = getattr(args, "external_administrative_authority", None)
     authority_sha = getattr(args, "external_administrative_authority_sha256", None)
     if binding is not None:
@@ -5630,27 +5639,70 @@ def authenticate_external_administrative_retirement(
         sources["dump"][0], sources["dump"][1],
         sources["journal"][0], sources["journal"][1],
         sources["finalizeReceipt"][0], sources["finalizeReceipt"][1],
-        sources["retirementReceipt"][0], sources["retirementReceipt"][1], args)
+        sources["retirementReceipt"][0], sources["retirementReceipt"][1], args,
+        canonical_lock_binding=value.get("executionLocks", {}).get("canonical"))
     expected["historicalDeployment"] = historical
     process_observation = value.get("processObservation")
     if (not isinstance(process_observation, dict) or
-            set(process_observation) != {"path", "sha256", "requestSha256", "phase", "observer"} or
+            set(process_observation) != {"path", "sha256", "requestSha256", "phase",
+                                        "observer", "command"} or
             process_observation.get("phase") != "prepare"):
         deny("external_administrative_process_observation_binding")
     observation_raw, _ = stable_private(
         Path(str(process_observation.get("path", ""))),
         str(process_observation.get("sha256", "")))
     observation = object_json(observation_raw, "external-administrative-process-observation")
-    if (observation.get("state") != "COMPLETE" or
-            observation.get("observation", {}).get("complete") is not True or
-            observation.get("observation", {}).get("references") != [] or
-            observation.get("observation", {}).get("activeWriters") != [] or
-            observation.get("observation", {}).get("failures") != []):
+    required_response = {"schemaVersion", "kind", "state", "phase", "nonce",
+                         "requestSha256", "candidatePaths", "deployUid", "consumer",
+                         "mechanism", "capturedAtNs", "finishedAtNs", "durationMs",
+                         "observation"}
+    observation_body = observation.get("observation")
+    consumer = observation.get("consumer")
+    reconstructed_request = {
+        "schemaVersion": 1,
+        "kind": "CAPACITY_PROC_OBSERVATION_REQUEST",
+        "phase": "prepare",
+        "nonce": observation.get("nonce"),
+        "deployUid": observation.get("deployUid"),
+        "candidatePaths": observation.get("candidatePaths"),
+        "consumer": consumer,
+    }
+    if (set(observation) != required_response or canonical(observation) != observation_raw or
+            observation.get("schemaVersion") != 1 or
+            observation.get("kind") != "CAPACITY_PROC_OBSERVATION" or
+            observation.get("state") != "COMPLETE" or
+            observation.get("phase") != "prepare" or
+            observation.get("requestSha256") != process_observation.get("requestSha256") or
+            observation.get("requestSha256") != digest_bytes(canonical(reconstructed_request)) or
+            observation.get("candidatePaths") != [value.get("installedPath")] or
+            observation.get("mechanism") != process_observation.get("observer") or
+            not isinstance(observation.get("nonce"), str) or
+            not SHA256.fullmatch(observation["nonce"]) or
+            capacity is None or observation.get("deployUid") != capacity.deploy_identity()[0] or
+            not isinstance(consumer, dict) or set(consumer) != {"pid", "startTicks"} or
+            not isinstance(consumer.get("pid"), int) or consumer["pid"] <= 1 or
+            not isinstance(consumer.get("startTicks"), int) or consumer["startTicks"] <= 0 or
+            not all(isinstance(observation.get(key), int)
+                    for key in ("capturedAtNs", "finishedAtNs", "durationMs")) or
+            observation["capturedAtNs"] <= 0 or
+            observation["capturedAtNs"] > observation["finishedAtNs"] or
+            observation["durationMs"] < 0 or
+            observation["durationMs"] > capacity.PROC_OBSERVER_TIMEOUT_SECONDS * 1000 or
+            not isinstance(observation_body, dict) or set(observation_body) !=
+            {"complete", "references", "activeWriters", "failures",
+             "failureDetailsTruncated", "summary"} or
+            observation_body.get("complete") is not True or
+            observation_body.get("references") != [] or
+            observation_body.get("activeWriters") != [] or
+            observation_body.get("failures") != [] or
+            observation_body.get("failureDetailsTruncated") != 0 or
+            not isinstance(observation_body.get("summary"), dict)):
         deny("external_administrative_process_observation_binding")
     observer = process_observation.get("observer")
     if (not isinstance(observer, dict) or
-            observer != _external_administrative_observer_identity(
-                Path(str(observer.get("path", ""))), str(observer.get("sha256", "")))):
+            process_observation.get("command") !=
+            list(capacity.PROC_OBSERVER_COMMAND) or
+            _external_administrative_observer_installation(observer) != observer):
         deny("external_administrative_observer_binding")
     expected["processObservation"] = process_observation
     expected["freshObservation"] = value["freshObservation"]
@@ -6033,13 +6085,47 @@ def execute(args: argparse.Namespace) -> None:
              Path(intent["executionContract"]["writerLock"]) !=
              Path(persisted_contract["writerLockPath"]))):
         deny("intent_execution_lock_binding")
-    canonical_fd = acquire_or_authenticate_lock(
-        args.deployment_lock, getattr(args, "deployment_lock_fd", None), args.intent_sha256)
-    writer_fd = acquire_existing_lock(Path(intent["executionContract"]["writerLock"]))
+    administrative_canonical = None
+    canonical_created = False
+    if administrative_binding is not None:
+        administrative_canonical = intent.get("externalAdministrativeExecution", {}).get(
+            "executionLocks", {}).get("canonical")
+        if (isinstance(administrative_canonical, dict) and
+                administrative_canonical.get("state") == "ABSENT"):
+            if args.deployment_lock.exists() or args.deployment_lock.is_symlink():
+                deny("external_administrative_canonical_lock_no_longer_absent")
+            try:
+                parent = args.deployment_lock.parent.lstat()
+            except OSError:
+                deny("external_administrative_canonical_lock_parent")
+            if administrative_canonical.get("parent") != _capacity_recovery_module().stat_identity(parent):
+                deny("external_administrative_canonical_lock_parent")
+            canonical_created = True
     attempted = completed = 0
     removed: list[str] = []
     external_debt = None
     external_execution_observation = None
+    administrative_terminal = False
+    canonical_fd = acquire_or_authenticate_lock(
+        args.deployment_lock, getattr(args, "deployment_lock_fd", None), args.intent_sha256)
+    canonical_info = os.fstat(canonical_fd)
+    try:
+        writer_fd = acquire_existing_lock(Path(intent["executionContract"]["writerLock"]))
+    except BaseException:
+        os.close(canonical_fd)
+        if canonical_created:
+            try:
+                current = args.deployment_lock.lstat()
+            except OSError:
+                deny("external_administrative_canonical_lock_release")
+            if (args.deployment_lock.is_symlink() or
+                    (current.st_dev, current.st_ino) !=
+                    (canonical_info.st_dev, canonical_info.st_ino) or
+                    current.st_nlink != 1):
+                deny("external_administrative_canonical_lock_release")
+            args.deployment_lock.unlink()
+            fsync_dir(args.deployment_lock.parent)
+        raise
     receipt_state = "DEPLOYED_SANITIZED" if operational["deploymentState"]["state"] == "DEPLOYED" else "SANITIZED"
     try:
         # These observations happen only after both locks and before the first
@@ -6067,10 +6153,19 @@ def execute(args: argparse.Namespace) -> None:
             for label, fd in (("canonical", canonical_fd), ("writer", writer_fd)):
                 info = os.fstat(fd)
                 expected_lock = external_administrative["executionLocks"][label]
-                if ({"path": expected_lock["path"], "device": info.st_dev,
-                     "inode": info.st_ino, "uid": info.st_uid, "gid": info.st_gid,
-                     "mode": f"{stat.S_IMODE(info.st_mode):04o}", "nlink": info.st_nlink}
-                        != expected_lock):
+                observed = {"path": str(args.deployment_lock) if label == "canonical" else
+                            str(intent["executionContract"]["writerLock"]),
+                            "device": info.st_dev, "inode": info.st_ino,
+                            "uid": info.st_uid, "gid": info.st_gid,
+                            "mode": f"{stat.S_IMODE(info.st_mode):04o}", "nlink": info.st_nlink}
+                if label == "canonical" and expected_lock.get("state") == "ABSENT":
+                    if (not canonical_created or observed["uid"] != os.geteuid() or
+                            observed["gid"] != os.getegid() or observed["mode"] != "0600" or
+                            observed["nlink"] != 1 or
+                            os.pread(canonical_fd, 65, 0) !=
+                            (args.intent_sha256 + "\n").encode()):
+                        deny("external_administrative_lock_identity")
+                elif observed != expected_lock:
                     deny("external_administrative_lock_identity")
         if "externalHandoff" in intent or "externalHandoff" in persisted_lifecycle:
             if external_administrative is None:
@@ -6245,8 +6340,25 @@ def execute(args: argparse.Namespace) -> None:
         fsync_dir(args.receipt_root)
         print(canonical({"result": receipt_state, "receiptSha256": digest_bytes(receipt_raw),
                          "removedPaths": len(removed), "remainingDerivedPaths": len(remaining)}).decode().strip())
+        administrative_terminal = True
     finally:
         os.close(writer_fd); os.close(canonical_fd)
+        # An administratively-created canonical lock is transactional state,
+        # not historical evidence.  Release it after terminal success and also
+        # after a denial that happened before the first destructive ATTEMPT.
+        # Once an effect was attempted the lock remains bound for review.
+        if canonical_created and (administrative_terminal or attempted == 0):
+            try:
+                current = args.deployment_lock.lstat()
+            except OSError:
+                deny("external_administrative_canonical_lock_release")
+            if (args.deployment_lock.is_symlink() or
+                    (current.st_dev, current.st_ino) !=
+                    (canonical_info.st_dev, canonical_info.st_ino) or
+                    current.st_nlink != 1):
+                deny("external_administrative_canonical_lock_release")
+            args.deployment_lock.unlink()
+            fsync_dir(args.deployment_lock.parent)
 
 
 RICH_GRAPH_KEYS = {
@@ -6526,8 +6638,11 @@ def _canonical_retirement_closure(value: Any, release: str, target: str,
                     set(administrative_receipt) != {"authority", "processObservation"} or
                     administrative_receipt.get("authority") != administrative or
                     not isinstance(observation, dict) or
-                    set(observation) != {"path", "sha256", "requestSha256", "phase", "observer"} or
-                    observation.get("phase") != "execute"):
+                    set(observation) != {"path", "sha256", "requestSha256", "phase",
+                                        "observer", "command"} or
+                    observation.get("phase") != "execute" or
+                    observation.get("command") !=
+                    list(_capacity_recovery_module().PROC_OBSERVER_COMMAND)):
                 deny("release_reconciliation_external_administrative_receipt")
             observation_path, observation_sha, observation_raw = _closed_file_binding(
                 {"path": observation.get("path"), "sha256": observation.get("sha256")},

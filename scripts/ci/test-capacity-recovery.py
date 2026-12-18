@@ -2170,8 +2170,10 @@ class CapacityRecoveryTests(unittest.TestCase):
                 "uid": 0, "gid": 0, "mode": "0500"},
         })
         scripts = Path(__file__).resolve().parents[1]
-        self.assertEqual(sha(scripts / "capacity-proc-observer.py"),
-                         materializer.EMPTY_TRANSACTION_HELPER_SHA256)
+        # Historical closed profiles stay pinned to the helper they consumed.
+        # A later observer successor must not silently rewrite those proofs.
+        self.assertNotEqual(sha(scripts / "capacity-proc-observer.py"),
+                            materializer.EMPTY_TRANSACTION_HELPER_SHA256)
         self.assertEqual(
             sha(scripts / "install-capacity-proc-observer-empty-transaction.py"),
             materializer.EMPTY_TRANSACTION_INSTALLER_SHA256)
@@ -2221,8 +2223,7 @@ class CapacityRecoveryTests(unittest.TestCase):
         assert preservation_spec.loader is not None
         preservation_spec.loader.exec_module(preservation_installer)
         self.assertEqual(preservation_installer.SOURCE_SHA256,
-                         sha(Path(__file__).resolve().parents[1] /
-                             "capacity-proc-observer.py"))
+                         materializer.EMPTY_TRANSACTION_HELPER_SHA256)
         self.assertEqual(preservation_installer.PREDECESSOR["sha256"],
                          materializer.CRM_HELPER_SHA256)
         self.assertEqual(preservation_installer.SUDOERS_SHA256,

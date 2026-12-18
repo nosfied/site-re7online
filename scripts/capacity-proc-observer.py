@@ -46,6 +46,7 @@ LEGACY_EMPTY_TRANSACTION_ATTESTATION = Path(
     "p00-36b94c6d-b58ed195-v3-empty-transaction-preservation-v1/"
     "privileged-emission-attestation.private.json")
 BUILD_OUTPUT_ROOT = Path("/opt/re7online/build-output")
+RELEASES_ROOT = Path("/opt/re7online/releases")
 RUNTIME_NAMES = {"api-runtime", "frontend-runtime"}
 PREPARATIONS_ROOT = Path("/opt/re7online/backups/converta-persistent/preparations")
 PREPARATION_ARCHIVE_NAMES = {
@@ -187,6 +188,7 @@ def normalized_path(value: Any) -> str:
 
 def canonical_candidate(value: Any) -> str:
     candidate = normalized_path(value)
+    path = Path(candidate)
     if candidate == NPM_CACHE:
         return candidate
     if candidate == LEGACY_EMPTY_TRANSACTION:
@@ -202,7 +204,14 @@ def canonical_candidate(value: Any) -> str:
                      P00_EXCEPTIONAL_CAMPAIGN_API_PATHS |
                      P00_EXCEPTIONAL_NINE_PRIVATE_PATHS):
         return candidate
-    path = Path(candidate)
+    try:
+        release_relative = path.relative_to(RELEASES_ROOT)
+    except ValueError:
+        release_relative = None
+    if (release_relative is not None and len(release_relative.parts) == 1 and
+            release_relative.parts[0].startswith("immutable-") and
+            release_relative.parts[0] not in {"", ".", ".."}):
+        return candidate
     try:
         preparation_relative = path.relative_to(PREPARATIONS_ROOT)
     except ValueError:
@@ -284,6 +293,33 @@ def validate_request(raw: bytes) -> dict[str, Any]:
     normalized = [canonical_candidate(item) for item in candidates]
     if normalized != sorted(set(normalized)):
         refuse("REQUEST_CANDIDATES_ORDER")
+    # The administrative-release profile is deliberately disjoint from every
+    # historical P00 allowlist.  Several of those closed batches also contain
+    # direct ``immutable-*`` children of RELEASES_ROOT; treating them as the
+    # new single-release profile would silently invalidate their established
+    # multi-candidate protocol.
+    historical_release_scope = (
+        CRM_INACTIVE_STAGING_PATHS |
+        LEGACY_PRECONTRACT_EXCEPTIONAL_PATHS |
+        P00_EXCEPTIONAL_TEN_PATHS |
+        P00_EXCEPTIONAL_THREE_FRONTEND_PATHS |
+        P00_EXCEPTIONAL_CAMPAIGN_API_PATHS |
+        P00_EXCEPTIONAL_NINE_PRIVATE_PATHS
+    )
+    installed_release_scope = []
+    for item in normalized:
+        if item in historical_release_scope:
+            continue
+        try:
+            relative = Path(item).relative_to(RELEASES_ROOT)
+        except ValueError:
+            continue
+        if len(relative.parts) == 1 and relative.parts[0].startswith("immutable-"):
+            installed_release_scope.append(item)
+    if installed_release_scope and (
+            normalized != installed_release_scope or len(installed_release_scope) != 1 or
+            value["phase"] not in {"prepare", "execute"}):
+        refuse("EXTERNAL_ADMINISTRATIVE_RELEASE_SCOPE")
     frontend_scope = sorted(P00_EXCEPTIONAL_THREE_FRONTEND_PATHS)
     if any(item in P00_EXCEPTIONAL_THREE_FRONTEND_PATHS for item in normalized):
         if normalized != frontend_scope or value["phase"] not in {"prepare", "execute"}:
