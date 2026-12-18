@@ -4667,6 +4667,17 @@ class ExternalAdministrativeRetirementTests(unittest.TestCase):
                 MODULE.prepare(self.prepare_args(fixture))
         self.assertFalse(fixture.intent.exists())
 
+    def test_external_administrative_authority_cannot_widen_non_external_prepare(self):
+        fixture = Fixture(active=False, rollback=False, candidate=False,
+                          installed=True, deployed=False)
+        self.addCleanup(fixture.close)
+        authority = fixture.evidence_root / "untrusted-authority.private.json"
+        private_json(authority, {"schemaVersion": 1})
+        with self.assertRaisesRegex(
+                MODULE.Denied, "external_administrative_authority_without_handoff"):
+            MODULE.prepare(self.prepare_args(fixture, authority))
+        self.assertFalse(fixture.intent.exists())
+
     def test_external_administrative_denies_protected_private_and_referenced_release(self):
         for drift, predicate in (("active", "release_not_retirable"),
                                  ("rollback", "release_not_retirable"),

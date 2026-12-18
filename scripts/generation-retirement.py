@@ -5395,6 +5395,10 @@ def prepare(args: argparse.Namespace) -> None:
         fresh = capture_fresh_operational(operational)
         external = "externalHandoff" in lifecycle
         external_administrative = None
+        if (not external and
+                (args.external_administrative_authority is not None or
+                 args.external_administrative_authority_sha256 is not None)):
+            deny("external_administrative_authority_without_handoff")
         if external:
             authenticate_external_projection(contract, lifecycle, args.contract, args.lifecycle,
                                              args.lifecycle_sha256, args)
