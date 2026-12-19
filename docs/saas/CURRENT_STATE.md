@@ -1,5 +1,62 @@
 # Estado canônico do Converta
 
+## CRA-PR — medição novembro/2026 homologada e faturamento aceito — 19/12/2026
+
+**`CRA_PR_NOVEMBER_2026_MEASUREMENT_HOMOLOGATED /
+ITEM3_221_CONFIRMED / ITEM4_256_CONFIRMED /
+TENANT_UI_CONFIRMED_BY_FISCAL / TENANT_PDF_CONFIRMED_BY_FISCAL /
+FISCAL_ACCEPTANCE_RECEIVED / NOVEMBER_2026_NFSE_ISSUED /
+NOVEMBER_BILLING_ACCEPTED / TECHNICAL_CLOSE_COMPETENCE_PENDING`.** Por
+informação formal do Owner, o fiscal Eduardo Emilio Gunha Ceza conferiu a
+competência autenticado no próprio tenant, examinou a tela completa de
+**Indicadores > Medição** e o PDF produzido pela aplicação, confirmou os
+quantitativos e autorizou o faturamento. O Owner confirmou também que a NFS-e de
+novembro foi emitida e aceita pelo CRA-PR. Esta autoridade documental registra a
+proveniência declarada — captura de tela, PDF e comunicação formal do fiscal —
+sem publicar anexos privados, número de nota, datas não informadas ou hashes
+inexistentes. Ela não prova pagamento recebido nem aceite integral de todas as
+obrigações contratuais.
+
+A competência homologada contém 199 conversas operacionais, 221 sessões
+receptivas faturáveis e 256 mensagens Utility faturáveis. O PDF contém 221
+registros detalhados de sessões. Seis campanhas processaram 4.971 destinatários;
+256 entregas foram faturáveis, na distribuição contratual 252 + 4, e campanhas
+sem entrega geraram zero unidade contratual. Conversa operacional e sessão
+contratual são autoridades distintas; a diferença 199 ≠ 221 é legítima e não
+deve ser reconciliada por igualdade artificial.
+
+A memória financeira interna homologada é: licença R$ 150,00; Item 3 = 221 ×
+R$ 0,0050 = R$ 1,1050; Item 4 = 256 × R$ 0,0444167 =
+R$ 11,3706752; total exato R$ 162,4756752 e total monetário final R$ 162,48.
+Somente o arredondamento monetário final é aplicado.
+
+O readback somente leitura de 19/12/2026 usou o entrypoint compilado vigente
+`contractualMeasurementConfigCli.js status` contra a autoridade privada
+existente. Ele autenticou apenas `INITIALIZE` consumido, request
+`4cb0f294c0b93a7d017e31bc9ee3cf44690c835678574f3b823ee63529640962`,
+authorization
+`22721d5afe291c9de35873759df0b64eddc1f4eaf3cd92383f6e23c854359c98`
+e receipt
+`b04e60056e3d4fea53615b4267f12a48d245e57b81fd1f2b3cf4a1503a47ca29`.
+Essa autoridade contém somente os fechamentos de setembro e outubro; não existe
+request/receipt `CLOSE_COMPETENCE` de novembro na custódia operacional sob
+`/opt/re7online`. Portanto, a homologação externa e o faturamento estão
+concluídos, mas o fechamento técnico mensal permanece uma pendência
+administrativa própria. A menor retomada futura é a rota existente
+`CLOSE_COMPETENCE` prepare → autorização externa → consume → status/readback;
+nenhuma dessas mutações foi executada nesta reconciliação.
+
+Saem da fila imediata a validação humana da medição de novembro, a conferência
+tenant UI/PDF e a autorização de faturamento. Permanecem residuais, sem aceite
+presumido: relatórios de automação, detalhamento por contato de atendimento
+concluído, apresentação gerencial e o pacote contratual de SLA/suporte,
+treinamento, LGPD, backup e canais adiados. A única falha visual comprovada do
+relatório é `PRINT_FIRST_PAGE_WHITESPACE`, classificada
+`UX / PRINT_LAYOUT / NON_BLOCKING`; a barra de rolagem da tabela foi confirmada
+pelo fiscal e não constitui correção pendente. A próxima investigação técnica,
+depois da reconciliação das obrigações contratuais residuais pertinentes, é
+`META_GENERIC_CLOSE_VISIBILITY_REGRESSION`.
+
 ## B6B1935E — API/worker ativos, frontend 4E preservado e retenção encerrada — 17/12/2026
 
 **`B6B1935E_API_WORKER_ACTIVE / FRONTEND_4E_PRESERVED /
@@ -468,11 +525,13 @@ nenhuma credencial ou memória financeira é emitida em stdout. PostgreSQL isola
 exercitou as quatro ações, retomada posterior ao commit sem replay, negativas e
 isolamento. A composição implantada foi API/frontend; o worker ficou fora do
 grafo transitivo desse delta. O entrypoint está na API CB2 ativa e a configuração
-CRA-PR foi inicializada e permanece preservada. A homologação técnica controlada
-e o aceite técnico do Owner não substituem sessão autenticada nem aceite
-contratual do CRA-PR, que continua pendente. Portanto, revisão, integração, deploy
-e INITIALIZE não são pendências atuais; a próxima ação é a conciliação/aceitação
-contratual sobre a autoridade já implantada.
+CRA-PR foi inicializada e permanece preservada. Na fotografia de 10/12, a
+homologação técnica controlada e o aceite técnico do Owner ainda não substituíam
+sessão autenticada nem aceite contratual. Essa pendência foi parcialmente
+superada em 19/12 pela homologação externa e pelo faturamento de novembro
+registrados no início deste documento; `CLOSE_COMPETENCE` e as obrigações
+contratuais residuais continuam separados. Revisão, integração, deploy e
+INITIALIZE não são pendências atuais e não devem ser repetidos.
 
 ## D3C32FE1 — produção integral 3/3 e retenção administrativa encerradas — 10/12/2026
 
@@ -895,12 +954,15 @@ OPERATIONAL_ACCEPTANCE_MATERIALIZED / REPORTING_ACCEPTANCE_PARTIAL /
 FINALIZE_COMPLETE / SAVECOUNT_1 /
 PRODUCTION PRESERVED`.**
 Por decisão do Owner, CRA-PR ocupa a primeira posição do backlog funcional. A
-próxima frente deve evoluir, nesta ordem, medição contratual/faturamento,
-relatórios de automação, detalhamento por atendente e contato e apresentação
-gerencial multitenant. Origem cadastral de contatos/leads fica em standby
+medição/faturamento de novembro foi homologada externamente em 19/12 e saiu da
+fila imediata. As frentes residuais permanecem, nesta ordem: relatórios de
+automação, detalhamento por atendente e contato e apresentação gerencial
+multitenant. Origem cadastral de contatos/leads fica em standby
 indefinido; não iniciar schema, migration ou backfill para essa demanda.
 
-Classificação vigente integral: as cinco frentes de relatórios são imediatas;
+Classificação vigente integral: a frente de medição de novembro está homologada
+e faturada, sem inferir aceite das demais representações; as três frentes
+residuais acima são imediatas e `PRINT_FIRST_PAGE_WHITESPACE` é UX não bloqueante;
 SLA, backup e continuidade são altas; documentação contratual segue paralela;
 Campanhas Utility estão implementadas/implantadas, com uso CRA confirmado pelo
 Owner e reconciliação documental residual; IMAGE/VIDEO estão

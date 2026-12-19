@@ -1165,21 +1165,20 @@
     "productionMutationPerformed": true
   },
   "craPrReportingEvolution20261202": {
-    "state": "FUNCTIONAL_IMPLEMENTATION_DEPLOYED_REPORTING_ACCEPTANCE_PARTIAL_OPERATIONAL_ACCEPTANCE_MATERIALIZED_FINALIZE_COMPLETE_ADMINISTRATIVE_RETENTION_CLOSED",
+    "state": "FUNCTIONAL_IMPLEMENTATION_DEPLOYED_NOVEMBER_MEASUREMENT_EXTERNALLY_HOMOLOGATED_REPORTING_RESIDUAL_ACCEPTANCE_PARTIAL_OPERATIONAL_ACCEPTANCE_MATERIALIZED_FINALIZE_COMPLETE_ADMINISTRATIVE_RETENTION_CLOSED",
     "baselineHead": "37a8ef363db6fca90f5dd2bf807c770ed7c0bd58",
     "baselineTree": "de12c08f1aa8d91d8b10efb46bdc90e02de0e9bc",
     "functionalPriority": 1,
     "productScope": "ALL_ELIGIBLE_TENANTS_WITH_FEATURE_AND_RBAC_CRA_PR_IS_MOTIVATOR_NOT_IMPLEMENTATION_BOUNDARY",
     "priorityAuthority": "CURRENT_STATE.md#prioridade-funcional-cra-pr--relatórios-automação-e-medição-contratual--02122026",
     "immediateFronts": [
-      "CRA_PR_CONTRACTUAL_METERING_AND_BILLING",
       "AUTOMATION_REPORTING",
       "COMPLETED_SERVICE_CONTACT_DETAIL",
       "MANAGEMENT_PRESENTATION",
       "HTML_BROWSER_PRINT_PDF_USABILITY_AND_COMPLETENESS"
     ],
     "campaignUtility": "IMPLEMENTED_DEPLOYED_CRA_USAGE_OWNER_CONFIRMED",
-    "campaignFormalAcceptance": "DOCUMENTARY_RECONCILIATION_PENDING",
+    "campaignFormalAcceptance": "NOVEMBER_2026_BILLABLE_DELIVERY_QUANTITY_ACCEPTED_OTHER_CAMPAIGN_OBLIGATIONS_REQUIRE_SEPARATE_RECONCILIATION",
     "templateMedia": "IMAGE_VIDEO_DEPLOYED_PRESERVE",
     "slaBackupContinuity": "HIGH",
     "contractDocumentation": "PARALLEL",
@@ -1190,7 +1189,11 @@
     "quarantine86d2": "ONLY_IF_NEW_NOMINAL_EVIDENCE",
     "b3": "PREEXISTING_MITIGATED_NONBLOCKING_DEBT",
     "contactOrigin": "STANDBY_INDEFINITE_LAST_PRIORITY",
-    "pdfMechanism": "EXISTING_HTML_BROWSER_PRINT_SAVE",
+    "pdfMechanism": "EXISTING_HTML_BROWSER_PRINT_SAVE_FISCAL_CONFIRMED_FOR_NOVEMBER_2026_MEASUREMENT",
+    "novemberMeasurementAcceptance": "TENANT_UI_AND_PDF_FISCAL_CONFIRMED_NFSE_ISSUED_AND_ACCEPTED",
+    "reportingResidualAcceptance": "AUTOMATION_COMPLETED_SERVICE_CONTACT_AND_MANAGEMENT_PRESENTATION_NOT_INFERRED",
+    "printFirstPageWhitespace": "UX_PRINT_LAYOUT_NON_BLOCKING",
+    "scrollCorrectionRequired": false,
     "newPdfInfrastructureAuthorized": false,
     "implementationDirectives": {
       "automationMenuChoice": "PREFER_EXISTING_EVENT_AFTER_TENANT_CONVERSATION_CYCLE_ACCEPTED_CHOICE_HISTORICAL_OPTION_IDEMPOTENCY_CONCURRENCY_RETENTION_PROOF",
@@ -4100,7 +4103,7 @@
     "craPrContractualAcceptance": "NOT_INFERRED"
   },
   "craPrContractualMeasurementCandidate20261210": {
-    "state": "PR499_AND_PR500_INTEGRATED_DEPLOYED_IN_CB2_CONFIGURATION_INITIALIZED_TECHNICALLY_ACCEPTED_CONTRACTUAL_ACCEPTANCE_PENDING",
+    "state": "PR499_AND_PR500_INTEGRATED_DEPLOYED_CONFIGURATION_INITIALIZED_NOVEMBER_2026_MEASUREMENT_EXTERNALLY_HOMOLOGATED_AND_BILLED_TECHNICAL_CLOSE_PENDING",
     "baseline": "65240bfde014db8099df279fbb45767093e5d2cf",
     "contractualAuthorityPullRequest": 499,
     "contractualAuthorityIntegrated": true,
@@ -4140,7 +4143,7 @@
     "tenantEquivalenceStates": ["proven", "not_proven", "insufficient"],
     "closedExports": "CONSOLIDATED_QUANTITY_PRESERVED_DETAIL_AVAILABILITY_EXPLICIT",
     "historicalSeptemberRollingComparison": 13,
-    "novemberReadOnlyAuthenticated": {"receptiveSessions": 221, "utilityMessages": 256},
+    "novemberReadOnlyAuthenticated": {"operationalConversations": 199, "receptiveSessions": 221, "utilityMessages": 256},
     "novemberSyntheticGolden": {
       "receptiveSessions": 221,
       "utilityMessages": 256,
@@ -4157,10 +4160,50 @@
     "deployed": true,
     "deployedApiRelease": "immutable-cb2cb40e-external-20261211T022825Z",
     "configurationState": "INITIALIZED_AND_PRESERVED",
-    "craPrContractualAcceptance": "PENDING"
+    "november2026ExternalHomologation": {
+      "state": "CRA_PR_NOVEMBER_2026_MEASUREMENT_HOMOLOGATED",
+      "source": "OWNER_CONFIRMED_FISCAL_AUTHENTICATED_TENANT_UI_PDF_AND_FORMAL_EMAIL",
+      "fiscal": "Eduardo Emilio Gunha Ceza",
+      "tenantUi": "CONFIRMED_BY_FISCAL",
+      "tenantPdf": "CONFIRMED_BY_FISCAL_221_SESSION_DETAIL_ROWS",
+      "item3": "221_CONFIRMED",
+      "item4": "256_CONFIRMED",
+      "campaigns": 6,
+      "processed": 4971,
+      "billableDelivered": 256,
+      "contractualDistribution": [252, 4],
+      "zeroDeliveryCampaignUnits": 0,
+      "fiscalAcceptance": "RECEIVED",
+      "nfse": "NOVEMBER_2026_ISSUED_AND_ACCEPTED",
+      "billing": "NOVEMBER_2026_ACCEPTED",
+      "paymentReceived": "NOT_INFERRED",
+      "globalContractAcceptance": "NOT_INFERRED"
+    },
+    "november2026TechnicalClosure": {
+      "state": "CLOSE_COMPETENCE_NOT_MATERIALIZED",
+      "readbackAtDate": "2026-12-19",
+      "entrypoint": "api-runtime/dist/billing/contractualMeasurementConfigCli.js status",
+      "observedAction": "INITIALIZE",
+      "requestSha256": "4cb0f294c0b93a7d017e31bc9ee3cf44690c835678574f3b823ee63529640962",
+      "authorizationSha256": "22721d5afe291c9de35873759df0b64eddc1f4eaf3cd92383f6e23c854359c98",
+      "receiptSha256": "b04e60056e3d4fea53615b4267f12a48d245e57b81fd1f2b3cf4a1503a47ca29",
+      "closedMonths": ["2026-09", "2026-10"],
+      "nextAction": "PREPARE_AUTHORIZE_CONSUME_STATUS_CLOSE_COMPETENCE_WITH_SEPARATE_AUTHORIZATION",
+      "mutationPerformed": false
+    },
+    "craPrContractualAcceptance": "NOVEMBER_2026_MEASUREMENT_HOMOLOGATED_AND_BILLING_ACCEPTED_RESIDUAL_OBLIGATIONS_OPEN",
+    "residualObligations": [
+      "AUTOMATION_REPORTING",
+      "COMPLETED_SERVICE_CONTACT_DETAIL",
+      "MANAGEMENT_PRESENTATION",
+      "SLA_SUPPORT_TRAINING_LGPD_BACKUP_EVIDENCE",
+      "DEFERRED_CONTRACT_CHANNELS"
+    ],
+    "nonBlockingUxBacklog": ["PRINT_FIRST_PAGE_WHITESPACE"],
+    "scrollCorrectionRequired": false
   },
   "updatedAtDate": "2026-12-19",
-  "updatedAtUtcScope": "B6B1935E_API_WORKER_ACTIVE_FRONTEND_4E_PRESERVED_STRUCTURAL_SANITATION_AND_37_LEGACY_CONTROL_PLANES_COMPLETE",
+  "updatedAtUtcScope": "CRA_PR_NOVEMBER_2026_MEASUREMENT_HOMOLOGATED_BILLING_ACCEPTED_TECHNICAL_CLOSE_PENDING_B6_PRODUCTION_PRESERVED",
   "lastOperationalChange": {
     "state": "ACTIVE_ACCEPTED_FINALIZED_RETIREMENT_ZERO_ACTION_ADMINISTRATIVE_CLOSURES_RECORDED",
     "front": "B6B1935E_API_WORKER_DEPLOYMENT_AND_ADMINISTRATIVE_CLOSURE",
@@ -4191,7 +4234,7 @@
     "sanitationEvidenceSha256": "c39723d9fba714f740aa59645c7a0dee8feef51bbc0fcccd9f02262cdb1f22b9",
     "legacyDispositionQualificationSha256": "d3f9f443a87959da2359608c2cde0e1b519d599a4cf4f244c2fd9d394263bd91",
     "legacyDispositionExecutionEvidenceSha256": "4d092349c64aa3804b7e11e9c2248b5110b80cb71b1343c761bba82126428797",
-    "nextFront": "REVIEW_STRUCTURAL_SANITATION_DOCUMENTATION_AND_RESUME_OWNER_AUTHORIZED_BACKLOG"
+    "nextFront": "CRA_PR_RESIDUAL_CONTRACTUAL_RECONCILIATION_THEN_META_GENERIC_CLOSE_VISIBILITY_REGRESSION"
   },
   "currentVerifiedSnapshot20261113": {
     "status": "DEPLOYED_RETENTION_INCOMPLETE_WITH_SUCCESSFUL_BUILDER_CLOSURE",

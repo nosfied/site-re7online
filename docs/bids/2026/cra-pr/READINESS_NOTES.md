@@ -1,5 +1,53 @@
 # CRA-PR Readiness Notes
 
+## Homologação externa da medição de novembro/2026 — 19/12/2026
+
+**`CRA_PR_NOVEMBER_2026_MEASUREMENT_HOMOLOGATED /
+ITEM3_221_CONFIRMED / ITEM4_256_CONFIRMED /
+TENANT_UI_CONFIRMED_BY_FISCAL / TENANT_PDF_CONFIRMED_BY_FISCAL /
+FISCAL_ACCEPTANCE_RECEIVED / NOVEMBER_2026_NFSE_ISSUED /
+NOVEMBER_BILLING_ACCEPTED`.** O Owner informou que o fiscal Eduardo Emilio Gunha
+Ceza acessou o próprio tenant, conferiu a tela completa de **Indicadores >
+Medição** e o PDF da aplicação, confirmou os valores e autorizou o faturamento.
+O Owner confirmou ainda a emissão e o aceite da NFS-e de novembro pelo CRA-PR.
+A proveniência administrativa é captura, PDF e comunicação formal do fiscal;
+nenhum anexo privado, número de nota, data não informada ou hash inexistente é
+publicado aqui. Não se infere pagamento recebido nem aceite contratual global.
+
+Resultados homologados: 199 conversas operacionais; 221 sessões receptivas
+faturáveis; 256 mensagens Utility faturáveis; PDF com 221 registros detalhados;
+seis campanhas; 4.971 processadas; 256 entregues/faturáveis, distribuídas em
+252 + 4; campanhas sem entrega produziram zero unidade contratual. Conversas
+operacionais e sessões contratuais não são a mesma métrica e 199 não deve ser
+forçado a igualar 221.
+
+Memória financeira interna: licença R$ 150,00; Item 3 = 221 × R$ 0,0050 =
+R$ 1,1050; Item 4 = 256 × R$ 0,0444167 = R$ 11,3706752; total exato
+R$ 162,4756752; total monetário homologado e faturado R$ 162,48.
+
+O entrypoint produtivo `contractualMeasurementConfigCli.js status`, executado em
+modo somente leitura em 19/12/2026, autenticou somente a operação `INITIALIZE`
+consumida. A autoridade configurada contém setembro e outubro fechados; nenhuma
+autoridade privada `CLOSE_COMPETENCE` de novembro foi localizada na custódia
+operacional. Assim, homologação externa e faturamento estão concluídos, enquanto
+o fechamento técnico persistido de novembro permanece pendência administrativa
+separada. Quando autorizado, ele deve usar exclusivamente a rota existente
+`CLOSE_COMPETENCE` prepare → autorização → consume → status/readback, sem
+backfill, retificação ou fabricação retroativa. Nenhum efeito foi executado nesta
+verificação.
+
+Pendências residuais não promovidas a aceite por esta homologação:
+
+- relatórios de automação;
+- detalhamento por contato de atendimento concluído;
+- apresentação gerencial;
+- pacote documental de SLA/suporte, treinamento, LGPD, backup e canais adiados.
+
+A barra de rolagem da tabela foi confirmada pelo fiscal; não existe correção de
+scroll a abrir. Permanece apenas `PRINT_FIRST_PAGE_WHITESPACE`, classificada
+`UX / PRINT_LAYOUT / NON_BLOCKING`, para validação inicial futura no Demo quando
+expressamente autorizada. Nenhum desenvolvimento é autorizado por este registro.
+
 ## Prioridade e decisões vigentes — 02/12/2026
 
 Relatórios/faturamento, automação e detalhamento gerencial são a primeira frente
@@ -1748,23 +1796,32 @@ do mesmo resultado canônico.
 
 ### Runbook mensal
 
-1. Autenticar tenant, competência, timezone, vigência e configuração contratual;
-   parar diante de configuração ausente, contraditória ou sem autoridade.
-2. Congelar `from/to` da competência e gerar uma única fotografia canônica.
+1. Autenticar tenant, competência, timezone, vigência, configuração contratual e
+   a autoridade canônica da competência; parar diante de configuração ausente,
+   contraditória ou sem autoridade.
+2. Congelar `from/to` e gerar uma única fotografia canônica; conferir separadamente
+   Item 3 (sessões receptivas faturáveis) e Item 4 (Utility faturável).
 3. Conferir primeira entrega persistida, evidência insuficiente, duplicidade,
    identidade e cobertura completa da janela anterior; não faturar `unknown` nem
    apresentar memória financeira quando a equivalência for insuficiente.
-4. Comparar quantidades da projeção tenant e interna; qualquer divergência é
-   negativa, não ajuste manual.
-5. Gerar CSV/HTML tenant-safe e memória financeira interna a partir da mesma
-   fotografia. CSV e impressão distinguem total consolidado de detalhe disponível;
-   competências fechadas sem linhas continuam exibindo o total autenticado.
-   Arredondar somente o total monetário final.
-6. Preservar relatório, filtros, competência, data da fotografia e evidência de
-   revisão. Solicitar aceite contratual CRA-PR separado do aceite funcional.
-7. Emitir NF ou executar reconciliação/backfill somente sob autorização própria.
-   Eventos tardios ou competência já fechada exigem resolução administrativa,
-   nunca reescrita silenciosa.
+4. Comparar as representações tenant UI, CSV e PDF/HTML com a projeção interna;
+   qualquer divergência é negativa, não ajuste manual. Conversas operacionais não
+   precisam igualar sessões contratuais.
+5. Produzir a memória financeira interna a partir da mesma fotografia. CSV e
+   impressão distinguem total consolidado de detalhe disponível; competências
+   fechadas sem linhas continuam exibindo o total autenticado. Arredondar somente
+   o total monetário final.
+6. Enviar o pacote para conferência do fiscal, preservando relatório, filtros,
+   competência, data da fotografia e evidência de revisão.
+7. Registrar homologação externa legítima e aceite formal. Quando necessário, o
+   administrador autenticado do próprio tenant pode homologar; a ausência de
+   acesso interno da Re7 à sessão do cliente não invalida essa conferência.
+8. Emitir a NFS-e somente após a autoridade aplicável e registrar a evidência
+   administrativa sem publicar dados privados.
+9. Registrar separadamente o fechamento técnico efetivamente realizado. Emitir
+   NFS-e, executar `CLOSE_COMPETENCE`, retificação ou backfill são efeitos
+   distintos e exigem suas próprias autoridades; eventos tardios ou competência
+   fechada nunca autorizam reescrita silenciosa.
 
 Goldens sanitizados: setembro 15/0 e outubro 208/0 são fechamentos históricos;
 rolling retrospectivo de setembro seria 13 e não os substitui. Novembro vigente

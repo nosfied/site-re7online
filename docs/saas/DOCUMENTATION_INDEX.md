@@ -1,5 +1,14 @@
 # Índice documental vigente
 
+- [CRA-PR: medição novembro/2026 homologada e faturamento aceito](CURRENT_STATE.md#cra-pr--medição-novembro2026-homologada-e-faturamento-aceito--19122026)
+  — autoridade documental informada pelo Owner: o fiscal autenticado no tenant
+  conferiu Indicadores > Medição e PDF, confirmou Item 3 = 221, Item 4 = 256 e
+  autorizou o faturamento; a NFS-e foi emitida e aceita. Preserva 199 conversas
+  operacionais como métrica distinta, total exato R$ 162,4756752 e monetário
+  R$ 162,48. O readback `status` autenticou apenas `INITIALIZE`, portanto o
+  `CLOSE_COMPETENCE` técnico de novembro continua pendente e não foi fabricado.
+  Obrigações contratuais residuais e `PRINT_FIRST_PAGE_WHITESPACE` permanecem
+  separadas; scroll não é defeito aberto.
 - [Saneamento estrutural físico e lote legado concluído](CURRENT_STATE.md#saneamento-estrutural-físico-e-lote-legado-concluído--19122026)
   — registra a retirada excepcional das releases 71432FDD/02A31A98/236A527C,
   dois derivados EF7 e dez control planes; preserva literalmente os failure
@@ -63,8 +72,9 @@
   alteração ordinária de competências fechadas. O entrypoint empacotado em
   `api-runtime/dist` oferece prepare/consume/status sem servidor auxiliar, deriva
   o banco de uma API viva autenticada e recupera receipt persistido sem replay.
-  Homologação técnica controlada e aceite técnico do Owner não substituem o aceite
-  contratual do CRA-PR, ainda pendente.
+  Esta fotografia de 10/12 precede a homologação externa da medição de novembro,
+  hoje concluída conforme a autoridade de 19/12 acima. Ela continua válida para
+  as obrigações contratuais residuais não abrangidas por essa homologação.
   O runbook mensal e as condições de parada estão nas
   [notas CRA-PR](../bids/2026/cra-pr/READINESS_NOTES.md#autoridade-contratual-de-medição-e-runbook-mensal--10122026).
 
