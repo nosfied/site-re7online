@@ -12,6 +12,7 @@ export type HumanInboxProjectionInput = {
   departmentId?: string | null;
   queueId?: string | null;
   handoffActivatedAt?: string | Date | null;
+  historicalClosedAuthority?: boolean;
 };
 
 export type UserInboxVisibilityInput = HumanInboxProjectionInput & {
@@ -68,7 +69,7 @@ export function withInboxMessageVisibility(
   };
 }
 
-export function shouldProjectConversationToHumanInbox(input: HumanInboxProjectionInput) {
+function shouldProjectLiveConversationToHumanInbox(input: HumanInboxProjectionInput) {
   const status = String(input.status ?? "").trim().toUpperCase();
   const mode = String(input.mode ?? "").trim().toUpperCase();
   const handoffStatus = String(input.handoffStatus ?? "").trim().toUpperCase();
@@ -105,6 +106,14 @@ export function shouldProjectConversationToHumanInbox(input: HumanInboxProjectio
   return false;
 }
 
+export function shouldProjectConversationToHumanInbox(input: HumanInboxProjectionInput) {
+  if (shouldProjectLiveConversationToHumanInbox(input)) return true;
+  return (
+    String(input.status ?? "").trim().toUpperCase() === "CLOSED" &&
+    input.historicalClosedAuthority === true
+  );
+}
+
 function isDepartmentScopedRole(role?: string | null) {
   const normalized = String(role ?? "").trim().toUpperCase();
   return normalized === "AGENT" || normalized === "SUPERVISOR";
@@ -132,7 +141,11 @@ function userHasDepartmentAccess(input: UserInboxVisibilityInput) {
 }
 
 export function shouldUserSeeConversationInInbox(input: UserInboxVisibilityInput) {
-  if (!shouldProjectConversationToHumanInbox(input)) return false;
+  const liveProjection = shouldProjectLiveConversationToHumanInbox(input);
+  const historicalProjection =
+    String(input.status ?? "").trim().toUpperCase() === "CLOSED" &&
+    input.historicalClosedAuthority === true;
+  if (!liveProjection && !historicalProjection) return false;
 
   const role = String(input.userRole ?? "").trim().toUpperCase();
   if (!isDepartmentScopedRole(role)) return true;
@@ -140,6 +153,10 @@ export function shouldUserSeeConversationInInbox(input: UserInboxVisibilityInput
   const currentUserId = String(input.currentUserId ?? "").trim();
   const assignedUserId = String(input.assignedUserId ?? "").trim();
   if (currentUserId && assignedUserId === currentUserId) return true;
+  // Historical CLOSED access never grants a new department-scoped permission.
+  // AGENT uses loadOwnClosedConversationIds(); SUPERVISOR retains the existing
+  // live conversation department contract.
+  if (!liveProjection && historicalProjection) return false;
 
   const policy = normalizeInboxVisibilityPolicy(input.policy);
   const status = String(input.status ?? "").trim().toUpperCase();
@@ -149,5 +166,6 @@ export function shouldUserSeeConversationInInbox(input: UserInboxVisibilityInput
     if (status === "CLOSED") return input.userParticipated === true;
   }
 
-  return userHasDepartmentAccess(input);
+  if (liveProjection && userHasDepartmentAccess(input)) return true;
+  return false;
 }
