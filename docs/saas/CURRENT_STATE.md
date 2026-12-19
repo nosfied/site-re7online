@@ -1,12 +1,13 @@
 # Estado canônico do Converta
 
-## CRA-PR — medição novembro/2026 homologada e faturamento aceito — 19/12/2026
+## CRA-PR — medição novembro/2026 homologada, faturada e tecnicamente fechada — 19/12/2026
 
 **`CRA_PR_NOVEMBER_2026_MEASUREMENT_HOMOLOGATED /
 ITEM3_221_CONFIRMED / ITEM4_256_CONFIRMED /
 TENANT_UI_CONFIRMED_BY_FISCAL / TENANT_PDF_CONFIRMED_BY_FISCAL /
 FISCAL_ACCEPTANCE_RECEIVED / NOVEMBER_2026_NFSE_ISSUED /
-NOVEMBER_BILLING_ACCEPTED / TECHNICAL_CLOSE_COMPETENCE_PENDING`.** Por
+NOVEMBER_BILLING_ACCEPTED / CLOSE_COMPETENCE_CONSUMED /
+TECHNICAL_CLOSE_COMPETENCE_RECORDED`.** Por
 informação formal do Owner, o fiscal Eduardo Emilio Gunha Ceza conferiu a
 competência autenticado no próprio tenant, examinou a tela completa de
 **Indicadores > Medição** e o PDF produzido pela aplicação, confirmou os
@@ -17,7 +18,9 @@ sem publicar anexos privados, número de nota, datas não informadas ou hashes
 inexistentes. Ela não prova pagamento recebido nem aceite integral de todas as
 obrigações contratuais.
 
-A competência homologada contém 199 conversas operacionais, 221 sessões
+A autoridade externa informada pelo Owner registra 199 conversas operacionais;
+esse número provém da conferência tenant-facing e não integra a fotografia
+contratual `CLOSE_COMPETENCE`. A competência homologada contém 221 sessões
 receptivas faturáveis e 256 mensagens Utility faturáveis. O PDF contém 221
 registros detalhados de sessões. Seis campanhas processaram 4.971 destinatários;
 256 entregas foram faturáveis, na distribuição contratual 252 + 4, e campanhas
@@ -30,21 +33,25 @@ R$ 0,0050 = R$ 1,1050; Item 4 = 256 × R$ 0,0444167 =
 R$ 11,3706752; total exato R$ 162,4756752 e total monetário final R$ 162,48.
 Somente o arredondamento monetário final é aplicado.
 
-O readback somente leitura de 19/12/2026 usou o entrypoint compilado vigente
-`contractualMeasurementConfigCli.js status` contra a autoridade privada
-existente. Ele autenticou apenas `INITIALIZE` consumido, request
-`4cb0f294c0b93a7d017e31bc9ee3cf44690c835678574f3b823ee63529640962`,
-authorization
-`22721d5afe291c9de35873759df0b64eddc1f4eaf3cd92383f6e23c854359c98`
-e receipt
-`b04e60056e3d4fea53615b4267f12a48d245e57b81fd1f2b3cf4a1503a47ca29`.
-Essa autoridade contém somente os fechamentos de setembro e outubro; não existe
-request/receipt `CLOSE_COMPETENCE` de novembro na custódia operacional sob
-`/opt/re7online`. Portanto, a homologação externa e o faturamento estão
-concluídos, mas o fechamento técnico mensal permanece uma pendência
-administrativa própria. A menor retomada futura é a rota existente
-`CLOSE_COMPETENCE` prepare → autorização externa → consume → status/readback;
-nenhuma dessas mutações foi executada nesta reconciliação.
+O entrypoint compilado vigente executou a rota homologada
+`CLOSE_COMPETENCE` prepare → `AUTHORIZE_ONCE` → consume → status/readback. O
+request `d9fe5dd678b4d1ee255233fc8ebecc41df698e6e137096014fc8f8457b1b11f8`
+foi autorizado por
+`2cfcdbfa4aef5f97287a362665446acd71a7a3d50328e27273687f8d59dcd628`
+e produziu receipt externo
+`8c0134c5b2a7db2d58df7c46bb515301514a14d29177697577b5fc266114a60f`
+e receipt persistido
+`e9edaa25db20de3cdcfcac862ef1b509662c4652abcd731af8667d605a8f4668`.
+A fotografia `monthly_unfiltered`
+`8326e481a9bf41ed5e022084cd93dc0c051a425582af4f58dec31995b6821817`
+vincula a closure
+`7cfa8cca9ffd6f062a9c296a3b27633ba1b198d1fe27b032bbb71391f4282e56`.
+O readback retornou `closed/proven`, 221/256 e os mesmos totais homologados.
+Setembro e outubro permaneceram byte-semanticamente inalterados,
+`supersededClosureAuthorities=[]`, e a reconstrução da pré-imagem reproduziu o
+binding integral
+`ccd8fdb44540b6a26249bd5c9c6933c00eb46338153c20cd206cb4ce1920f6ee`;
+logo, nenhuma outra configuração do tenant foi alterada.
 
 Saem da fila imediata a validação humana da medição de novembro, a conferência
 tenant UI/PDF e a autorização de faturamento. Permanecem residuais, sem aceite
@@ -524,14 +531,16 @@ por PID/start ticks/executável/CWD; não se inicia servidor, worker ou schedule
 nenhuma credencial ou memória financeira é emitida em stdout. PostgreSQL isolado
 exercitou as quatro ações, retomada posterior ao commit sem replay, negativas e
 isolamento. A composição implantada foi API/frontend; o worker ficou fora do
-grafo transitivo desse delta. O entrypoint está na API CB2 ativa e a configuração
-CRA-PR foi inicializada e permanece preservada. Na fotografia de 10/12, a
+grafo transitivo desse delta. O entrypoint foi introduzido na API CB2 e permanece
+disponível na API B6 ativa; a configuração CRA-PR foi inicializada e permanece
+preservada. Na fotografia de 10/12, a
 homologação técnica controlada e o aceite técnico do Owner ainda não substituíam
 sessão autenticada nem aceite contratual. Essa pendência foi parcialmente
-superada em 19/12 pela homologação externa e pelo faturamento de novembro
-registrados no início deste documento; `CLOSE_COMPETENCE` e as obrigações
-contratuais residuais continuam separados. Revisão, integração, deploy e
-INITIALIZE não são pendências atuais e não devem ser repetidos.
+superada em 19/12 pela homologação externa, faturamento e fechamento técnico de
+novembro registrados no início deste documento; as obrigações contratuais
+residuais continuam separadas. Revisão, integração, deploy, `INITIALIZE` e
+`CLOSE_COMPETENCE` de novembro não são pendências atuais e não devem ser
+repetidos.
 
 ## D3C32FE1 — produção integral 3/3 e retenção administrativa encerradas — 10/12/2026
 
