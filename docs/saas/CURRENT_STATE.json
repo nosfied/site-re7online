@@ -1,6 +1,6 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-17T22:58:49Z",
+  "updatedAtUtc": "2026-12-19T13:27:19Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
   "partialB6b1935eActive20261217": {
     "state": "API_WORKER_ACTIVE_FRONTEND_4E_PRESERVED_ACCEPTED_FINALIZED_ADMINISTRATIVE_CLOSURES_RECORDED_SAVECOUNT_1_MARKER_DEPLOYED_RETIREMENT_ZERO_ACTION_LOCK_ABSENT_PRODUCTION_HEALTHY",
@@ -120,6 +120,88 @@
       "controlPlanesWithoutLifecycleBytes": 3660210176,
       "sanitizedControlPlanesStillPresent": 0,
       "globalDeletionAuthorized": false
+    },
+    "structuralSanitation20261219": {
+      "state": "PHYSICAL_AND_LEGACY_BATCHES_COMPLETE",
+      "productionSelectionPreserved": "API_B6B1935E_FRONTEND_4E565C5B_WORKER_B6B1935E",
+      "filesystem": {
+        "availableBytesBefore": 5034356736,
+        "availableBytesAfter": 13096800256,
+        "usedPercentBefore": 94,
+        "usedPercentAfter": 85
+      },
+      "exceptionalReleaseAndDerivedDisposition": {
+        "removedPaths": 5,
+        "allocatedBytes": 4326461440,
+        "evidenceSha256": "a4c98cb2afa392621b6870c81d6094c6e895b88aa2656369f4185900bd3d9edf",
+        "releases": [
+          "immutable-71432fdd-external-20261207T133109Z",
+          "immutable-02a31a98-external-20261201T115727Z",
+          "immutable-236a527c-external-20261201T021536Z"
+        ],
+        "ef7DerivedPaths": [
+          "/opt/re7online/deploy-control/ef7db111-prep/node_modules",
+          "/opt/re7online/deploy-control/ef7db111-prep/apps/whatsapp-agent/dist"
+        ],
+        "externalPackageSha256": {
+          "71432FDD": "a7b08d5506e4da0c57cb0685101bb7a2bb1fbaa9fb2dea0b522a40d821ff5774",
+          "02A31A98": "489e9acf7648cf3e540a8c4dd319a0563725d0f6a226a3e5226ef3a8754d9dbb",
+          "236A527C": "a542b1702b69e4c1b8c1e82163914f83bca008c9e27160b6b7dfea3696686f26"
+        }
+      },
+      "exceptionalControlPlaneDisposition": {
+        "count": 10,
+        "manifestSha256": "689eac48ed224cde894b30917461b17987aae05e129553b001e9f2bccecd2a15",
+        "canonicalConsumeOutcome": "TERMINAL_FAILURE_DEPLOY_CONTROL_CONSUME_DRIFT",
+        "historicalLifecyclesRewritten": false,
+        "historicalLifecycleState": "RETENTION_DEBT_CLOSURE_RECORDED",
+        "canonicalSuccessReceiptFabricated": false,
+        "externallyCustodiedControls": 50,
+        "externalCustodyManifestSha256": "491117ec893e3d9cc3383b55471f626bd6a48641214cd822e5b5d28c55258696",
+        "externalCustodyReadbackSha256": "c3fdfe9b21096713cf2f711267e12052e9f7c37facdc470b3c7136aecaf09443",
+        "externalCustodySha256ManifestSha256": "73a19a5cae7735cfa69f9b78d5b85410c37c4e475e9fdc0d17c83c412bf1ee44",
+        "exceptionalDispositionEvidenceSha256": "c39723d9fba714f740aa59645c7a0dee8feef51bbc0fcccd9f02262cdb1f22b9",
+        "netRecoveredBytes": 799141888,
+        "worktreesAbsent": 10,
+        "gitRegistrationsAbsent": 10
+      },
+      "legacyControlPlaneInventory": {
+        "existingInventoryCount": 47,
+        "currentAllocatedBytes": 3057389568,
+        "qualifiedRegisteredGitWorktrees": 37,
+        "qualifiedAllocatedBytes": 2921164800,
+        "fullyClean": 25,
+        "enumeratedRebuildableResidues": 12,
+        "unregisteredOrWithoutGitMetadata": 10,
+        "unregisteredAllocatedBytes": 136224768,
+        "qualificationSha256": "d3f9f443a87959da2359608c2cde0e1b519d599a4cf4f244c2fd9d394263bd91",
+        "effectExecuted": true,
+        "authorizationRequired": false,
+        "removedWorktrees": 37,
+        "preservedByDrift": 0,
+        "pathsAbsent": 37,
+        "gitRegistrationsAbsent": 37,
+        "executionEvidenceSha256": "4d092349c64aa3804b7e11e9c2248b5110b80cb71b1343c761bba82126428797",
+        "externalCustodyFiles": 104,
+        "externalCustodyTarSha256": "29b168e0887e9f8dc4a11295c78b627ad8b87c827f77e5e14aaa4ede01b98dc9",
+        "externalCustodySha256ManifestSha256": "1ceb512e31f31a47b3cc70eddbf94a4e88c40e3a64d9c79138cfd2ec35ffa7e8",
+        "externalCustodyPhysicalManifestSha256": "e1d807a1b98ba37a9ff305fe2969e4117005148d9491947c732f0c057551af49",
+        "externalCustodyByteReadback": "PASS",
+        "actualAdditionalAvailableBytes": 2939994112
+      },
+      "preparationArchives": {
+        "qualifiedForRemoval": 0,
+        "p00FirstLevelInventorySha256": "f9acb9a9c51aa78f76d6c9820dbc18b8f5ba853980a916427d62d540da65b728",
+        "p00DetailedInventorySha256": "5a6d380f43ea31671b5605d86790d51d92f074c6ab144c9831abbf417aa43c43",
+        "classification": "EVIDENCE_PRESERVE_NO_CLOSED_OWNER_OR_REMOVAL_EVENT"
+      },
+      "protected": [
+        "B6_4E_B6_PRODUCTION",
+        "CB2_4AEEAF665823",
+        "BACKUP_5AD85D7AD0E4",
+        "AUTHENTICATED_RETURNS",
+        "TENANT_DATA"
+      ]
     },
     "independentFrontsPreserved": {
       "ca636AdministrativeDebt": true,
@@ -4077,8 +4159,8 @@
     "configurationState": "INITIALIZED_AND_PRESERVED",
     "craPrContractualAcceptance": "PENDING"
   },
-  "updatedAtDate": "2026-12-17",
-  "updatedAtUtcScope": "B6B1935E_API_WORKER_ACTIVE_FRONTEND_4E_PRESERVED_ACCEPTANCE_SCHEMA2_PASS_CONTINUITY_14_OF_14_FINALIZE_PASS_SAVECOUNT_1_MARKER_DEPLOYED_RETIREMENT_ZERO_ACTION_LOCK_ABSENT_ADMINISTRATIVE_CLOSURES_RECORDED_STRUCTURAL_SANITATION_CURRENT_FRONT",
+  "updatedAtDate": "2026-12-19",
+  "updatedAtUtcScope": "B6B1935E_API_WORKER_ACTIVE_FRONTEND_4E_PRESERVED_STRUCTURAL_SANITATION_AND_37_LEGACY_CONTROL_PLANES_COMPLETE",
   "lastOperationalChange": {
     "state": "ACTIVE_ACCEPTED_FINALIZED_RETIREMENT_ZERO_ACTION_ADMINISTRATIVE_CLOSURES_RECORDED",
     "front": "B6B1935E_API_WORKER_DEPLOYMENT_AND_ADMINISTRATIVE_CLOSURE",
@@ -4106,7 +4188,10 @@
       "targetCommit": "7f8870f42d2992d6b246de8d08524413f24111d6"
     },
     "repeatBuildInstallActivationOrRetirement": false,
-    "nextFront": "QUALIFY_SHA_BOUND_STRUCTURAL_SANITATION_AFTER_TERMINAL_B6_CLOSURE"
+    "sanitationEvidenceSha256": "c39723d9fba714f740aa59645c7a0dee8feef51bbc0fcccd9f02262cdb1f22b9",
+    "legacyDispositionQualificationSha256": "d3f9f443a87959da2359608c2cde0e1b519d599a4cf4f244c2fd9d394263bd91",
+    "legacyDispositionExecutionEvidenceSha256": "4d092349c64aa3804b7e11e9c2248b5110b80cb71b1343c761bba82126428797",
+    "nextFront": "REVIEW_STRUCTURAL_SANITATION_DOCUMENTATION_AND_RESUME_OWNER_AUTHORIZED_BACKLOG"
   },
   "currentVerifiedSnapshot20261113": {
     "status": "DEPLOYED_RETENTION_INCOMPLETE_WITH_SUCCESSFUL_BUILDER_CLOSURE",

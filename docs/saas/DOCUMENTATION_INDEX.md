@@ -1,5 +1,13 @@
 # Índice documental vigente
 
+- [Saneamento estrutural físico e lote legado concluído](CURRENT_STATE.md#saneamento-estrutural-físico-e-lote-legado-concluído--19122026)
+  — registra a retirada excepcional das releases 71432FDD/02A31A98/236A527C,
+  dois derivados EF7 e dez control planes; preserva literalmente os failure
+  receipts e lifecycles `RETENTION_DEBT`, vincula a custódia externa, registra a
+  passagem de 94% para 85% e a disposição excepcional concluída de 37 worktrees
+  Git legadas (`2.921.164.800` bytes qualificados; 37/37 paths e registros Git
+  ausentes). Dez roots sem `.git` e todos os archives/evidências de
+  `preparations` permanecem excluídos e protegidos.
 - [B6B1935E: API/worker ativos, frontend 4E preservado e retenção encerrada](CURRENT_STATE.md#b6b1935e--apiworker-ativos-frontend-4e-preservado-e-retenção-encerrada--17122026)
   — estado produtivo vigente: API/worker B6 e frontend 4E. Registra acceptance
   schema 2, continuidade Inbox 14/14, save único, dump, marker, retirement

@@ -60,17 +60,9 @@ e terminal receipt `832ff6a17b0c11a3c5ae52058eeae4a53c89aaf9bba8a1a2075759b05af3
 cinco controles foram custodiados, checkout/registro Git estão ausentes e
 82.923.520 bytes/3.792 inodes foram retirados.
 
-A ocupação da VPS observada após essas closures é 94%, com 5.009.170.432 bytes
-disponíveis. A concentração física é: releases
-31.806.812.160 bytes, `backups/converta-persistent` 20.548.591.616 bytes
-(incluindo preparations 17.241.030.656 bytes) e control planes 4.698.476.544
-bytes. Dos control planes presentes, 13 `OPEN` ocupam 1.037.463.552 bytes e 47
-sem lifecycle consumível associado ocupam 3.660.210.176 bytes; nenhum checkout
-presente possui lifecycle terminal `SANITIZED`. Esse inventário não autoriza
-retirada genérica: releases ativas, retornos, snapshots e custódias únicas
-continuam protegidos. Os demais candidatos
-devem ser fechados por lote SHA-bound pelos consumidores de retirement/consume
-existentes, sem `rm`, `chmod` ou disposição Git ad hoc.
+A fotografia de capacidade de 17/12/2026 — 94% usados e 5.009.170.432 bytes
+disponíveis — foi superada pelo saneamento estrutural de 19/12/2026 descrito
+abaixo. Ela permanece apenas como baseline histórica anterior aos efeitos.
 
 A política permanente do Owner passa a ser: retenção local mínima dos runtimes
 ativos e retornos autenticados; histórico operacional essencial compacto por no
@@ -83,6 +75,64 @@ idade, por si só, em autoridade de exclusão.
 Permanecem frentes independentes e preservadas: builder/dívida administrativa
 CA636, PR #512, PR #515, retirement administrativo CB2 e gerações `FAILED` sem
 autoridade terminal. Nenhuma foi reaberta pelo encerramento B6.
+
+### Saneamento estrutural físico e lote legado concluído — 19/12/2026
+
+O lote físico retirou exclusivamente as releases inativas 71432FDD, 02A31A98 e
+236A527C e os derivados `node_modules` e `apps/whatsapp-agent/dist` da worktree
+`ef7db111-prep`. Antes do efeito, 71432FDD foi preservada externamente com pacote
+SHA-256 `a7b08d55…5774`; 02A31A98 e 236A527C conservaram pacotes externos
+`489e9acf…9dbb` e `a542b170…6f26`. Nenhuma `.data`, authority privada, seleção,
+retorno ou persistência de tenant entrou no efeito. A evidência administrativa
+não canônica `a4c98cb2…9edf` registra os cinco paths literais e a retirada de
+4.326.461.440 bytes alocados.
+
+Dez control planes `OPEN` históricos foram depois preparados para `consume` sob
+o manifesto `689eac48…a15`. As chamadas canônicas negaram antes da custódia e da
+disposição com `deploy_control_consume_drift`, porque a própria invocação Python
+criou bytecode dentro das worktrees. Os dez terminal receipts
+`TERMINAL_FAILURE`, requests e lifecycles históricos
+`RETENTION_DEBT/CLOSURE_RECORDED` permanecem byte-exatos e não foram
+reescritos. A disposição física posterior foi expressamente excepcional: 50/50
+controles, dez bytecodes e a derived copy B8D foram preservados fora da VPS em
+`control-plane-sanitation-20261219-batch01`; os manifests externos são
+`491117ec…8696`, `c3fdfe9b…9443` e `73a19a5c…ee44`. As dez worktrees e registros
+Git foram retirados sem força. A evidência complementar
+`c39723d9…22b9` declara `canonicalReceipt=false`, recuperou 799.141.888 bytes
+líquidos e não fabrica `TERMINAL_SUCCESS` nem lifecycle `SANITIZED`.
+
+Entre o baseline imediatamente anterior ao lote de releases e o readback
+terminal dos 37 checkouts legados, o espaço disponível subiu de 5.034.356.736
+para 13.096.800.256 bytes; o uso caiu de 94% para 85%. A seleção permaneceu API
+B6, frontend 4E e worker B6, com PM2 3/3 online, health/banco `ok`, CB2
+`4aeeaf665823` e backup `5ad85d7ad0e4` preservados.
+
+O inventário legado de 47 checkouts sem lifecycle consumível foi retomado sem
+auditoria global. Dos 3.057.389.568 bytes então presentes, 37 worktrees Git
+registradas somavam 2.921.164.800 bytes; dez roots sem `.git`, totalizando
+136.224.768 bytes, permaneceram excluídos e fisicamente preservados. Das 37, 25
+estavam integralmente limpas e 12 continham somente bytecodes, cópias byte-exatas
+de controles ou `.next`/`node_modules` e `next-env.d.ts` reconstruíveis.
+
+Sob autorização vinculada à qualificação `d3f9f443…bd91`, os 37 alvos passaram
+novamente por CAS de identidade, HEAD/tree, refs, status, holders e PM2. Foram
+custodiados externamente 104 controles/resíduos pequenos em
+`control-plane-sanitation-20261219-batch02`; o tar de transporte é
+`29b168e0…dc9`, o manifesto SHA-256 é `1ceb512e…a7e8` e o manifesto físico é
+`e1d807a1…f49`. O readback VPS × custódia foi byte-exato. Depois da retirada
+literal dos resíduos enumerados, as 37 worktrees foram removidas por Git sem
+força; paths e registros Git ficaram 37/37 ausentes, sem alvo preservado por
+drift. A evidência administrativa `4d092349…797` declara a disposição
+excepcional, não fabrica lifecycle/receipt canônico e registra
+2.921.164.800 bytes qualificados retirados. O ganho real adicional de espaço
+disponível foi 2.939.994.112 bytes, incluindo metadados Git externos aos roots.
+
+Nenhum archive de `preparations` foi qualificado. O inventário P00
+`f9acb9a9…b728` mantém esses roots como `EVIDENCE_PRESERVE`, e o inventário
+detalhado `5a6d380f…c43` não fornece owner/evento de retirada para archives
+volumosos nessa raiz. Evidências `.tar` conhecidas continuam protegidas; ausência
+de adapter não foi convertida em autorização excepcional ou nova frente de
+desenvolvimento.
 
 ## 4E565C5B — fotografia histórica 3/3, finalizada e administrativamente encerrada — 15/12/2026
 
@@ -271,9 +321,11 @@ a autoridade da seleção vigente. Esta fotografia histórica permanece em
 `currentSelectionAuthorityKey=partialB6b1935eActive20261217` e da composição
 API/worker B6 com frontend 4E registrada no início deste documento.
 
-O próximo front vigente é o saneamento estrutural SHA-bound posterior ao
-encerramento B6. O retirement administrativo histórico CB2 e a homologação
-contratual CRA-PR permanecem pendências independentes, sem prioridade automática.
+O saneamento estrutural SHA-bound autorizado após o encerramento B6 terminou nos
+lotes documentados acima. Os dez roots sem Git e os archives sem autoridade de
+retirada continuam preservados; eventual lote posterior exige qualificação
+própria. O retirement administrativo histórico CB2 e a homologação contratual
+CRA-PR permanecem pendências independentes, sem prioridade automática.
 
 ## CB2CB40E — fotografia histórica da seleção API/frontend e negativa pré-save — 11/12/2026
 
