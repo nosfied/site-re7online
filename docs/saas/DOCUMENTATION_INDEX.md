@@ -1,12 +1,13 @@
 # Índice documental vigente
 
-- [CRA-PR: medição novembro/2026 homologada e faturamento aceito](CURRENT_STATE.md#cra-pr--medição-novembro2026-homologada-e-faturamento-aceito--19122026)
+- [CRA-PR: medição novembro/2026 homologada, faturada e tecnicamente fechada](CURRENT_STATE.md#cra-pr--medição-novembro2026-homologada-faturada-e-tecnicamente-fechada--19122026)
   — autoridade documental informada pelo Owner: o fiscal autenticado no tenant
   conferiu Indicadores > Medição e PDF, confirmou Item 3 = 221, Item 4 = 256 e
   autorizou o faturamento; a NFS-e foi emitida e aceita. Preserva 199 conversas
-  operacionais como métrica distinta, total exato R$ 162,4756752 e monetário
-  R$ 162,48. O readback `status` autenticou apenas `INITIALIZE`, portanto o
-  `CLOSE_COMPETENCE` técnico de novembro continua pendente e não foi fabricado.
+  operacionais como métrica externa distinta da fotografia contratual, total
+  exato R$ 162,4756752 e monetário R$ 162,48. A rota produtiva autenticou o
+  `CLOSE_COMPETENCE` de novembro como `CONSUMED`, `closed/proven`, sem supersessão
+  de setembro/outubro ou alteração das demais configurações do tenant.
   Obrigações contratuais residuais e `PRINT_FIRST_PAGE_WHITESPACE` permanecem
   separadas; scroll não é defeito aberto.
 - [Saneamento estrutural físico e lote legado concluído](CURRENT_STATE.md#saneamento-estrutural-físico-e-lote-legado-concluído--19122026)

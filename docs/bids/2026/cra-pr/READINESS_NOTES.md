@@ -1,12 +1,12 @@
 # CRA-PR Readiness Notes
 
-## Homologação externa da medição de novembro/2026 — 19/12/2026
+## Homologação externa e fechamento técnico da medição de novembro/2026 — 19/12/2026
 
 **`CRA_PR_NOVEMBER_2026_MEASUREMENT_HOMOLOGATED /
 ITEM3_221_CONFIRMED / ITEM4_256_CONFIRMED /
 TENANT_UI_CONFIRMED_BY_FISCAL / TENANT_PDF_CONFIRMED_BY_FISCAL /
 FISCAL_ACCEPTANCE_RECEIVED / NOVEMBER_2026_NFSE_ISSUED /
-NOVEMBER_BILLING_ACCEPTED`.** O Owner informou que o fiscal Eduardo Emilio Gunha
+NOVEMBER_BILLING_ACCEPTED / CLOSE_COMPETENCE_CONSUMED`.** O Owner informou que o fiscal Eduardo Emilio Gunha
 Ceza acessou o próprio tenant, conferiu a tela completa de **Indicadores >
 Medição** e o PDF da aplicação, confirmou os valores e autorizou o faturamento.
 O Owner confirmou ainda a emissão e o aceite da NFS-e de novembro pelo CRA-PR.
@@ -14,7 +14,8 @@ A proveniência administrativa é captura, PDF e comunicação formal do fiscal;
 nenhum anexo privado, número de nota, data não informada ou hash inexistente é
 publicado aqui. Não se infere pagamento recebido nem aceite contratual global.
 
-Resultados homologados: 199 conversas operacionais; 221 sessões receptivas
+Resultados homologados: 199 conversas operacionais por proveniência externa da
+conferência tenant-facing; 221 sessões receptivas
 faturáveis; 256 mensagens Utility faturáveis; PDF com 221 registros detalhados;
 seis campanhas; 4.971 processadas; 256 entregues/faturáveis, distribuídas em
 252 + 4; campanhas sem entrega produziram zero unidade contratual. Conversas
@@ -25,16 +26,16 @@ Memória financeira interna: licença R$ 150,00; Item 3 = 221 × R$ 0,0050 =
 R$ 1,1050; Item 4 = 256 × R$ 0,0444167 = R$ 11,3706752; total exato
 R$ 162,4756752; total monetário homologado e faturado R$ 162,48.
 
-O entrypoint produtivo `contractualMeasurementConfigCli.js status`, executado em
-modo somente leitura em 19/12/2026, autenticou somente a operação `INITIALIZE`
-consumida. A autoridade configurada contém setembro e outubro fechados; nenhuma
-autoridade privada `CLOSE_COMPETENCE` de novembro foi localizada na custódia
-operacional. Assim, homologação externa e faturamento estão concluídos, enquanto
-o fechamento técnico persistido de novembro permanece pendência administrativa
-separada. Quando autorizado, ele deve usar exclusivamente a rota existente
-`CLOSE_COMPETENCE` prepare → autorização → consume → status/readback, sem
-backfill, retificação ou fabricação retroativa. Nenhum efeito foi executado nesta
-verificação.
+O entrypoint produtivo `contractualMeasurementConfigCli.js` consumiu uma única
+vez o request `d9fe5dd678b4d1ee255233fc8ebecc41df698e6e137096014fc8f8457b1b11f8`,
+autorização `2cfcdbfa4aef5f97287a362665446acd71a7a3d50328e27273687f8d59dcd628`
+e publicou receipt
+`8c0134c5b2a7db2d58df7c46bb515301514a14d29177697577b5fc266114a60f`.
+O status/readback autenticou novembro `closed/proven`, fotografia integral
+`monthly_unfiltered`, 221/256 e os totais homologados. Setembro e outubro foram
+preservados, nenhuma closure foi supersedida e a pré-imagem integral foi
+reproduzida pelo binding `ccd8fdb44540b6a26249bd5c9c6933c00eb46338153c20cd206cb4ce1920f6ee`.
+Não houve backfill, retificação ou repetição de faturamento.
 
 Pendências residuais não promovidas a aceite por esta homologação:
 
