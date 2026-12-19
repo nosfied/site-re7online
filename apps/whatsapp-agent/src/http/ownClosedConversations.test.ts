@@ -44,6 +44,33 @@ async function fixture(owner = a, tenant = client) {
  }
  const value = { waId, conversation, state, snapshot, cycle, route: `/app/conversation/${waId}` };fixtures.push(value);return value;
 }
+async function activeMetaFixture(owner = admin) {
+ const waId = `5584${String(96503410 + fixtures.length).padStart(8, "0")}`;
+ const issuedAt = "2026-12-19T16:00:00.000Z";
+ const cycle = { cycleId: crypto.randomUUID(), protocol: `CVT-${crypto.randomBytes(6).toString("hex").toUpperCase()}`, issuedAt, source: "app_inbox" };
+ const conversation = await prisma.conversation.create({ data: {
+  clientId: client.id, departmentId: department.id, waId, waIdCanonical: waId,
+  channel: "whatsapp", provider: "meta", lastInboundAt: new Date("2026-12-19T16:05:00.000Z"),
+ } });
+ const state = await prisma.conversationRuntimeState.create({ data: {
+  clientId: client.id, waId, waIdCanonical: waId, conversationKey: `${client.clientKey}:${waId}`,
+  channel: "whatsapp", provider: "meta", firstSeenAt: new Date(issuedAt),
+  lastInboundAt: new Date("2026-12-19T16:05:00.000Z"), status: "IN_PROGRESS", mode: "HUMAN",
+  handoffStatus: "ACTIVE", handoffActivatedAt: new Date(issuedAt), assignedUserId: owner.id,
+  assignedTo: `user:${owner.id}`, assignedAt: new Date("2026-12-19T16:03:00.000Z"),
+  departmentId: department.id, queueId: queue.id, answers: { operationalProtocol: cycle },
+ } });
+ await prisma.lead.create({ data: {
+  tenantId: client.id, waId, waIdCanonical: waId, name: "Moto Entrega synthetic",
+  phone: `+55 ${waId}`, channel: "whatsapp", provider: "meta",
+ } });
+ await prisma.inboundMessage.create({ data: {
+  clientId: client.id, waId, waIdCanonical: waId, channel: "whatsapp", provider: "meta",
+  messageId: `${state.id}-meta-close`, type: "TEXT", bodyText: "mensagem antes do encerramento",
+  allowlistHit: true, rawPayload: { serviceCycle: cycle }, createdAt: new Date("2026-12-19T16:05:00.000Z"),
+ } });
+ return { waId, conversation, state, cycle, route: `/app/conversation/${waId}` };
+}
 const settingsRoute = "/app/settings/inbox/closed-conversations";
 test.before(async () => {
  temp = await mkdtemp(path.join(os.tmpdir(), "re7-secult-local-")); process.chdir(temp);
@@ -76,6 +103,64 @@ test("default deny, manager-only isolated setting, 35th writer preserves unrelat
  assert.equal((await request("PUT",settingsRoute,supervisor,{allowAgentOwnClosedConversations:true})).status,200);
  assert.equal((await request("PUT","/app/settings/agent-signature",supervisor,{enabled:true,inboxVisibilityPolicy:"shared"})).status,403);
  assert.equal((await request("GET",settingsRoute,admin)).body.allowAgentOwnClosedConversations,true);
+});
+
+test("generic Meta close remains historically visible through real list, search, detail and timeline consumers",async()=>{
+ const f=await activeMetaFixture(admin);
+ const closed=await request("POST",f.route+"/status",admin,{status:"CLOSED"});
+ assert.equal(closed.status,200,JSON.stringify(closed.body));
+ const terminal=await prisma.conversationRuntimeState.findUniqueOrThrow({where:{id:f.state.id}});
+ assert.equal(terminal.status,"CLOSED");assert.equal(terminal.mode,"BOT");assert.equal(terminal.handoffStatus,"NONE");
+ assert.equal(terminal.handoffActivatedAt,null);assert.equal(terminal.assignedUserId,null);assert.equal(terminal.assignedAt,null);
+ assert.equal(terminal.departmentId,null);assert.equal(terminal.queueId,null);
+ const closedCycle=(terminal.answers as any).lastClosedServiceCycle;
+ assert(closedCycle?.cycleId);assert.equal((terminal.answers as any).operationalProtocol,undefined);
+ const snapshot=await prisma.completedServiceSnapshot.findUniqueOrThrow({where:{clientId_cycleId:{clientId:client.id,cycleId:closedCycle.cycleId}}});
+ assert.equal(snapshot.conversationId,f.conversation.id);assert.equal(snapshot.protocol,closedCycle.protocol);
+ assert.equal(snapshot.closedAt.getTime(),terminal.closedAt?.getTime());assert.equal(snapshot.assignedUserId,admin.id);
+ assert.equal(snapshot.departmentId,department.id);assert.equal(snapshot.queueId,queue.id);
+
+ for(const query of [
+  `status=CLOSED&search=${f.waId.slice(-4)}`,
+  `status=CLOSED&search=${encodeURIComponent(closedCycle.protocol)}`,
+ ]){
+  const result=await request("GET",`/app/conversations?${query}`,admin);
+  assert.equal(result.status,200,JSON.stringify(result.body));
+  assert(result.body.items.some((item:any)=>item.waId===f.waId),JSON.stringify(result.body));
+  assert(result.body.filterCounts.CLOSED>=1,JSON.stringify(result.body.filterCounts));
+ }
+ for(const actor of [admin])for(const suffix of ["","/timeline"]){
+  const result=await request("GET",f.route+suffix,actor);assert.equal(result.status,200,`${actor.role}${suffix}: ${JSON.stringify(result.body)}`);
+ }
+ assert.equal((await request("GET",`/app/conversations?status=CLOSED&search=${f.waId}`,supervisor)).body.items.some((item:any)=>item.waId===f.waId),false,"snapshot does not grant historical SUPERVISOR scope");
+ assert.equal((await request("GET",f.route,supervisor)).status,403);
+ const otherDepartment=await prisma.department.create({data:{clientId:client.id,name:"Other historical scope",slug:crypto.randomUUID()}});
+ const scopedOutSupervisor=await prisma.user.create({data:{clientId:client.id,role:"SUPERVISOR",name:"Scoped-out supervisor",email:`${prefix}-scoped-out@example.test`,isActive:true,departmentId:otherDepartment.id}});
+ await prisma.appAuthSession.create({data:{id:`${scopedOutSupervisor.id}-session`,userId:scopedOutSupervisor.id,clientId:client.id,expiresAt:buildAppAuthSessionExpiresAt()}});
+ assert.equal((await request("GET",`/app/conversations?status=CLOSED&search=${f.waId}`,scopedOutSupervisor)).body.items.some((item:any)=>item.waId===f.waId),false);
+ assert.equal((await request("GET",f.route,scopedOutSupervisor)).status,403);
+ assert.equal((await request("GET",`/app/conversations?status=CLOSED&search=${f.waId}`,a)).body.items.some((item:any)=>item.waId===f.waId),false,"snapshot owned by ADMIN is not an AGENT grant");
+
+ await prisma.completedServiceSnapshot.update({where:{id:snapshot.id},data:{protocol:"CVT-DIVERGENT"}});
+ assert.equal((await request("GET",`/app/conversations?status=CLOSED&search=${f.waId}`,admin)).body.items.some((item:any)=>item.waId===f.waId),false,"mismatched protocol denied");
+ await prisma.completedServiceSnapshot.update({where:{id:snapshot.id},data:{protocol:closedCycle.protocol,conversationId:crypto.randomUUID()}});
+ assert.equal((await request("GET",`/app/conversations?status=CLOSED&search=${f.waId}`,admin)).body.items.some((item:any)=>item.waId===f.waId),false,"mismatched conversation denied");
+ await prisma.completedServiceSnapshot.update({where:{id:snapshot.id},data:{conversationId:f.conversation.id,closedAt:new Date(terminal.closedAt!.getTime()-1)}});
+ assert.equal((await request("GET",`/app/conversations?status=CLOSED&search=${f.waId}`,admin)).body.items.some((item:any)=>item.waId===f.waId),false,"mismatched closedAt denied");
+ await prisma.completedServiceSnapshot.update({where:{id:snapshot.id},data:{closedAt:terminal.closedAt!,clientId:other.id}});
+ assert.equal((await request("GET",`/app/conversations?status=CLOSED&search=${f.waId}`,admin)).body.items.some((item:any)=>item.waId===f.waId),false,"cross-tenant snapshot denied");
+ await prisma.completedServiceSnapshot.update({where:{id:snapshot.id},data:{clientId:client.id}});
+
+ await prisma.conversationRuntimeState.update({where:{id:f.state.id},data:{status:"WAITING",closedAt:null,mode:"BOT",answers:{lastClosedServiceCycle:closedCycle,operationalProtocol:{...f.cycle,cycleId:crypto.randomUUID()}}}});
+ assert.equal((await request("GET",`/app/conversations?search=${f.waId}`,admin)).body.items.some((item:any)=>item.waId===f.waId),false,"new active cycle cannot reuse historical authority");
+ await prisma.conversationRuntimeState.update({where:{id:f.state.id},data:{status:"CLOSED",closedAt:terminal.closedAt,mode:"BOT",answers:{lastClosedServiceCycle:closedCycle}}});
+ await prisma.conversation.update({where:{id:f.conversation.id},data:{anonymizedAt:new Date()}});
+ assert.equal((await request("GET",`/app/conversations?status=CLOSED&search=${f.waId}`,admin)).body.items.some((item:any)=>item.waId===f.waId),false,"anonymized conversation denied");
+ await prisma.conversation.update({where:{id:f.conversation.id},data:{anonymizedAt:null}});
+ await prisma.conversation.update({where:{id:f.conversation.id},data:{deletedAt:new Date()}});
+ assert.equal((await request("GET",`/app/conversations?status=CLOSED&search=${f.waId}`,admin)).body.items.some((item:any)=>item.waId===f.waId),false,"deleted conversation denied");
+ await prisma.conversation.update({where:{id:f.conversation.id},data:{deletedAt:null}});
+ const closedClaim=await request("POST",f.route+"/claim",admin,{});assert.equal(closedClaim.status,409,JSON.stringify(closedClaim.body));
 });
 
 test("own CLOSED in existing list/count/detail/timeline; other owner/tenant denied; privacy cutoff retained",async()=>{

@@ -239,3 +239,35 @@ test("supervisor and admin visibility are not narrowed by assignee-only agent po
     true
   );
 });
+
+test("authenticated historical CLOSED authority restores ADMIN without widening scoped roles", () => {
+  const historicalClosed = {
+    status: "CLOSED" as const,
+    mode: "BOT" as const,
+    handoffStatus: "none" as const,
+    assignedUserId: null,
+    assignedAt: null,
+    handoffActivatedAt: null,
+    departmentId: null,
+    queueId: null,
+    historicalClosedAuthority: true,
+  };
+  assert.equal(shouldProjectConversationToHumanInbox(historicalClosed), true);
+  assert.equal(shouldUserSeeConversationInInbox({ ...historicalClosed, userRole: "ADMIN" }), true);
+  assert.equal(shouldUserSeeConversationInInbox({
+    ...historicalClosed,
+    userRole: "SUPERVISOR",
+    userDepartmentIds: ["department-a"],
+  }), false);
+  assert.equal(shouldUserSeeConversationInInbox({
+    ...historicalClosed,
+    userRole: "SUPERVISOR",
+    userDepartmentIds: ["department-b"],
+  }), false);
+  assert.equal(shouldUserSeeConversationInInbox({
+    ...historicalClosed,
+    userRole: "AGENT",
+    userDepartmentIds: ["department-a"],
+    userParticipated: true,
+  }), false);
+});

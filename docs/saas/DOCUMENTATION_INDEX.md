@@ -10,6 +10,12 @@
   de setembro/outubro ou alteração das demais configurações do tenant.
   Obrigações contratuais residuais e `PRINT_FIRST_PAGE_WHITESPACE` permanecem
   separadas; scroll não é defeito aberto.
+- [Meta generic close: projeção histórica CLOSED](META_GENERIC_CLOSE_HISTORICAL_PROJECTION_2026-12-19.md)
+  — diagnóstico do caso Demo sanitizado `3410`, composição histórica
+  `f4fbd1235` + `d902206f`, correção backend proposta com snapshot terminal
+  autenticado e batelado, preservação do contrato SECULT e validação técnica
+  composta. Integração, release, deploy e homologação produtiva permanecem
+  explicitamente pendentes.
 - [Saneamento estrutural físico e lote legado concluído](CURRENT_STATE.md#saneamento-estrutural-físico-e-lote-legado-concluído--19122026)
   — registra a retirada excepcional das releases 71432FDD/02A31A98/236A527C,
   dois derivados EF7 e dez control planes; preserva literalmente os failure

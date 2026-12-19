@@ -1,0 +1,86 @@
+# Meta generic close — historical CLOSED projection
+
+**Status: IMPLEMENTAÇÃO PROPOSTA / VALIDAÇÃO TÉCNICA ISOLADA / REVISÃO E DEPLOY PENDENTES**
+
+## Diagnóstico comprovado
+
+Um encerramento genérico Meta legítimo limpa `assignedUserId`, `assignedAt`,
+`handoffActivatedAt`, departamento e fila do runtime. Desde
+`f4fbd1235cb23ac2dbe5df079b474317a9f7252b`, a projeção de uma conversa
+`CLOSED` dependia de ao menos um desses marcadores vivos. A composição tornou-se
+divergente em `d902206f0640c62798a5287715f8f99b26a3b556`, embora o
+`CompletedServiceSnapshot` e o `lastClosedServiceCycle` continuassem íntegros.
+
+O caso real motivador foi uma conversa Meta encerrada no tenant Demo, final
+sanitizado `3410`. Persistência, ciclo terminal e snapshot estavam corretos, mas
+o `GET /app/conversations` a removia antes de status, pesquisa, paginação ou
+filtros do frontend. A configuração `allowAgentOwnClosedConversations=true`
+estava persistida, porém é deliberadamente uma concessão de `AGENT`; não corrige
+uma exclusão anterior de uma sessão `ADMIN`.
+
+O readback proporcional não encontrou regressão equivalente nos 505
+encerramentos Web Session da SECULT: todos preservavam marcador operacional
+aceito. Isso não transforma marcador vivo em autoridade histórica; apenas explica
+por que o defeito estrutural permaneceu oculto naquele perfil.
+
+## Correção mínima
+
+`loadAuthenticatedClosedConversationAuthorities()` reutiliza as autoridades
+existentes e executa uma consulta batelada, limitada aos candidatos terminais.
+Uma autoridade só é aceita quando há igualdade cumulativa de:
+
+- tenant;
+- `Conversation.id`, que vincula a identidade canônica já resolvida;
+- `status=CLOSED` e ausência de ciclo ativo;
+- `lastClosedServiceCycle.cycleId`;
+- protocolo;
+- `closedAt` do runtime, ciclo e snapshot.
+
+A projeção histórica é fallback exclusivo para `CLOSED`; não altera a máquina de
+estados nem restaura assignment, handoff, departamento ou fila. Registros legados
+já elegíveis continuam usando os marcadores vivos anteriores.
+
+O snapshot não concede acesso autonomamente:
+
+- `ADMIN` conserva a autorização gerencial já existente;
+- `SUPERVISOR` não recebe novo escopo histórico e permanece no contrato
+  departamental vivo anterior;
+- `AGENT` permanece exclusivamente na rota SECULT existente, que autentica flag
+  tenant-scoped, autoria do snapshot, ciclo e vínculo departamental atual;
+- conversas excluídas, anonimizadas, de outro tenant, com snapshot divergente ou
+  reentrada em novo ciclo continuam negadas;
+- ações incompatíveis com `CLOSED`, cortes de privacidade, mídia e realtime não
+  são ampliados.
+
+Listagem, contagens, pesquisa e `humanInboxVisible` da resposta de lista recebem
+a mesma autoridade batelada. Detalhe, timeline, mídia e realtime preservam seus
+fences anteriores: o delta não cria uma rota de acesso paralela.
+
+## Validação técnica
+
+A prova composta PostgreSQL atravessa o endpoint real de encerramento Meta e os
+consumidores HTTP reais. Ela comprova:
+
+1. snapshot criado e campos operacionais vivos integralmente limpos;
+2. listagem, contagem e pesquisa por telefone/protocolo para `ADMIN`;
+3. abertura de detalhe e timeline sem reabrir a conversa;
+4. ausência de concessão histórica nova para `SUPERVISOR` e `AGENT`;
+5. negativa de protocolo divergente, snapshot cross-tenant, anonimização e novo
+   ciclo ativo;
+6. bloqueio de ação `CLOSED`;
+7. preservação da suíte SECULT, incluindo autoria, departamento, revogação,
+   mídia, realtime e isolamento multitenant.
+
+A suíte é incorporada ao check canônico PostgreSQL. Testes unitários de projeção
+complementam, mas não substituem, a composição HTTP/DB.
+
+## Limites e próxima fronteira
+
+Esta autoridade documenta diagnóstico, implementação proposta e validação
+técnica isolada. Não declara integração, release, deploy nem homologação
+produtiva. O frontend e sua composição local de atalhos não foram alterados,
+porque não constituíram o primeiro predicado do caso observado.
+
+Próxima fronteira: revisão arquitetural independente do PR DRAFT e CI canônica.
+Qualquer homologação produtiva futura deve confirmar a conversa histórica na
+Inbox sem fabricar novo encerramento e sem alterar configurações do tenant.
