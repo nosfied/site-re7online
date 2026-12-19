@@ -66,6 +66,65 @@ O próximo lote deve excluir previamente ativos, retornos, snapshots, custódias
 únicas, dívidas CA636/CB2/FAILED e frentes #512/#515, e somente então selar os
 candidatos terminais restantes.
 
+### Saneamento estrutural posterior — 19/12/2026
+
+A execução posterior preserva a fotografia acima como baseline e acrescenta
+evidências próprias. Foram retirados três roots de releases inativas —
+71432FDD, 02A31A98 e 236A527C — e exatamente dois derivados reconstruíveis da
+worktree `ef7db111-prep`: `node_modules` da raiz e
+`apps/whatsapp-agent/dist`. A alocação enumerada era 4.326.461.440 bytes. A
+evidência `a4c98cb2…9edf` é administrativa e explicitamente não se apresenta
+como receipt de retirement. Pacotes externos autenticados preservam
+71432FDD (`a7b08d55…5774`), 02A31A98 (`489e9acf…9dbb`) e 236A527C
+(`a542b170…6f26`).
+
+O lote seguinte vinculou dez control planes ao manifesto
+`689eac48…a15`. Todos os consumes negaram antes da operação receipt com
+`deploy_control_consume_drift`; a invocação criou
+`preparation_artifact_lifecycle.cpython-312.pyc` antes do readback de limpeza.
+Por isso, requests, terminal receipts `TERMINAL_FAILURE` e lifecycles
+`RETENTION_DEBT/CLOSURE_RECORDED` permanecem históricos e não foram substituídos
+por sucesso artificial.
+
+Sob autorização excepcional posterior, 50 controles, os dez bytecodes e a
+derived copy B8D foram custodiados externamente. Os manifests da custódia são
+`491117ec…8696`, `c3fdfe9b…9443` e `73a19a5c…ee44`. Depois de autenticar zero
+alteração rastreada e zero referência operacional, as dez worktrees foram
+retiradas por Git sem força e seus registros desapareceram. A evidência
+`c39723d9…22b9` declara `canonicalReceipt=false`; os lifecycles continuam
+`RETENTION_DEBT`, enquanto a ausência física fica registrada somente por essa
+evidência complementar. O ganho líquido foi 799.141.888 bytes.
+
+O saldo de toda a rodada, após a disposição legada descrita abaixo, passou de
+5.034.356.736 para 13.096.800.256 bytes livres, com ocupação de 94% para 85%.
+Produção B6/4E/B6, retornos, CB2, 5AD85D, banco, sessões e tenants ficaram fora
+dos efeitos.
+
+O inventário já existente de 47 checkouts sem lifecycle consumível foi
+reconciliado de forma dirigida. O saldo atual é 3.057.389.568 bytes:
+
+| Classe | Quantidade | Alocado | Decisão |
+| --- | ---: | ---: | --- |
+| Git registrado, reconstruível e retirado | 37 | 2.921.164.800 B | disposição excepcional concluída; 25 limpos e 12 com apenas resíduos reconstruíveis enumerados |
+| Sem `.git`/registro reconstruível | 10 | 136.224.768 B | preservar e investigar separadamente; fora do próximo efeito |
+
+Os 37 candidatos tinham commit alcançável por ref, zero alteração rastreada e
+zero holder. Os resíduos dos 12 eram fechados: bytecodes, private copies
+byte-exatas de controles e, em EF7, `.next`,
+`apps/whatsapp-agent/node_modules` e `next-env.d.ts`. A execução foi vinculada à
+qualificação `d3f9f443…bd91`: 104 arquivos foram custodiados externamente, com
+tar `29b168e0…dc9`, manifesto SHA-256 `1ceb512e…a7e8` e manifesto físico
+`e1d807a1…f49`. Após readback byte-exato, os resíduos literais foram retirados e
+`git worktree remove` sem força concluiu 37/37. A evidência
+`4d092349…797` registra ausência física e dos registros Git, zero alvo divergente
+e 2.921.164.800 bytes qualificados retirados; ela não é lifecycle nem receipt
+canônico. O delta real de espaço disponível nessa fase foi 2.939.994.112 bytes.
+
+Archives de `preparations` não entram nessa qualificação. O inventário P00
+`f9acb9a9…b728` mantém as preparações como `EVIDENCE_PRESERVE`; o detalhado
+`5a6d380f…c43` não fornece owner/evento de retirada para archives volumosos.
+Logo, nenhum archive ou evidence tar dessa raiz está autorizado por este lote.
+
 ## Snapshot 4E565C5B — 15/12/2026
 
 A release integral `immutable-4e565c5b-external-20261215T112500Z`, target
