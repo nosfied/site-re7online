@@ -1935,6 +1935,15 @@ foi `1.977.118.720 bytes`; a closure sucessora de f160 executou zero comandos
 destrutivos e registrou o cache subordinado somente em `subordinateAbsences`.
 Isso não altera as proteções remanescentes nem autoriza repetir qualquer retirada.
 
+A composição API-only 23DF acrescenta a simetria que faltava: quando a predecessora
+da API ainda serve o worker preservado, `_retirement_final_operational()` reabre
+as seleções fixed-current pelos symlinks confinados à raiz autenticada de releases
+e mantém essa release em `activeReleases`. Não deriva seleção de nome, rollback ou
+histórico. A regressão composta parte de B6/4E/B6 e termina em 23DF/4E/B6, com B6
+também como retorno imediato da API, save único, marker, retirement zero-action e
+overlay privado inalterado. O delta é control plane em revisão e não autoriza
+repetir build/install/consume nem executar preflight produtivo.
+
 
 ## Extensão preventiva versionada — preparações volumosas (01/11/2026)
 
