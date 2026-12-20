@@ -1,7 +1,49 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-19T13:27:19Z",
+  "updatedAtUtc": "2026-12-19T22:12:47Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
+  "metaGenericCloseHistoricalProjection20261219": {
+    "state": "DIAGNOSED_IMPLEMENTED_TECHNICALLY_VALIDATED_REVIEW_AND_DEPLOY_PENDING",
+    "pr": 521,
+    "baselineCommit": "c326d73feeba2b75efed7319ece2f0ded71abfee",
+    "diagnosticCase": "DEMO_3410_META_GENERIC_CLOSE",
+    "historicalComposition": {
+      "liveMarkerProjectionCommit": "f4fbd1235cb23ac2dbe5df079b474317a9f7252b",
+      "genericCloseCleanupCommit": "d902206f0640c62798a5287715f8f99b26a3b556"
+    },
+    "authority": {
+      "record": "docs/saas/META_GENERIC_CLOSE_HISTORICAL_PROJECTION_2026-12-19.md",
+      "sources": ["CompletedServiceSnapshot", "lastClosedServiceCycle"],
+      "bindings": ["tenant", "conversation", "cycle", "protocol", "closedAt"],
+      "autonomousAccessGrant": false
+    },
+    "availability": {
+      "adminHistoricalProjection": "OPTIONAL_FAIL_CLOSED",
+      "activeAndLegacyLiveProjection": "PRESERVED_ON_SUPPLEMENT_FAILURE",
+      "supervisorSupplementRead": false,
+      "agentSecultAuthorization": "PREEXISTING_MANDATORY_PATH_PRESERVED",
+      "generalDatabaseFailuresMasked": false
+    },
+    "validation": {
+      "realMetaCloseRoute": true,
+      "adminListCountPhoneProtocolDetailTimeline": "PASS",
+      "humanInboxVisible": true,
+      "secultContract": "PRESERVED",
+      "multitenantAndInvalidAuthorityNegatives": "PASS",
+      "canonicalCiRequiredOnFinalHead": true
+    },
+    "componentClassification": {
+      "backendBuild": true,
+      "workerBuild": false,
+      "frontendBuild": false,
+      "migrationReview": false
+    },
+    "production": {
+      "selection": "API_B6B1935E_FRONTEND_4E565C5B_WORKER_B6B1935E",
+      "changed": false,
+      "productiveHomologation": "PENDING"
+    }
+  },
   "partialB6b1935eActive20261217": {
     "state": "API_WORKER_ACTIVE_FRONTEND_4E_PRESERVED_ACCEPTED_FINALIZED_ADMINISTRATIVE_CLOSURES_RECORDED_SAVECOUNT_1_MARKER_DEPLOYED_RETIREMENT_ZERO_ACTION_LOCK_ABSENT_PRODUCTION_HEALTHY",
     "releaseId": "immutable-b6b1935e-external-20261217T134417Z",
@@ -4224,7 +4266,7 @@
     "scrollCorrectionRequired": false
   },
   "updatedAtDate": "2026-12-19",
-  "updatedAtUtcScope": "CRA_PR_NOVEMBER_2026_MEASUREMENT_HOMOLOGATED_BILLING_ACCEPTED_TECHNICAL_CLOSE_CONSUMED_B6_PRODUCTION_PRESERVED",
+  "updatedAtUtcScope": "CRA_PR_NOVEMBER_2026_MEASUREMENT_HOMOLOGATED_BILLING_ACCEPTED_TECHNICAL_CLOSE_CONSUMED_META_GENERIC_CLOSE_HISTORICAL_PROJECTION_PROPOSED_B6_PRODUCTION_PRESERVED",
   "lastOperationalChange": {
     "state": "ACTIVE_ACCEPTED_FINALIZED_RETIREMENT_ZERO_ACTION_ADMINISTRATIVE_CLOSURES_RECORDED",
     "front": "B6B1935E_API_WORKER_DEPLOYMENT_AND_ADMINISTRATIVE_CLOSURE",

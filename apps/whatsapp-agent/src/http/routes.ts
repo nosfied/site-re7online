@@ -8,7 +8,11 @@ import { campaignRecipientEligibilityBatch, normalizeCampaignRecipientIdentity }
 import { admitReactiveSubmission, reactiveRoutingDecision, type ReactiveRoutingDecision, revalidateReactiveSubmission } from "../whatsapp/reactiveOutboundPolicy.js";
 import { isAutomationConversation, resolveAutomationReadPermission } from "../inbox/automationAccess.js";
 import { resolveAllowAutomationConversationsInInbox, saveAllowAutomationConversationsInInbox } from "../config/tenantOperationalConfig.js";
-import { loadOwnClosedConversationIds } from "../inbox/ownClosedAccess.js";
+import {
+  type AuthenticatedClosedConversationAuthority,
+  loadAuthenticatedClosedConversationAuthorities,
+  loadOwnClosedConversationIds,
+} from "../inbox/ownClosedAccess.js";
 import { resolveAllowAgentOwnClosedConversations, saveAllowAgentOwnClosedConversations } from "../config/tenantOperationalConfig.js";
 import { campaignTask, campaignProviderAttempt, CampaignOperationsClosed, isCampaignMutation, campaignOperationsStatus, campaignOperationsAreOpen, setCampaignOperations } from "../campaigns/campaignOperations.js";
 import { lockCampaignExecutionBatch } from "../campaigns/campaignExecutionQueue.js";
@@ -37643,9 +37647,44 @@ async function buildConversationListPayload(
     }
   }
 
+  const closedCandidates = winners.map(item => ({
+    id: item.id,
+    state: runtimeByWaId.get(item.waIdCanonical),
+  }));
+  let authenticatedClosedAuthorities = new Map<string, AuthenticatedClosedConversationAuthority>();
+  if (isAdminRole(params.userRole)) {
+    authenticatedClosedAuthorities = await loadAuthenticatedClosedConversationAuthorities(prisma, {
+      clientId: params.clientId,
+      candidates: closedCandidates,
+    }).catch(error => {
+      // This authority only adds the historical CLOSED projection for ADMIN.
+      // Degrade that projection alone; the mandatory Inbox reads above and the
+      // established SECULT AGENT authorization keep their original behavior.
+      logger.error({
+        event: "inbox.closed_history.authority_read_failed",
+        clientId: params.clientId,
+        message: (error as Error).message,
+      });
+      return new Map<string, AuthenticatedClosedConversationAuthority>();
+    });
+  } else if (allowAgentOwnClosedConversations) {
+    // This is the pre-existing SECULT authorization path, not an optional
+    // projection. Keep its database failure semantics unchanged.
+    authenticatedClosedAuthorities = await loadAuthenticatedClosedConversationAuthorities(prisma, {
+      clientId: params.clientId,
+      candidates: closedCandidates,
+    });
+  }
+  const authenticatedClosedAuthorityByIdentity = new Map(
+    winners.flatMap((item) => {
+      const authority = authenticatedClosedAuthorities.get(item.id);
+      return authority ? [[item.waIdCanonical, authority] as const] : [];
+    })
+  );
   const ownClosedIds = allowAgentOwnClosedConversations ? await loadOwnClosedConversationIds(prisma, {
     clientId: params.clientId, userId: params.userId ?? "", enabled: true,
-    candidates: winners.map(item => ({ id: item.id, state: runtimeByWaId.get(item.waIdCanonical) })),
+    candidates: closedCandidates,
+    authenticatedAuthorities: authenticatedClosedAuthorities,
   }) : new Set<string>();
   const ownClosedKeys = new Set(winners.filter(item => ownClosedIds.has(item.id)).map(item => item.waIdCanonical));
   const ownClosedWaIds = new Set(winners.filter(item => ownClosedIds.has(item.id)).map(item => item.waId));
@@ -37681,7 +37720,11 @@ async function buildConversationListPayload(
       lastInboundAt: latestInbound?.createdAt?.toISOString() ?? null,
       lastOutboundAt: latestOutbound?.createdAt?.toISOString() ?? null,
     };
-    const humanInboxVisible = shouldProjectConversationToHumanInbox(displayOperationalFields);
+    const authenticatedClosedAuthority = authenticatedClosedAuthorities.get(conversation.id);
+    const humanInboxVisible = shouldProjectConversationToHumanInbox({
+      ...displayOperationalFields,
+      historicalClosedAuthority: Boolean(authenticatedClosedAuthority),
+    });
     const lastMessage =
       inboundAt >= outboundAt
         ? latestInbound
@@ -37775,6 +37818,7 @@ async function buildConversationListPayload(
   const itemMatchesUserInboxVisibility = (item: (typeof allItems)[number]) => {
     if (isAutomationConversation(item)) return allowAutomationConversationsInInbox;
     if (shouldDenyAgentClosedConversationAccess(params.userRole, item)) return ownClosedKeys.has(item.waIdCanonical);
+    const authenticatedClosedAuthority = authenticatedClosedAuthorityByIdentity.get(item.waIdCanonical);
     const userParticipated = [item.waId, item.waIdCanonical]
       .map((value) => String(value ?? "").trim())
       .filter(Boolean)
@@ -37787,6 +37831,7 @@ async function buildConversationListPayload(
       userDepartmentIds: params.userDepartmentIds ?? [],
       policy: params.inboxVisibilityPolicy ?? "shared",
       userParticipated,
+      historicalClosedAuthority: Boolean(authenticatedClosedAuthority),
     });
   };
   const filteredItems = sortConversationItemsByRecent(
