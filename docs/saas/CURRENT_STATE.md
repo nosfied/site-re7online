@@ -1,5 +1,28 @@
 # Estado canônico do Converta
 
+## 23DF6798 — artefato preservado; correção estrutural do grafo em revisão — 20/12/2026
+
+**`ARTIFACT_EXPORTED_TRANSFERRED_INSTALLED_VERIFIED /
+PREFLIGHT_DENIED_PRE_EFFECT / ACTIVE_RELEASE_COMPONENT_PROJECTION_FIX_PROPOSED /
+PRODUCTION_B6_4E_B6_UNCHANGED`.** A release API-only
+`immutable-23df6798-external-20261220T113341Z`, target
+`23df67987e6ee2e71439e5b1294b9737c52abee5`, permanece instalada e inerte com
+package SHA-256 `321c3ec11c0565f476886aeda1592b3ca15024fd9916fb1205558b6324c2fd2e`.
+Qualification, admission, open, build, verify, export, transfer, install e consume
+do control plane estão concluídos e não devem ser repetidos. A tentativa de
+preflight negou antes de transaction root, journal, lock, marker, restart ou save.
+
+A composição revelou que B6 é simultaneamente predecessora da API e seleção viva
+do worker preservado. O consumidor retirava a release inteira de
+`activeReleases` ao substituir a API, embora o worker continuasse nela. A correção
+em revisão separa componente promovido de release física e recaptura as seleções
+fixed-current autenticadas: o terminal esperado passa de B6/4E/B6 para
+23DF/4E/B6, mantendo B6 também como retorno imediato da API. A prova isolada
+atravessa preflight, activate, acceptance schema 2, finalize, save único, marker e
+retirement zero-action. Nenhuma dessas fases foi repetida em produção; a retomada
+23DF exigirá control plane sucessor e autoridades operacionais/retirement novas,
+preservando os bytes e negativas anteriores.
+
 ## META generic close — correção de projeção histórica proposta — 19/12/2026
 
 **`META_GENERIC_CLOSE_VISIBILITY_REGRESSION_DIAGNOSED /

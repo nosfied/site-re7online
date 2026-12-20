@@ -2692,6 +2692,93 @@ class DriverTests(DeployFixture):
         graph = deploy.read_json(self.transaction / "generation-release-graph.final.private.json")
         self.assertEqual(graph["activeReleases"], sorted([self.candidate, self.rollback]))
 
+    def test_api_only_preserves_predecessor_still_selected_by_worker(self) -> None:
+        self.enable_durable_persistence()
+        api_worker_predecessor = "immutable-b6-api-worker"
+        self._release(api_worker_predecessor, "b6-build", "d" * 40)
+        predecessor_root = self.releases / api_worker_predecessor
+        worker_runtime = predecessor_root / "worker-runtime"
+        (worker_runtime / "dist").mkdir(parents=True)
+        (worker_runtime / "dist/index.js").write_text("worker-b6\n")
+
+        self.stable["api"].unlink()
+        os.symlink(predecessor_root / "api-runtime", self.stable["api"])
+        self.stable["worker"] = self.current / "worker"
+        os.symlink(worker_runtime, self.stable["worker"])
+
+        api_row = self.host.rows[deploy.PROCESS_NAMES["api"]]
+        self.host.process_cwds[api_row["pid"]] = (predecessor_root / "api-runtime").resolve()
+        worker_row = self.host.rows[deploy.PROCESS_NAMES["worker"]]
+        worker_row["pm2_env"]["pm_cwd"] = str(self.stable["worker"])
+        worker_row["pm2_env"]["pm_exec_path"] = str(
+            self.stable["worker"] / "dist/index.js")
+        self.host.process_cwds[worker_row["pid"]] = worker_runtime.resolve()
+        put(self.dump, list(self.host.rows.values()))
+
+        runtime = deploy.read_json(self.runtime_manifest)
+        predecessor_common = {
+            "releaseId": api_worker_predecessor,
+            "manifestSha256": sha(predecessor_root / "manifest.json"),
+            "indexSha256": sha(predecessor_root / "index.sha256"),
+        }
+        runtime["schemaVersion"] = 5
+        runtime["predecessorReleases"] = {
+            "api": {**predecessor_common,
+                    "entrySha256": sha(predecessor_root / "api-runtime/dist/index.js")},
+            "frontend": dict(runtime["rollbackReleases"]["frontend"]),
+        }
+        put(self.runtime_manifest, runtime)
+
+        operational = deploy.read_json(self.retirement.operational_state)
+        operational["activeReleases"] = [api_worker_predecessor, self.rollback]
+        operational["installedVerifiedReleases"] = sorted(set(
+            operational["installedVerifiedReleases"] + [api_worker_predecessor, self.rollback]))
+        operational["observations"]["currentLinks"] = [
+            {"path": str(path), "target": str(path.resolve())}
+            for path in self.stable.values()
+        ]
+        operational["observations"]["pm2"]["fingerprintSha256"] = \
+            FixtureDriver._retirement_pm2_fingerprint(list(self.host.rows.values()))
+        operational["observations"]["dump"] = {
+            "path": str(self.dump), "sha256": sha(self.dump)}
+        put(self.retirement.operational_state, operational)
+        self.retirement = dataclasses.replace(
+            self.retirement,
+            operational_state_sha256=sha(self.retirement.operational_state),
+        )
+        self.inputs = dataclasses.replace(
+            self.inputs,
+            runtime_manifest_sha256=sha(self.runtime_manifest),
+            retirement=self.retirement,
+        )
+        driver = self.api_only()
+        contract_before = self.generation_contract.read_bytes()
+
+        driver.preflight(); driver.activate()
+        materializer, request = self.acceptance_materializer_request()
+        completed = self.run_acceptance_materializer(materializer, request)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        driver.finalize()
+
+        journal = driver._journal_read()
+        graph = deploy.read_json(
+            self.transaction / "generation-release-graph.final.private.json")
+        self.assertEqual(journal["state"], "DEPLOYED_SANITIZED")
+        self.assertEqual(journal["saveCount"], 1)
+        self.assertEqual(self.host.save_calls, 1)
+        self.assertEqual(self.host.retirement_calls, 1)
+        self.assertEqual(graph["activeReleases"], sorted([
+            self.candidate, self.rollback, api_worker_predecessor]))
+        self.assertEqual(graph["immediateRollbackReleases"], {
+            "api": api_worker_predecessor, "frontend": self.rollback})
+        self.assertIn(api_worker_predecessor, graph["rollbackReleases"])
+        self.assertEqual((self.stable["frontend"]).resolve(),
+                         self.releases / self.rollback / "frontend-runtime")
+        self.assertEqual((self.stable["worker"]).resolve(), worker_runtime)
+        self.assertEqual(self.generation_contract.read_bytes(), contract_before)
+        self.assertEqual(
+            deploy.read_json(driver.release_root / "DEPLOYED")["components"], ["api"])
+
     def test_api_only_external_retirement_rechecked_before_restart_and_save(self) -> None:
         intent = deploy.read_json(self.retirement.intent)
         put(self.retirement.intent, {**intent, "externalHandoff": {"path": "fixture", "sha256": "f" * 64}})
@@ -2743,6 +2830,13 @@ class DriverTests(DeployFixture):
         driver = self.api_only(); driver.preflight(); driver.activate()
         journal = driver._journal_read()
         frontend_release = "immutable-frontend-preserved"
+        self._release(frontend_release, "frontend-preserved-build", "e" * 40)
+        self.stable["frontend"].unlink()
+        os.symlink(self.releases / frontend_release / "frontend-runtime",
+                   self.stable["frontend"])
+        frontend_row = self.host.rows[deploy.PROCESS_NAMES["frontend"]]
+        self.host.process_cwds[frontend_row["pid"]] = \
+            (self.releases / frontend_release / "frontend-runtime").resolve()
         journal["previous"]["releases"]["frontend"] = frontend_release
         operational = deploy.read_json(self.retirement.operational_state)
         operational["activeReleases"] = [self.rollback, frontend_release]

@@ -1,5 +1,10 @@
 # Índice documental vigente
 
+- [23DF6798: artefato API-only preservado e correção estrutural do grafo em revisão](CURRENT_STATE.md#23df6798--artefato-preservado-correção-estrutural-do-grafo-em-revisão--20122026)
+  — preserva package, instalação inerte e control plane já consumido; registra a
+  negativa de preflight pré-efeito e a correção que mantém B6 ativa pelo worker
+  quando a API avança para 23DF. Produção continua B6/4E/B6. Não autoriza novo
+  preflight, activate, finalize ou reconstrução do artefato.
 - [CRA-PR: medição novembro/2026 homologada, faturada e tecnicamente fechada](CURRENT_STATE.md#cra-pr--medição-novembro2026-homologada-faturada-e-tecnicamente-fechada--19122026)
   — autoridade documental informada pelo Owner: o fiscal autenticado no tenant
   conferiu Indicadores > Medição e PDF, confirmou Item 3 = 221, Item 4 = 256 e

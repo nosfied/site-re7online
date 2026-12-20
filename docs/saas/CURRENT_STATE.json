@@ -1,7 +1,36 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-19T22:12:47Z",
+  "updatedAtUtc": "2026-12-20T13:30:00Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
+  "release23df6798GraphProjection20261220": {
+    "state": "ARTIFACT_INSTALLED_INERT_PREFLIGHT_DENIED_PRE_EFFECT_GRAPH_FIX_REVIEW_PENDING",
+    "releaseId": "immutable-23df6798-external-20261220T113341Z",
+    "targetCommit": "23df67987e6ee2e71439e5b1294b9737c52abee5",
+    "packageSha256": "321c3ec11c0565f476886aeda1592b3ca15024fd9916fb1205558b6324c2fd2e",
+    "promotionComponents": ["api"],
+    "physicalPackageComponents": ["api", "frontend"],
+    "preflight": {
+      "result": "DENIED_PRE_EFFECT",
+      "predicate": "rollback_role_historical_graph",
+      "transactionRootAbsent": true,
+      "journalAbsent": true,
+      "lockAbsent": true,
+      "markerAbsent": true,
+      "saveCount": 0
+    },
+    "graphCorrection": {
+      "initialSelection": "API_B6B1935E_FRONTEND_4E565C5B_WORKER_B6B1935E",
+      "qualifiedTerminalSelection": "API_23DF6798_FRONTEND_4E565C5B_WORKER_B6B1935E",
+      "sharedPredecessorPreservedBy": "worker",
+      "schemaChanged": false,
+      "productionExecuted": false
+    },
+    "preservations": {
+      "repeatBuildInstallOrConsume": false,
+      "productionSelection": "API_B6B1935E_FRONTEND_4E565C5B_WORKER_B6B1935E",
+      "tenantDataChanged": false
+    }
+  },
   "metaGenericCloseHistoricalProjection20261219": {
     "state": "DIAGNOSED_IMPLEMENTED_TECHNICALLY_VALIDATED_REVIEW_AND_DEPLOY_PENDING",
     "pr": 521,

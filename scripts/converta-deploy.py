@@ -3037,6 +3037,14 @@ class Driver:
             previous_releases.add(release_id)
         active = set(value.get("activeReleases", [])) - previous_releases
         active.add(self.inputs.release)
+        # A physical release can continue serving an unselected component even
+        # when it is the predecessor of a component promoted by this window.
+        # Reopen the authenticated fixed-current selections instead of treating
+        # release identity as equivalent to the selected component set.
+        for component in THREE_COMPONENTS:
+            stable_path = self.stable.get(component)
+            if stable_path is not None and (stable_path.exists() or stable_path.is_symlink()):
+                active.add(self._selection_snapshot(component)["releaseId"])
         for component in set(self._payload_components()) - set(affected):
             preserved_release = previous_by_component.get(component)
             if not isinstance(preserved_release, str) or not preserved_release:
