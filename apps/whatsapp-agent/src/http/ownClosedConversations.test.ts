@@ -6,6 +6,7 @@ import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { getPrisma } from "../db.js";
+import { PrismaClient } from "@prisma/client";
 import { syncUserDepartmentMemberships } from "../users/departmentMemberships.js";
 import { issueClientAuthToken } from "../auth/clientAuth.js";
 import { buildAppAuthSessionExpiresAt } from "../auth/sessionPolicy.js";
@@ -23,6 +24,7 @@ const prefix = `secult-local-${crypto.randomUUID()}`;
 let server: Server, base = "", cwd = process.cwd(), temp = "";
 let client: any, other: any, department: any, queue: any, a: any, b: any, supervisor: any, admin: any, outsider: any;
 const fixtures: any[] = [];
+let metaFixtureCount = 0;
 async function user(clientId: string, role: string, name: string) {
  const row = await prisma.user.create({ data: { clientId, role, name, email: `${prefix}-${name}@example.test`, isActive: true, departmentId: department.id } });
  await prisma.appAuthSession.create({ data: { id: `${row.id}-session`, userId: row.id, clientId, expiresAt: buildAppAuthSessionExpiresAt() } });
@@ -32,9 +34,13 @@ async function request(method: string, route: string, actor = a, body?: unknown)
  const response = await fetch(base + route, { method, headers: { authorization: `Bearer ${issueClientAuthToken(actor, `${actor.id}-session`)}`, "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
  return { status: response.status, body: await response.json() as any };
 }
-function hasWaId(body: unknown, waId: string) {
+type ConversationListItem = { waId?: string; humanInboxVisible?: boolean };
+function findWaId(body: unknown, waId: string) {
  const items = (body as { items?: Array<{ waId?: string }> }).items ?? [];
- return items.some((item) => item.waId === waId);
+ return items.find((item) => item.waId === waId) as ConversationListItem | undefined;
+}
+function hasWaId(body: unknown, waId: string) {
+ return Boolean(findWaId(body,waId));
 }
 async function fixture(owner = a, tenant = client) {
  const waId = `5581${String(1000000 + fixtures.length).padStart(7, "0")}`;
@@ -49,7 +55,7 @@ async function fixture(owner = a, tenant = client) {
  const value = { waId, conversation, state, snapshot, cycle, route: `/app/conversation/${waId}` };fixtures.push(value);return value;
 }
 async function activeMetaFixture(owner = admin) {
- const waId = `5584${String(96503410 + fixtures.length).padStart(8, "0")}`;
+ const waId = `5584${String(96503410 + fixtures.length + metaFixtureCount++).padStart(8, "0")}`;
  const issuedAt = "2026-12-19T16:00:00.000Z";
  const cycle = { cycleId: crypto.randomUUID(), protocol: `CVT-${crypto.randomBytes(6).toString("hex").toUpperCase()}`, issuedAt, source: "app_inbox" };
  const conversation = await prisma.conversation.create({ data: {
@@ -135,6 +141,7 @@ test("generic Meta close remains historically visible through real list, search,
   const result=await request("GET",`/app/conversations?${query}`,admin);
   assert.equal(result.status,200,JSON.stringify(result.body));
   assert(hasWaId(result.body,f.waId),JSON.stringify(result.body));
+  assert.equal(findWaId(result.body,f.waId)?.humanInboxVisible,true);
   assert(result.body.filterCounts.CLOSED>=1,JSON.stringify(result.body.filterCounts));
  }
  for(const actor of [admin])for(const suffix of ["","/timeline"]){
@@ -169,6 +176,46 @@ test("generic Meta close remains historically visible through real list, search,
  assert.equal(hasWaId((await request("GET",`/app/conversations?status=CLOSED&search=${f.waId}`,admin)).body,f.waId),false,"deleted conversation denied");
  await prisma.conversation.update({where:{id:f.conversation.id},data:{deletedAt:null}});
  const closedClaim=await request("POST",f.route+"/claim",admin,{});assert.equal(closedClaim.status,409,JSON.stringify(closedClaim.body));
+});
+
+test("supplemental ADMIN authority failure preserves active and legacy Inbox without granting generic history",async()=>{
+ const active=await fixture();await makeActive(active);
+ const legacy=await fixture(b);
+ const generic=await activeMetaFixture(admin);
+ assert.equal((await request("POST",generic.route+"/status",admin,{status:"CLOSED"})).status,200);
+ const ddl=new PrismaClient();
+ await ddl.$executeRawUnsafe('ALTER TABLE "CompletedServiceSnapshot" RENAME TO "CompletedServiceSnapshotUnavailable"');
+ await ddl.$disconnect();
+ try {
+  const list=await request("GET","/app/conversations",admin);
+  assert.equal(list.status,200,JSON.stringify(list.body));
+  assert(hasWaId(list.body,active.waId),"active Inbox remains available");
+  assert(hasWaId(list.body,legacy.waId),"legacy live-marker CLOSED remains available");
+  assert.equal(hasWaId(list.body,generic.waId),false,"failed supplement grants no historical access");
+  const supervisorList=await request("GET","/app/conversations",supervisor);
+  assert.equal(supervisorList.status,200,JSON.stringify(supervisorList.body));
+  assert(hasWaId(supervisorList.body,active.waId));
+ } finally {
+  const restore=new PrismaClient();
+  await restore.$executeRawUnsafe('ALTER TABLE "CompletedServiceSnapshotUnavailable" RENAME TO "CompletedServiceSnapshot"');
+  await restore.$disconnect();
+ }
+});
+
+test("own generic Meta CLOSED preserves the SECULT flag, ownership and revocation contract",async()=>{
+ const f=await activeMetaFixture(a);
+ assert.equal((await request("POST",f.route+"/status",admin,{status:"CLOSED"})).status,200);
+ await saveAllowAgentOwnClosedConversations({prisma,clientId:client.id,enabled:true});
+ const allowed=await request("GET",`/app/conversations?status=CLOSED&search=${f.waId}`,a);
+ assert.equal(allowed.status,200);assert.equal(findWaId(allowed.body,f.waId)?.humanInboxVisible,true);
+ assert.equal((await request("GET",f.route,a)).status,200);
+ assert.equal(hasWaId((await request("GET",`/app/conversations?status=CLOSED&search=${f.waId}`,b)).body,f.waId),false);
+ await saveAllowAgentOwnClosedConversations({prisma,clientId:client.id,enabled:false});
+ assert.equal(hasWaId((await request("GET",`/app/conversations?status=CLOSED&search=${f.waId}`,a)).body,f.waId),false);
+ assert.equal((await request("GET",f.route,a)).status,404);
+ await saveAllowAgentOwnClosedConversations({prisma,clientId:client.id,enabled:true});
+ assert.equal(findWaId((await request("GET",`/app/conversations?status=CLOSED&search=${f.waId}`,a)).body,f.waId)?.humanInboxVisible,true);
+ await prisma.completedServiceSnapshot.updateMany({where:{conversationId:f.conversation.id},data:{assignedUserId:b.id}});
 });
 
 test("own CLOSED in existing list/count/detail/timeline; other owner/tenant denied; privacy cutoff retained",async()=>{

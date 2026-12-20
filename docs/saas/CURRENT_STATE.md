@@ -20,6 +20,13 @@ frontend 4E e worker B6; integração, release, deploy e homologação produtiva
 permanecem pendentes. Detalhes e limites estão em
 [META_GENERIC_CLOSE_HISTORICAL_PROJECTION_2026-12-19.md](META_GENERIC_CLOSE_HISTORICAL_PROJECTION_2026-12-19.md).
 
+A revisão residual limita a consulta suplementar ao `ADMIN` e à rota obrigatória
+SECULT quando a flag de `AGENT` está ativa. Falha isolada da nova leitura degrada
+somente a projeção histórica adicional de `ADMIN`: atendimentos ativos e
+encerramentos legados com projeção viva continuam disponíveis, sem converter a
+falha em concessão. `SUPERVISOR` não consome o suplemento; falhas gerais de banco
+continuam propagadas. `CURRENT_STATE.json` registra a mesma fronteira.
+
 ## CRA-PR — medição novembro/2026 homologada, faturada e tecnicamente fechada — 19/12/2026
 
 **`CRA_PR_NOVEMBER_2026_MEASUREMENT_HOMOLOGATED /

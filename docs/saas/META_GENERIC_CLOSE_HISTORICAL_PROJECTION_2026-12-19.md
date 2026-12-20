@@ -56,6 +56,22 @@ Listagem, contagens, pesquisa e `humanInboxVisible` da resposta de lista recebem
 a mesma autoridade batelada. Detalhe, timeline, mídia e realtime preservam seus
 fences anteriores: o delta não cria uma rota de acesso paralela.
 
+### Continuidade da Inbox
+
+A leitura nova é delimitada aos perfis que efetivamente a consomem:
+
+- para `ADMIN`, ela é suplementar e falha fechada para a nova projeção
+  histórica; falha isolada produz mapa vazio e evento diagnóstico, sem ocultar
+  atendimentos ativos ou encerramentos legados ainda projetados por marcadores
+  vivos;
+- `SUPERVISOR` não executa a consulta suplementar, pois snapshot não cria novo
+  escopo departamental histórico;
+- `AGENT` com a flag tenant-scoped ativa conserva a rota obrigatória SECULT e a
+  semântica de falha que já existia; com a flag desligada, não consulta nem
+  recebe a autoridade;
+- falhas das leituras gerais da Inbox não são capturadas por essa degradação e
+  continuam retornando erro.
+
 ## Validação técnica
 
 A prova composta PostgreSQL atravessa o endpoint real de encerramento Meta e os
@@ -70,6 +86,10 @@ consumidores HTTP reais. Ela comprova:
 6. bloqueio de ação `CLOSED`;
 7. preservação da suíte SECULT, incluindo autoria, departamento, revogação,
    mídia, realtime e isolamento multitenant.
+8. `humanInboxVisible=true` para a autoridade íntegra;
+9. falha isolada do suplemento sem concessão e sem indisponibilizar ativos ou
+   encerramentos legados;
+10. Meta CLOSED próprio do `AGENT` com flag ligada, desligada e revogada.
 
 A suíte é incorporada ao check canônico PostgreSQL. Testes unitários de projeção
 complementam, mas não substituem, a composição HTTP/DB.

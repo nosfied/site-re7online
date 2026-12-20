@@ -9,6 +9,7 @@ import { admitReactiveSubmission, reactiveRoutingDecision, type ReactiveRoutingD
 import { isAutomationConversation, resolveAutomationReadPermission } from "../inbox/automationAccess.js";
 import { resolveAllowAutomationConversationsInInbox, saveAllowAutomationConversationsInInbox } from "../config/tenantOperationalConfig.js";
 import {
+  type AuthenticatedClosedConversationAuthority,
   loadAuthenticatedClosedConversationAuthorities,
   loadOwnClosedConversationIds,
 } from "../inbox/ownClosedAccess.js";
@@ -37650,10 +37651,30 @@ async function buildConversationListPayload(
     id: item.id,
     state: runtimeByWaId.get(item.waIdCanonical),
   }));
-  const authenticatedClosedAuthorities = await loadAuthenticatedClosedConversationAuthorities(prisma, {
-    clientId: params.clientId,
-    candidates: closedCandidates,
-  });
+  let authenticatedClosedAuthorities = new Map<string, AuthenticatedClosedConversationAuthority>();
+  if (isAdminRole(params.userRole)) {
+    authenticatedClosedAuthorities = await loadAuthenticatedClosedConversationAuthorities(prisma, {
+      clientId: params.clientId,
+      candidates: closedCandidates,
+    }).catch(error => {
+      // This authority only adds the historical CLOSED projection for ADMIN.
+      // Degrade that projection alone; the mandatory Inbox reads above and the
+      // established SECULT AGENT authorization keep their original behavior.
+      logger.error({
+        event: "inbox.closed_history.authority_read_failed",
+        clientId: params.clientId,
+        message: (error as Error).message,
+      });
+      return new Map<string, AuthenticatedClosedConversationAuthority>();
+    });
+  } else if (allowAgentOwnClosedConversations) {
+    // This is the pre-existing SECULT authorization path, not an optional
+    // projection. Keep its database failure semantics unchanged.
+    authenticatedClosedAuthorities = await loadAuthenticatedClosedConversationAuthorities(prisma, {
+      clientId: params.clientId,
+      candidates: closedCandidates,
+    });
+  }
   const authenticatedClosedAuthorityByIdentity = new Map(
     winners.flatMap((item) => {
       const authority = authenticatedClosedAuthorities.get(item.id);
