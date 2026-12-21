@@ -119,5 +119,20 @@ run_api_worker_fixture(
     ].update({"worktreeAbsent": False}),
     expect_failure=True,
 )
+run_api_worker_fixture(
+    lambda state, record: state["apiOnly23df6798Active20261221"][
+        "immediateRollbackReleases"
+    ].pop("frontend"),
+    expect_failure=True,
+)
+run_api_worker_fixture(
+    lambda state, record: state["apiOnly23df6798Active20261221"].update({
+        "promotionImmediateRollbackProjection": {
+            "api": "immutable-b6b1935e-external-20261217T134417Z",
+            "worker": "immutable-ca636cc1-external-20261216T010236Z",
+        }
+    }),
+    expect_failure=True,
+)
 
 print("DEPLOYMENT_EVIDENCE_OK: socket relations and complementary closure tamper cases verified")

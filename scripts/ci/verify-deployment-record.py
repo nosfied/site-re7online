@@ -1896,6 +1896,20 @@ def main() -> None:
                 } and
                 api_23df.get("immediateRollbackReleases") == {
                     "api": partial_b6.get("releaseId"),
+                    "frontend": frontend_80e.get("releaseId"),
+                } and
+                api_23df.get("promotionImmediateRollbackProjection") == {
+                    "api": partial_b6.get("releaseId"),
+                } and
+                api_23df.get("preservedComponentReturnAuthorities") == {
+                    "frontend": {
+                        "source": "TERMINAL_RELEASE_GRAPH_LITERAL",
+                        "releaseId": frontend_80e.get("releaseId"),
+                    },
+                    "worker": {
+                        "source": "partialB6b1935eActive20261217.immediateRollbackReleases.worker",
+                        "releaseId": partial_b6.get("immediateRollbackReleases", {}).get("worker"),
+                    },
                 } and
                 api_23df_acceptance.get("schemaVersion") == 2 and
                 api_23df_acceptance.get("state") == "PASS" and

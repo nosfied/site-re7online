@@ -23,7 +23,21 @@
       "worker": "immutable-b6b1935e-external-20261217T134417Z"
     },
     "immediateRollbackReleases": {
+      "api": "immutable-b6b1935e-external-20261217T134417Z",
+      "frontend": "immutable-80e058be-external-20261213T221820Z"
+    },
+    "promotionImmediateRollbackProjection": {
       "api": "immutable-b6b1935e-external-20261217T134417Z"
+    },
+    "preservedComponentReturnAuthorities": {
+      "frontend": {
+        "source": "TERMINAL_RELEASE_GRAPH_LITERAL",
+        "releaseId": "immutable-80e058be-external-20261213T221820Z"
+      },
+      "worker": {
+        "source": "partialB6b1935eActive20261217.immediateRollbackReleases.worker",
+        "releaseId": "immutable-ca636cc1-external-20261216T010236Z"
+      }
     },
     "releaseGraphSha256": "c4e79ea4cd8e240ea743c001a1e5fc12aecbaab4d1b1fcd04a43ead07641fbba",
     "activeReleases": [

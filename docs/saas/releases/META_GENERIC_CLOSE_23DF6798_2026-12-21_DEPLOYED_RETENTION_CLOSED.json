@@ -23,7 +23,17 @@
       "immutable-4e565c5b-external-20261215T112500Z",
       "immutable-b6b1935e-external-20261217T134417Z"
     ],
-    "immediateApiRollback": "immutable-b6b1935e-external-20261217T134417Z",
+    "immediateRollbackReleases": {
+      "api": "immutable-b6b1935e-external-20261217T134417Z",
+      "frontend": "immutable-80e058be-external-20261213T221820Z"
+    },
+    "promotionImmediateRollbackProjection": {
+      "api": "immutable-b6b1935e-external-20261217T134417Z"
+    },
+    "workerReturnAuthority": {
+      "source": "partialB6b1935eActive20261217.immediateRollbackReleases.worker",
+      "releaseId": "immutable-ca636cc1-external-20261216T010236Z"
+    },
     "b6AlsoServesActiveWorker": true
   },
   "acceptance": {
