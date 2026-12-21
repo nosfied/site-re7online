@@ -1,46 +1,74 @@
 # Estado canônico do Converta
 
-## 23DF6798 — artefato preservado; correção estrutural do grafo em revisão — 20/12/2026
+## 23DF6798 — API ativa, frontend 4E e worker B6 preservados; retenção encerrada — 21/12/2026
 
-**`ARTIFACT_EXPORTED_TRANSFERRED_INSTALLED_VERIFIED /
-PREFLIGHT_DENIED_PRE_EFFECT / ACTIVE_RELEASE_COMPONENT_PROJECTION_FIX_PROPOSED /
-PRODUCTION_B6_4E_B6_UNCHANGED`.** A release API-only
+**`23DF_API_ACTIVE / FRONTEND_4E_PRESERVED / WORKER_B6_PRESERVED /
+ACCEPTANCE_SCHEMA2_PASS / INBOX_CONTINUITY_14_OF_14 / SAVECOUNT_1 /
+MARKER_DEPLOYED / RETIREMENT_ZERO_ACTION / LOCK_ABSENT / BUILDER_CLOSED /
+WRAPPER_CONTROL_PLANE_CLOSED / PRODUCTION_HEALTHY`.** A release API-only
 `immutable-23df6798-external-20261220T113341Z`, target
-`23df67987e6ee2e71439e5b1294b9737c52abee5`, permanece instalada e inerte com
-package SHA-256 `321c3ec11c0565f476886aeda1592b3ca15024fd9916fb1205558b6324c2fd2e`.
-Qualification, admission, open, build, verify, export, transfer, install e consume
-do control plane estão concluídos e não devem ser repetidos. A tentativa de
-preflight negou antes de transaction root, journal, lock, marker, restart ou save.
+`23df67987e6ee2e71439e5b1294b9737c52abee5`, tree
+`c20acf19698e41052cf433c18a161d8ed7c87ecd`, está selecionada na API. O
+frontend permanece na 4E e o worker na B6. O package
+`321c3ec11c0565f476886aeda1592b3ca15024fd9916fb1205558b6324c2fd2e`
+e suas custódias exportadas permanecem preservados.
 
-A composição revelou que B6 é simultaneamente predecessora da API e seleção viva
-do worker preservado. O consumidor retirava a release inteira de
-`activeReleases` ao substituir a API, embora o worker continuasse nela. A correção
-em revisão separa componente promovido de release física e recaptura as seleções
-fixed-current autenticadas: o terminal esperado passa de B6/4E/B6 para
-23DF/4E/B6, mantendo B6 também como retorno imediato da API. A prova isolada
-atravessa preflight, activate, acceptance schema 2, finalize, save único, marker e
-retirement zero-action. Nenhuma dessas fases foi repetida em produção; a retomada
-23DF exigirá control plane sucessor e autoridades operacionais/retirement novas,
-preservando os bytes e negativas anteriores.
+O release graph terminal
+`c4e79ea4cd8e240ea743c001a1e5fc12aecbaab4d1b1fcd04a43ead07641fbba`
+contém 23DF, 4E e B6 como releases ativas. B6 continua simultaneamente seleção
+viva do worker e retorno imediato autenticado da API. O acceptance schema 2
+`042985ddbf2a72f47fc12d8092fdee60def314e84ae5807188d89a02919ec980`
+passou com os 14 requisitos permanentes do Inbox.
 
-## META generic close — correção de projeção histórica proposta — 19/12/2026
+O journal produtivo conserva literalmente `DEPLOYED_RETENTION_INCOMPLETE`, SHA
+`0c92ef889c48460ce78c050ec6f5b04cd6f64e3dc27ff1e78fda0e9b4ff00999`;
+as closures posteriores o complementam sem reescrevê-lo. O finalize terminou com
+`saveCount=1`, dump
+`e660347d760c0c78b1662d0c699499eb1450bd25342ebaf548c2d94e46813f2f`,
+marker `7563262c68d90698aa0b5a2555612166149dad260270ae69a25bfa12d09d13a7`,
+retirement zero-action
+`22c7f58e0277bac8159cbfe3c62ce69beeb8366927dd8aa5b2271a3266e96cdb`
+e lock ausente.
 
-**`META_GENERIC_CLOSE_VISIBILITY_REGRESSION_DIAGNOSED /
-HISTORICAL_CLOSED_PROJECTION_IMPLEMENTED / TECHNICAL_VALIDATION_ISOLATED /
-INDEPENDENT_REVIEW_AND_DEPLOY_PENDING / PRODUCTION_UNCHANGED`.** O caso Demo
+O builder encerrou `SANITIZED/CLOSURE_RECORDED`, 2/2 comandos, lifecycle
+`da4cc83ec0629219e629db5881f9bc980da61dd218103117b32f877cdc09d206`,
+journal `45226108bcaa745ce0d6e252611109a38dcd58c0383479510bb57d24b552dc49`
+e terminal receipt
+`040201889f0d939ba7482105cffa96e1050ed2a24eac1cee7b3eb07cd4fa6875`.
+Foram retirados 2.517.327.872 bytes e 75.895 inodes; root e registro Git estão
+ausentes. O wrapper control plane encerrou `SANITIZED/CLOSURE_RECORDED`, outcome
+`TERMINAL_SUCCESS`, lifecycle
+`9dfbfdfc4b274f255cc967baaa10e0c2b4d1fcd8273c4315a670c60bb7f162de`,
+operation receipt
+`8aeeb9fe28e8261ca9411137471e6728999f13030715aa982e440cb25ab60bad` e
+terminal receipt
+`c21e239f461f7f9d7f913085dd3762f239c2dbf65cd355a042856fc8906a011b`,
+com cinco controles custodiados byte-exatamente e checkout/registro ausentes.
+
+## META generic close — projeção histórica implantada e Demo 3410 homologada no escopo ADMIN — 21/12/2026
+
+**`META_GENERIC_CLOSE_VISIBILITY_REGRESSION_CLOSED_FOR_ADMIN_LISTING /
+HISTORICAL_CLOSED_PROJECTION_DEPLOYED / TECHNICAL_VALIDATION_PASS /
+DEMO_3410_ADMIN_HUMAN_VISIBILITY_PASS / SECULT_CONTRACT_PRESERVED`.** O caso Demo
 sanitizado `3410` comprovou que o encerramento genérico Meta preservava
 `CompletedServiceSnapshot` e `lastClosedServiceCycle`, mas a listagem removia a
 conversa depois que o runtime limpava todos os marcadores operacionais vivos. A
 configuração de consulta própria estava habilitada; ela é uma concessão de
 `AGENT` e não corrige a projeção anterior de uma sessão `ADMIN`.
 
-O delta proposto autentica em lote a autoridade terminal por tenant, conversa,
+O delta implantado autentica em lote a autoridade terminal por tenant, conversa,
 ciclo, protocolo e `closedAt`, usando-a apenas como fallback de projeção
 `CLOSED`. Não restaura runtime, não amplia SUPERVISOR/AGENT e preserva os 505/505
 encerramentos Web Session observados na SECULT. A prova composta atravessa o
-encerramento Meta e os consumidores HTTP/DB reais. A produção continua API B6,
-frontend 4E e worker B6; integração, release, deploy e homologação produtiva
-permanecem pendentes. Detalhes e limites estão em
+encerramento Meta e os consumidores HTTP/DB reais. A produção está em API 23DF,
+frontend 4E e worker B6. Em 21/12/2026, o Owner confirmou que Moto Entrega,
+final sanitizado `3410`, reaparece em **Todas** e **Encerradas** na Inbox
+`ADMIN`, tanto com a flag `allowAgentOwnClosedConversations` marcada quanto
+desmarcada. Isso é coerente com o RBAC: a flag concede acesso adicional aos
+próprios encerrados somente para `AGENT`, sem reduzir permissões preexistentes de
+`ADMIN`/`SUPERVISOR`. Abertura integral do histórico e smoke humano `AGENT` não
+foram reportados e permanecem explicitamente `NOT_REPORTED`. Detalhes e limites
+estão em
 [META_GENERIC_CLOSE_HISTORICAL_PROJECTION_2026-12-19.md](META_GENERIC_CLOSE_HISTORICAL_PROJECTION_2026-12-19.md).
 
 A revisão residual limita a consulta suplementar ao `ADMIN` e à rota obrigatória
@@ -110,20 +138,23 @@ concluído, apresentação gerencial e o pacote contratual de SLA/suporte,
 treinamento, LGPD, backup e canais adiados. A única falha visual comprovada do
 relatório é `PRINT_FIRST_PAGE_WHITESPACE`, classificada
 `UX / PRINT_LAYOUT / NON_BLOCKING`; a barra de rolagem da tabela foi confirmada
-pelo fiscal e não constitui correção pendente. A próxima investigação técnica,
-depois da reconciliação das obrigações contratuais residuais pertinentes, é
-`META_GENERIC_CLOSE_VISIBILITY_REGRESSION`.
+pelo fiscal e não constitui correção pendente. As obrigações contratuais
+residuais continuam independentes; a regressão
+`META_GENERIC_CLOSE_VISIBILITY_REGRESSION` foi encerrada no escopo humano
+comprovado de listagem `ADMIN` pela release 23DF.
 
-## B6B1935E — API/worker ativos, frontend 4E preservado e retenção encerrada — 17/12/2026
+## B6B1935E — fotografia histórica API/worker; worker ainda ativo e retenção encerrada — 17/12/2026
 
-**`B6B1935E_API_WORKER_ACTIVE / FRONTEND_4E_PRESERVED /
+**`B6B1935E_HISTORICAL_API_WORKER_SELECTION / WORKER_STILL_ACTIVE /
+FRONTEND_4E_PRESERVED /
 ACCEPTANCE_SCHEMA2_PASS / INBOX_CONTINUITY_14_OF_14 / SAVECOUNT_1 /
 MARKER_DEPLOYED / RETIREMENT_ZERO_ACTION / LOCK_ABSENT / BUILDER_CLOSED /
 ORIGINAL_AND_WRAPPER_CONTROL_PLANES_CLOSED / PRODUCTION_HEALTHY`.** A release
 `immutable-b6b1935e-external-20261217T134417Z`, target
 `b6b1935ec01be86ebc6f3834317821641478f4ae` e tree
-`557568c5c170f6e34ff46769f69340ad994a2a86` está selecionada em API e worker. O
-frontend continua selecionado na release
+`557568c5c170f6e34ff46769f69340ad994a2a86` foi selecionada em API e worker na
+fotografia B6. Após a promoção API-only 23DF, B6 permanece selecionada pelo
+worker e protegida como retorno imediato da API. O frontend continua na release
 `immutable-4e565c5b-external-20261215T112500Z`; o pacote físico B6 3/3 não promoveu
 frontend. Em `predecessorReleases`, a seleção imediatamente anterior é CA636CC1
 para API/worker e 4E para frontend. O release graph terminal
@@ -432,14 +463,14 @@ O campo legado `activeDeploymentRecord` permanece apontando para o registro
 7F8870F4 exclusivamente por compatibilidade com consumidores schema 9. Ele não é
 a autoridade da seleção vigente. Esta fotografia histórica permanece em
 `frontendOnly3e1e46f9Active20261212`; a seleção atual deriva de
-`currentSelectionAuthorityKey=partialB6b1935eActive20261217` e da composição
-API/worker B6 com frontend 4E registrada no início deste documento.
+`currentSelectionAuthorityKey=apiOnly23df6798Active20261221` e da composição
+API 23DF, frontend 4E e worker B6 registrada no início deste documento.
 
 O saneamento estrutural SHA-bound autorizado após o encerramento B6 terminou nos
 lotes documentados acima. Os dez roots sem Git e os archives sem autoridade de
 retirada continuam preservados; eventual lote posterior exige qualificação
-própria. O retirement administrativo histórico CB2 e a homologação contratual
-CRA-PR permanecem pendências independentes, sem prioridade automática.
+própria. O retirement administrativo histórico CB2 e as obrigações contratuais
+residuais CRA-PR permanecem pendências independentes, sem prioridade automática.
 
 ## CB2CB40E — fotografia histórica da seleção API/frontend e negativa pré-save — 11/12/2026
 

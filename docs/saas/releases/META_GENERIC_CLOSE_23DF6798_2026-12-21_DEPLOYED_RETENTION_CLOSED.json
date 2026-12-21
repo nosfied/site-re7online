@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-12-21T12:40:03Z",
+  "kind": "CONVERTA_RELEASE_TERMINAL_RECORD_V1",
+  "status": "DEPLOYED_RETENTION_INCOMPLETE",
+  "release": {
+    "releaseId": "immutable-23df6798-external-20261220T113341Z",
+    "targetCommit": "23df67987e6ee2e71439e5b1294b9737c52abee5",
+    "tree": "c20acf19698e41052cf433c18a161d8ed7c87ecd",
+    "promotionComponents": ["api"],
+    "physicalPackageComponents": ["api", "frontend"],
+    "packageSha256": "321c3ec11c0565f476886aeda1592b3ca15024fd9916fb1205558b6324c2fd2e"
+  },
+  "productionSelection": {
+    "api": "immutable-23df6798-external-20261220T113341Z",
+    "frontend": "immutable-4e565c5b-external-20261215T112500Z",
+    "worker": "immutable-b6b1935e-external-20261217T134417Z"
+  },
+  "returns": {
+    "releaseGraphSha256": "c4e79ea4cd8e240ea743c001a1e5fc12aecbaab4d1b1fcd04a43ead07641fbba",
+    "activeReleases": [
+      "immutable-23df6798-external-20261220T113341Z",
+      "immutable-4e565c5b-external-20261215T112500Z",
+      "immutable-b6b1935e-external-20261217T134417Z"
+    ],
+    "immediateApiRollback": "immutable-b6b1935e-external-20261217T134417Z",
+    "b6AlsoServesActiveWorker": true
+  },
+  "acceptance": {
+    "schemaVersion": 2,
+    "authoritySha256": "042985ddbf2a72f47fc12d8092fdee60def314e84ae5807188d89a02919ec980",
+    "inboxContinuity": "14/14_PASS"
+  },
+  "transaction": {
+    "journalStateLiteral": "DEPLOYED_RETENTION_INCOMPLETE",
+    "journalSha256": "0c92ef889c48460ce78c050ec6f5b04cd6f64e3dc27ff1e78fda0e9b4ff00999",
+    "journalRewrittenByAdministrativeClosure": false,
+    "saveCount": 1,
+    "dumpSha256": "e660347d760c0c78b1662d0c699499eb1450bd25342ebaf548c2d94e46813f2f",
+    "markerSha256": "7563262c68d90698aa0b5a2555612166149dad260270ae69a25bfa12d09d13a7",
+    "retirement": {
+      "outcome": "ZERO_ACTION",
+      "receiptSha256": "22c7f58e0277bac8159cbfe3c62ce69beeb8366927dd8aa5b2271a3266e96cdb",
+      "removedPaths": []
+    },
+    "lock": "ABSENT"
+  },
+  "administrativeClosure": {
+    "builder": {
+      "outcome": "SANITIZED_CLOSURE_RECORDED",
+      "lifecycleSha256": "da4cc83ec0629219e629db5881f9bc980da61dd218103117b32f877cdc09d206",
+      "journalSha256": "45226108bcaa745ce0d6e252611109a38dcd58c0383479510bb57d24b552dc49",
+      "terminalReceiptSha256": "040201889f0d939ba7482105cffa96e1050ed2a24eac1cee7b3eb07cd4fa6875",
+      "commands": "2/2",
+      "retiredBytes": 2517327872,
+      "retiredInodes": 75895,
+      "exportedCustodyPreserved": true
+    },
+    "wrapperControlPlane": {
+      "outcome": "SANITIZED_CLOSURE_RECORDED_TERMINAL_SUCCESS",
+      "consumeRequestSha256": "1d0afa465a4dbcf9d7db5bd062fb4283cda4d53c35ec061760d9388f203d64f4",
+      "lifecycleSha256": "9dfbfdfc4b274f255cc967baaa10e0c2b4d1fcd8273c4315a670c60bb7f162de",
+      "operationReceiptSha256": "8aeeb9fe28e8261ca9411137471e6728999f13030715aa982e440cb25ab60bad",
+      "terminalReceiptSha256": "c21e239f461f7f9d7f913085dd3762f239c2dbf65cd355a042856fc8906a011b",
+      "custodiedControls": 5
+    }
+  },
+  "humanValidation": {
+    "reportedDate": "2026-12-21",
+    "tenant": "demo-converta",
+    "case": "MOTO_ENTREGA_3410",
+    "adminAllAndClosedVisibility": "PASS",
+    "adminFlagCheckedAndUnchecked": "PASS_RBAC_COHERENT",
+    "agentFlagMeaning": "ADDITIONAL_OWN_CLOSED_ACCESS_ONLY",
+    "fullHistoryOpen": "NOT_REPORTED",
+    "agentHumanSmoke": "NOT_REPORTED"
+  },
+  "terminalPredicate": "23DF_DEPLOYED_ACCEPTED_FINALIZED_BUILDER_AND_WRAPPER_SANITIZED_REQUIRED_CUSTODIES_PRESERVED"
+}

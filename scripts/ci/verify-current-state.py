@@ -596,12 +596,11 @@ if record.get("recordType") == "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLO
         partial_b6_closures = partial_b6.get("administrativeClosures", {})
         partial_b6_active_valid = (
             integral_4e_historical_valid and
-            state.get("currentSelectionAuthorityKey") ==
-            "partialB6b1935eActive20261217" and
-            state.get("currentProductionSelection") ==
-            "API_B6B1935E_FRONTEND_4E565C5B_WORKER_B6B1935E" and
+            partial_b6.get("historicalSnapshot") is True and
+            partial_b6.get("supersededBy") ==
+            "apiOnly23df6798Active20261221" and
             partial_b6.get("productionSelection") ==
-            state.get("currentProductionSelection") and
+            "API_B6B1935E_FRONTEND_4E565C5B_WORKER_B6B1935E" and
             partial_b6.get("releaseId") ==
             "immutable-b6b1935e-external-20261217T134417Z" and
             partial_b6.get("targetCommit") ==
@@ -642,17 +641,6 @@ if record.get("recordType") == "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLO
             partial_b6_closures.get("wrapperControlPlane", {}).get("state") ==
             "SANITIZED_CLOSURE_RECORDED" and
             partial_b6.get("productionPreserved") is True and
-            last_change.get("state") ==
-            "ACTIVE_ACCEPTED_FINALIZED_RETIREMENT_ZERO_ACTION_ADMINISTRATIVE_CLOSURES_RECORDED" and
-            last_change.get("productionSelection") ==
-            partial_b6.get("productionSelection") and
-            last_change.get("releaseId") == partial_b6.get("releaseId") and
-            last_change.get("targetCommit") == partial_b6.get("targetCommit") and
-            last_change.get("journalSha256") ==
-            partial_b6_transaction.get("journalSha256") and
-            last_change.get("saveCount") == 1 and
-            last_change.get("markerPresent") is True and
-            last_change.get("lockState") == "ABSENT" and
             all(SHA.fullmatch(value or "") for value in (
                 partial_b6.get("releaseGraphSha256"),
                 partial_b6.get("runtimeManifestSchema6Sha256"),
@@ -665,17 +653,94 @@ if record.get("recordType") == "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLO
                 partial_b6_closures.get("originalControlPlane", {}).get("terminalReceiptSha256"),
                 partial_b6_closures.get("wrapperControlPlane", {}).get("terminalReceiptSha256"),
             )))
+        api_23df = state.get("apiOnly23df6798Active20261221", {})
+        api_23df_acceptance = api_23df.get("acceptance", {})
+        api_23df_transaction = api_23df.get("transaction", {})
+        api_23df_retirement = api_23df_transaction.get("retirement", {})
+        api_23df_closures = api_23df.get("administrativeClosures", {})
+        api_23df_active_valid = (
+            partial_b6_active_valid and
+            state.get("currentSelectionAuthorityKey") ==
+            "apiOnly23df6798Active20261221" and
+            state.get("currentProductionSelection") ==
+            "API_23DF6798_FRONTEND_4E565C5B_WORKER_B6B1935E" and
+            api_23df.get("productionSelection") ==
+            state.get("currentProductionSelection") and
+            api_23df.get("releaseId") ==
+            "immutable-23df6798-external-20261220T113341Z" and
+            api_23df.get("targetCommit") ==
+            "23df67987e6ee2e71439e5b1294b9737c52abee5" and
+            api_23df.get("tree") ==
+            "c20acf19698e41052cf433c18a161d8ed7c87ecd" and
+            api_23df.get("promotionComponents") == ["api"] and
+            api_23df.get("physicalPackageComponents") == ["api", "frontend"] and
+            api_23df.get("components") == {
+                "api": api_23df.get("releaseId"),
+                "frontend": integral_4e.get("releaseId"),
+                "worker": partial_b6.get("releaseId"),
+            } and
+            set(api_23df.get("activeReleases", [])) == {
+                api_23df.get("releaseId"),
+                integral_4e.get("releaseId"),
+                partial_b6.get("releaseId"),
+            } and
+            api_23df.get("immediateRollbackReleases") == {
+                "api": partial_b6.get("releaseId"),
+            } and
+            api_23df_acceptance.get("schemaVersion") == 2 and
+            api_23df_acceptance.get("state") == "PASS" and
+            api_23df_acceptance.get("inboxPermanentRequirementsPassed") == "14/14" and
+            api_23df_transaction.get("journalStateLiteral") ==
+            "DEPLOYED_RETENTION_INCOMPLETE" and
+            api_23df_transaction.get("journalRewrittenByAdministrativeClosure") is False and
+            api_23df_transaction.get("saveCount") == 1 and
+            api_23df_transaction.get("lock") == {"state": "ABSENT"} and
+            api_23df_retirement.get("state") == "ZERO_ACTION_COMPLETE" and
+            api_23df_retirement.get("pathsRemoved") == 0 and
+            api_23df_closures.get("builder", {}).get("state") ==
+            "SANITIZED_CLOSURE_RECORDED" and
+            api_23df_closures.get("wrapperControlPlane", {}).get("state") ==
+            "SANITIZED_CLOSURE_RECORDED_TERMINAL_SUCCESS" and
+            api_23df.get("humanValidation", {}).get("adminAllAndClosedVisibility") ==
+            "PASS" and
+            api_23df.get("humanValidation", {}).get("fullHistoryOpen") ==
+            "NOT_REPORTED" and
+            api_23df.get("productionPreserved") is True and
+            last_change.get("state") ==
+            "ACTIVE_ACCEPTED_FINALIZED_RETIREMENT_ZERO_ACTION_ADMINISTRATIVE_CLOSURES_RECORDED" and
+            last_change.get("productionSelection") ==
+            api_23df.get("productionSelection") and
+            last_change.get("releaseId") == api_23df.get("releaseId") and
+            last_change.get("targetCommit") == api_23df.get("targetCommit") and
+            last_change.get("journalSha256") ==
+            api_23df_transaction.get("journalSha256") and
+            last_change.get("saveCount") == 1 and
+            last_change.get("markerPresent") is True and
+            last_change.get("lockState") == "ABSENT" and
+            all(SHA.fullmatch(value or "") for value in (
+                api_23df.get("packageSha256"),
+                api_23df.get("releaseGraphSha256"),
+                api_23df_acceptance.get("authoritySha256"),
+                api_23df_transaction.get("journalSha256"),
+                api_23df_transaction.get("dumpSha256"),
+                api_23df_transaction.get("markerSha256"),
+                api_23df_retirement.get("receiptSha256"),
+                api_23df_closures.get("builder", {}).get("terminalReceiptSha256"),
+                api_23df_closures.get("wrapperControlPlane", {}).get("terminalReceiptSha256"),
+            )))
         require(integral_4e_historical_valid,
                 "4E historical selection remains authenticated")
         require(partial_b6_active_valid,
-                "B6 current partial selection authority")
+                "B6 historical partial selection authority")
+        require(api_23df_active_valid,
+                "23DF current API-only selection authority")
         current_change_valid = (
             last_change.get("state") == "RETENTION_CLOSURE_DOCUMENTED" or
             frontend_active_valid or
             d3_active_valid or
             cb2_active_valid or
             frontend_3e_active_valid or
-            partial_b6_active_valid or
+            api_23df_active_valid or
             (last_change.get("state") ==
              "ROLLED_BACK_PRODUCTION_RESTORED_LOCK_DISPOSITION_PENDING_AUTHORIZATION" and
              last_change.get("transactionStateSha256") ==

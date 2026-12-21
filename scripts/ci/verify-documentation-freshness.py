@@ -121,7 +121,7 @@ stale_4e_reintroduction["lastOperationalChange"]["releaseId"] = \
 stale_4e_reintroduction["lastOperationalChange"]["targetCommit"] = \
     stale_4e_reintroduction["integral4e565c5bActive20261215"]["targetCommit"]
 require(bool(selection_errors(stale_4e_reintroduction)),
-        "historical 4E integral selection cannot be reintroduced while B6 is active")
+        "historical 4E integral selection cannot replace the current 23DF/4E/B6 authority")
 
 frontend_714 = state.get("frontendOnly71432fddActive20261208", {})
 require(frontend_714.get("acceptance", {}).get("human") ==

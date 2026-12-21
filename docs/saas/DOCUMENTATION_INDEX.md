@@ -1,10 +1,13 @@
 # Índice documental vigente
 
-- [23DF6798: artefato API-only preservado e correção estrutural do grafo em revisão](CURRENT_STATE.md#23df6798--artefato-preservado-correção-estrutural-do-grafo-em-revisão--20122026)
-  — preserva package, instalação inerte e control plane já consumido; registra a
-  negativa de preflight pré-efeito e a correção que mantém B6 ativa pelo worker
-  quando a API avança para 23DF. Produção continua B6/4E/B6. Não autoriza novo
-  preflight, activate, finalize ou reconstrução do artefato.
+- [23DF6798: API ativa, frontend 4E e worker B6 preservados; retenção encerrada](CURRENT_STATE.md#23df6798--api-ativa-frontend-4e-e-worker-b6-preservados-retenção-encerrada--21122026)
+  — estado produtivo vigente 23DF/4E/B6. Registra acceptance schema 2, Inbox
+  14/14, save único, dump, marker, retirement zero-action, lock ausente, grafo
+  ativo com B6 também como retorno imediato da API e closures terminais do
+  builder e wrapper control plane. Preserva literalmente o journal histórico
+  `DEPLOYED_RETENTION_INCOMPLETE`, package e custódias exportadas. O registro
+  especializado é
+  [META_GENERIC_CLOSE_23DF6798_2026-12-21_DEPLOYED_RETENTION_CLOSED.json](releases/META_GENERIC_CLOSE_23DF6798_2026-12-21_DEPLOYED_RETENTION_CLOSED.json).
 - [CRA-PR: medição novembro/2026 homologada, faturada e tecnicamente fechada](CURRENT_STATE.md#cra-pr--medição-novembro2026-homologada-faturada-e-tecnicamente-fechada--19122026)
   — autoridade documental informada pelo Owner: o fiscal autenticado no tenant
   conferiu Indicadores > Medição e PDF, confirmou Item 3 = 221, Item 4 = 256 e
@@ -19,8 +22,9 @@
   — diagnóstico do caso Demo sanitizado `3410`, composição histórica
   `f4fbd1235` + `d902206f`, correção backend proposta com snapshot terminal
   autenticado e batelado, preservação do contrato SECULT e validação técnica
-  composta. Integração, release, deploy e homologação produtiva permanecem
-  explicitamente pendentes.
+  composta. Registra implantação na API 23DF e homologação humana da visibilidade
+  da Demo 3410 para `ADMIN`; abertura integral do histórico e smoke humano
+  `AGENT` permanecem `NOT_REPORTED`.
 - [Saneamento estrutural físico e lote legado concluído](CURRENT_STATE.md#saneamento-estrutural-físico-e-lote-legado-concluído--19122026)
   — registra a retirada excepcional das releases 71432FDD/02A31A98/236A527C,
   dois derivados EF7 e dez control planes; preserva literalmente os failure
@@ -29,8 +33,9 @@
   Git legadas (`2.921.164.800` bytes qualificados; 37/37 paths e registros Git
   ausentes). Dez roots sem `.git` e todos os archives/evidências de
   `preparations` permanecem excluídos e protegidos.
-- [B6B1935E: API/worker ativos, frontend 4E preservado e retenção encerrada](CURRENT_STATE.md#b6b1935e--apiworker-ativos-frontend-4e-preservado-e-retenção-encerrada--17122026)
-  — estado produtivo vigente: API/worker B6 e frontend 4E. Registra acceptance
+- [B6B1935E: fotografia histórica API/worker, worker ainda ativo e retenção encerrada](CURRENT_STATE.md#b6b1935e--fotografia-histórica-apiworker-worker-ainda-ativo-e-retenção-encerrada--17122026)
+  — fotografia da seleção anterior: API/worker B6 e frontend 4E; B6 continua
+  selecionada pelo worker e como retorno imediato da API 23DF. Registra acceptance
   schema 2, continuidade Inbox 14/14, save único, dump, marker, retirement
   zero-action e lock ausente; preserva literalmente o journal histórico
   `DEPLOYED_RETENTION_INCOMPLETE` e o complementa com as closures terminais do

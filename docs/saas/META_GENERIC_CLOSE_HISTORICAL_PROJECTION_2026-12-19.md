@@ -1,6 +1,6 @@
 # Meta generic close — historical CLOSED projection
 
-**Status: IMPLEMENTAÇÃO PROPOSTA / VALIDAÇÃO TÉCNICA ISOLADA / REVISÃO E DEPLOY PENDENTES**
+**Status: IMPLANTADA NA API 23DF / VALIDAÇÃO TÉCNICA PASS / HOMOLOGAÇÃO HUMANA ADMIN PARCIAL**
 
 ## Diagnóstico comprovado
 
@@ -94,13 +94,18 @@ consumidores HTTP reais. Ela comprova:
 A suíte é incorporada ao check canônico PostgreSQL. Testes unitários de projeção
 complementam, mas não substituem, a composição HTTP/DB.
 
-## Limites e próxima fronteira
+## Implantação e homologação humana
 
-Esta autoridade documenta diagnóstico, implementação proposta e validação
-técnica isolada. Não declara integração, release, deploy nem homologação
-produtiva. O frontend e sua composição local de atalhos não foram alterados,
-porque não constituíram o primeiro predicado do caso observado.
+O delta foi integrado e implantado pela release API-only
+`immutable-23df6798-external-20261220T113341Z`; frontend 4E e worker B6 foram
+preservados. Em 21/12/2026, o Owner confirmou que a conversa Demo Moto Entrega,
+final sanitizado `3410`, reaparece em **Todas** e **Encerradas** na Inbox
+`ADMIN`. A consulta continuou disponível com
+`allowAgentOwnClosedConversations` marcada e desmarcada, coerentemente com o
+contrato: a flag concede acesso adicional a atendimentos próprios encerrados de
+`AGENT`, sem modificar as permissões existentes de `ADMIN`/`SUPERVISOR`.
 
-Próxima fronteira: revisão arquitetural independente do PR DRAFT e CI canônica.
-Qualquer homologação produtiva futura deve confirmar a conversa histórica na
-Inbox sem fabricar novo encerramento e sem alterar configurações do tenant.
+O frontend e sua composição local de atalhos não foram alterados, porque não
+constituíram o primeiro predicado do caso observado. Abertura integral do
+histórico e smoke humano de `AGENT` não foram reportados; estes itens permanecem
+`NOT_REPORTED` e não são convertidos em aceite implícito.
