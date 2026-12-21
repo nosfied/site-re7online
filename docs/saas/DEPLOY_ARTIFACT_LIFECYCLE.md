@@ -1,5 +1,27 @@
 # Ciclo de vida dos artefatos de implantação
 
+## Snapshot 23DF6798 — 21/12/2026
+
+A release API-only `immutable-23df6798-external-20261220T113341Z`, target
+`23df67987e6ee2e71439e5b1294b9737c52abee5`, está selecionada na API; frontend
+4E e worker B6 permanecem selecionados. O grafo terminal
+`c4e79ea4cd8e240ea743c001a1e5fc12aecbaab4d1b1fcd04a43ead07641fbba`
+mantém 23DF, 4E e B6 ativas, com B6 também como retorno imediato da API. O
+acceptance schema 2 `042985dd…c980` e a continuidade Inbox 14/14 passaram.
+
+O journal `0c92ef88…0999` preserva literalmente
+`DEPLOYED_RETENTION_INCOMPLETE`; `saveCount=1`, dump `e660347d…f2f`, marker
+`7563262c…13a7`, retirement zero-action `22c7f58e…6cdb` e lock ausente estão
+autenticados. A resolução administrativa posterior não reescreveu o journal.
+
+O builder terminou `SANITIZED/CLOSURE_RECORDED`, lifecycle `da4cc83e…d206`,
+journal `45226108…dc49` e terminal receipt `04020188…6875`, com 2/2 comandos e
+2.517.327.872 bytes/75.895 inodes retirados. Root e registro Git estão ausentes;
+package e custódias exportadas permanecem preservados. A wrapper authority
+terminou `SANITIZED/CLOSURE_RECORDED/TERMINAL_SUCCESS`, lifecycle
+`9dfbfdfc…62de`, operation receipt `8aeeb9fe…0bad` e terminal receipt
+`c21e239f…011b`, com cinco controles custodiados e checkout/registro ausentes.
+
 ## Snapshot B6B1935E — 17/12/2026
 
 A release parcial `immutable-b6b1935e-external-20261217T134417Z`, target
@@ -1935,14 +1957,15 @@ foi `1.977.118.720 bytes`; a closure sucessora de f160 executou zero comandos
 destrutivos e registrou o cache subordinado somente em `subordinateAbsences`.
 Isso não altera as proteções remanescentes nem autoriza repetir qualquer retirada.
 
-A composição API-only 23DF acrescenta a simetria que faltava: quando a predecessora
+A composição API-only 23DF acrescentou a simetria que faltava: quando a predecessora
 da API ainda serve o worker preservado, `_retirement_final_operational()` reabre
 as seleções fixed-current pelos symlinks confinados à raiz autenticada de releases
 e mantém essa release em `activeReleases`. Não deriva seleção de nome, rollback ou
 histórico. A regressão composta parte de B6/4E/B6 e termina em 23DF/4E/B6, com B6
 também como retorno imediato da API, save único, marker, retirement zero-action e
-overlay privado inalterado. O delta é control plane em revisão e não autoriza
-repetir build/install/consume nem executar preflight produtivo.
+overlay privado inalterado. O delta foi integrado e a release 23DF concluiu
+preflight, activate, acceptance, finalize e closure administrativa; os artefatos
+e autoridades anteriores permanecem preservados e nenhuma fase é repetível.
 
 
 ## Extensão preventiva versionada — preparações volumosas (01/11/2026)

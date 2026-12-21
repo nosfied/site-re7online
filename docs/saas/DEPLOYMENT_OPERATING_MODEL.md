@@ -1,13 +1,18 @@
 # Modelo operacional canônico de implantação do Converta
 
-**Status: CANÔNICO / API B6B1935E / FRONTEND 4E565C5B / WORKER B6B1935E / SAVE ÚNICO / PRODUÇÃO PRESERVADA**
+**Status: CANÔNICO / API 23DF6798 / FRONTEND 4E565C5B / WORKER B6B1935E / SAVE ÚNICO / PRODUÇÃO PRESERVADA**
 
-A seleção vigente é API/worker B6B1935E com frontend 4E565C5B preservado. As
-predecessoras efetivamente selecionadas antes de B6 eram CA636CC1 para API/worker
-e 4E para frontend; os retornos imediatos autenticados são CA636CC1 para
-API/worker e 80E058BE para frontend. O runtime manifest conserva separadamente
-os retornos históricos 4E para API/worker e 80E para frontend, e C282/#444 segue
-como rollback durável. B6 concluiu acceptance permanente 14/14, finalize,
+A seleção vigente é API 23DF6798, frontend 4E565C5B e worker B6B1935E. A
+fotografia B6 anterior selecionava B6 em API/worker e 4E no frontend; naquela
+transação, CA636CC1 era predecessora e retorno imediato de API/worker, enquanto
+80E058BE era retorno imediato do frontend. B6 permanece selecionada pelo worker.
+
+O grafo terminal 23DF autenticado por `c4e79ea4…fbba` contém literalmente
+`immediateRollbackReleases={api:B6B1935E, frontend:80E058BE}`. A projeção da
+promoção exclusiva da API é somente `api→B6B1935E`; ela não apaga nem reinventa
+o papel histórico do frontend e não produz uma chave sintética de worker. O
+retorno do worker continua documentado pela autoridade histórica B6, e C282/#444
+segue como rollback durável. B6 concluiu acceptance permanente 14/14, finalize,
 `saveCount=1`, dump, marker, retirement VPS zero-action, liberação do lock e
 closures administrativas do builder e dos dois control planes.
 
