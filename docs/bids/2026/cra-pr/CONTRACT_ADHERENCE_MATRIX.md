@@ -42,8 +42,9 @@ são suficientes por decisão do Owner. Não existe requisito pendente de gerado
 próprio ou download binário; a pendência real é tornar **Imprimir / Salvar PDF**
 localizável e garantir cobertura integral, filtros, RBAC e ausência de truncamento.
 
-Current execution front, updated on 2026-09-15: Utility/campaign readiness audit
-is closed and the contract acceptance phase is open. The next blocker is
+Historical execution snapshot from 2026-09-15, superseded by the directed
+updates above: Utility/campaign readiness audit was closed and the contract
+acceptance phase was open. The blocker recorded at that time was
 customer-approved CRA Utility copy plus explicit owner approval before any Meta
 submission or real send. Instagram Direct, Facebook Messenger and
 Website/Webchat remain contract-required, but are customer-deferred with
@@ -282,7 +283,9 @@ C0/C1 items that block declaring contractual readiness without qualification:
    product capability is validated.
 3. A medição de novembro, seu PDF e faturamento foram homologados externamente.
    Permanecem sem aceite presumido os relatórios de automação, detalhamento por
-   contato e apresentação gerencial, além do `CLOSE_COMPETENCE` administrativo.
+   contato e apresentação gerencial. O `CLOSE_COMPETENCE` administrativo de
+   novembro foi consumido e autenticado; não integra mais esta lacuna e não deve
+   ser repetido.
 4. Contract evidence package is incomplete for support/SLA, training attendance,
    backup/restore policy, LGPD/security declarations and Meta official proof.
 5. Instagram, Facebook Messenger and site/webchat remain contract-required but
@@ -331,13 +334,13 @@ webhook 1, read 0, failed 0, one local OutboundMessage, one
 1. Reconcile only residual automation/contact/management reporting obligations;
    November measurement, PDF and billing are already externally accepted.
 2. Complete only the still-missing SLA/support/training/LGPD/backup evidence pack.
-3. Record the November technical `CLOSE_COMPETENCE` through its separately
-   authorized existing route; do not repeat fiscal homologation or billing.
-4. Deferred channels only after customer delivery window is confirmed:
+3. Deferred channels only after customer delivery window is confirmed:
    Instagram Direct, Facebook Messenger and Website/Webchat.
-5. Then resume `META_GENERIC_CLOSE_VISIBILITY_REGRESSION` as the next technical
-   investigation. Campaign/CRM enhancements remain separate and require their
-   own current authority before execution.
+
+The November `CLOSE_COMPETENCE` and the
+`META_GENERIC_CLOSE_VISIBILITY_REGRESSION` investigation are closed authorities,
+not current execution fronts. Campaign/CRM enhancements remain separate and
+require their own current authority before execution.
 
 Marketing media template support remains a parallel P2 unless contract evidence
 promotes it to the CRA contract front.
@@ -352,7 +355,7 @@ cost, campaign name and number of messages.
 | # | REQ ID | Action | Why Now | Blocker | Code? | Config? | Customer Action? | Meta Action? | Done Criteria |
 | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | CRA-REP-001 / CRA-REP-002 | Reconcile residual automation/contact/management reporting | November UI/PDF/measurement is already accepted; do not repeat it | Scope and acceptance of the three residual representations | no unless a proven gap emerges | no | review | no | Residual obligations classified as accepted, correction required or explicitly deferred |
-| 2 | CRA-BILL-001 | Persist November technical closure | External acceptance and NFS-e are complete, while CLOSE_COMPETENCE is absent | Separate SHA-bound operation authority | no | yes, existing consumer | authorization only | no | CLOSE_COMPETENCE receipt/status without changing 221/256 or prior closures |
+| closed | CRA-BILL-001 | Preserve November technical closure | External acceptance, NFS-e and `CLOSE_COMPETENCE` are complete | none; replay is prohibited | no | no | no | no | Existing request, authorization and receipts remain preserved without changing 221/256 or prior closures |
 | 3 | CRA-CAMP-002A | Controlled production deployment preparation for owner-approved CRM situation import/upsert/report support | CRA campaign import enhancement after core Utility/report gates | Local implementation, principles audit, focused tests and owner revalidation PASS | no | no | production change gate; CRA evidence remains separate | no | Deploy the preserved audited delta, then verify existing contact update, blank preservation, unknown-status blocking, repeated-row consolidation and downloadable report without real send |
 | 4 | CRA-CAMP-002B | Owner-review and deliver Contacts campaign relationship view | Campaign/contact traceability and acceptance evidence | Canonical integration and focused tests PASS | no unless owner finds issue | no | owner PASS; CRA evidence review after deploy | no | Contact list shows aggregate campaign state without N+1; expanded/detail shows campaign history from canonical records; no Contact shadow history; no financial UX |
 
