@@ -5,6 +5,26 @@ Status: canonical contractual readiness audit for Converta / CRA-PR.
 Scope: Contract no. 20/2026/CRA-PR / PE 90004/2026 evidence available in the
 repository plus read-only production snapshot collected on 2026-09-15.
 
+## Evidência residual dirigida — 22/12/2026
+
+A fotografia externa de novembro contém 199 protocolos idênticos entre as
+saídas de Conversas e Automação, 185 contatos demonstrados e 14 indisponíveis.
+A representação compartilhada passou; o consolidado gerencial não foi fornecido
+e permanece `NOT_OBSERVED`. O setor “Automação” é classificação de runtime, não
+autoridade de participação. Os ciclos de novembro antecedem o ledger
+prospectivo: a classificação correta é 199 com autoridade insuficiente, sem
+inferir ausência histórica de automação ou atuação humana.
+
+A consulta somente leitura confirmou defeito prospectivo independente: 74
+eventos de participação visual posteriores à implantação foram persistidos sem
+autoridade de conversa e não entram no consumidor batelado atual. A correção
+deve ser autorizada separadamente; não há backfill nem alteração produtiva. Em
+novembro não existe snapshot elegível de atendimento concluído. O consumidor
+vigente foi comprovado com uma amostra legítima de outubro contendo protocolo,
+fechamento, responsável, contato e telefone, sem fabricar atendimento. A
+apresentação consolidada ainda requer observação humana; o whitespace inicial de
+impressão é UX não bloqueante para Conversas, Automação e Atendentes.
+
 ## Supersessão dirigida da medição novembro/2026 — 19/12/2026
 
 Por autoridade informada pelo Owner, o fiscal autenticado no tenant conferiu a
@@ -42,8 +62,9 @@ são suficientes por decisão do Owner. Não existe requisito pendente de gerado
 próprio ou download binário; a pendência real é tornar **Imprimir / Salvar PDF**
 localizável e garantir cobertura integral, filtros, RBAC e ausência de truncamento.
 
-Current execution front, updated on 2026-09-15: Utility/campaign readiness audit
-is closed and the contract acceptance phase is open. The next blocker is
+Historical execution snapshot from 2026-09-15, superseded by the directed
+updates above: Utility/campaign readiness audit was closed and the contract
+acceptance phase was open. The blocker recorded at that time was
 customer-approved CRA Utility copy plus explicit owner approval before any Meta
 submission or real send. Instagram Direct, Facebook Messenger and
 Website/Webchat remain contract-required, but are customer-deferred with
@@ -252,7 +273,7 @@ requirement denominator until owner decision or contract evidence promotes them.
 | CRA-CAMP-005 | aderencia #42/#43/#44 | Scheduling, test send, cancel/pause | Scheduling, cancel, pause, resume and test-send semantics exist; local lifecycle tests PASS | No CRA campaign evidence | E2 | IMPLEMENTED / NEEDS DEMO VALIDATION | C1 | P1 evidence | Contract evidence pending, not proven product gap | Validate exact lifecycle semantics on Demo controlled campaign before real send | RE7 | E4 |
 | CRA-CAMP-006 | aderencia #45 | Delivery/error status and history | OutboundMessage/status handling exists; Demo B controlled Utility campaign created one local outbound, received Meta accepted/sent/delivered status and stored sanitized evidence | CRA real campaign messages not exercised; read status not observed | E4 Demo / E1 CRA | DEMO VALIDATED / CRA VALIDATION STILL NEEDED | C1 | P1 evidence | CRA customer sample still missing | Include Demo evidence in acceptance package; CRA real campaign only with customer-approved data/gate | RE7 | E4/E6 |
 | CRA-OPT-001 | resposta esclarecimento item 10 | Opt-out with audit and campaign block | Demo E2E completed 2026-09-16: canonical `contact.opt_out.recorded`, blocked campaign before Meta, `campaign.recipient.opt_out_blocked`, `blockedCount=1`, Meta calls 0, real messages 0, outbound 0, billing 0, CSV evidence and canonical `contact.opt_out.revoked`; B restored eligible and A untouched | No CRA customer opt-out sample yet | E4 Demo / E1 CRA | DEMO VALIDATED / CRA VALIDATION STILL NEEDED | C0 | P1 evidence package | CRA customer acceptance still requires contract/customer package; do not overclaim from Demo test | Include Demo evidence in acceptance package; CRA-specific sample only with customer-approved scope | RE7 | E4/E6 |
-| CRA-REP-001 | resposta esclarecimento item 11 | Export CSV/XLSX or equivalent; PDF report format | CSV/HTML/browser-print existem; para novembro o fiscal autenticado confirmou tenant UI e PDF com 221 linhas detalhadas | A homologação não cobre automaticamente todos os relatórios gerenciais/automação; native XLSX não é alegado | E6 November / E4 Demo | NOVEMBER_MEASUREMENT_UI_PDF_FISCAL_ACCEPTED / OTHER_REPORTING_RESIDUAL | C1 residual | P1 residual evidence | Aceite residual de automação, contato concluído e apresentação gerencial | Reutilizar a evidência homologada; reconciliar somente obrigações residuais, mantendo CSV/open-equivalent | RE7 + CRA | E6 |
+| CRA-REP-001 | resposta esclarecimento item 11 | Export CSV/XLSX or equivalent; PDF report format | CSV/HTML/browser-print existem; novembro confirmou consistência dos 199 protocolos nas saídas Conversas/Automação e a medição fiscal permanece aceita | Consolidado gerencial NOT_OBSERVED; ledger de novembro é pré-prospectivo; 74 participações prospectivas sem conversationId comprovam lacuna separada; native XLSX não é alegado | E6 November / E5 read-only | NOVEMBER_REPRESENTATION_PASS / PROSPECTIVE_AUTOMATION_PROJECTION_DEFECT / MANAGEMENT_PRESENTATION_NOT_OBSERVED | C1 residual | P1 functional correction + human evidence | Corrigir produtor prospectivo somente após autorização; validar consolidado e contato concluído sem repetir medição | Preservar evidência homologada e CSV/open-equivalent; não backfillar novembro | RE7 + CRA | E5/E6 |
 | CRA-REP-002 | aderencia #50 | Monthly consumption report | Read model canônico implantado; novembro autenticou 221 sessões receptivas, 256 Utility e PDF com 221 detalhes | Homologação externa, faturamento e `CLOSE_COMPETENCE` técnico concluídos; 199 conversas permanecem métrica externa distinta da fotografia contratual | E6 external / E5 technical receipt | NOVEMBER_2026_MEASUREMENT_HOMOLOGATED / TECHNICAL_CLOSE_CONSUMED | C0 | closed | Obrigações de reporting não abrangidas permanecem separadas | Preservar request/authorization/receipt e não repetir o consume | RE7 | E6 + receipt técnico |
 | CRA-BILL-001 | resposta esclarecimento items 1-6 | Bill only delivered utility templates outside 24h; read status no extra; Meta cost included in proposal; excedents same unit price with approval | A autoridade implantada produziu 221/256; memória exata R$ 162,4756752 e monetária R$ 162,48 foram confirmadas pelo fiscal e pelo readback fechado | NFS-e de novembro emitida e aceita; pagamento recebido e aceite contratual global não são inferidos | E6 | NOVEMBER_2026_BILLING_ACCEPTED / NFSE_ISSUED / TECHNICAL_CLOSE_CONSUMED | C0 para novembro | closed | Nenhum | Preservar confidencialidade e não repetir faturamento ou CLOSE_COMPETENCE | RE7 + CRA | E6 |
 | CRA-SLA-001 | aderencia #52; suporte SLA | Availability target 99.5% and operation except maintenance | Health/monitoring exists; SLA plan exists | Not acceptance-evidenced | E1 | DOCUMENTATION/EVIDENCE GAP | C1 | docs/ops | Availability evidence and maintenance log missing | Prepare SLA evidence/runbook appendix | RE7 | E6 |
@@ -282,7 +303,9 @@ C0/C1 items that block declaring contractual readiness without qualification:
    product capability is validated.
 3. A medição de novembro, seu PDF e faturamento foram homologados externamente.
    Permanecem sem aceite presumido os relatórios de automação, detalhamento por
-   contato e apresentação gerencial, além do `CLOSE_COMPETENCE` administrativo.
+   contato e apresentação gerencial. O `CLOSE_COMPETENCE` administrativo de
+   novembro foi consumido e autenticado; não integra mais esta lacuna e não deve
+   ser repetido.
 4. Contract evidence package is incomplete for support/SLA, training attendance,
    backup/restore policy, LGPD/security declarations and Meta official proof.
 5. Instagram, Facebook Messenger and site/webchat remain contract-required but
@@ -331,13 +354,13 @@ webhook 1, read 0, failed 0, one local OutboundMessage, one
 1. Reconcile only residual automation/contact/management reporting obligations;
    November measurement, PDF and billing are already externally accepted.
 2. Complete only the still-missing SLA/support/training/LGPD/backup evidence pack.
-3. Record the November technical `CLOSE_COMPETENCE` through its separately
-   authorized existing route; do not repeat fiscal homologation or billing.
-4. Deferred channels only after customer delivery window is confirmed:
+3. Deferred channels only after customer delivery window is confirmed:
    Instagram Direct, Facebook Messenger and Website/Webchat.
-5. Then resume `META_GENERIC_CLOSE_VISIBILITY_REGRESSION` as the next technical
-   investigation. Campaign/CRM enhancements remain separate and require their
-   own current authority before execution.
+
+The November `CLOSE_COMPETENCE` and the
+`META_GENERIC_CLOSE_VISIBILITY_REGRESSION` investigation are closed authorities,
+not current execution fronts. Campaign/CRM enhancements remain separate and
+require their own current authority before execution.
 
 Marketing media template support remains a parallel P2 unless contract evidence
 promotes it to the CRA contract front.
@@ -352,7 +375,7 @@ cost, campaign name and number of messages.
 | # | REQ ID | Action | Why Now | Blocker | Code? | Config? | Customer Action? | Meta Action? | Done Criteria |
 | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | CRA-REP-001 / CRA-REP-002 | Reconcile residual automation/contact/management reporting | November UI/PDF/measurement is already accepted; do not repeat it | Scope and acceptance of the three residual representations | no unless a proven gap emerges | no | review | no | Residual obligations classified as accepted, correction required or explicitly deferred |
-| 2 | CRA-BILL-001 | Persist November technical closure | External acceptance and NFS-e are complete, while CLOSE_COMPETENCE is absent | Separate SHA-bound operation authority | no | yes, existing consumer | authorization only | no | CLOSE_COMPETENCE receipt/status without changing 221/256 or prior closures |
+| closed | CRA-BILL-001 | Preserve November technical closure | External acceptance, NFS-e and `CLOSE_COMPETENCE` are complete | none; replay is prohibited | no | no | no | no | Existing request, authorization and receipts remain preserved without changing 221/256 or prior closures |
 | 3 | CRA-CAMP-002A | Controlled production deployment preparation for owner-approved CRM situation import/upsert/report support | CRA campaign import enhancement after core Utility/report gates | Local implementation, principles audit, focused tests and owner revalidation PASS | no | no | production change gate; CRA evidence remains separate | no | Deploy the preserved audited delta, then verify existing contact update, blank preservation, unknown-status blocking, repeated-row consolidation and downloadable report without real send |
 | 4 | CRA-CAMP-002B | Owner-review and deliver Contacts campaign relationship view | Campaign/contact traceability and acceptance evidence | Canonical integration and focused tests PASS | no unless owner finds issue | no | owner PASS; CRA evidence review after deploy | no | Contact list shows aggregate campaign state without N+1; expanded/detail shows campaign history from canonical records; no Contact shadow history; no financial UX |
 

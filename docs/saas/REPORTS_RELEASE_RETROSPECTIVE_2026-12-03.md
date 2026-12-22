@@ -1,5 +1,34 @@
 # Relatórios gerenciais — retrospectiva da geração 95FD82B9 e continuidade 9B1B0FA7
 
+## Auditoria residual CRA-PR — 22/12/2026
+
+A evidência externa sanitizada de novembro confirmou paridade dos 199 protocolos
+entre Conversas e Automação, 185 contatos disponíveis, 14 indisponíveis e canal
+lógico WhatsApp. Os quatro formatos compartilham os mesmos campos e passaram
+quanto à consistência. Os PDFs têm, respectivamente, uma página de visão geral,
+12 de Conversas, 11 de Automação e duas de Atendentes. O consolidado gerencial
+não foi apresentado e permanece `NOT_OBSERVED`.
+
+Os 199 ciclos de novembro são anteriores ao ledger prospectivo implantado na
+9B1B. Não há eventos de participação, escolha operacional ou escolha de setor,
+snapshots concluídos ou atividade humana atribuível. Assim, o relatório
+corretamente expõe autoridade insuficiente; o setor “Automação” apenas descreve
+o runtime BOT legado. Uma amostra de outubro comprova o detalhe concluído por
+contato; novembro não possui linha legítima que pudesse ser fabricada.
+
+A verificação prospectiva encontrou 74 participações visuais gravadas sem
+`conversationId`. `persistAutomationParticipation()` admite o campo nulo e o
+chamador Meta fornece `directConversationForInbound?.id ?? null`; depois,
+`loadConversationReportCycleAuthorities()` restringe a leitura à lista de
+conversas candidatas e ignora os nulos. A correção mínima futura deve vincular a
+autoridade canônica da conversa antes de persistir a participação e provar Meta
+e Web pelos consumidores reais. Este registro não autoriza backfill ou código.
+
+O achado `PRINT_FIRST_PAGE_WHITESPACE` passa a cobrir Conversas, Automação e
+Atendentes, sem bloquear uso. O CSV integral de Conversas mantém os campos
+técnicos herdados do produtor HTTP por decisão do PR #486; a simplificação de
+apresentação permanece demanda residual, não correção incidental.
+
 ## Candidata P1 de paridade tenant-facing — 13/12/2026
 
 Esta seção registra trabalho em revisão e **não** declara implantação. A

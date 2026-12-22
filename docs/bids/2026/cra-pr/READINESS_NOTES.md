@@ -1,5 +1,32 @@
 # CRA-PR Readiness Notes
 
+## Relatórios residuais — evidência externa e auditoria somente leitura — 22/12/2026
+
+**`SHARED_OUTPUT_FIELDS_PASS / NOVEMBER_HISTORICAL_AUTHORITY_UNAVAILABLE /
+PROSPECTIVE_AUTOMATION_PROJECTION_DEFECT / COMPLETED_DETAIL_SAMPLE_PROVEN /
+MANAGEMENT_PRESENTATION_NOT_OBSERVED / NO_MUTATION`.** As saídas externas de
+novembro convergem em 199 protocolos, 185 contatos demonstrados e 14
+indisponíveis. “Automação” como setor deriva do runtime BOT e não equivale a
+participação provada. O período antecede a implantação do ledger prospectivo e
+possui zero eventos de participação/escolha, zero snapshots concluídos e zero
+atividade humana atribuível; a saída `insufficient=199` é a representação
+honesta dessa fronteira.
+
+O caminho prospectivo revelou 74 eventos visuais reais sem `conversationId`:
+o produtor Meta admite conversa nula e o consumidor atual filtra somente
+autoridades ligadas às conversas candidatas. Esse é defeito funcional
+comprovado e delimitado, ainda sem correção autorizada. Não se deve retroagir ou
+fabricar autoridade para novembro.
+
+Novembro não serve para homologar o detalhe concluído, pois não possui snapshot
+elegível. Uma amostra real de outubro comprova todos os campos esperados do
+consumidor (protocolo, fechamento, responsável, contato e telefone), preservando
+o aceite agregado anterior por atendente. A apresentação gerencial consolidada
+permanece `NOT_OBSERVED`. `PRINT_FIRST_PAGE_WHITESPACE` abrange Conversas,
+Automação e Atendentes e continua UX não bloqueante. Os identificadores técnicos
+do CSV integral de Conversas são uma decisão preservada do PR #486 e ficam como
+necessidade de apresentação, sem alteração de formato nesta rodada.
+
 ## Homologação externa e fechamento técnico da medição de novembro/2026 — 19/12/2026
 
 **`CRA_PR_NOVEMBER_2026_MEASUREMENT_HOMOLOGATED /

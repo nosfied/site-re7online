@@ -1,5 +1,49 @@
 # Estado canônico do Converta
 
+## CRA-PR — evidência residual de relatórios e auditoria prospectiva — 22/12/2026
+
+**`NOVEMBER_REPORT_REPRESENTATION_CONSISTENT / HISTORICAL_AUTOMATION_AUTHORITY_UNAVAILABLE /
+PROSPECTIVE_AUTOMATION_PROJECTION_DEFECT_CONFIRMED / COMPLETED_CONTACT_SAMPLE_PROVEN /
+MANAGEMENT_PRESENTATION_NOT_OBSERVED / NO_PRODUCTION_EFFECT`.** A evidência
+externa autenticada pelo Owner para 01–30/11/2026 contém 199 conversas/ciclos e
+protocolos idênticos entre Conversas e Automação, 185 contatos demonstrados e 14
+indisponíveis. Canal lógico e setor são coerentes nas quatro representações. O
+rótulo de setor **Automação**, porém, é uma projeção do runtime legado
+(`mode=BOT` sem atribuição), não prova participação do chatbot. Os 199 ciclos de
+novembro antecedem a implantação do ledger prospectivo na 9B1B; o banco contém
+199 `conversation.protocol.started`, zero snapshots concluídos, zero mensagens
+humanas atribuíveis e nenhum dos três eventos prospectivos de participação ou
+escolha. Portanto `automation=0`, `human=0` e `insufficient=199` representam
+ausência de autoridade histórica, não prova de ausência de atividade.
+
+A auditoria tenant-scoped encontrou uma lacuna prospectiva separada: desde a
+implantação, 74 eventos reais `chatbot.automation_participated.v1` do perfil
+visual foram gravados sem `conversationId`. O produtor Meta aceita
+`directConversationForInbound?.id ?? null`, enquanto
+`loadConversationReportCycleAuthorities()` consulta somente eventos cujo
+`conversationId` pertence aos candidatos e descarta os nulos. Eventos íntegros
+continuam corretamente projetados; os 84 eventos de primeira escolha examinados
+possuem conversa, ciclo, identidade, rótulo e instante. A menor correção futura é
+fazer o produtor persistir participação somente com a autoridade canônica da
+conversa já resolvida e cobrir Meta/Web nos consumidores reais; não há autorização
+para backfill, inferência retroativa ou implementação nesta frente documental.
+
+Novembro não possui atendimento concluído elegível: zero
+`CompletedServiceSnapshot`, fechamento, atribuição ou autoria humana. Isso é
+`NOT_OBSERVED`, não defeito. Uma amostra legítima de outubro comprova, pelo
+consumidor atual, protocolo, fechamento, responsável e identidade de contato
+com telefone; setembro preserva quatro amostras consultáveis e quatro
+anonimizadas. O aceite agregado anterior por atendente permanece intacto.
+
+As quatro saídas externas têm consistência compartilhada **PASS**. A apresentação
+gerencial consolidada não integra a evidência e permanece `NOT_OBSERVED`. O
+achado não bloqueante `PRINT_FIRST_PAGE_WHITESPACE` passa a abranger Conversas,
+Automação e Atendentes. O CSV integral de Conversas expõe identificadores técnicos
+preservados deliberadamente pelo PR #486 a partir do produtor HTTP; isso é uma
+necessidade residual de apresentação/linguagem simples, não autorização para
+mudar o formato. Detalhes e critérios de homologação permanecem na retrospectiva
+de relatórios e nas autoridades CRA-PR.
+
 ## 23DF6798 — API ativa, frontend 4E e worker B6 preservados; retenção encerrada — 21/12/2026
 
 **`23DF_API_ACTIVE / FRONTEND_4E_PRESERVED / WORKER_B6_PRESERVED /
