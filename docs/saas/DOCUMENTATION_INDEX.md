@@ -6,7 +6,8 @@
   de ausência de automação ou atuação humana. Registra amostra legítima de
   contato concluído fora de novembro, apresentação consolidada `NOT_OBSERVED`,
   whitespace de impressão não bloqueante em três relatórios e a lacuna real de
-  eventos prospectivos Meta sem `conversationId`, sem backfill ou implementação.
+  eventos Meta sem `conversationId`. Registra BASELINE FAIL, correção mínima
+  tecnicamente validada e ainda não integrada/implantada, sem backfill.
 - [23DF6798: API ativa, frontend 4E e worker B6 preservados; retenção encerrada](CURRENT_STATE.md#23df6798--api-ativa-frontend-4e-e-worker-b6-preservados-retenção-encerrada--21122026)
   — estado produtivo vigente 23DF/4E/B6. Registra acceptance schema 2, Inbox
   14/14, save único, dump, marker, retirement zero-action, lock ausente, grafo

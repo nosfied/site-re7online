@@ -5805,8 +5805,10 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
     };
     let chatbotReplyProgressCheckpoint: ConversationState | null = null;
     let departmentChoicesPersisted = false;
+    let visualParticipationPersistenceAttempted = false;
+    let visualParticipationPersisted = false;
     const persistCommittedDepartmentChoices = async () => {
-      if (departmentChoicesPersisted || !tenantClientId) return;
+      if (!tenantClientId) return;
       const departmentChoices = (chatbotFlowResult.events ?? []).filter(
         (event): event is Extract<ChatbotExecutionEvent, { event: "flow.department_option.accepted" }> =>
           event.event === "flow.department_option.accepted"
@@ -5815,27 +5817,39 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
         (event): event is Extract<ChatbotExecutionEvent, { event: "flow.operational_option.accepted" }> =>
           event.event === "flow.operational_option.accepted"
       );
-      if (!chatbotFlowResult.handled && !departmentChoices.length && !operationalChoices.length) return;
-      departmentChoicesPersisted = true;
-      if (chatbotFlowResult.handled) {
-        try {
-          await persistAutomationParticipation({
-            eventDelegate: prisma.event,
-            clientId: tenantClientId,
-            conversationId: directConversationForInbound?.id ?? null,
-            waId: normalizedFrom,
-            waIdCanonical: canonicalizeBrazilWaId(normalizedFrom),
-            messageId: message.messageId,
-            inboundRequestId: meta?.requestId ?? `meta-inbound:${message.messageId}`,
-            cycle: activeCycleResult.cycle,
-            flowId: chatbotFlowResult.flowId,
-            automationProfile: "VISUAL_FLOW",
-            observedAt: message.timestamp,
-          });
-        } catch (error) {
-          logger.error({ event: "chatbot.automation_participation.persistence_failed", message: (error as Error).message, clientId: tenantClientId, clientKey: tenantClientKey, conversationId: directConversationForInbound?.id ?? null, cycleId: activeCycleResult.cycle.cycleId, requestId: meta?.requestId });
+      if (
+        chatbotFlowResult.handled &&
+        !visualParticipationPersistenceAttempted &&
+        !visualParticipationPersisted
+      ) {
+        const conversationAuthorityId =
+          directConversationForInbound?.id ?? persistedConversationAuthorityIds.get(normalizedFrom) ?? null;
+        if (!conversationAuthorityId) {
+          logger.warn({ event: "chatbot.automation_participation.not_persisted", reason: "conversation_authority_missing", clientId: tenantClientId, clientKey: tenantClientKey, cycleId: activeCycleResult.cycle.cycleId, requestId: meta?.requestId });
+        } else {
+          visualParticipationPersistenceAttempted = true;
+          try {
+            await persistAutomationParticipation({
+              eventDelegate: prisma.event,
+              clientId: tenantClientId,
+              conversationId: conversationAuthorityId,
+              waId: normalizedFrom,
+              waIdCanonical: canonicalizeBrazilWaId(normalizedFrom),
+              messageId: message.messageId,
+              inboundRequestId: meta?.requestId ?? `meta-inbound:${message.messageId}`,
+              cycle: activeCycleResult.cycle,
+              flowId: chatbotFlowResult.flowId,
+              automationProfile: "VISUAL_FLOW",
+              observedAt: message.timestamp,
+            });
+            visualParticipationPersisted = true;
+          } catch (error) {
+            logger.error({ event: "chatbot.automation_participation.persistence_failed", message: (error as Error).message, clientId: tenantClientId, clientKey: tenantClientKey, conversationId: conversationAuthorityId, cycleId: activeCycleResult.cycle.cycleId, requestId: meta?.requestId });
+          }
         }
       }
+      if (departmentChoicesPersisted || (!chatbotFlowResult.handled && !departmentChoices.length && !operationalChoices.length)) return;
+      departmentChoicesPersisted = true;
       for (const choice of operationalChoices) {
         try {
           const persistedChoice = await persistFirstOperationalChoice({ eventDelegate: prisma.event, clientId: tenantClientId, conversationId: directConversationForInbound?.id ?? null, waId: normalizedFrom, waIdCanonical: canonicalizeBrazilWaId(normalizedFrom), messageId: message.messageId, inboundRequestId: meta?.requestId ?? `meta-inbound:${message.messageId}`, cycle: activeCycleResult.cycle, choice });
@@ -6403,6 +6417,13 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
       lastOutboundAt: updatedConversation.lastOutboundAt ?? null,
       departmentId: updatedConversation.departmentId ?? null,
     });
+    if (
+      departmentChoiceRuntimeCommitted &&
+      !chatbotFlowResult.pendingHandoff &&
+      !chatbotFlowResult.replyText?.trim()
+    ) {
+      await persistCommittedDepartmentChoices();
+    }
 
     await saveIncomingMessageSafe(
       toStoredIncomingMessage(message, status, allowlistHit)

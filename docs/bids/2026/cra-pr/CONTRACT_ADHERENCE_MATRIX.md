@@ -16,9 +16,14 @@ prospectivo: a classificação correta é 199 com autoridade insuficiente, sem
 inferir ausência histórica de automação ou atuação humana.
 
 A consulta somente leitura confirmou defeito prospectivo independente: 74
-eventos de participação visual posteriores à implantação foram persistidos sem
-autoridade de conversa e não entram no consumidor batelado atual. A correção
-deve ser autorizada separadamente; não há backfill nem alteração produtiva. Em
+eventos de participação foram persistidos sem autoridade de conversa e não
+entram no consumidor batelado atual. A segregação temporal corrigiu a leitura:
+29 são legados anteriores à ativação do PR #495 e 45 são `VISUAL_FLOW`
+posteriores; os 74 correspondem a 74 ciclos distintos, dentro de 169 eventos e
+101 ciclos totais. A baseline reproduziu o primeiro inbound Visual Flow com
+participação nula. O delta mínimo agora passa com autoridade recém-persistida e
+projeção HTTP real, mas segue não integrado/não implantado; não há backfill nem
+alteração produtiva. Em
 novembro não existe snapshot elegível de atendimento concluído. O consumidor
 vigente foi comprovado com uma amostra legítima de outubro contendo protocolo,
 fechamento, responsável, contato e telefone, sem fabricar atendimento. A

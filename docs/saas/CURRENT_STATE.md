@@ -3,8 +3,9 @@
 ## CRA-PR — evidência residual de relatórios e auditoria prospectiva — 22/12/2026
 
 **`NOVEMBER_REPORT_REPRESENTATION_CONSISTENT / HISTORICAL_AUTOMATION_AUTHORITY_UNAVAILABLE /
-PROSPECTIVE_AUTOMATION_PROJECTION_DEFECT_CONFIRMED / COMPLETED_CONTACT_SAMPLE_PROVEN /
-MANAGEMENT_PRESENTATION_NOT_OBSERVED / NO_PRODUCTION_EFFECT`.** A evidência
+PROSPECTIVE_AUTOMATION_PROJECTION_FIX_TECHNICALLY_VALIDATED_NOT_DEPLOYED /
+COMPLETED_CONTACT_SAMPLE_PROVEN / MANAGEMENT_PRESENTATION_NOT_OBSERVED /
+NO_PRODUCTION_EFFECT`.** A evidência
 externa autenticada pelo Owner para 01–30/11/2026 contém 199 conversas/ciclos e
 protocolos idênticos entre Conversas e Automação, 185 contatos demonstrados e 14
 indisponíveis. Canal lógico e setor são coerentes nas quatro representações. O
@@ -16,17 +17,29 @@ humanas atribuíveis e nenhum dos três eventos prospectivos de participação o
 escolha. Portanto `automation=0`, `human=0` e `insufficient=199` representam
 ausência de autoridade histórica, não prova de ausência de atividade.
 
-A auditoria tenant-scoped encontrou uma lacuna prospectiva separada: desde a
-implantação, 74 eventos reais `chatbot.automation_participated.v1` do perfil
-visual foram gravados sem `conversationId`. O produtor Meta aceita
+A auditoria tenant-scoped encontrou uma lacuna prospectiva separada: 74 eventos
+reais `chatbot.automation_participated.v1` foram gravados sem `conversationId`.
+Não são 74 ciclos ausentes inferidos: o readback provou 74 ciclos distintos
+afetados dentro de 169 eventos e 101 ciclos totais. Antes da ativação produtiva
+do PR #495 havia 29 eventos/ciclos legados nulos; depois dela, 45 eventos/ciclos
+`VISUAL_FLOW` nulos. O produtor Meta aceita
 `directConversationForInbound?.id ?? null`, enquanto
 `loadConversationReportCycleAuthorities()` consulta somente eventos cujo
 `conversationId` pertence aos candidatos e descarta os nulos. Eventos íntegros
 continuam corretamente projetados; os 84 eventos de primeira escolha examinados
 possuem conversa, ciclo, identidade, rótulo e instante. A menor correção futura é
-fazer o produtor persistir participação somente com a autoridade canônica da
-conversa já resolvida e cobrir Meta/Web nos consumidores reais; não há autorização
-para backfill, inferência retroativa ou implementação nesta frente documental.
+agora um delta funcional isolado: a prova PostgreSQL do primeiro inbound Meta
+Visual Flow falhou na baseline com `conversationId=null`, embora Conversation,
+ciclo, efeito e resposta existissem. O produtor passa a concluir a participação
+somente após `persistConversationSafe()` fornecer a autoridade exata, reutilizando
+`persistedConversationAuthorityIds`; a projeção HTTP real então prova
+`VISUAL_FLOW`. A persistência gerencial continua subordinada aos pontos
+históricos de confirmação: resposta enviada, handoff aceito ou conclusão
+legítima sem resposta. Ausência temporária da autoridade apenas posterga a
+tentativa; falha depois do início da escrita não produz retry implícito. As
+regressões PostgreSQL de janela fechada e rollback mantêm zero participações.
+O delta está tecnicamente validado, ainda não integrado nem implantado. Não há
+backfill ou inferência retroativa autorizados.
 
 Novembro não possui atendimento concluído elegível: zero
 `CompletedServiceSnapshot`, fechamento, atribuição ou autoria humana. Isso é

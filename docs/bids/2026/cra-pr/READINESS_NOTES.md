@@ -12,11 +12,16 @@ possui zero eventos de participação/escolha, zero snapshots concluídos e zero
 atividade humana atribuível; a saída `insufficient=199` é a representação
 honesta dessa fronteira.
 
-O caminho prospectivo revelou 74 eventos visuais reais sem `conversationId`:
-o produtor Meta admite conversa nula e o consumidor atual filtra somente
-autoridades ligadas às conversas candidatas. Esse é defeito funcional
-comprovado e delimitado, ainda sem correção autorizada. Não se deve retroagir ou
-fabricar autoridade para novembro.
+O caminho prospectivo revelou 74 eventos reais sem `conversationId`: 29 eventos
+legados antes da ativação produtiva do PR #495 e 45 eventos `VISUAL_FLOW`
+posteriores, todos em ciclos distintos; o conjunto completo contém 169 eventos
+em 101 ciclos. O produtor Meta admite conversa nula e o consumidor atual filtra
+somente autoridades ligadas às conversas candidatas. A prova ausente de primeiro
+inbound visual foi adicionada em PostgreSQL isolado: a baseline falhou com
+Conversation/ciclo/efeito existentes e participação nula. A correção mínima
+reutiliza a autoridade recém-persistida e passa na projeção HTTP real, mas ainda
+não foi integrada ou implantada. Não se deve retroagir ou fabricar autoridade
+para novembro.
 
 Novembro não serve para homologar o detalhe concluído, pois não possui snapshot
 elegível. Uma amostra real de outubro comprova todos os campos esperados do
