@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -44,6 +46,10 @@ let validateChatbotFlowDefinition: typeof import("../chatbot/chatbotFlow.js")["v
 let hashWhatsAppExternalUser: typeof import("../channels/whatsappBackfillDryRun.js")["hashWhatsAppExternalUser"];
 let getBrazilNinthDigitVariant: typeof import("../crm/crmWhatsappIdentity.js")["getBrazilNinthDigitVariant"];
 let loadCompletedServiceContacts: typeof import("../reports/completedServiceReport.js")["loadCompletedServiceContacts"];
+let issueClientAuthToken: typeof import("../auth/clientAuth.js")["issueClientAuthToken"];
+let buildAppAuthSessionExpiresAt: typeof import("../auth/sessionPolicy.js")["buildAppAuthSessionExpiresAt"];
+let reportServer: Server;
+let reportBaseUrl = "";
 let sends = 0;
 const clientIds: string[] = [];
 const legacyTenantFixtures: Record<string, unknown> = {};
@@ -63,6 +69,12 @@ test.before(async () => {
   ({ hashWhatsAppExternalUser } = await import("../channels/whatsappBackfillDryRun.js"));
   ({ getBrazilNinthDigitVariant } = await import("../crm/crmWhatsappIdentity.js"));
   ({ loadCompletedServiceContacts } = await import("../reports/completedServiceReport.js"));
+  ({ issueClientAuthToken } = await import("../auth/clientAuth.js"));
+  ({ buildAppAuthSessionExpiresAt } = await import("../auth/sessionPolicy.js"));
+  const { handleRequest } = await import("../http/routes.js");
+  reportServer = createServer((req, res) => { void handleRequest(req, res); });
+  await new Promise<void>((resolve) => reportServer.listen(0, "127.0.0.1", resolve));
+  reportBaseUrl = `http://127.0.0.1:${(reportServer.address() as AddressInfo).port}`;
   globalThis.fetch = (async (url: unknown) => {
     const target = String(url);
     assert.ok(
@@ -84,6 +96,9 @@ test.before(async () => {
 test.after(async () => {
   globalThis.fetch = originalFetch;
   process.chdir(originalCwd);
+  await new Promise<void>((resolve, reject) => reportServer.close((error) => error ? reject(error) : resolve()));
+  await prisma.appAuthSession.deleteMany({ where: { clientId: { in: clientIds } } });
+  await prisma.user.deleteMany({ where: { clientId: { in: clientIds } } });
   await prisma.conversationRuntimeState.deleteMany({ where: { clientId: { in: clientIds } } });
   await prisma.event.deleteMany({ where: { clientId: { in: clientIds } } });
   await prisma.inboundMessage.deleteMany({ where: { clientId: { in: clientIds } } });
@@ -1053,6 +1068,81 @@ test("a first AI-only inbound binds participation and report identity to the new
   assert.equal(await prisma.event.count({ where: { clientId: fixture.client.id, eventName: "conversation.protocol.started" } }), 1);
   assert.equal(await prisma.event.count({ where: { clientId: fixture.client.id, eventName: "chatbot.automation_participated.v1" } }), 1);
   assert.equal(sends, beforeSends + 1);
+});
+
+test("a first Meta visual-flow inbound binds participation to the newly persisted conversation and cycle", async () => {
+  const scenario = await fixture("visual-first-contact-authority");
+  await prisma.conversationRuntimeState.deleteMany({ where: { clientId: scenario.client.id } });
+  await prisma.conversation.deleteMany({ where: { clientId: scenario.client.id } });
+  assert.equal(await prisma.conversation.count({ where: { clientId: scenario.client.id } }), 0);
+  assert.equal(await prisma.conversationRuntimeState.count({ where: { clientId: scenario.client.id } }), 0);
+
+  const beforeSends = sends;
+  const observedAt = new Date();
+  const webhook = metaWebhook({
+    phoneNumberId: scenario.phoneNumberId,
+    waId: scenario.waId,
+    text: "1",
+    timestamp: observedAt,
+  });
+  await receiveWebhook(webhook, {
+    requestId: "visual-first-contact-authority",
+    route: "/webhook",
+    method: "POST",
+    rawBodyLength: 0,
+  });
+  const participation = await waitForAutomationParticipation(scenario.client.id);
+  assert.ok(participation);
+
+  const conversation = await prisma.conversation.findFirstOrThrow({
+    where: { clientId: scenario.client.id, waId: scenario.waId },
+  });
+  const runtime = await prisma.conversationRuntimeState.findUniqueOrThrow({
+    where: { clientId_waId: { clientId: scenario.client.id, waId: scenario.waId } },
+  });
+  const cycle = (runtime.answers as Record<string, unknown>).operationalProtocol as Record<string, unknown>;
+  assert.equal(sends, beforeSends + 1);
+  assert.equal((participation.payloadJson as Record<string, unknown>).automationProfile, "VISUAL_FLOW");
+  assert.equal((participation.payloadJson as Record<string, unknown>).effectAuthority, "visual_flow_committed");
+  assert.equal((participation.payloadJson as Record<string, unknown>).cycleId, cycle.cycleId);
+  assert.equal(participation.conversationId, conversation.id);
+
+  const admin = await prisma.user.create({
+    data: {
+      clientId: scenario.client.id,
+      name: "Visual report authority admin",
+      email: `${scenario.client.clientKey}-admin@example.test`,
+      role: "ADMIN",
+      isActive: true,
+    },
+  });
+  const sessionId = `${admin.id}-session`;
+  await prisma.appAuthSession.create({
+    data: { id: sessionId, clientId: scenario.client.id, userId: admin.id, expiresAt: buildAppAuthSessionExpiresAt() },
+  });
+  const reportResponse = await originalFetch(
+    `${reportBaseUrl}/app/reports/conversations?from=${encodeURIComponent(new Date(observedAt.getTime() - 60_000).toISOString())}&to=${encodeURIComponent(new Date(observedAt.getTime() + 60_000).toISOString())}`,
+    { headers: { authorization: `Bearer ${issueClientAuthToken(admin, sessionId)}` } },
+  );
+  assert.equal(reportResponse.status, 200);
+  const report = await reportResponse.json() as {
+    conversations: Array<{ conversationId: string; automationProfiles: string[]; automationProven: boolean }>;
+  };
+  const projected = report.conversations.find((item) => item.conversationId === conversation.id);
+  assert.ok(projected);
+  assert.equal(projected.automationProven, true);
+  assert.deepEqual(projected.automationProfiles, ["VISUAL_FLOW"]);
+
+  await receiveWebhook(webhook, {
+    requestId: "visual-first-contact-authority-replay",
+    route: "/webhook",
+    method: "POST",
+    rawBodyLength: 0,
+  });
+  assert.equal(await prisma.conversation.count({ where: { clientId: scenario.client.id } }), 1);
+  assert.equal(await prisma.event.count({
+    where: { clientId: scenario.client.id, eventName: "chatbot.automation_participated.v1" },
+  }), 1);
 });
 
 test("deterministic intent catalog replies prove AI conversational participation without invoking the generator", async () => {

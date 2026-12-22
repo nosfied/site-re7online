@@ -16,13 +16,18 @@ corretamente expõe autoridade insuficiente; o setor “Automação” apenas de
 o runtime BOT legado. Uma amostra de outubro comprova o detalhe concluído por
 contato; novembro não possui linha legítima que pudesse ser fabricada.
 
-A verificação prospectiva encontrou 74 participações visuais gravadas sem
-`conversationId`. `persistAutomationParticipation()` admite o campo nulo e o
-chamador Meta fornece `directConversationForInbound?.id ?? null`; depois,
+A verificação prospectiva encontrou 74 participações gravadas sem
+`conversationId`: 29 legadas antes da ativação produtiva do PR #495 e 45
+`VISUAL_FLOW` posteriores. São 74 ciclos distintos afetados, não uma conversão
+presumida de eventos em ciclos; o recorte completo contém 169 eventos e 101
+ciclos. `persistAutomationParticipation()` admite o campo nulo e o chamador Meta
+fornece `directConversationForInbound?.id ?? null`; depois,
 `loadConversationReportCycleAuthorities()` restringe a leitura à lista de
-conversas candidatas e ignora os nulos. A correção mínima futura deve vincular a
-autoridade canônica da conversa antes de persistir a participação e provar Meta
-e Web pelos consumidores reais. Este registro não autoriza backfill ou código.
+conversas candidatas e ignora os nulos. A nova prova do primeiro inbound visual
+reproduziu a falha na baseline. O delta mínimo aguarda
+`persistConversationSafe()`, reutiliza `persistedConversationAuthorityIds` e
+passa no consumidor HTTP real; continua em revisão, sem integração, implantação
+ou backfill.
 
 O achado `PRINT_FIRST_PAGE_WHITESPACE` passa a cobrir Conversas, Automação e
 Atendentes, sem bloquear uso. O CSV integral de Conversas mantém os campos
