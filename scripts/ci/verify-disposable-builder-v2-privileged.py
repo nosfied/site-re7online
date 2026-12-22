@@ -25,6 +25,9 @@ V3_INSTALLER_SHA = "ca562def0151e0b56c45ba6046b8e0003f18ef3beda4f8c8587a68f85ce2
 V4_COMMIT = "d3c32fe1c84eb3d55f57a184c2172c9b8f2a8164"
 V4_HELPER_SHA = "49c5f6f04bb4bcc6c76b008cbc6b52d93616779b44e0bbf46a18c07cd2ffdd74"
 V4_INSTALLER_SHA = "e51d7cfb55dc37275cf74898d913aca8f7bb777ab85032d502a0e31d57cb44b4"
+V5_COMMIT = "b6b1935ec01be86ebc6f3834317821641478f4ae"
+V5_HELPER_SHA = "13310318a4b7880cdce82d30e87e2c961a0a3e94096677ca510eeb1fb1cb1906"
+V5_INSTALLER_SHA = "9c16c2183e744d039b1527f63661e5958d8509e984081993368db40400e0bb35"
 
 
 def canonical(value) -> bytes:
@@ -100,18 +103,30 @@ def install_helper(base: Path) -> tuple[dict, dict]:
 
     v5_root = base / "v5-install-authorities"; v5_root.mkdir(mode=0o700)
     v5_installer = v5_root / INSTALLER.name; v5_helper = v5_root / HELPER.name
-    shutil.copyfile(INSTALLER, v5_installer); shutil.copyfile(HELPER, v5_helper)
-    v5_installer.chmod(0o600); v5_helper.chmod(0o600)
+    write(v5_installer, git("show", f"{V5_COMMIT}:scripts/{INSTALLER.name}"))
+    write(v5_helper, git("show", f"{V5_COMMIT}:scripts/{HELPER.name}"))
+    assert digest(v5_installer.read_bytes()) == V5_INSTALLER_SHA
+    assert digest(v5_helper.read_bytes()) == V5_HELPER_SHA
     third = run("sudo", "-n", "/usr/bin/python3", "-B", str(v5_installer))
     v5_report = json.loads(third.stdout)
     assert v5_report["kind"] == "DISPOSABLE_BUILDER_DURABLE_PROC_V5_INSTALLATION"
     assert v5_report["state"] == "UPGRADED"
     assert v5_report["sudoersChanged"] is False
+
+    v6_root = base / "v6-install-authorities"; v6_root.mkdir(mode=0o700)
+    v6_installer = v6_root / INSTALLER.name; v6_helper = v6_root / HELPER.name
+    shutil.copyfile(INSTALLER, v6_installer); shutil.copyfile(HELPER, v6_helper)
+    v6_installer.chmod(0o600); v6_helper.chmod(0o600)
+    fourth = run("sudo", "-n", "/usr/bin/python3", "-B", str(v6_installer))
+    v6_report = json.loads(fourth.stdout)
+    assert v6_report["kind"] == "DISPOSABLE_BUILDER_DURABLE_PROC_V6_INSTALLATION"
+    assert v6_report["state"] == "UPGRADED"
+    assert v6_report["sudoersChanged"] is False
     assert sudoers_projection() == before
-    report_path = base / "helper-v5-installation.private.json"
-    write(report_path, third.stdout)
-    return v3_report, {**v5_report, "reportPath": str(report_path),
-                       "reportSha256": digest(third.stdout)}
+    report_path = base / "helper-v6-installation.private.json"
+    write(report_path, fourth.stdout)
+    return v3_report, {**v6_report, "reportPath": str(report_path),
+                       "reportSha256": digest(fourth.stdout)}
 
 
 def invoke(*args: str, check: bool = True) -> subprocess.CompletedProcess:
@@ -522,8 +537,8 @@ def main() -> None:
         "successorAuthorityRoute": successor,
         "historicalCapacityRoute": "PASS",
         "v3HelperSha256": v3_report["helper"]["sha256"],
-        "v5HelperSha256": installation["helper"]["sha256"],
-        "v5InstallerSha256": installation["installerSha256"],
+        "v6HelperSha256": installation["helper"]["sha256"],
+        "v6InstallerSha256": installation["installerSha256"],
         "contractSha256": contract_sha, "admissionSha256": admission_sha,
         "capacitySha256": capacity_sha, "intentSha256": prepared["intentSha256"],
         "capacityCanonicalProjectionSha256": digest(canonical(capacity)),

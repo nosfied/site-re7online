@@ -46,7 +46,7 @@ class BuilderObserverInstaller(unittest.TestCase):
     def test_install_and_recover_without_sudoers_change(self):
         first = installer.install()
         self.assertEqual(first["state"], "INSTALLED")
-        self.assertEqual(first["kind"], "DISPOSABLE_BUILDER_DURABLE_PROC_V5_INSTALLATION")
+        self.assertEqual(first["kind"], "DISPOSABLE_BUILDER_DURABLE_PROC_V6_INSTALLATION")
         self.assertEqual(first["helper"]["mode"], "0500")
         self.assertFalse(first["sudoersChanged"])
         inode = first["helper"]["inode"]
@@ -55,9 +55,9 @@ class BuilderObserverInstaller(unittest.TestCase):
         self.assertEqual(second["helper"]["inode"], inode)
         self.assertEqual(second["createdDirectories"], [])
 
-    def test_successor_is_bound_to_the_installed_durable_v4_helper(self):
+    def test_successor_is_bound_to_the_installed_durable_v5_helper(self):
         self.assertEqual(installer.PREDECESSOR_SHA256,
-                         "49c5f6f04bb4bcc6c76b008cbc6b52d93616779b44e0bbf46a18c07cd2ffdd74")
+                         "13310318a4b7880cdce82d30e87e2c961a0a3e94096677ca510eeb1fb1cb1906")
         self.assertEqual(installer.INSTALLED_V5_PREDECESSOR_SHA256,
                          "3d4d8953279c090aedaf45e933c9060cc0c81fa966dfc11f8b2ae995629f042e")
         self.assertEqual(installer.SOURCE_SHA256,

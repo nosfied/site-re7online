@@ -659,6 +659,34 @@ class DurableDisposableBuilderProcProfile(DisposableBuilderProcProfile):
         with self.assertRaisesRegex(observer.Refused, "DURABLE_DISPOSABLE_LIFECYCLE"):
             self.collect()
 
+    def test_identity_recovery_requires_the_complete_closed_successor_authority(self):
+        self.lifecycle.update(
+            state="RETENTION_DEBT", event="RETIREMENT_INTERRUPTED",
+            failurePredicate="disposable_privileged_observer_identity")
+        self._refresh_authorities()
+        self.request.update(phase="EXECUTE", maxAgeSeconds=60)
+        self.request["retirementRecovery"] = {
+            "schemaVersion": 1,
+            "kind": "DISPOSABLE_BUILDER_RETIREMENT_RECOVERY_AUTHORIZE_ONCE",
+            "decision": "AUTHORIZE_ONCE", "authorizationId": "fixture-identity-01",
+            "owner": "fixture owner", "lifecycleSha256": self.request["lifecycleSha256"],
+            "intentSha256": "a" * 64, "authorizationSha256": "b" * 64,
+            "consumptionSha256": "c" * 64, "executorSuccessionSha256": "d" * 64,
+            "failurePredicate": "disposable_privileged_observer_identity",
+            "identityRecoverySuccessionSha256": "e" * 64,
+            "authenticatedProcessObserverSha256": "f" * 64,
+            "automaticRetry": False,
+        }
+        self.assertEqual(self.collect()["phase"], "EXECUTE")
+        for field in ("identityRecoverySuccessionSha256",
+                      "authenticatedProcessObserverSha256", "failurePredicate"):
+            with self.subTest(field=field):
+                original = self.request["retirementRecovery"].pop(field)
+                with self.assertRaisesRegex(observer.Refused,
+                                            "DURABLE_DISPOSABLE_LIFECYCLE"):
+                    self.collect()
+                self.request["retirementRecovery"][field] = original
+
     def test_continuation_denies_projection_physical_authority_and_cross_receipt(self):
         original = self.bind_noncanonical_continuation()
         variants = (
