@@ -5805,6 +5805,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
     };
     let chatbotReplyProgressCheckpoint: ConversationState | null = null;
     let departmentChoicesPersisted = false;
+    let visualParticipationPersistenceAttempted = false;
     let visualParticipationPersisted = false;
     const persistCommittedDepartmentChoices = async () => {
       if (!tenantClientId) return;
@@ -5816,12 +5817,17 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
         (event): event is Extract<ChatbotExecutionEvent, { event: "flow.operational_option.accepted" }> =>
           event.event === "flow.operational_option.accepted"
       );
-      if (chatbotFlowResult.handled && !visualParticipationPersisted) {
+      if (
+        chatbotFlowResult.handled &&
+        !visualParticipationPersistenceAttempted &&
+        !visualParticipationPersisted
+      ) {
         const conversationAuthorityId =
           directConversationForInbound?.id ?? persistedConversationAuthorityIds.get(normalizedFrom) ?? null;
         if (!conversationAuthorityId) {
           logger.warn({ event: "chatbot.automation_participation.not_persisted", reason: "conversation_authority_missing", clientId: tenantClientId, clientKey: tenantClientKey, cycleId: activeCycleResult.cycle.cycleId, requestId: meta?.requestId });
         } else {
+          visualParticipationPersistenceAttempted = true;
           try {
             await persistAutomationParticipation({
               eventDelegate: prisma.event,
@@ -6411,7 +6417,11 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
       lastOutboundAt: updatedConversation.lastOutboundAt ?? null,
       departmentId: updatedConversation.departmentId ?? null,
     });
-    if (departmentChoiceRuntimeCommitted) {
+    if (
+      departmentChoiceRuntimeCommitted &&
+      !chatbotFlowResult.pendingHandoff &&
+      !chatbotFlowResult.replyText?.trim()
+    ) {
       await persistCommittedDepartmentChoices();
     }
 
@@ -6853,9 +6863,6 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
         lastOutboundAt: updatedConversation.lastOutboundAt ?? null,
         departmentId: updatedConversation.departmentId ?? null,
       });
-      if (departmentChoiceRuntimeCommitted) {
-        await persistCommittedDepartmentChoices();
-      }
       logger.info({
         event: "flow.handoff.mode_human.enabled",
         clientId: tenantClientId,

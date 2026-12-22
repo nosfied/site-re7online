@@ -26,8 +26,12 @@ fornece `directConversationForInbound?.id ?? null`; depois,
 conversas candidatas e ignora os nulos. A nova prova do primeiro inbound visual
 reproduziu a falha na baseline. O delta mínimo aguarda
 `persistConversationSafe()`, reutiliza `persistedConversationAuthorityIds` e
-passa no consumidor HTTP real; continua em revisão, sem integração, implantação
-ou backfill.
+passa no consumidor HTTP real. O produtor preserva os fences históricos do PR
+#495: somente resposta confirmada, handoff aceito ou conclusão legítima sem
+resposta autoriza a projeção gerencial; janela fechada e rollback mantêm zero
+participações. A ausência de autoridade antes da primeira tentativa é postergação,
+não licença para repetir uma escrita que já falhou. O delta continua em revisão,
+sem integração, implantação ou backfill.
 
 O achado `PRINT_FIRST_PAGE_WHITESPACE` passa a cobrir Conversas, Automação e
 Atendentes, sem bloquear uso. O CSV integral de Conversas mantém os campos

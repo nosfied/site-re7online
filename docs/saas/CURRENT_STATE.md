@@ -33,8 +33,13 @@ Visual Flow falhou na baseline com `conversationId=null`, embora Conversation,
 ciclo, efeito e resposta existissem. O produtor passa a concluir a participação
 somente após `persistConversationSafe()` fornecer a autoridade exata, reutilizando
 `persistedConversationAuthorityIds`; a projeção HTTP real então prova
-`VISUAL_FLOW`. O delta está tecnicamente validado, ainda não integrado nem
-implantado. Não há backfill ou inferência retroativa autorizados.
+`VISUAL_FLOW`. A persistência gerencial continua subordinada aos pontos
+históricos de confirmação: resposta enviada, handoff aceito ou conclusão
+legítima sem resposta. Ausência temporária da autoridade apenas posterga a
+tentativa; falha depois do início da escrita não produz retry implícito. As
+regressões PostgreSQL de janela fechada e rollback mantêm zero participações.
+O delta está tecnicamente validado, ainda não integrado nem implantado. Não há
+backfill ou inferência retroativa autorizados.
 
 Novembro não possui atendimento concluído elegível: zero
 `CompletedServiceSnapshot`, fechamento, atribuição ou autoria humana. Isso é

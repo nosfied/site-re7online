@@ -1505,6 +1505,12 @@ test("API to WEB handler keeps chatbot node recoverable when window closes befor
   assert.equal(row.chatbotNodeId, "menu");
   assert.equal(row.chatbotActive, true);
   assert.equal(await prisma.outboundMessage.count({ where: { clientId: f.client.id, status: "SENT" } }), 0);
+  assert.equal(
+    await prisma.event.count({
+      where: { clientId: f.client.id, eventName: "chatbot.automation_participated.v1" },
+    }),
+    0,
+  );
   assert.deepEqual((row.answers as Record<string, unknown>).preserved, true);
 });
 
@@ -1568,6 +1574,12 @@ test("API to WEB handler restores chatbot node when time closes window before se
     assert.equal(row.chatbotActive, true);
     assert.equal(row.mode, "BOT");
     assert.equal(await prisma.outboundMessage.count({ where: { clientId: f.client.id, status: "SENT" } }), 0);
+    assert.equal(
+      await prisma.event.count({
+        where: { clientId: f.client.id, eventName: "chatbot.automation_participated.v1" },
+      }),
+      0,
+    );
     assert.equal(await prisma.inboundMessage.count({ where: { clientId: f.client.id } }), 1);
     assert.deepEqual((row.answers as Record<string, unknown>).preserved, true);
   } finally {
@@ -1634,6 +1646,12 @@ test("API to WEB handler preserves human intervention when window expires before
     assert.equal(row.chatbotActive, false);
     assert.deepEqual(row.answers, { preserved: true, humanIntervention: true });
     assert.equal(await prisma.outboundMessage.count({ where: { clientId: f.client.id, status: "SENT" } }), 0);
+    assert.equal(
+      await prisma.event.count({
+        where: { clientId: f.client.id, eventName: "chatbot.automation_participated.v1" },
+      }),
+      0,
+    );
   } finally {
     clearWebhookControllerTestHooks();
   }
