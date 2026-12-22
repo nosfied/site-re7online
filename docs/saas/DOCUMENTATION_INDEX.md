@@ -1,5 +1,12 @@
 # Índice documental vigente
 
+- [CRA-PR: evidência residual de relatórios e auditoria prospectiva](CURRENT_STATE.md#cra-pr--evidência-residual-de-relatórios-e-auditoria-prospectiva--22122026)
+  — novembro preserva 199 protocolos coerentes, mas antecede o ledger
+  prospectivo e permanece `INSUFFICIENT_AUTHORITY`; zero não é promovido a prova
+  de ausência de automação ou atuação humana. Registra amostra legítima de
+  contato concluído fora de novembro, apresentação consolidada `NOT_OBSERVED`,
+  whitespace de impressão não bloqueante em três relatórios e a lacuna real de
+  eventos prospectivos Meta sem `conversationId`, sem backfill ou implementação.
 - [23DF6798: API ativa, frontend 4E e worker B6 preservados; retenção encerrada](CURRENT_STATE.md#23df6798--api-ativa-frontend-4e-e-worker-b6-preservados-retenção-encerrada--21122026)
   — estado produtivo vigente 23DF/4E/B6. Registra acceptance schema 2, Inbox
   14/14, save único, dump, marker, retirement zero-action, lock ausente, grafo

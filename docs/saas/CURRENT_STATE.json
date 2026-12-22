@@ -1,7 +1,50 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-21T12:40:03Z",
+  "updatedAtUtc": "2026-12-22T17:52:42Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
+  "craPrResidualReportingEvidence20261222": {
+    "state": "NOVEMBER_REPRESENTATION_CONSISTENT_PROSPECTIVE_AUTOMATION_PROJECTION_DEFECT_CONFIRMED_NO_PRODUCTION_EFFECT",
+    "period": "2026-11-01/2026-11-30 America/Fortaleza",
+    "externalEvidence": {
+      "conversationCycles": 199,
+      "protocolSetsIdenticalAcrossConversationAndAutomationOutputs": true,
+      "contactsProven": 185,
+      "contactsUnavailable": 14,
+      "logicalChannel": "WhatsApp",
+      "automationProven": 0,
+      "humanProven": 0,
+      "insufficientAuthority": 199,
+      "sharedRepresentationConsistency": "PASS",
+      "consolidatedManagementPresentation": "NOT_OBSERVED"
+    },
+    "historicalBoundary": {
+      "novemberCyclesPredateProspectiveLedgerDeployment": true,
+      "protocolStartedEvents": 199,
+      "completedServiceSnapshots": 0,
+      "prospectiveAutomationOrChoiceEvents": 0,
+      "absenceMeaning": "HISTORICAL_AUTHORITY_UNAVAILABLE_NOT_PROOF_OF_NO_ACTIVITY"
+    },
+    "prospectiveFinding": {
+      "event": "chatbot.automation_participated.v1",
+      "eventsWithoutConversationAuthority": 74,
+      "producer": "Meta visual-flow participation",
+      "consumer": "loadConversationReportCycleAuthorities",
+      "firstDivergence": "NULL_CONVERSATION_ID_EXCLUDED_BY_CANDIDATE_CONVERSATION_FILTER",
+      "implementationAuthorized": false,
+      "backfillAuthorized": false
+    },
+    "completedServices": {
+      "november": "NOT_OBSERVED_ZERO_ELIGIBLE_SNAPSHOTS",
+      "legitimateOctoberContactDetailSample": "PROVEN",
+      "priorAttendantAggregateAcceptancePreserved": true
+    },
+    "presentation": {
+      "printFirstPageWhitespace": ["conversations", "automation", "attendants"],
+      "severity": "UX_NON_BLOCKING",
+      "conversationCsvTechnicalFields": "PR486_HTTP_AUTHORITY_PRESERVED_PRESENTATION_RESIDUAL"
+    },
+    "productionMutation": false
+  },
   "apiOnly23df6798Active20261221": {
     "state": "API_ACTIVE_FRONTEND_4E_WORKER_B6_PRESERVED_ACCEPTED_FINALIZED_ADMINISTRATIVE_CLOSURES_RECORDED_SAVECOUNT_1_MARKER_DEPLOYED_RETIREMENT_ZERO_ACTION_LOCK_ABSENT_PRODUCTION_HEALTHY",
     "releaseId": "immutable-23df6798-external-20261220T113341Z",
