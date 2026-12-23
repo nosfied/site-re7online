@@ -1,9 +1,9 @@
 {
   "schemaVersion": 9,
-  "updatedAtUtc": "2026-12-22T19:51:15Z",
+  "updatedAtUtc": "2026-12-23T11:40:00Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
   "craPrResidualReportingEvidence20261222": {
-    "state": "NOVEMBER_REPRESENTATION_CONSISTENT_PROSPECTIVE_AUTOMATION_PROJECTION_FIX_TECHNICALLY_VALIDATED_NOT_DEPLOYED_NO_PRODUCTION_EFFECT",
+    "state": "NOVEMBER_REPRESENTATION_CONSISTENT_PROSPECTIVE_AUTOMATION_PROJECTION_FIX_DEPLOYED_TECHNICALLY_ACCEPTED_NATURAL_OBSERVATION_NOT_OBSERVED",
     "period": "2026-11-01/2026-11-30 America/Fortaleza",
     "externalEvidence": {
       "conversationCycles": 199,
@@ -52,8 +52,9 @@
       "effectConfirmationFence": "SUCCESSFUL_REPLY_OR_ACCEPTED_HANDOFF_OR_COMMITTED_NO_REPLY",
       "writeFailurePolicy": "DEFER_ONLY_WHILE_CONVERSATION_AUTHORITY_IS_ABSENT_NO_IMPLICIT_RETRY_AFTER_WRITE_ATTEMPT",
       "technicalValidation": "POSTGRES_REAL_INBOUND_HTTP_REPORT_AND_EFFECT_CONFIRMATION_REGRESSIONS_PASS",
-      "integrationState": "DRAFT_REVIEW_PENDING",
-      "deploymentState": "NOT_DEPLOYED",
+      "integrationState": "PR525_MERGED",
+      "deploymentState": "DEPLOYED_API_12A",
+      "naturalProspectiveProductionObservation": "NOT_OBSERVED",
       "implementationAuthorized": true,
       "backfillAuthorized": false
     },
@@ -69,7 +70,106 @@
     },
     "productionMutation": false
   },
+  "apiOnly12a12fa1Active20261223": {
+    "state": "API_ACTIVE_FRONTEND_4E_WORKER_B6_PRESERVED_ACCEPTED_FINALIZED_ADMINISTRATIVE_CLOSURES_RECORDED_SAVECOUNT_1_MARKER_DEPLOYED_RETIREMENT_ZERO_ACTION_LOCK_ABSENT_PRODUCTION_HEALTHY",
+    "releaseId": "immutable-12a12fa1-external-20261222T211747Z",
+    "targetCommit": "12a12fa1b004934d8117b95bde41287faf1e028e",
+    "tree": "cbcaa8be83de317adc99f0c4b155344ba2179da8",
+    "packageSha256": "b3174d46dc6edad6b366f7becda428d6716d6e5041be8ffab430b17a1845d740",
+    "terminalRecord": "docs/saas/releases/META_VISUAL_FIRST_INBOUND_12A12FA1_2026-12-23_DEPLOYED_RETENTION_CLOSED.json",
+    "promotionComponents": ["api"],
+    "physicalPackageComponents": ["api", "frontend"],
+    "productionSelection": "API_12A12FA1_FRONTEND_4E565C5B_WORKER_B6B1935E",
+    "components": {
+      "api": "immutable-12a12fa1-external-20261222T211747Z",
+      "frontend": "immutable-4e565c5b-external-20261215T112500Z",
+      "worker": "immutable-b6b1935e-external-20261217T134417Z"
+    },
+    "predecessorReleases": {
+      "api": "immutable-23df6798-external-20261220T113341Z",
+      "frontend": "immutable-4e565c5b-external-20261215T112500Z",
+      "worker": "immutable-b6b1935e-external-20261217T134417Z"
+    },
+    "immediateRollbackReleases": {
+      "api": "immutable-23df6798-external-20261220T113341Z",
+      "frontend": "immutable-80e058be-external-20261213T221820Z"
+    },
+    "promotionImmediateRollbackProjection": {
+      "api": "immutable-23df6798-external-20261220T113341Z"
+    },
+    "preservedComponentReturnAuthorities": {
+      "frontend": {
+        "source": "TERMINAL_RELEASE_GRAPH_LITERAL",
+        "releaseId": "immutable-80e058be-external-20261213T221820Z"
+      },
+      "worker": {
+        "source": "partialB6b1935eActive20261217.immediateRollbackReleases.worker",
+        "releaseId": "immutable-ca636cc1-external-20261216T010236Z"
+      }
+    },
+    "releaseGraphSha256": "8ca919c41aea36a6d65b2f459c1bb904ecf951d3754828beca0c3f4c877dd977",
+    "activeReleases": [
+      "immutable-12a12fa1-external-20261222T211747Z",
+      "immutable-4e565c5b-external-20261215T112500Z",
+      "immutable-b6b1935e-external-20261217T134417Z"
+    ],
+    "acceptance": {
+      "schemaVersion": 2,
+      "state": "PASS",
+      "authoritySha256": "d03c81243d37845995e56cdf64198b0dcac78d206c1d6bcd54d5339e36587584",
+      "inboxPermanentRequirementsPassed": "14/14"
+    },
+    "transaction": {
+      "journalStateLiteral": "DEPLOYED_RETENTION_INCOMPLETE",
+      "journalSha256": "958a92c4e9bc62833e2df23ea9b563537d5d6a5a6f987ea48e0ddca8d56f4206",
+      "journalRewrittenByAdministrativeClosure": false,
+      "saveCount": 1,
+      "dumpSha256": "90994ff3aaac2f7526844197efef1da61a086584fdd7757e11550948c3306288",
+      "markerSha256": "03746c77cb182e827af2588088717023d49c1d5750c9506b05776c4150efaf25",
+      "retirement": {
+        "state": "ZERO_ACTION_COMPLETE",
+        "receiptSha256": "f2e737414f0aadb7dcd2e8d94d0e5098d031efefa488bf2840ba304736806240",
+        "pathsRemoved": 0
+      },
+      "lock": {"state": "ABSENT"}
+    },
+    "administrativeClosures": {
+      "builder": {
+        "state": "SANITIZED_CLOSURE_RECORDED",
+        "lifecycleSha256": "de05395f04be25149765aba44903f7ea5f3a52d0ccc9f011ba734ab604021cd5",
+        "journalSha256": "02641423be1bc43440cf00978957f7b9b87082455654d438c7976b8b2e59b79a",
+        "terminalReceiptSha256": "b92630c0bd30120245d8089bab36ee64e8fc6d035f43fb6ac436c77ab48c6740",
+        "commands": "2/2",
+        "retiredBytes": 2517323776,
+        "retiredInodes": 75903,
+        "rootAbsent": true,
+        "worktreeRegistrationAbsent": true,
+        "exportedCustodyPreserved": true,
+        "v5RecoveredReceiptSha256": "469dcf2a51a34c5ffe941273fb4ad1112feeb7a23e23d5817cb2a8bf1ff6e5c8"
+      },
+      "wrapperControlPlane": {
+        "state": "SANITIZED_CLOSURE_RECORDED_TERMINAL_SUCCESS",
+        "consumeRequestSha256": "50f4bd50ad47a772b8734f6216260a43d580bb1fe4a1b94382a1ad16a070747a",
+        "lifecycleSha256": "dd865b60ab963fea17ad013563b46d8a013127a3b611cb139773647c54b9ecec",
+        "operationReceiptSha256": "267c20670e34cc4bb7339beec4fd67cb24e6c7035de98d4c9e17c51b258bda63",
+        "terminalReceiptSha256": "677afbe667a71567795f29b9c533e6881fa86deee28913368eff4bd5fa249331",
+        "custodiedControls": 5,
+        "checkoutAbsent": true,
+        "worktreeRegistrationAbsent": true
+      }
+    },
+    "functionalValidation": {
+      "pr": 525,
+      "technicalEvidence": "PASS",
+      "naturalProspectiveProductionObservation": "NOT_OBSERVED",
+      "humanFunctionalAcceptanceClaimed": false,
+      "backfillPerformed": false
+    },
+    "productionPreserved": true
+  },
   "apiOnly23df6798Active20261221": {
+    "historicalSnapshot": true,
+    "supersededBy": "apiOnly12a12fa1Active20261223",
     "state": "API_ACTIVE_FRONTEND_4E_WORKER_B6_PRESERVED_ACCEPTED_FINALIZED_ADMINISTRATIVE_CLOSURES_RECORDED_SAVECOUNT_1_MARKER_DEPLOYED_RETIREMENT_ZERO_ACTION_LOCK_ABSENT_PRODUCTION_HEALTHY",
     "releaseId": "immutable-23df6798-external-20261220T113341Z",
     "targetCommit": "23df67987e6ee2e71439e5b1294b9737c52abee5",
@@ -1863,8 +1963,8 @@
   "activeOperationalRecord": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json",
   "activeApiDeploymentRecord": "docs/saas/releases/WEB_SESSION_RESILIENCE_7F8870F4_2026-12-01_DEPLOYED_RETENTION_INCOMPLETE.json",
   "legacyActiveRecordPointerCompatibility": "PRESERVED_FOR_SCHEMA9_CONSUMERS_NOT_CURRENT_SELECTION_AUTHORITY",
-  "currentSelectionAuthorityKey": "apiOnly23df6798Active20261221",
-  "currentProductionSelection": "API_23DF6798_FRONTEND_4E565C5B_WORKER_B6B1935E",
+  "currentSelectionAuthorityKey": "apiOnly12a12fa1Active20261223",
+  "currentProductionSelection": "API_12A12FA1_FRONTEND_4E565C5B_WORKER_B6B1935E",
   "institutionalContinuity20261210": {
     "state": "CURRENT_AUTHORITIES_RECONCILED_INDEPENDENT_ASSUMPTION_14_OF_14",
     "methodology": ["REUSE_FIRST", "CONSUMER_VERIFIED", "PHYSICAL_READY", "EXECUTE_ONCE"],
@@ -4440,27 +4540,27 @@
     "nonBlockingUxBacklog": ["PRINT_FIRST_PAGE_WHITESPACE"],
     "scrollCorrectionRequired": false
   },
-  "updatedAtDate": "2026-12-21",
-  "updatedAtUtcScope": "23DF_API_DEPLOYED_ACCEPTED_FINALIZED_ADMINISTRATIVELY_CLOSED_DEMO_3410_ADMIN_VISIBILITY_HUMAN_CONFIRMED",
+  "updatedAtDate": "2026-12-23",
+  "updatedAtUtcScope": "12A_API_DEPLOYED_ACCEPTED_FINALIZED_ADMINISTRATIVELY_CLOSED_PR525_TECHNICALLY_DEPLOYED_NATURAL_OBSERVATION_NOT_OBSERVED",
   "lastOperationalChange": {
     "state": "ACTIVE_ACCEPTED_FINALIZED_RETIREMENT_ZERO_ACTION_ADMINISTRATIVE_CLOSURES_RECORDED",
-    "front": "23DF6798_API_ONLY_DEPLOYMENT_AND_ADMINISTRATIVE_CLOSURE",
+    "front": "12A12FA1_API_ONLY_DEPLOYMENT_AND_ADMINISTRATIVE_CLOSURE",
     "record": "docs/saas/CURRENT_STATE.md",
-    "releaseId": "immutable-23df6798-external-20261220T113341Z",
-    "targetCommit": "23df67987e6ee2e71439e5b1294b9737c52abee5",
-    "journalSha256": "0c92ef889c48460ce78c050ec6f5b04cd6f64e3dc27ff1e78fda0e9b4ff00999",
-    "productionSelection": "API_23DF6798_FRONTEND_4E565C5B_WORKER_B6B1935E",
+    "releaseId": "immutable-12a12fa1-external-20261222T211747Z",
+    "targetCommit": "12a12fa1b004934d8117b95bde41287faf1e028e",
+    "journalSha256": "958a92c4e9bc62833e2df23ea9b563537d5d6a5a6f987ea48e0ddca8d56f4206",
+    "productionSelection": "API_12A12FA1_FRONTEND_4E565C5B_WORKER_B6B1935E",
     "saveCount": 1,
-    "dumpSha256": "e660347d760c0c78b1662d0c699499eb1450bd25342ebaf548c2d94e46813f2f",
+    "dumpSha256": "90994ff3aaac2f7526844197efef1da61a086584fdd7757e11550948c3306288",
     "markerPresent": true,
-    "markerSha256": "7563262c68d90698aa0b5a2555612166149dad260270ae69a25bfa12d09d13a7",
-    "retirementReceiptSha256": "22c7f58e0277bac8159cbfe3c62ce69beeb8366927dd8aa5b2271a3266e96cdb",
+    "markerSha256": "03746c77cb182e827af2588088717023d49c1d5750c9506b05776c4150efaf25",
+    "retirementReceiptSha256": "f2e737414f0aadb7dcd2e8d94d0e5098d031efefa488bf2840ba304736806240",
     "lockState": "ABSENT",
     "previousOperationalStatePreserved": {
-      "front": "B6B1935E_API_WORKER_DEPLOYMENT_AND_ADMINISTRATIVE_CLOSURE",
+      "front": "23DF6798_API_ONLY_DEPLOYMENT_AND_ADMINISTRATIVE_CLOSURE",
       "record": "docs/saas/CURRENT_STATE.md",
-      "releaseId": "immutable-b6b1935e-external-20261217T134417Z",
-      "targetCommit": "b6b1935ec01be86ebc6f3834317821641478f4ae"
+      "releaseId": "immutable-23df6798-external-20261220T113341Z",
+      "targetCommit": "23df67987e6ee2e71439e5b1294b9737c52abee5"
     },
     "historicalPrecedentPreserved": {
       "front": "WEB_SESSION_RESILIENCE_ADMINISTRATIVE_RETENTION_CLOSURE",
@@ -4472,7 +4572,7 @@
     "sanitationEvidenceSha256": "c39723d9fba714f740aa59645c7a0dee8feef51bbc0fcccd9f02262cdb1f22b9",
     "legacyDispositionQualificationSha256": "d3f9f443a87959da2359608c2cde0e1b519d599a4cf4f244c2fd9d394263bd91",
     "legacyDispositionExecutionEvidenceSha256": "4d092349c64aa3804b7e11e9c2248b5110b80cb71b1343c761bba82126428797",
-    "nextFront": "RESUME_AUTHORIZED_FUNCTIONAL_BACKLOG_AFTER_23DF_TERMINAL_CLOSURE"
+    "nextFront": "CRA_PR_PROSPECTIVE_AUTOMATION_NATURAL_OBSERVATION_AND_MANAGEMENT_PRESENTATION_HUMAN_ACCEPTANCE"
   },
   "currentVerifiedSnapshot20261113": {
     "status": "DEPLOYED_RETENTION_INCOMPLETE_WITH_SUCCESSFUL_BUILDER_CLOSURE",

@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "recordedAtUtc": "2026-12-23T11:40:00Z",
+  "kind": "CONVERTA_RELEASE_TERMINAL_RECORD_V1",
+  "status": "DEPLOYED_RETENTION_INCOMPLETE",
+  "release": {
+    "releaseId": "immutable-12a12fa1-external-20261222T211747Z",
+    "targetCommit": "12a12fa1b004934d8117b95bde41287faf1e028e",
+    "tree": "cbcaa8be83de317adc99f0c4b155344ba2179da8",
+    "promotionComponents": ["api"],
+    "physicalPackageComponents": ["api", "frontend"],
+    "packageSha256": "b3174d46dc6edad6b366f7becda428d6716d6e5041be8ffab430b17a1845d740"
+  },
+  "productionSelection": {
+    "api": "immutable-12a12fa1-external-20261222T211747Z",
+    "frontend": "immutable-4e565c5b-external-20261215T112500Z",
+    "worker": "immutable-b6b1935e-external-20261217T134417Z"
+  },
+  "returns": {
+    "releaseGraphSha256": "8ca919c41aea36a6d65b2f459c1bb904ecf951d3754828beca0c3f4c877dd977",
+    "activeReleases": [
+      "immutable-12a12fa1-external-20261222T211747Z",
+      "immutable-4e565c5b-external-20261215T112500Z",
+      "immutable-b6b1935e-external-20261217T134417Z"
+    ],
+    "immediateRollbackReleases": {
+      "api": "immutable-23df6798-external-20261220T113341Z",
+      "frontend": "immutable-80e058be-external-20261213T221820Z"
+    },
+    "promotionImmediateRollbackProjection": {
+      "api": "immutable-23df6798-external-20261220T113341Z"
+    },
+    "workerReturnAuthority": {
+      "source": "partialB6b1935eActive20261217.immediateRollbackReleases.worker",
+      "releaseId": "immutable-ca636cc1-external-20261216T010236Z"
+    },
+    "b6ServesActiveWorker": true
+  },
+  "acceptance": {
+    "schemaVersion": 2,
+    "authoritySha256": "d03c81243d37845995e56cdf64198b0dcac78d206c1d6bcd54d5339e36587584",
+    "inboxContinuity": "14/14_PASS"
+  },
+  "transaction": {
+    "journalStateLiteral": "DEPLOYED_RETENTION_INCOMPLETE",
+    "journalSha256": "958a92c4e9bc62833e2df23ea9b563537d5d6a5a6f987ea48e0ddca8d56f4206",
+    "journalRewrittenByAdministrativeClosure": false,
+    "saveCount": 1,
+    "dumpSha256": "90994ff3aaac2f7526844197efef1da61a086584fdd7757e11550948c3306288",
+    "markerSha256": "03746c77cb182e827af2588088717023d49c1d5750c9506b05776c4150efaf25",
+    "retirement": {
+      "outcome": "ZERO_ACTION",
+      "receiptSha256": "f2e737414f0aadb7dcd2e8d94d0e5098d031efefa488bf2840ba304736806240",
+      "removedPaths": []
+    },
+    "lock": "ABSENT"
+  },
+  "administrativeClosure": {
+    "builder": {
+      "outcome": "SANITIZED_CLOSURE_RECORDED",
+      "lifecycleSha256": "de05395f04be25149765aba44903f7ea5f3a52d0ccc9f011ba734ab604021cd5",
+      "journalSha256": "02641423be1bc43440cf00978957f7b9b87082455654d438c7976b8b2e59b79a",
+      "terminalReceiptSha256": "b92630c0bd30120245d8089bab36ee64e8fc6d035f43fb6ac436c77ab48c6740",
+      "commands": "2/2",
+      "retiredBytes": 2517323776,
+      "retiredInodes": 75903,
+      "exportedCustodyPreserved": true,
+      "v5RecoveredReceiptSha256": "469dcf2a51a34c5ffe941273fb4ad1112feeb7a23e23d5817cb2a8bf1ff6e5c8"
+    },
+    "wrapperControlPlane": {
+      "outcome": "SANITIZED_CLOSURE_RECORDED_TERMINAL_SUCCESS",
+      "consumeRequestSha256": "50f4bd50ad47a772b8734f6216260a43d580bb1fe4a1b94382a1ad16a070747a",
+      "lifecycleSha256": "dd865b60ab963fea17ad013563b46d8a013127a3b611cb139773647c54b9ecec",
+      "operationReceiptSha256": "267c20670e34cc4bb7339beec4fd67cb24e6c7035de98d4c9e17c51b258bda63",
+      "terminalReceiptSha256": "677afbe667a71567795f29b9c533e6881fa86deee28913368eff4bd5fa249331",
+      "custodiedControls": 5
+    }
+  },
+  "functionalScope": {
+    "pr": 525,
+    "technicalEvidence": "PASS",
+    "firstMetaInboundConversationAuthority": "PASS",
+    "effectConfirmationFences": "PRESERVED",
+    "multitenantIsolation": "PASS",
+    "naturalProspectiveProductionObservation": "NOT_OBSERVED",
+    "backfillPerformed": false,
+    "humanFunctionalAcceptanceClaimed": false
+  },
+  "craPr": {
+    "closedCompetencesPreserved": ["2026-09", "2026-10", "2026-11"],
+    "novemberReopened": false,
+    "measurementOrBillingRepeated": false,
+    "residualBacklog": [
+      "PROSPECTIVE_AUTOMATION_NATURAL_OBSERVATION",
+      "MANAGEMENT_PRESENTATION_HUMAN_ACCEPTANCE",
+      "PRINT_FIRST_PAGE_WHITESPACE",
+      "TENANT_FACING_TECHNICAL_FIELD_PLAIN_LANGUAGE"
+    ]
+  },
+  "terminalPredicate": "12A_DEPLOYED_ACCEPTED_FINALIZED_BUILDER_AND_WRAPPER_SANITIZED_REQUIRED_CUSTODIES_PRESERVED"
+}

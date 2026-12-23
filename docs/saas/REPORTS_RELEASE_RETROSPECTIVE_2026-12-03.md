@@ -30,8 +30,9 @@ passa no consumidor HTTP real. O produtor preserva os fences históricos do PR
 #495: somente resposta confirmada, handoff aceito ou conclusão legítima sem
 resposta autoriza a projeção gerencial; janela fechada e rollback mantêm zero
 participações. A ausência de autoridade antes da primeira tentativa é postergação,
-não licença para repetir uma escrita que já falhou. O delta continua em revisão,
-sem integração, implantação ou backfill.
+não licença para repetir uma escrita que já falhou. O delta foi integrado pelo PR
+#525 e implantado tecnicamente na API 12A, sem backfill. A observação prospectiva
+em tráfego produtivo natural permanece `NOT_OBSERVED`.
 
 O achado `PRINT_FIRST_PAGE_WHITESPACE` passa a cobrir Conversas, Automação e
 Atendentes, sem bloquear uso. O CSV integral de Conversas mantém os campos

@@ -1,11 +1,66 @@
 # Estado canônico do Converta
 
+## 12A12FA1 — API ativa, frontend 4E e worker B6 preservados; retenção encerrada — 23/12/2026
+
+**`12A_API_ACTIVE / FRONTEND_4E_PRESERVED / WORKER_B6_PRESERVED /
+ACCEPTANCE_SCHEMA2_PASS / INBOX_CONTINUITY_14_OF_14 / SAVECOUNT_1 /
+MARKER_DEPLOYED / RETIREMENT_ZERO_ACTION / LOCK_ABSENT / BUILDER_CLOSED /
+WRAPPER_CONTROL_PLANE_CLOSED / PRODUCTION_HEALTHY`.** A release API-only
+`immutable-12a12fa1-external-20261222T211747Z`, target
+`12a12fa1b004934d8117b95bde41287faf1e028e`, tree
+`cbcaa8be83de317adc99f0c4b155344ba2179da8`, está selecionada na API. O
+frontend permanece na 4E e o worker na B6. O package
+`b3174d46dc6edad6b366f7becda428d6716d6e5041be8ffab430b17a1845d740`
+e as cinco autoridades exportadas permanecem na custódia privada.
+
+O release graph terminal
+`8ca919c41aea36a6d65b2f459c1bb904ecf951d3754828beca0c3f4c877dd977`
+contém 12A, 4E e B6 como releases ativas. 23DF é o retorno imediato autenticado
+da API; 4E e B6 continuam selecionadas pelo frontend e worker, com seus papéis
+históricos e transitivos preservados pelo grafo. O acceptance schema 2
+`d03c81243d37845995e56cdf64198b0dcac78d206c1d6bcd54d5339e36587584`
+passou com os 14 requisitos permanentes do Inbox.
+
+O journal produtivo conserva literalmente `DEPLOYED_RETENTION_INCOMPLETE`, SHA
+`958a92c4e9bc62833e2df23ea9b563537d5d6a5a6f987ea48e0ddca8d56f4206`;
+as closures posteriores o complementam sem reescrevê-lo. O finalize terminou
+com `saveCount=1`, dump
+`90994ff3aaac2f7526844197efef1da61a086584fdd7757e11550948c3306288`,
+marker `03746c77cb182e827af2588088717023d49c1d5750c9506b05776c4150efaf25`,
+retirement zero-action
+`f2e737414f0aadb7dcd2e8d94d0e5098d031efefa488bf2840ba304736806240`
+e lock ausente.
+
+O builder encerrou `SANITIZED/CLOSURE_RECORDED`, 2/2 comandos, lifecycle
+`de05395f04be25149765aba44903f7ea5f3a52d0ccc9f011ba734ab604021cd5`,
+journal `02641423be1bc43440cf00978957f7b9b87082455654d438c7976b8b2e59b79a`
+e terminal receipt
+`b92630c0bd30120245d8089bab36ee64e8fc6d035f43fb6ac436c77ab48c6740`.
+Foram retirados 2.517.323.776 bytes e 75.903 inodes; root e registro Git estão
+ausentes, e a custódia exportada foi preservada. O receipt V5 recuperado
+`469dcf2a51a34c5ffe941273fb4ad1112feeb7a23e23d5817cb2a8bf1ff6e5c8`
+registra `RECOVERED`, helper byte-exato no mesmo inode e `sudoersChanged=false`.
+O wrapper control plane encerrou `SANITIZED/CLOSURE_RECORDED`, outcome
+`TERMINAL_SUCCESS`, lifecycle
+`dd865b60ab963fea17ad013563b46d8a013127a3b611cb139773647c54b9ecec`,
+operation receipt
+`267c20670e34cc4bb7339beec4fd67cb24e6c7035de98d4c9e17c51b258bda63`
+e terminal receipt
+`677afbe667a71567795f29b9c533e6881fa86deee28913368eff4bd5fa249331`,
+com cinco controles custodiados byte-exatamente e checkout/registro ausentes.
+
+O PR #525 está integrado e tecnicamente implantado na API 12A. Suas regressões
+do primeiro inbound Meta, confirmação cumulativa de efeito e isolamento
+multitenant permanecem aceitas. A observação funcional prospectiva em tráfego
+produtivo natural permanece `NOT_OBSERVED`: não houve backfill, tráfego
+artificial ou reabertura da competência CRA-PR de novembro.
+
 ## CRA-PR — evidência residual de relatórios e auditoria prospectiva — 22/12/2026
 
 **`NOVEMBER_REPORT_REPRESENTATION_CONSISTENT / HISTORICAL_AUTOMATION_AUTHORITY_UNAVAILABLE /
-PROSPECTIVE_AUTOMATION_PROJECTION_FIX_TECHNICALLY_VALIDATED_NOT_DEPLOYED /
+PROSPECTIVE_AUTOMATION_PROJECTION_FIX_DEPLOYED_TECHNICALLY_ACCEPTED /
 COMPLETED_CONTACT_SAMPLE_PROVEN / MANAGEMENT_PRESENTATION_NOT_OBSERVED /
-NO_PRODUCTION_EFFECT`.** A evidência
+API_12A_DEPLOYED / TENANT_DATA_PRESERVED`.** A evidência
 externa autenticada pelo Owner para 01–30/11/2026 contém 199 conversas/ciclos e
 protocolos idênticos entre Conversas e Automação, 185 contatos demonstrados e 14
 indisponíveis. Canal lógico e setor são coerentes nas quatro representações. O
@@ -38,8 +93,10 @@ históricos de confirmação: resposta enviada, handoff aceito ou conclusão
 legítima sem resposta. Ausência temporária da autoridade apenas posterga a
 tentativa; falha depois do início da escrita não produz retry implícito. As
 regressões PostgreSQL de janela fechada e rollback mantêm zero participações.
-O delta está tecnicamente validado, ainda não integrado nem implantado. Não há
-backfill ou inferência retroativa autorizados.
+O delta foi integrado pelo PR #525 e está tecnicamente implantado na API 12A.
+Não há backfill ou inferência retroativa autorizados. A validação prospectiva em
+evento produtivo natural permanece `NOT_OBSERVED` e não é convertida em PASS ou
+FAIL inventado.
 
 Novembro não possui atendimento concluído elegível: zero
 `CompletedServiceSnapshot`, fechamento, atribuição ou autoria humana. Isso é
@@ -57,16 +114,17 @@ necessidade residual de apresentação/linguagem simples, não autorização par
 mudar o formato. Detalhes e critérios de homologação permanecem na retrospectiva
 de relatórios e nas autoridades CRA-PR.
 
-## 23DF6798 — API ativa, frontend 4E e worker B6 preservados; retenção encerrada — 21/12/2026
+## 23DF6798 — fotografia histórica da API e retorno imediato da 12A; retenção encerrada — 21/12/2026
 
-**`23DF_API_ACTIVE / FRONTEND_4E_PRESERVED / WORKER_B6_PRESERVED /
+**`23DF_API_HISTORICAL / CURRENT_API_RETURN_FOR_12A / FRONTEND_4E_PRESERVED / WORKER_B6_PRESERVED /
 ACCEPTANCE_SCHEMA2_PASS / INBOX_CONTINUITY_14_OF_14 / SAVECOUNT_1 /
 MARKER_DEPLOYED / RETIREMENT_ZERO_ACTION / LOCK_ABSENT / BUILDER_CLOSED /
 WRAPPER_CONTROL_PLANE_CLOSED / PRODUCTION_HEALTHY`.** A release API-only
 `immutable-23df6798-external-20261220T113341Z`, target
 `23df67987e6ee2e71439e5b1294b9737c52abee5`, tree
-`c20acf19698e41052cf433c18a161d8ed7c87ecd`, está selecionada na API. O
-frontend permanece na 4E e o worker na B6. O package
+`c20acf19698e41052cf433c18a161d8ed7c87ecd`, foi a seleção da API até a
+promoção 12A e agora é seu retorno imediato autenticado. O frontend permanece
+na 4E e o worker na B6. O package
 `321c3ec11c0565f476886aeda1592b3ca15024fd9916fb1205558b6324c2fd2e`
 e suas custódias exportadas permanecem preservados.
 
@@ -117,8 +175,9 @@ O delta implantado autentica em lote a autoridade terminal por tenant, conversa,
 ciclo, protocolo e `closedAt`, usando-a apenas como fallback de projeção
 `CLOSED`. Não restaura runtime, não amplia SUPERVISOR/AGENT e preserva os 505/505
 encerramentos Web Session observados na SECULT. A prova composta atravessa o
-encerramento Meta e os consumidores HTTP/DB reais. A produção está em API 23DF,
-frontend 4E e worker B6. Em 21/12/2026, o Owner confirmou que Moto Entrega,
+encerramento Meta e os consumidores HTTP/DB reais. A correção entrou na API 23DF
+e permanece integrada na API 12A vigente; frontend 4E e worker B6 continuam
+preservados. Em 21/12/2026, o Owner confirmou que Moto Entrega,
 final sanitizado `3410`, reaparece em **Todas** e **Encerradas** na Inbox
 `ADMIN`, tanto com a flag `allowAgentOwnClosedConversations` marcada quanto
 desmarcada. Isso é coerente com o RBAC: a flag concede acesso adicional aos

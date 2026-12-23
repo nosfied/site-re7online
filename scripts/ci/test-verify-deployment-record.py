@@ -134,5 +134,18 @@ run_api_worker_fixture(
     }),
     expect_failure=True,
 )
+run_api_worker_fixture(
+    lambda state, record: state["apiOnly12a12fa1Active20261223"][
+        "immediateRollbackReleases"
+    ].pop("frontend"),
+    expect_failure=True,
+)
+run_api_worker_fixture(
+    lambda state, record: state.update({
+        "currentSelectionAuthorityKey": "apiOnly23df6798Active20261221",
+        "currentProductionSelection": "API_23DF6798_FRONTEND_4E565C5B_WORKER_B6B1935E",
+    }),
+    expect_failure=True,
+)
 
 print("DEPLOYMENT_EVIDENCE_OK: socket relations and complementary closure tamper cases verified")

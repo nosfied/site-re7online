@@ -19,9 +19,10 @@ em 101 ciclos. O produtor Meta admite conversa nula e o consumidor atual filtra
 somente autoridades ligadas às conversas candidatas. A prova ausente de primeiro
 inbound visual foi adicionada em PostgreSQL isolado: a baseline falhou com
 Conversation/ciclo/efeito existentes e participação nula. A correção mínima
-reutiliza a autoridade recém-persistida e passa na projeção HTTP real, mas ainda
-não foi integrada ou implantada. Não se deve retroagir ou fabricar autoridade
-para novembro.
+reutiliza a autoridade recém-persistida e passa na projeção HTTP real. Foi
+integrada pelo PR #525 e implantada tecnicamente na API 12A. A observação
+prospectiva em tráfego produtivo natural permanece `NOT_OBSERVED`; não se deve
+retroagir ou fabricar autoridade para novembro.
 
 Novembro não serve para homologar o detalhe concluído, pois não possui snapshot
 elegível. Uma amostra real de outubro comprova todos os campos esperados do
