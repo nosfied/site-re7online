@@ -1,8 +1,10 @@
 # Modelo operacional canônico de implantação do Converta
 
-**Status: CANÔNICO / API 23DF6798 / FRONTEND 4E565C5B / WORKER B6B1935E / SAVE ÚNICO / PRODUÇÃO PRESERVADA**
+**Status: CANÔNICO / API 12A12FA1 / FRONTEND 4E565C5B / WORKER B6B1935E / SAVE ÚNICO / PRODUÇÃO PRESERVADA**
 
-A seleção vigente é API 23DF6798, frontend 4E565C5B e worker B6B1935E. A
+A seleção vigente é API 12A12FA1, frontend 4E565C5B e worker B6B1935E. A
+23DF6798 é o retorno imediato autenticado da API. A fotografia 23DF abaixo
+permanece histórica e não é seleção vigente. A
 fotografia B6 anterior selecionava B6 em API/worker e 4E no frontend; naquela
 transação, CA636CC1 era predecessora e retorno imediato de API/worker, enquanto
 80E058BE era retorno imediato do frontend. B6 permanece selecionada pelo worker.

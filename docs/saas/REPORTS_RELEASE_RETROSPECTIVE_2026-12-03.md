@@ -14,7 +14,10 @@ Os 199 ciclos de novembro são anteriores ao ledger prospectivo implantado na
 snapshots concluídos ou atividade humana atribuível. Assim, o relatório
 corretamente expõe autoridade insuficiente; o setor “Automação” apenas descreve
 o runtime BOT legado. Uma amostra de outubro comprova o detalhe concluído por
-contato; novembro não possui linha legítima que pudesse ser fabricada.
+contato; novembro não possui linha legítima que pudesse ser fabricada. Essa
+amostra é evidência técnica dos campos do consumidor. O aceite agregado por
+atendente permanece `PASS`; o aceite humano específico do detalhamento por
+contato está `PENDING` e não é inferido da amostra.
 
 A verificação prospectiva encontrou 74 participações gravadas sem
 `conversationId`: 29 legadas antes da ativação produtiva do PR #495 e 45
@@ -30,8 +33,9 @@ passa no consumidor HTTP real. O produtor preserva os fences históricos do PR
 #495: somente resposta confirmada, handoff aceito ou conclusão legítima sem
 resposta autoriza a projeção gerencial; janela fechada e rollback mantêm zero
 participações. A ausência de autoridade antes da primeira tentativa é postergação,
-não licença para repetir uma escrita que já falhou. O delta continua em revisão,
-sem integração, implantação ou backfill.
+não licença para repetir uma escrita que já falhou. O delta foi integrado pelo PR
+#525 e implantado tecnicamente na API 12A, sem backfill. A observação prospectiva
+em tráfego produtivo natural permanece `NOT_OBSERVED`.
 
 O achado `PRINT_FIRST_PAGE_WHITESPACE` passa a cobrir Conversas, Automação e
 Atendentes, sem bloquear uso. O CSV integral de Conversas mantém os campos

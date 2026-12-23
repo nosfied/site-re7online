@@ -1,15 +1,29 @@
 # Índice documental vigente
 
+- [12A12FA1: API ativa, frontend 4E e worker B6 preservados; retenção encerrada](CURRENT_STATE.md#12a12fa1--api-ativa-frontend-4e-e-worker-b6-preservados-retenção-encerrada--23122026)
+  — estado produtivo vigente 12A/4E/B6. Registra acceptance schema 2, Inbox
+  14/14, save único, dump, marker, retirement zero-action, lock ausente, grafo
+  ativo e 23DF como retorno imediato da API. Preserva literalmente o journal
+  histórico `DEPLOYED_RETENTION_INCOMPLETE` e o complementa com as closures
+  terminais do builder e wrapper. O PR #525 está tecnicamente implantado; sua
+  observação prospectiva em tráfego natural permanece `NOT_OBSERVED`. O registro
+  especializado é
+  [META_VISUAL_FIRST_INBOUND_12A12FA1_2026-12-23_DEPLOYED_RETENTION_CLOSED.json](releases/META_VISUAL_FIRST_INBOUND_12A12FA1_2026-12-23_DEPLOYED_RETENTION_CLOSED.json).
+
 - [CRA-PR: evidência residual de relatórios e auditoria prospectiva](CURRENT_STATE.md#cra-pr--evidência-residual-de-relatórios-e-auditoria-prospectiva--22122026)
   — novembro preserva 199 protocolos coerentes, mas antecede o ledger
   prospectivo e permanece `INSUFFICIENT_AUTHORITY`; zero não é promovido a prova
-  de ausência de automação ou atuação humana. Registra amostra legítima de
-  contato concluído fora de novembro, apresentação consolidada `NOT_OBSERVED`,
+  de ausência de automação ou atuação humana. Registra amostra técnica legítima
+  de contato concluído fora de novembro, preserva o aceite agregado por
+  atendente como `PASS` e mantém o aceite humano específico do detalhamento por
+  contato como `PENDING`. A apresentação consolidada permanece `NOT_OBSERVED`,
   whitespace de impressão não bloqueante em três relatórios e a lacuna real de
   eventos Meta sem `conversationId`. Registra BASELINE FAIL, correção mínima
-  tecnicamente validada e ainda não integrada/implantada, sem backfill.
-- [23DF6798: API ativa, frontend 4E e worker B6 preservados; retenção encerrada](CURRENT_STATE.md#23df6798--api-ativa-frontend-4e-e-worker-b6-preservados-retenção-encerrada--21122026)
-  — estado produtivo vigente 23DF/4E/B6. Registra acceptance schema 2, Inbox
+  tecnicamente validada e implantada na API 12A, sem backfill; observação
+  prospectiva natural ainda `NOT_OBSERVED`.
+- [23DF6798: fotografia histórica da API e retorno imediato da 12A; retenção encerrada](CURRENT_STATE.md#23df6798--fotografia-histórica-da-api-e-retorno-imediato-da-12a-retenção-encerrada--21122026)
+  — fotografia produtiva 23DF/4E/B6, agora superada pela API 12A; 23DF permanece
+  como retorno imediato autenticado da API. Registra acceptance schema 2, Inbox
   14/14, save único, dump, marker, retirement zero-action, lock ausente, grafo
   ativo com B6 também como retorno imediato da API e closures terminais do
   builder e wrapper control plane. Preserva literalmente o journal histórico

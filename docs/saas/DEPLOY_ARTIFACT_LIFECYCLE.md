@@ -1,5 +1,32 @@
 # Ciclo de vida dos artefatos de implantação
 
+## Snapshot 12A12FA1 — 23/12/2026
+
+A release API-only `immutable-12a12fa1-external-20261222T211747Z`, target
+`12a12fa1b004934d8117b95bde41287faf1e028e`, está selecionada na API; frontend
+4E e worker B6 permanecem selecionados. O grafo terminal
+`8ca919c41aea36a6d65b2f459c1bb904ecf951d3754828beca0c3f4c877dd977`
+mantém 12A, 4E e B6 ativas, com 23DF como retorno imediato da API. O acceptance
+schema 2 `d03c8124…7584` e a continuidade Inbox 14/14 passaram.
+
+O journal `958a92c4…4206` preserva literalmente
+`DEPLOYED_RETENTION_INCOMPLETE`; `saveCount=1`, dump `90994ff3…6288`, marker
+`03746c77…af25`, retirement zero-action `f2e73741…6240` e lock ausente estão
+autenticados. A resolução administrativa posterior não reescreveu o journal.
+
+O builder terminou `SANITIZED/CLOSURE_RECORDED`, lifecycle `de05395f…1cd5`,
+journal `02641423…b79a` e terminal receipt `b92630c0…6740`, com 2/2 comandos e
+2.517.323.776 bytes/75.903 inodes retirados. Root e registro Git estão ausentes;
+package e custódias exportadas permanecem preservados. A wrapper authority
+terminou `SANITIZED/CLOSURE_RECORDED/TERMINAL_SUCCESS`, lifecycle
+`dd865b60…ecec`, operation receipt `267c2067…da63` e terminal receipt
+`677afbe6…9331`, com cinco controles custodiados e checkout/registro ausentes.
+
+O receipt V5 recuperado `469dcf2a…e5c8` registra `RECOVERED`: helper
+`13310318…1906`, mesmo inode, `root:root 0500` e `sudoersChanged=false`. A
+recuperação recompôs apenas a evidência física admitida pelo consumidor; não
+reinstalou ou atualizou o helper.
+
 ## Snapshot 23DF6798 — 21/12/2026
 
 A release API-only `immutable-23df6798-external-20261220T113341Z`, target
