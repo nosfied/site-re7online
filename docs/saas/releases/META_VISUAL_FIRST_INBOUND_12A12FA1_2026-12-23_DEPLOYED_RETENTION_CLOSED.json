@@ -90,6 +90,11 @@
     "closedCompetencesPreserved": ["2026-09", "2026-10", "2026-11"],
     "novemberReopened": false,
     "measurementOrBillingRepeated": false,
+    "completedServiceContactDetail": {
+      "technicalOctoberSample": "PROVEN",
+      "humanAcceptance": "PRESERVED_AS_DISTINCT_OWNER_AUTHORITY",
+      "inResidualBacklog": false
+    },
     "residualBacklog": [
       "PROSPECTIVE_AUTOMATION_NATURAL_OBSERVATION",
       "MANAGEMENT_PRESENTATION_HUMAN_ACCEPTANCE",

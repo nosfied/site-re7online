@@ -59,7 +59,8 @@ artificial ou reabertura da competência CRA-PR de novembro.
 
 **`NOVEMBER_REPORT_REPRESENTATION_CONSISTENT / HISTORICAL_AUTOMATION_AUTHORITY_UNAVAILABLE /
 PROSPECTIVE_AUTOMATION_PROJECTION_FIX_DEPLOYED_TECHNICALLY_ACCEPTED /
-COMPLETED_CONTACT_SAMPLE_PROVEN / MANAGEMENT_PRESENTATION_NOT_OBSERVED /
+COMPLETED_CONTACT_SAMPLE_PROVEN / COMPLETED_CONTACT_HUMAN_ACCEPTANCE_PRESERVED /
+MANAGEMENT_PRESENTATION_NOT_OBSERVED /
 API_12A_DEPLOYED / TENANT_DATA_PRESERVED`.** A evidência
 externa autenticada pelo Owner para 01–30/11/2026 contém 199 conversas/ciclos e
 protocolos idênticos entre Conversas e Automação, 185 contatos demonstrados e 14
@@ -103,7 +104,11 @@ Novembro não possui atendimento concluído elegível: zero
 `NOT_OBSERVED`, não defeito. Uma amostra legítima de outubro comprova, pelo
 consumidor atual, protocolo, fechamento, responsável e identidade de contato
 com telefone; setembro preserva quatro amostras consultáveis e quatro
-anonimizadas. O aceite agregado anterior por atendente permanece intacto.
+anonimizadas. Essa amostra é prova técnica do consumidor e não é, isoladamente,
+homologação funcional. O aceite humano já informado para o detalhamento de
+atendimentos concluídos por contato permanece preservado como autoridade
+distinta, assim como o aceite agregado anterior por atendente; nenhum dos dois
+é inferido da amostra de outubro ou reexecutado por este registro.
 
 As quatro saídas externas têm consistência compartilhada **PASS**. A apresentação
 gerencial consolidada não integra a evidência e permanece `NOT_OBSERVED`. O
@@ -248,10 +253,11 @@ binding integral
 logo, nenhuma outra configuração do tenant foi alterada.
 
 Saem da fila imediata a validação humana da medição de novembro, a conferência
-tenant UI/PDF e a autorização de faturamento. Permanecem residuais, sem aceite
-presumido: relatórios de automação, detalhamento por contato de atendimento
-concluído, apresentação gerencial e o pacote contratual de SLA/suporte,
-treinamento, LGPD, backup e canais adiados. A única falha visual comprovada do
+tenant UI/PDF, a autorização de faturamento e o detalhamento por contato de
+atendimento concluído, cujo aceite humano permanece preservado. Permanecem
+residuais, sem aceite presumido: relatórios de automação, apresentação gerencial
+e o pacote contratual de SLA/suporte, treinamento, LGPD, backup e canais
+adiados. A única falha visual comprovada do
 relatório é `PRINT_FIRST_PAGE_WHITESPACE`, classificada
 `UX / PRINT_LAYOUT / NON_BLOCKING`; a barra de rolagem da tabela foi confirmada
 pelo fiscal e não constitui correção pendente. As obrigações contratuais
@@ -579,8 +585,8 @@ O campo legado `activeDeploymentRecord` permanece apontando para o registro
 7F8870F4 exclusivamente por compatibilidade com consumidores schema 9. Ele não é
 a autoridade da seleção vigente. Esta fotografia histórica permanece em
 `frontendOnly3e1e46f9Active20261212`; a seleção atual deriva de
-`currentSelectionAuthorityKey=apiOnly23df6798Active20261221` e da composição
-API 23DF, frontend 4E e worker B6 registrada no início deste documento.
+`currentSelectionAuthorityKey=apiOnly12a12fa1Active20261223` e da composição
+API 12A, frontend 4E e worker B6 registrada no início deste documento.
 
 O saneamento estrutural SHA-bound autorizado após o encerramento B6 terminou nos
 lotes documentados acima. Os dez roots sem Git e os archives sem autoridade de
