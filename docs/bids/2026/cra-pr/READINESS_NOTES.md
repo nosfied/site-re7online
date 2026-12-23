@@ -4,7 +4,7 @@
 
 **`SHARED_OUTPUT_FIELDS_PASS / NOVEMBER_HISTORICAL_AUTHORITY_UNAVAILABLE /
 PROSPECTIVE_AUTOMATION_PROJECTION_DEFECT / COMPLETED_DETAIL_SAMPLE_PROVEN /
-COMPLETED_DETAIL_HUMAN_ACCEPTANCE_PRESERVED /
+COMPLETED_DETAIL_HUMAN_ACCEPTANCE_PENDING /
 MANAGEMENT_PRESENTATION_NOT_OBSERVED / NO_MUTATION`.** As saídas externas de
 novembro convergem em 199 protocolos, 185 contatos demonstrados e 14
 indisponíveis. “Automação” como setor deriva do runtime BOT e não equivale a
@@ -28,9 +28,9 @@ retroagir ou fabricar autoridade para novembro.
 Novembro não serve para homologar o detalhe concluído, pois não possui snapshot
 elegível. Uma amostra real de outubro comprova todos os campos esperados do
 consumidor (protocolo, fechamento, responsável, contato e telefone), preservando
-o aceite agregado anterior por atendente. A amostra é prova técnica, não a fonte
-da homologação: o aceite humano já informado para o detalhamento por contato
-permanece preservado como autoridade distinta e sai do backlog residual. A
+o aceite agregado anterior por atendente como `PASS`. A amostra é prova técnica,
+não homologação: o aceite humano específico do detalhamento por contato está
+`PENDING` e permanece no backlog residual. A
 apresentação gerencial consolidada
 permanece `NOT_OBSERVED`. `PRINT_FIRST_PAGE_WHITESPACE` abrange Conversas,
 Automação e Atendentes e continua UX não bloqueante. Os identificadores técnicos
@@ -77,12 +77,9 @@ Não houve backfill, retificação ou repetição de faturamento.
 Pendências residuais não promovidas a aceite por esta homologação:
 
 - relatórios de automação;
+- detalhamento por contato de atendimento concluído;
 - apresentação gerencial;
 - pacote documental de SLA/suporte, treinamento, LGPD, backup e canais adiados.
-
-O detalhamento por contato de atendimento concluído conserva o aceite humano já
-informado pelo Owner; a amostra técnica de outubro apenas comprova os campos do
-consumidor e não é usada para fabricar esse aceite.
 
 A barra de rolagem da tabela foi confirmada pelo fiscal; não existe correção de
 scroll a abrir. Permanece apenas `PRINT_FIRST_PAGE_WHITESPACE`, classificada

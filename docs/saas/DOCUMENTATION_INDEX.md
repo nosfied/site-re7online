@@ -14,9 +14,9 @@
   — novembro preserva 199 protocolos coerentes, mas antecede o ledger
   prospectivo e permanece `INSUFFICIENT_AUTHORITY`; zero não é promovido a prova
   de ausência de automação ou atuação humana. Registra amostra técnica legítima
-  de contato concluído fora de novembro e, separadamente, preserva o aceite
-  humano do detalhamento por contato já informado pelo Owner. A apresentação
-  consolidada permanece `NOT_OBSERVED`,
+  de contato concluído fora de novembro, preserva o aceite agregado por
+  atendente como `PASS` e mantém o aceite humano específico do detalhamento por
+  contato como `PENDING`. A apresentação consolidada permanece `NOT_OBSERVED`,
   whitespace de impressão não bloqueante em três relatórios e a lacuna real de
   eventos Meta sem `conversationId`. Registra BASELINE FAIL, correção mínima
   tecnicamente validada e implantada na API 12A, sem backfill; observação

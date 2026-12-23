@@ -59,7 +59,7 @@ artificial ou reabertura da competência CRA-PR de novembro.
 
 **`NOVEMBER_REPORT_REPRESENTATION_CONSISTENT / HISTORICAL_AUTOMATION_AUTHORITY_UNAVAILABLE /
 PROSPECTIVE_AUTOMATION_PROJECTION_FIX_DEPLOYED_TECHNICALLY_ACCEPTED /
-COMPLETED_CONTACT_SAMPLE_PROVEN / COMPLETED_CONTACT_HUMAN_ACCEPTANCE_PRESERVED /
+COMPLETED_CONTACT_SAMPLE_PROVEN / COMPLETED_CONTACT_HUMAN_ACCEPTANCE_PENDING /
 MANAGEMENT_PRESENTATION_NOT_OBSERVED /
 API_12A_DEPLOYED / TENANT_DATA_PRESERVED`.** A evidência
 externa autenticada pelo Owner para 01–30/11/2026 contém 199 conversas/ciclos e
@@ -104,11 +104,10 @@ Novembro não possui atendimento concluído elegível: zero
 `NOT_OBSERVED`, não defeito. Uma amostra legítima de outubro comprova, pelo
 consumidor atual, protocolo, fechamento, responsável e identidade de contato
 com telefone; setembro preserva quatro amostras consultáveis e quatro
-anonimizadas. Essa amostra é prova técnica do consumidor e não é, isoladamente,
-homologação funcional. O aceite humano já informado para o detalhamento de
-atendimentos concluídos por contato permanece preservado como autoridade
-distinta, assim como o aceite agregado anterior por atendente; nenhum dos dois
-é inferido da amostra de outubro ou reexecutado por este registro.
+anonimizadas. Essa amostra é prova técnica do consumidor e não é homologação
+funcional. O aceite agregado anterior por atendente permanece `PASS`; o aceite
+humano específico do detalhamento de atendimentos concluídos por contato está
+`PENDING` e permanece no backlog residual.
 
 As quatro saídas externas têm consistência compartilhada **PASS**. A apresentação
 gerencial consolidada não integra a evidência e permanece `NOT_OBSERVED`. O
@@ -253,11 +252,10 @@ binding integral
 logo, nenhuma outra configuração do tenant foi alterada.
 
 Saem da fila imediata a validação humana da medição de novembro, a conferência
-tenant UI/PDF, a autorização de faturamento e o detalhamento por contato de
-atendimento concluído, cujo aceite humano permanece preservado. Permanecem
-residuais, sem aceite presumido: relatórios de automação, apresentação gerencial
-e o pacote contratual de SLA/suporte, treinamento, LGPD, backup e canais
-adiados. A única falha visual comprovada do
+tenant UI/PDF e a autorização de faturamento. Permanecem residuais, sem aceite
+presumido: relatórios de automação, detalhamento por contato de atendimento
+concluído, apresentação gerencial e o pacote contratual de SLA/suporte,
+treinamento, LGPD, backup e canais adiados. A única falha visual comprovada do
 relatório é `PRINT_FIRST_PAGE_WHITESPACE`, classificada
 `UX / PRINT_LAYOUT / NON_BLOCKING`; a barra de rolagem da tabela foi confirmada
 pelo fiscal e não constitui correção pendente. As obrigações contratuais

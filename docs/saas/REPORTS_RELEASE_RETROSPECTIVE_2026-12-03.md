@@ -15,9 +15,9 @@ snapshots concluídos ou atividade humana atribuível. Assim, o relatório
 corretamente expõe autoridade insuficiente; o setor “Automação” apenas descreve
 o runtime BOT legado. Uma amostra de outubro comprova o detalhe concluído por
 contato; novembro não possui linha legítima que pudesse ser fabricada. Essa
-amostra é evidência técnica dos campos do consumidor. O aceite humano já
-informado para o detalhamento por contato permanece preservado como autoridade
-funcional distinta e não é inferido da amostra.
+amostra é evidência técnica dos campos do consumidor. O aceite agregado por
+atendente permanece `PASS`; o aceite humano específico do detalhamento por
+contato está `PENDING` e não é inferido da amostra.
 
 A verificação prospectiva encontrou 74 participações gravadas sem
 `conversationId`: 29 legadas antes da ativação produtiva do PR #495 e 45

@@ -92,11 +92,13 @@
     "measurementOrBillingRepeated": false,
     "completedServiceContactDetail": {
       "technicalOctoberSample": "PROVEN",
-      "humanAcceptance": "PRESERVED_AS_DISTINCT_OWNER_AUTHORITY",
-      "inResidualBacklog": false
+      "priorAttendantAggregateAcceptance": "PASS_PRESERVED",
+      "humanAcceptance": "PENDING",
+      "inResidualBacklog": true
     },
     "residualBacklog": [
       "PROSPECTIVE_AUTOMATION_NATURAL_OBSERVATION",
+      "COMPLETED_SERVICE_CONTACT_DETAIL_HUMAN_ACCEPTANCE",
       "MANAGEMENT_PRESENTATION_HUMAN_ACCEPTANCE",
       "PRINT_FIRST_PAGE_WHITESPACE",
       "TENANT_FACING_TECHNICAL_FIELD_PLAIN_LANGUAGE"
