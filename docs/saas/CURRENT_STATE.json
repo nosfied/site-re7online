@@ -2,6 +2,20 @@
   "schemaVersion": 9,
   "updatedAtUtc": "2026-12-23T11:40:00Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
+  "craPrProspectiveAutomationObservation20261226": {
+    "apiTarget": "12a12fa1b004934d8117b95bde41287faf1e028e",
+    "apiSelectionAtUtc": "2026-12-23T10:34:56.177967Z",
+    "observedThroughUtc": "2026-12-26T19:33:19.387939Z",
+    "inbounds": 36,
+    "visualFlowParticipationEvents": 5,
+    "metaRequestsWithCycleStartedBeforeConversationBindingAndParticipationCommitted": 2,
+    "sampleDateAmericaFortaleza": "2026-12-23",
+    "productionPersistence": "OBSERVED",
+    "reportProjectionIntegration": "PASS_POSTGRES_REAL_HTTP_PR525",
+    "productionReportHttpReadback": "PENDING_AUTHORIZED_TENANT_SESSION",
+    "completedServiceContactDetailHumanAcceptance": "PENDING",
+    "managementPresentationHumanAcceptance": "PENDING"
+  },
   "craPrResidualReportingEvidence20261222": {
     "state": "NOVEMBER_REPRESENTATION_CONSISTENT_PROSPECTIVE_AUTOMATION_PROJECTION_FIX_DEPLOYED_TECHNICALLY_ACCEPTED_COMPLETED_SERVICE_CONTACT_DETAIL_HUMAN_ACCEPTANCE_PENDING_NATURAL_OBSERVATION_NOT_OBSERVED",
     "period": "2026-11-01/2026-11-30 America/Fortaleza",

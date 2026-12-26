@@ -34,8 +34,14 @@ passa no consumidor HTTP real. O produtor preserva os fences históricos do PR
 resposta autoriza a projeção gerencial; janela fechada e rollback mantêm zero
 participações. A ausência de autoridade antes da primeira tentativa é postergação,
 não licença para repetir uma escrita que já falhou. O delta foi integrado pelo PR
-#525 e implantado tecnicamente na API 12A, sem backfill. A observação prospectiva
-em tráfego produtivo natural permanece `NOT_OBSERVED`.
+#525 e implantado tecnicamente na API 12A, sem backfill. A prova de integração
+reutilizável está no
+[primeiro inbound Meta Visual Flow](../../apps/whatsapp-agent/src/whatsapp/webhookApiWebWindow.test.ts#L1073):
+PostgreSQL isolado, resposta HTTP com `automationProven=true` e perfil
+`VISUAL_FLOW`, além de uma única participação após replay.
+A [leitura produtiva de 26/12](CURRENT_STATE.md#cra-pr--observação-prospectiva-da-automação-na-api-12a--26122026)
+comprovou dois vínculos naturais no banco. A resposta HTTP produtiva para esses
+casos segue pendente. O finalize 12A registrou `NOT_OBSERVED` à época.
 
 O achado `PRINT_FIRST_PAGE_WHITESPACE` passa a cobrir Conversas, Automação e
 Atendentes, sem bloquear uso. O CSV integral de Conversas mantém os campos

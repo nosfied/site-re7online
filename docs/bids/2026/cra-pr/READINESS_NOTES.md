@@ -1,5 +1,34 @@
 # CRA-PR Readiness Notes
 
+## Homologação residual CRA-PR — roteiro de 26/12/2026
+
+A prova técnica reutilizável e a observação em produção estão na
+[retrospectiva de relatórios](../../../saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md#auditoria-residual-cra-pr--22122026).
+O teste integrado já cobre os campos servidos pelo HTTP e a idempotência
+com dados de teste. A confirmação dos dois casos reais exige sessão
+autorizada do CRA-PR com acesso aos relatórios.
+
+1. Em **Relatórios → Automação**, selecionar **23/12/2026** no fuso exibido
+   pelo tenant e incluir duplicados, com os demais filtros em **Todos**.
+   Na resposta de `GET /app/reports/conversations`, conferir os dois ciclos
+   da evidência privada de 26/12, com `automationProven=true` e
+   `automationProfiles` contendo `VISUAL_FLOW`. Registrar apenas a contagem
+   de ciclos confirmados e o resultado. Na tela, conferir WhatsApp como
+   canal lógico único.
+2. Mudar o período para **01–31/10/2026** com os mesmos filtros. Em
+   **Atendentes → Detalhamento dos atendimentos concluídos**, conferir na
+   tela e na exportação detalhada a amostra já comprovada de outubro:
+   protocolo, fechamento, responsável, contato e telefone. Registrar o
+   resultado humano específico. O agregado por atendente conserva seu `PASS`.
+3. No mesmo recorte de outubro, abrir **Visão geral** e conferir se período,
+   filtros, totais e subtotais comparáveis estão claros na tela e na
+   impressão. Registrar separadamente o resultado humano do consolidado.
+
+Os dois aceites humanos estão pendentes. O aceite contratual exige
+manifestação própria. A
+[matriz residual](CONTRACT_ADHERENCE_MATRIX.md#obrigações-contratuais-residuais--26122026)
+registra as evidências documentais faltantes.
+
 ## Relatórios residuais — evidência externa e auditoria somente leitura — 22/12/2026
 
 **`SHARED_OUTPUT_FIELDS_PASS / NOVEMBER_HISTORICAL_AUTHORITY_UNAVAILABLE /
@@ -21,9 +50,9 @@ somente autoridades ligadas às conversas candidatas. A prova ausente de primeir
 inbound visual foi adicionada em PostgreSQL isolado: a baseline falhou com
 Conversation/ciclo/efeito existentes e participação nula. A correção mínima
 reutiliza a autoridade recém-persistida e passa na projeção HTTP real. Foi
-integrada pelo PR #525 e implantada tecnicamente na API 12A. A observação
-prospectiva em tráfego produtivo natural permanece `NOT_OBSERVED`; não se deve
-retroagir ou fabricar autoridade para novembro.
+integrada pelo PR #525 e implantada tecnicamente na API 12A. A leitura de
+26/12 comprovou persistência prospectiva em dois casos naturais. A confirmação
+HTTP produtiva segue no roteiro acima. Novembro conserva a fotografia histórica.
 
 Novembro não serve para homologar o detalhe concluído, pois não possui snapshot
 elegível. Uma amostra real de outubro comprova todos os campos esperados do

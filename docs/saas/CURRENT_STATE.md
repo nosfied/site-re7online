@@ -1,5 +1,24 @@
 # Estado canônico do Converta
 
+## CRA-PR — observação prospectiva da automação na API 12A — 26/12/2026
+
+A leitura do CRA-PR desde a seleção da API 12A em 23/12 às
+10:34:56 UTC até 26/12 às 19:33 UTC encontrou 36 inbounds e cinco participações
+Visual Flow. Em duas participações, no dia 23/12, a mesma requisição Meta
+abriu o ciclo sem Conversation vinculada e registrou depois a participação
+`visual_flow_committed` com Conversation, ciclo e protocolo do mesmo tenant.
+O registro terminal 12A conserva `NOT_OBSERVED` como fotografia do finalize.
+
+A prova produtiva cobre a persistência da participação. A integração do
+PR #525 comprovou a projeção pelo consumidor real em PostgreSQL isolado,
+incluindo a resposta HTTP e a idempotência. A resposta HTTP produtiva para
+os dois casos e os aceites humanos do detalhamento por contato e da
+apresentação gerencial seguem pendentes. A
+[matriz CRA-PR](../bids/2026/cra-pr/CONTRACT_ADHERENCE_MATRIX.md#obrigações-contratuais-residuais--26122026)
+e o
+[roteiro de homologação](../bids/2026/cra-pr/READINESS_NOTES.md#homologação-residual-cra-pr--roteiro-de-26122026)
+consolidam as verificações restantes.
+
 ## 12A12FA1 — API ativa, frontend 4E e worker B6 preservados; retenção encerrada — 23/12/2026
 
 **`12A_API_ACTIVE / FRONTEND_4E_PRESERVED / WORKER_B6_PRESERVED /
@@ -51,9 +70,9 @@ com cinco controles custodiados byte-exatamente e checkout/registro ausentes.
 
 O PR #525 está integrado e tecnicamente implantado na API 12A. Suas regressões
 do primeiro inbound Meta, confirmação cumulativa de efeito e isolamento
-multitenant permanecem aceitas. A observação funcional prospectiva em tráfego
-produtivo natural permanece `NOT_OBSERVED`: não houve backfill, tráfego
-artificial ou reabertura da competência CRA-PR de novembro.
+multitenant permanecem aceitas. No finalize, a observação funcional prospectiva
+em tráfego produtivo natural era `NOT_OBSERVED`. A leitura de 26/12 registra a
+evidência posterior. A competência CRA-PR de novembro permanece fechada.
 
 ## CRA-PR — evidência residual de relatórios e auditoria prospectiva — 22/12/2026
 
@@ -95,9 +114,8 @@ legítima sem resposta. Ausência temporária da autoridade apenas posterga a
 tentativa; falha depois do início da escrita não produz retry implícito. As
 regressões PostgreSQL de janela fechada e rollback mantêm zero participações.
 O delta foi integrado pelo PR #525 e está tecnicamente implantado na API 12A.
-Não há backfill ou inferência retroativa autorizados. A validação prospectiva em
-evento produtivo natural permanece `NOT_OBSERVED` e não é convertida em PASS ou
-FAIL inventado.
+Não há backfill ou inferência retroativa autorizados. A evidência prospectiva
+em produção foi registrada na leitura de 26/12, acima.
 
 Novembro não possui atendimento concluído elegível: zero
 `CompletedServiceSnapshot`, fechamento, atribuição ou autoria humana. Isso é
