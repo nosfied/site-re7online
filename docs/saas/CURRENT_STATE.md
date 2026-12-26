@@ -1,5 +1,14 @@
 # Estado canônico do Converta
 
+## Demo — homologação humana do transporte híbrido — 26/12/2026
+
+O Owner homologou os cenários exercitados no Demo em API 12A / frontend 4E /
+worker B6: Automático, preferências Meta e Web, processamento único,
+contingência Web→Meta com `QR_REQUIRED` e retorno do envio à Web após
+reconexão. O #511 está integrado desde CA636 e o #514 está ativo no worker B6.
+O [relatório sanitizado](../whatsapp/HYBRID_DEMO_HUMAN_ACCEPTANCE_2026-12-26.md)
+registra a matriz, a evidência de envio e os limites por tenant.
+
 ## CRA-PR — observação prospectiva da automação na API 12A — 26/12/2026
 
 A leitura do CRA-PR desde a seleção da API 12A em 23/12 às

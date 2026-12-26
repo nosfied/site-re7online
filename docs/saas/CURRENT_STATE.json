@@ -2,6 +2,21 @@
   "schemaVersion": 9,
   "updatedAtUtc": "2026-12-23T11:40:00Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
+  "demoHybridHumanAcceptance20261226": {
+    "tenant": "demo-converta",
+    "humanAcceptance": "OWNER_CONFIRMED",
+    "scope": "DEMO_REACTIVE_BOT_EXERCISED_SCENARIOS",
+    "productionSelection": "API_12A12FA1_FRONTEND_4E565C5B_WORKER_B6B1935E",
+    "inboundArbitrationMerge": "ca636cc1186bfb467d169d307afb9c28a997c4d9",
+    "liveWebPolicyMerge": "b6b1935ec01be86ebc6f3834317821641478f4ae",
+    "successfulInteractions": 7,
+    "singleOutboundPerSuccessfulInteraction": true,
+    "webToMetaContingency": "OBSERVED_QR_REQUIRED",
+    "webOutboundReturnAfterReconnect": "OBSERVED",
+    "metaToWebContingency": "NOT_EXERCISED",
+    "otherTenantAcceptanceInferred": false,
+    "record": "docs/whatsapp/HYBRID_DEMO_HUMAN_ACCEPTANCE_2026-12-26.md"
+  },
   "craPrProspectiveAutomationObservation20261226": {
     "apiTarget": "12a12fa1b004934d8117b95bde41287faf1e028e",
     "apiSelectionAtUtc": "2026-12-23T10:34:56.177967Z",

@@ -1,9 +1,9 @@
 # BACKLOG — RE7ONLINE WHATSAPP AGENT
 
-## P1 em revisão — autoridade viva da política Web Session pós-CA636/#511 — 16/12/2026
+## P1 integrado e implantado — autoridade viva da política Web Session (#514)
 
-**`STALE CONNECTION POLICY SNAPSHOT / CORREÇÃO ISOLADA / REVIEW PENDING /
-NOT DEPLOYED / PRODUÇÃO PRESERVADA`.**
+O worker B6 contém a correção. O Owner confirmou o comportamento observado
+na [homologação do Demo de 26/12](whatsapp/HYBRID_DEMO_HUMAN_ACCEPTANCE_2026-12-26.md).
 
 O worker mantinha no callback Baileys a fotografia de `ChannelAccount` capturada na
 criação da conexão. O reconcile periódico relia o banco para decidir manter ou encerrar
@@ -11,7 +11,7 @@ o socket, mas não atualizava as flags mutáveis consumidas pelo inbound. Assim,
 o canal com flags transitórias e restaurá-las sem recriar a conexão podia conservar
 `automationEnabled=false`, `outboundEnabled=false` ou readiness antiga até um restart.
 
-A candidata relê a autoridade tenant/account-scoped imediatamente antes da eligibility
+A correção relê a autoridade tenant/account-scoped imediatamente antes da eligibility
 de cada mensagem `notify`. A alternativa de apenas atualizar a fotografia durante o
 reconcile foi rejeitada porque conservaria uma janela stale entre ciclos e na corrida
 com alteração administrativa. Persistência continua separada de automação; estado
@@ -24,14 +24,14 @@ Backlog separado, não implementado nesta frente:
 conversas Meta genéricas encerradas (incidente Demo 3410), sem acoplar sua solução ao
 lifecycle ou à autoridade de policy do Web Session.
 
-## P0 em revisão — arbitragem inbound híbrida pós-#509 — 15/12/2026
+## P0 integrado e implantado — arbitragem inbound híbrida pós-#509 (#511)
 
-**`REGRESSÃO FUNCIONAL PÓS-HOMOLOGAÇÃO 4E / CORREÇÃO ISOLADA / REVIEW PENDING /
-NOT DEPLOYED / PRODUÇÃO PRESERVADA`.**
+A correção entrou em CA636 e permanece na composição ativa. O aceite dos
+cenários do Demo de 26/12 está na matriz vinculada acima.
 
 O incidente Demo comprovou a lacuna não exercitada pela matriz #509: a cópia Meta
 administrativamente inelegível chegava primeiro, conquistava a claim lógica e bloqueava a
-cópia Web operacional da mesma stanza. O delta em revisão mantém o ledger Event existente,
+cópia Web operacional da mesma stanza. A correção mantém o ledger Event existente,
 separa persistência de autoridade de automação, exige eligibility fail-closed antes do
 ownership e permite takeover cross-provider apenas antes de runtime/outbound/provider I/O.
 Após qualquer efeito, o comportamento permanece fail-closed. A terminalidade Meta passa a

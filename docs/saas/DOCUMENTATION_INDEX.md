@@ -1,5 +1,10 @@
 # Índice documental vigente
 
+- [Demo: homologação humana do transporte híbrido em 26/12](../whatsapp/HYBRID_DEMO_HUMAN_ACCEPTANCE_2026-12-26.md)
+  — matriz do BOT reativo em 12A/4E/B6 com Automático, preferências de
+  envio, deduplicação, contingência Web→Meta e retorno à Web após reconexão.
+  Aceite humano limitado ao Demo.
+
 - [CRA-PR: observação prospectiva da automação na API 12A](CURRENT_STATE.md#cra-pr--observação-prospectiva-da-automação-na-api-12a--26122026)
   — duas participações Visual Flow vinculadas à Conversation e ao ciclo da
   mesma requisição Meta. A conferência HTTP em sessão do tenant segue pendente.
