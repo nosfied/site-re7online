@@ -19,10 +19,11 @@ inelegível não conquista claim, não muda runtime/fluxo e não produz outbound
 atravessa os consumidores Web e Meta reais, incluindo Syer, SECULT e o incidente Demo
 do #511, sem reconnect, reset de auth, schema, migration ou regra por tenant.
 
-Backlog separado, não implementado nesta frente:
-`META_GENERIC_CLOSE_VISIBILITY_REGRESSION` — auditar a visibilidade/recuperação de
-conversas Meta genéricas encerradas (incidente Demo 3410), sem acoplar sua solução ao
-lifecycle ou à autoridade de policy do Web Session.
+Frente independente encerrada no escopo comprovado: o PR #521 corrigiu a
+visibilidade de conversas Meta encerradas e foi implantado na API 23DF.
+O Owner homologou a listagem da Demo 3410 no escopo ADMIN. A abertura
+integral do histórico e o teste humano como AGENT permanecem não reportados.
+[Registro e limites do aceite](saas/META_GENERIC_CLOSE_HISTORICAL_PROJECTION_2026-12-19.md).
 
 ## P0 integrado e implantado — arbitragem inbound híbrida pós-#509 (#511)
 
@@ -42,11 +43,15 @@ pelos consumidores Meta e Web e o caso Syer com identidade Meta legada sem Chann
 operacional completo. Nenhuma configuração de tenant, autenticação, schema, migration,
 billing, campanha ou produção foi alterada. `#encerrar#` continua frente independente.
 
-## P1 em revisão — consistência temporal e paridade dos relatórios — 13/12/2026
+## P1 implantado — consistência temporal e paridade dos relatórios (#506/#507)
 
-**`CANDIDATA FRONTEND / REVIEW PENDING / NOT DEPLOYED / PRODUÇÃO PRESERVADA`.**
+Os PRs #506 e #507 foram integrados. A implantação no frontend 80E058BE
+recebeu aceite técnico do Owner, com validação funcional 17/17 e continuidade
+do Inbox 14/14. O delta integra o frontend 4E vigente. A
+[autoridade terminal 80E058BE](saas/CURRENT_STATE.md#80e058be--fotografia-histórica-builder-success-e-control-plane-encerrados--14122026)
+preserva a limitação conhecida do CSV de Satisfação.
 
-A candidata multitenant em revisão consolida a competência mensal da aba
+O frontend multitenant consolida a competência mensal da aba
 Medição em uma única autoridade visível, remove os avisos técnicos redundantes,
 reutiliza na tela o detalhe sanitizado de sessões receptivas já consumido por
 CSV e impressão e acrescenta rodapés de total às tabelas aplicáveis. A
@@ -71,9 +76,10 @@ autoridade completa do atendente selecionado ou declara-se o alcance limitado à
 linhas exibidas. A frente não altera API,
 worker, algoritmo contratual, billing, schema, migration, configuração nem os
 fechamentos CRA-PR: setembro 15/0, outubro 208/0 e novembro 221/256, total exato
-R$ 162,4756752. A produção segue API CB2CB40E, frontend 3E1E46F9 e worker
-D3C32FE1 até revisão independente, integração e implantação expressamente
-autorizadas.
+R$ 162,4756752. O aceite agregado por atendente segue preservado. Continuam
+pendentes os aceites humanos do detalhamento de atendimentos concluídos por
+contato e da apresentação gerencial consolidada, conforme o
+[roteiro CRA-PR](bids/2026/cra-pr/READINESS_NOTES.md#homologação-residual-cra-pr--roteiro-de-26122026).
 
 ## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
 
