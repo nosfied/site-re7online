@@ -1,12 +1,21 @@
 # Índice documental vigente
 
+- [Demo: homologação humana do transporte híbrido em 26/12](../whatsapp/HYBRID_DEMO_HUMAN_ACCEPTANCE_2026-12-26.md)
+  — matriz do BOT reativo em 12A/4E/B6 com Automático, preferências de
+  envio, deduplicação, contingência Web→Meta e retorno à Web após reconexão.
+  Aceite humano limitado ao Demo.
+
+- [CRA-PR: observação prospectiva da automação na API 12A](CURRENT_STATE.md#cra-pr--observação-prospectiva-da-automação-na-api-12a--26122026)
+  — duas participações Visual Flow vinculadas à Conversation e ao ciclo da
+  mesma requisição Meta. A conferência HTTP em sessão do tenant segue pendente.
+
 - [12A12FA1: API ativa, frontend 4E e worker B6 preservados; retenção encerrada](CURRENT_STATE.md#12a12fa1--api-ativa-frontend-4e-e-worker-b6-preservados-retenção-encerrada--23122026)
   — estado produtivo vigente 12A/4E/B6. Registra acceptance schema 2, Inbox
   14/14, save único, dump, marker, retirement zero-action, lock ausente, grafo
   ativo e 23DF como retorno imediato da API. Preserva literalmente o journal
   histórico `DEPLOYED_RETENTION_INCOMPLETE` e o complementa com as closures
-  terminais do builder e wrapper. O PR #525 está tecnicamente implantado; sua
-  observação prospectiva em tráfego natural permanece `NOT_OBSERVED`. O registro
+  terminais do builder e wrapper. O PR #525 está tecnicamente implantado. O
+  finalize registrou `NOT_OBSERVED` para a observação prospectiva. O registro
   especializado é
   [META_VISUAL_FIRST_INBOUND_12A12FA1_2026-12-23_DEPLOYED_RETENTION_CLOSED.json](releases/META_VISUAL_FIRST_INBOUND_12A12FA1_2026-12-23_DEPLOYED_RETENTION_CLOSED.json).
 
@@ -19,8 +28,8 @@
   contato como `PENDING`. A apresentação consolidada permanece `NOT_OBSERVED`,
   whitespace de impressão não bloqueante em três relatórios e a lacuna real de
   eventos Meta sem `conversationId`. Registra BASELINE FAIL, correção mínima
-  tecnicamente validada e implantada na API 12A, sem backfill; observação
-  prospectiva natural ainda `NOT_OBSERVED`.
+  tecnicamente validada e implantada na API 12A, sem backfill. A evidência
+  prospectiva posterior está na leitura de 26/12.
 - [23DF6798: fotografia histórica da API e retorno imediato da 12A; retenção encerrada](CURRENT_STATE.md#23df6798--fotografia-histórica-da-api-e-retorno-imediato-da-12a-retenção-encerrada--21122026)
   — fotografia produtiva 23DF/4E/B6, agora superada pela API 12A; 23DF permanece
   como retorno imediato autenticado da API. Registra acceptance schema 2, Inbox

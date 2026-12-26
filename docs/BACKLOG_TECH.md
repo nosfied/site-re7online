@@ -1,9 +1,9 @@
 # BACKLOG — RE7ONLINE WHATSAPP AGENT
 
-## P1 em revisão — autoridade viva da política Web Session pós-CA636/#511 — 16/12/2026
+## P1 integrado e implantado — autoridade viva da política Web Session (#514)
 
-**`STALE CONNECTION POLICY SNAPSHOT / CORREÇÃO ISOLADA / REVIEW PENDING /
-NOT DEPLOYED / PRODUÇÃO PRESERVADA`.**
+O worker B6 contém a correção. O Owner confirmou o comportamento observado
+na [homologação do Demo de 26/12](whatsapp/HYBRID_DEMO_HUMAN_ACCEPTANCE_2026-12-26.md).
 
 O worker mantinha no callback Baileys a fotografia de `ChannelAccount` capturada na
 criação da conexão. O reconcile periódico relia o banco para decidir manter ou encerrar
@@ -11,7 +11,7 @@ o socket, mas não atualizava as flags mutáveis consumidas pelo inbound. Assim,
 o canal com flags transitórias e restaurá-las sem recriar a conexão podia conservar
 `automationEnabled=false`, `outboundEnabled=false` ou readiness antiga até um restart.
 
-A candidata relê a autoridade tenant/account-scoped imediatamente antes da eligibility
+A correção relê a autoridade tenant/account-scoped imediatamente antes da eligibility
 de cada mensagem `notify`. A alternativa de apenas atualizar a fotografia durante o
 reconcile foi rejeitada porque conservaria uma janela stale entre ciclos e na corrida
 com alteração administrativa. Persistência continua separada de automação; estado
@@ -19,19 +19,20 @@ inelegível não conquista claim, não muda runtime/fluxo e não produz outbound
 atravessa os consumidores Web e Meta reais, incluindo Syer, SECULT e o incidente Demo
 do #511, sem reconnect, reset de auth, schema, migration ou regra por tenant.
 
-Backlog separado, não implementado nesta frente:
-`META_GENERIC_CLOSE_VISIBILITY_REGRESSION` — auditar a visibilidade/recuperação de
-conversas Meta genéricas encerradas (incidente Demo 3410), sem acoplar sua solução ao
-lifecycle ou à autoridade de policy do Web Session.
+Frente independente encerrada no escopo comprovado: o PR #521 corrigiu a
+visibilidade de conversas Meta encerradas e foi implantado na API 23DF.
+O Owner homologou a listagem da Demo 3410 no escopo ADMIN. A abertura
+integral do histórico e o teste humano como AGENT permanecem não reportados.
+[Registro e limites do aceite](saas/META_GENERIC_CLOSE_HISTORICAL_PROJECTION_2026-12-19.md).
 
-## P0 em revisão — arbitragem inbound híbrida pós-#509 — 15/12/2026
+## P0 integrado e implantado — arbitragem inbound híbrida pós-#509 (#511)
 
-**`REGRESSÃO FUNCIONAL PÓS-HOMOLOGAÇÃO 4E / CORREÇÃO ISOLADA / REVIEW PENDING /
-NOT DEPLOYED / PRODUÇÃO PRESERVADA`.**
+A correção entrou em CA636 e permanece na composição ativa. O aceite dos
+cenários do Demo de 26/12 está na matriz vinculada acima.
 
 O incidente Demo comprovou a lacuna não exercitada pela matriz #509: a cópia Meta
 administrativamente inelegível chegava primeiro, conquistava a claim lógica e bloqueava a
-cópia Web operacional da mesma stanza. O delta em revisão mantém o ledger Event existente,
+cópia Web operacional da mesma stanza. A correção mantém o ledger Event existente,
 separa persistência de autoridade de automação, exige eligibility fail-closed antes do
 ownership e permite takeover cross-provider apenas antes de runtime/outbound/provider I/O.
 Após qualquer efeito, o comportamento permanece fail-closed. A terminalidade Meta passa a
@@ -42,11 +43,15 @@ pelos consumidores Meta e Web e o caso Syer com identidade Meta legada sem Chann
 operacional completo. Nenhuma configuração de tenant, autenticação, schema, migration,
 billing, campanha ou produção foi alterada. `#encerrar#` continua frente independente.
 
-## P1 em revisão — consistência temporal e paridade dos relatórios — 13/12/2026
+## P1 implantado — consistência temporal e paridade dos relatórios (#506/#507)
 
-**`CANDIDATA FRONTEND / REVIEW PENDING / NOT DEPLOYED / PRODUÇÃO PRESERVADA`.**
+Os PRs #506 e #507 foram integrados. A implantação no frontend 80E058BE
+recebeu aceite técnico do Owner, com validação funcional 17/17 e continuidade
+do Inbox 14/14. O delta integra o frontend 4E vigente. A
+[autoridade terminal 80E058BE](saas/CURRENT_STATE.md#80e058be--fotografia-histórica-builder-success-e-control-plane-encerrados--14122026)
+preserva a limitação conhecida do CSV de Satisfação.
 
-A candidata multitenant em revisão consolida a competência mensal da aba
+O frontend multitenant consolida a competência mensal da aba
 Medição em uma única autoridade visível, remove os avisos técnicos redundantes,
 reutiliza na tela o detalhe sanitizado de sessões receptivas já consumido por
 CSV e impressão e acrescenta rodapés de total às tabelas aplicáveis. A
@@ -71,9 +76,10 @@ autoridade completa do atendente selecionado ou declara-se o alcance limitado à
 linhas exibidas. A frente não altera API,
 worker, algoritmo contratual, billing, schema, migration, configuração nem os
 fechamentos CRA-PR: setembro 15/0, outubro 208/0 e novembro 221/256, total exato
-R$ 162,4756752. A produção segue API CB2CB40E, frontend 3E1E46F9 e worker
-D3C32FE1 até revisão independente, integração e implantação expressamente
-autorizadas.
+R$ 162,4756752. O aceite agregado por atendente segue preservado. Continuam
+pendentes os aceites humanos do detalhamento de atendimentos concluídos por
+contato e da apresentação gerencial consolidada, conforme o
+[roteiro CRA-PR](bids/2026/cra-pr/READINESS_NOTES.md#homologação-residual-cra-pr--roteiro-de-26122026).
 
 ## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
 

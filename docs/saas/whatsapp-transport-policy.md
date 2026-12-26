@@ -232,7 +232,7 @@ Hybrid mirror, confirmed the normal lifecycle for a real inbound from `****9614`
 - passive bot/customer response used Web Session;
 - no cross-provider fallback, P2002, duplicate Lead or identity corruption was observed.
 
-### Hybrid inbound automation ownership — 2026-12-15 correction in review
+### Hybrid inbound automation ownership — PR #511 deployed with CA636
 
 The 4E release validation proved the outbound preference policy, but did not exercise a
 same-stanza race where the first provider was administratively ineligible. A later Demo
@@ -333,6 +333,10 @@ Selecting an explicit preference is allowed only when that transport is enabled 
 For `INTERACTIVE_REPLY`, `PROTOCOL_NOTICE` and `REACTIVE_AUTOMATION` in a genuinely `HYBRID` tenant, the preferred transport is used while ready. Before any provider I/O, an operationally unavailable preferred transport may yield to the configured, ready and identity-compatible alternative. Routing disablement, policy blocks, unknown/stale evidence and identity conflict are denials, not contingency authority. Recovery of the preferred transport restores it automatically without configuration mutation.
 
 Web-to-Meta contingency uses the persisted Web lifecycle authority and all existing routing, identity and window gates. Meta-to-Web remains fail-closed until the persisted Meta readiness authority defines a reviewed freshness contract; configured identity alone is not health evidence, and routing never performs a Graph probe merely to choose a provider.
+
+The Owner confirmed [the Demo scenarios exercised on 2026-12-26](../whatsapp/HYBRID_DEMO_HUMAN_ACCEPTANCE_2026-12-26.md),
+including Web-to-Meta contingency at `QR_REQUIRED` and automatic return to the
+preferred Web transport after reconnection.
 
 Hard operation requirements have precedence. For example:
 

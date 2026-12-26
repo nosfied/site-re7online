@@ -628,7 +628,7 @@ Status after the 2026-09-13 documentation sync: Hybrid routing, identity,
 claim-before-downstream recovery and exactly-once coexistence remain
 CLOSED / REAL VALIDATED. They are not active backlog fronts.
 
-### Eligibility-before-ownership correction - 2026-12-15, REVIEW PENDING
+### Eligibility-before-ownership correction — PR #511 deployed with CA636
 
 The historical first-writer rule above was insufficient for a provider that could observe or
 persist an inbound but was not authorized to automate it. The post-4E Demo incident proved
@@ -649,7 +649,7 @@ This correction preserves `runtimeWriteToken`/`updateRuntimeIfUnchanged()` as th
 write fence, Web authentication, Inbox contracts and the #509 outbound contingency rules. It
 does not implement the separate `#encerrar#` backlog item.
 
-### Live inbound policy authority - 2026-12-16, REVIEW PENDING
+### Live inbound policy authority — PR #514 deployed in worker B6
 
 The Baileys socket lifetime and the mutable inbound policy lifetime are deliberately
 separate. A socket may remain authenticated and connected while an administrator changes
@@ -669,3 +669,7 @@ remain fail-closed before hybrid ownership, runtime mutation and outbound admiss
 This read does not reconnect the socket, clear auth, replay history or add another polling
 loop. Existing Web auth, reconnect ownership, #511 A-J arbitration, tenant isolation and
 the post-effect exactly-once fences remain unchanged.
+
+The Owner confirmed [the Demo scenarios exercised on 2026-12-26](HYBRID_DEMO_HUMAN_ACCEPTANCE_2026-12-26.md).
+The evidence covers current account flags, one logical processing path per
+inbound, outbound preference, Web-to-Meta contingency and Web recovery.
