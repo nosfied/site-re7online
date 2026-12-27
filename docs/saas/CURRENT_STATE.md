@@ -28,6 +28,41 @@ e o
 [roteiro de homologação](../bids/2026/cra-pr/READINESS_NOTES.md#homologação-residual-cra-pr--roteiro-de-26122026)
 consolidam as verificações restantes.
 
+## Saneamento excepcional da VPS — 26/12/2026
+
+Os dois lotes autorizados encerraram com **29/29 alvos retirados**. O ganho
+medido foi de 1.016.066.048 bytes no primeiro lote e 9.763.840.000 bytes no
+segundo. O ganho acumulado nas duas janelas de execução foi de
+**10.779.906.048 bytes e 216.893 inodes**. A ocupação passou de **89% na
+qualificação para 76% no readback final**, com **20.370.685.952 bytes livres**.
+
+| Lote | Escopo retirado | Evidência vinculada |
+| --- | --- | --- |
+| Prioritário, 4/4 | Pacotes 02A31A98, 236A527C e 71432FDD em `preparations` e archive redundante de `automation-20260929T220203Z`. | Manifesto `3d177c86…fe9`, execução `e0d8907e…2ad`. |
+| Abrangente, 25/25 | Onze subárvores reconstruíveis de oito releases históricas, um pacote de `releases/incoming`, sete pacotes duplicados de `preparations` e seis archives ou evidências históricas. | Manifesto `22786561…013`, execução `5e96393a…f06`. |
+
+O [estado estruturado](CURRENT_STATE.json) registra os 29 paths literais em
+`vpsExceptionalSanitation20261226`, por classe, e os nomes e SHA-256 integrais
+dos manifests e das evidências privadas de execução, custodiados fora do Git.
+A primeira chamada do lote abrangente parou em `KeyError: 'currentProduction'`
+antes de qualquer retirada. O lock foi liberado e os 25 alvos foram comprovados
+intactos antes da retomada pela mesma autorização SHA-bound. A retomada confirmou
+a ausência dos 25 alvos, sincronizou os diretórios-pai e liberou o lock de deploy.
+
+A produção manteve **API 12A / frontend 4E / worker B6**, com os mesmos PIDs,
+start ticks e contadores de restart. O retorno imediato da API continuou em
+23DF. Grafo, demais retornos e dump PM2 permaneceram íntegros, com health e banco
+OK. As raízes das releases, os envelopes privados `.data`, 195D, snapshots,
+dados, mídias, sessões e configurações dos tenants ficaram preservados. As
+evidências administrativas complementam os receipts, índices, markers e
+lifecycles históricos, mantidos byte a byte.
+
+As custódias externas verificadas e a recuperação byte-exata dos artefatos
+históricos estão registradas no
+[ciclo de vida dos artefatos](DEPLOY_ARTIFACT_LIFECYCLE.md#disposição-excepcional-complementar--26122026).
+Segue a política de retenção local mínima, descarte tempestivo dos derivados
+dispensáveis e custódia externa do material histórico necessário.
+
 ## 12A12FA1 — API ativa, frontend 4E e worker B6 preservados; retenção encerrada — 23/12/2026
 
 **`12A_API_ACTIVE / FRONTEND_4E_PRESERVED / WORKER_B6_PRESERVED /

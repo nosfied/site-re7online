@@ -9,6 +9,14 @@
   — duas participações Visual Flow vinculadas à Conversation e ao ciclo da
   mesma requisição Meta. A conferência HTTP em sessão do tenant segue pendente.
 
+- [Saneamento excepcional da VPS em 26/12](CURRENT_STATE.md#saneamento-excepcional-da-vps--26122026)
+  — 29/29 alvos retirados, 10.779.906.048 bytes de ganho medido nas duas
+  janelas e ocupação de 89% para 76%. Os manifests autorizados, as evidências
+  privadas e os paths por classe estão no [estado estruturado](CURRENT_STATE.json).
+  A [disposição complementar](DEPLOY_ARTIFACT_LIFECYCLE.md#disposição-excepcional-complementar--26122026)
+  registra a recuperação pela custódia externa e a preservação dos envelopes
+  privados e dos retornos.
+
 - [12A12FA1: API ativa, frontend 4E e worker B6 preservados; retenção encerrada](CURRENT_STATE.md#12a12fa1--api-ativa-frontend-4e-e-worker-b6-preservados-retenção-encerrada--23122026)
   — estado produtivo vigente 12A/4E/B6. Registra acceptance schema 2, Inbox
   14/14, save único, dump, marker, retirement zero-action, lock ausente, grafo
