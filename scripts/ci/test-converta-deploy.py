@@ -4060,13 +4060,17 @@ if config_path:
                          self.releases / self.candidate / "worker-runtime")
 
     def test_historical_graph_coverage_reaches_integral_finalize(self) -> None:
+        self.historical_graph_coverage_reaches_integral_finalize()
+
+    def test_historical_graph_coverage_reaches_schema6_acceptance_v2(self) -> None:
+        self.historical_graph_coverage_reaches_integral_finalize(schema6=True)
+
+    def historical_graph_coverage_reaches_integral_finalize(self, *, schema6=False) -> None:
         self.three_component()
         self.stable["worker"].symlink_to(self.releases / self.rollback / "worker-runtime")
-        # The runtime in this fixture uses the legacy integral contract. The
-        # three completed transactions that authorize the historical map use
-        # schema 6 and distinguish their predecessors from durable rollback.
         entrypoints = {"api": "dist/index.js", "frontend": "node_modules/next/dist/bin/next"}
         current_runtime = deploy.read_json(self.runtime_manifest)
+        rollback_releases = json.loads(json.dumps(current_runtime["rollbackReleases"]))
         selected = {"api": "immutable-live-api", "frontend": "immutable-live-front", "worker": self.rollback}
         for component, entry in entrypoints.items():
             release = selected[component]
@@ -4081,6 +4085,26 @@ if config_path:
                 releaseId=release, manifestSha256=sha(root / "manifest.json"),
                 indexSha256=sha(root / "index.sha256"), entrySha256=sha(runtime / entry))
         put(self.runtime_manifest, current_runtime)
+        if schema6:
+            runtime_gate = self.enable_read_state_cutover(predecessor_release=selected["api"])
+            self.bind_compiled_temporal_authority(runtime_gate)
+            runtime = deploy.read_json(self.runtime_manifest)
+            runtime["predecessorReleases"] = current_runtime["rollbackReleases"]
+            runtime["rollbackReleases"] = rollback_releases
+            for identity in (*runtime["predecessorReleases"].values(), *rollback_releases.values()):
+                root = self.releases / identity["releaseId"]
+                identity.update(manifestSha256=sha(root / "manifest.json"), indexSha256=sha(root / "index.sha256"))
+            for role, release in (("candidate", self.candidate), ("rollback", self.rollback)):
+                binding = runtime["workerPm2"][role]
+                source_artifact = Path(binding["sourceArtifact"])
+                source_definition = deploy.read_json(source_artifact)
+                root = self.releases / release
+                source_definition["releaseIdentity"].update(
+                    releaseManifestSha256=sha(root / "manifest.json"),
+                    componentTreeSha256=sha(root / "index.sha256"))
+                put(source_artifact, source_definition)
+                binding["sourceSha256"] = sha(source_artifact)
+            put(self.runtime_manifest, runtime)
         historical_roles = {c: f"immutable-historical-{c}" for c in deploy.THREE_COMPONENTS}
         for component, release in historical_roles.items():
             (self.releases / release / deploy.RUNTIME_DIR[component]).mkdir(parents=True)
@@ -4195,7 +4219,8 @@ if config_path:
         self.retirement = dataclasses.replace(self.retirement, operational_state_sha256=sha(template))
         self.inputs = dataclasses.replace(self.inputs, retirement=self.retirement,
                                           runtime_manifest_sha256=sha(self.runtime_manifest))
-        with self.assertRaisesRegex(deploy.Denied, "rollback_role_reconciliation_required"):
+        graph_denial = "rollback_role_historical_graph" if schema6 else "rollback_role_reconciliation_required"
+        with self.assertRaisesRegex(deploy.Denied, graph_denial):
             self._driver().preflight()
         for change, reason in (
             ({"activationEvidence": {"api": evidence["api"]}}, "release_reconciliation_coverage_source"),
@@ -4256,7 +4281,75 @@ if config_path:
                          deploy.read_json(outputs["receipt"])["successorOperationalState"])
         self.assertIn("release_reconciliation_output_identity", reconcile(request).stderr)
 
-        retirement.operational = outputs["operational"]
+        admission_spec = importlib.util.spec_from_file_location(
+            "coverage_admission_fixture", ROOT / "scripts/ci/test-deploy-preparation-admission.py")
+        admission_module = importlib.util.module_from_spec(admission_spec)
+        admission_spec.loader.exec_module(admission_module)
+        admission = admission_module.AdmissionTests()
+        admission.setUp()
+        self.addCleanup(admission.tearDown)
+        value = admission.v3_request(deploy.THREE_COMPONENTS)
+        value.update(generationId=self.candidate, releaseId=self.candidate, targetCommit=self.target,
+                     operationalStateTemplate=file_binding(outputs["operational"]))
+        policy_control = next(item for item in value["controlPlaneArtifacts"] if item["role"] == "root-policy")
+        policy_source = Path(policy_control["sourcePath"])
+        policy_source.write_bytes(retirement.policy.read_bytes())
+        policy_control["sourceSha256"] = sha(policy_source)
+        graph_check = next(item for item in value["checks"] if item["name"] == "release-graph")
+        graph_check.update(file_binding(outputs["graph"]))
+        assertion = next(item for item in value["assertions"] if item["name"] == "release-graph-authenticated")
+        canonical_receipt = deploy.read_json(outputs["receipt"])
+        canonical_projection = deploy.read_json(outputs["projection"])
+        legacy_text = admission.assertion_evidence["release-graph-authenticated"]
+        assertion.update(evidencePath=str(legacy_text), evidenceSha256=sha(legacy_text))
+        rejected, denied = admission.run_request(value)
+        self.assertEqual(2, rejected.returncode, denied)
+        self.assertFalse(Path(value["finalRoot"]).exists())
+        for label, substitute in (
+            ("text", b"prior historical evidence\n"),
+            ("array", b"[]\n"),
+            ("no-purpose", generation_fixture.MODULE.canonical(
+                {key: item for key, item in canonical_receipt.items() if key != "purpose"})),
+            ("wrong-purpose", generation_fixture.MODULE.canonical(dict(canonical_receipt, purpose="other"))),
+            ("incomplete", generation_fixture.MODULE.canonical(
+                {key: item for key, item in canonical_receipt.items() if key != "activationEvidence"})),
+        ):
+            forged_receipt = custody / f"substitute-{label}.private.json"
+            forged_receipt.write_bytes(substitute)
+            forged_receipt.chmod(0o600)
+            forged_projection = custody / f"projection-{label}.private.json"
+            put(forged_projection, dict(canonical_projection, reconciliationReceipt=file_binding(forged_receipt)))
+            assertion.update(evidencePath=str(forged_projection), evidenceSha256=sha(forged_projection))
+            rejected, denied = admission.run_request(value)
+            self.assertEqual(2, rejected.returncode, denied)
+            self.assertIn("historical_coverage", " ".join(denied["errors"]))
+            self.assertFalse(Path(value["finalRoot"]).exists())
+        for label, projection in (
+            ("wrong-graph", dict(canonical_projection, successorGraph=file_binding(source))),
+            ("without-protection", dict(canonical_projection, protectedGraphPaths=[])),
+        ):
+            wrong = custody / f"projection-{label}.private.json"
+            put(wrong, projection)
+            assertion.update(evidencePath=str(wrong), evidenceSha256=sha(wrong))
+            rejected, denied = admission.run_request(value)
+            self.assertEqual(2, rejected.returncode, denied)
+            self.assertFalse(Path(value["finalRoot"]).exists())
+        assertion.update(evidencePath=str(outputs["projection"]), evidenceSha256=sha(outputs["projection"]))
+        parked_receipt = custody / "unavailable-receipt.private.json"
+        outputs["receipt"].rename(parked_receipt)
+        rejected, denied = admission.run_request(value)
+        self.assertEqual(2, rejected.returncode, denied)
+        self.assertIn("historical_coverage:receipt", " ".join(denied["errors"]))
+        self.assertFalse(Path(value["finalRoot"]).exists())
+        parked_receipt.rename(outputs["receipt"])
+        admitted, report = admission.run_request(value)
+        self.assertEqual(0, admitted.returncode, report)
+        self.assertEqual("P00_AGGREGATE_ADMISSION_PASS", report["result"])
+        self.assertEqual(file_binding(outputs["projection"]), report["historicalRollbackCoverage"]["projection"])
+        admitted_state = Path(report["operationalStatePath"])
+        self.assertEqual(sha(admitted_state), report["operationalStateSha256"])
+        self.assertNotIn("historicalRollbackCoverage", deploy.read_json(admitted_state))
+        retirement.operational = admitted_state
         prepared = retirement.prepare()
         self.assertEqual(prepared.returncode, 0, prepared.stderr)
         self.assertEqual([], deploy.read_json(retirement.intent)["commands"])
@@ -4271,10 +4364,10 @@ if config_path:
         self.generation_contract = retirement.contract
         self.retirement = deploy.RetirementBinding(
             script, sha(script), retirement.intent, sha(retirement.intent), authorization, sha(authorization),
-            outputs["operational"], sha(outputs["operational"]), retirement.policy, sha(retirement.policy),
+            admitted_state, sha(admitted_state), retirement.policy, sha(retirement.policy),
             custody / "terminal-receipt", retirement.review, self.lock)
         self.inputs = dataclasses.replace(self.inputs, retirement=self.retirement)
-        driver = self._driver()
+        driver = self._consumed_driver() if schema6 else self._driver()
         run_host = self.host.run
         retirement_results = []
 
@@ -4288,7 +4381,43 @@ if config_path:
             return run_host(command, **kwargs)
 
         self.host.run = run_with_real_retirement
-        driver.preflight(); driver.activate(); self.acceptance()
+        self.driver = driver
+        driver.preflight(); driver.activate()
+        if schema6:
+            materializer, request = self.acceptance_materializer_request()
+            accepted = self.run_acceptance_materializer(materializer, request)
+            self.assertEqual(0, accepted.returncode, accepted.stderr)
+            self.assertEqual(2, deploy.read_json(driver.acceptance)["schemaVersion"])
+            finalize_spec = importlib.util.spec_from_file_location(
+                "coverage_finalize_fixture", ROOT / "scripts/ci/verify-normal-consumed-finalize-isolated.py")
+            finalize_fixture = importlib.util.module_from_spec(finalize_spec)
+            finalize_spec.loader.exec_module(finalize_fixture)
+            finalize_fixture.install_live_next_image_cache(self)
+            successor, successor_driver, wrapper, materializer = finalize_fixture.commit_successor_control_plane(
+                self.base / "control-source", "coverage V2 successor", preserve_driver=True)
+            request, output = finalize_fixture.normal_materialization_request(self, custody, wrapper, successor)
+            value_v2 = deploy.read_json(request)
+            cache_manifest = custody / "runtime-cache-v2.private.json"
+            value_v2.update(driver=str(successor_driver), driverSha256=sha(successor_driver),
+                            cacheManifestOutput=str(cache_manifest),
+                            acceptanceJournalOutput=str(custody / "accepted-journal.private.json"))
+            value_v2.pop("wrapperControlPlane")
+            with patch.object(sys, "dont_write_bytecode", True):
+                module = finalize_fixture.load("coverage_finalize_materializer", materializer)
+                with patch.object(module, "RELEASES_ROOT", self.releases):
+                    result = module.publish_initial_cache_finalize(value_v2)
+            self.assertEqual(sha(output), result["request"]["sha256"])
+            argv = deploy.read_json(output)["finalizeArgv"]
+            self.assertEqual(str(cache_manifest), argv[argv.index("--runtime-cache-reconciliation") + 1])
+            self.assertEqual(result["cacheReconciliation"]["sha256"], sha(cache_manifest))
+            driver.inputs = dataclasses.replace(driver.inputs, runtime_cache_reconciliation=cache_manifest,
+                                                runtime_cache_reconciliation_sha256=sha(cache_manifest))
+            # The fixture host routes Git calls for ROOT. The materializer
+            # authenticated the real successor checkout and identical driver blob above.
+            driver.repo = ROOT
+            self.host.control_plane = successor
+        else:
+            self.acceptance()
         self.external_lock()
         with patch.dict(os.environ, {deploy.EXTERNAL_LOCK_ENV: "1"}):
             driver.finalize()

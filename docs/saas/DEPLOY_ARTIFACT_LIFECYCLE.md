@@ -2299,9 +2299,14 @@ do manifest mantém seu papel próprio. A rota de fechamento de dependências
 continua requerendo entries não vazias.
 
 Use o grafo sucessor no check de release graph, o estado operacional emitido
-como template e o receipt como evidência SHA-bound de
-`release-graph-authenticated`. Em ausência de receipt ou drift, preserve a
-custódia e pare. A projeção não altera categorias nem remove proteções. O driver
+como template e a projeção como evidência SHA-bound de
+`release-graph-authenticated`. O próprio template vincula a finalidade e o
+request de reconciliação. A projeção vincula o receipt, que deve autenticar os
+grafos, as evidências e ambos os estados operacionais. A admission recaptura a
+cadeia antes de publicar, registra o template e a projeção no relatório e emite
+o estado operacional no formato já consumido pelo driver. Em ausência de
+receipt ou drift, preserve a custódia e pare. A projeção não altera categorias
+nem remove proteções. O driver
 mantém as exigências de cobertura e registra os novos retornos imediatos após a
 promoção. Recapture as observações físicas no P00-D.
 

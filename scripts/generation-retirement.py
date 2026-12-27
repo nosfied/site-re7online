@@ -7150,6 +7150,10 @@ def reconcile_release_graph(args: argparse.Namespace) -> None:
     if coverage:
         operational["immediateRollbackReleases"] = immediate_rollbacks
         operational["observations"]["releaseGraph"] = receipt["successorGraph"]
+        operational["historicalRollbackCoverage"] = {
+            "purpose": HISTORICAL_ROLLBACK_COVERAGE,
+            "request": {"path": str(args.request), "sha256": args.request_sha256},
+        }
         successor_operational_raw = canonical(operational)
         receipt.update(purpose=HISTORICAL_ROLLBACK_COVERAGE,
                        successorOperationalState={"path": str(operational_output),

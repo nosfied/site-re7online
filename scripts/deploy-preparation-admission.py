@@ -252,6 +252,11 @@ def validate_assertions(items: Any, errors: list[str],
     if not isinstance(items, list):
         errors.append("assertions:schema")
         return
+    try:
+        template = json.loads(operational_template[1]) if operational_template else None
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        template = None
+    coverage = isinstance(template, dict) and "historicalRollbackCoverage" in template
     names: set[str] = set()
     for item in items:
         if (not isinstance(item, dict) or
@@ -274,67 +279,112 @@ def validate_assertions(items: Any, errors: list[str],
         else:
             evidence = stable_regular(evidence_path, {0o600}, evidence_sha, errors,
                                       f"assertion:{name}:evidence")
-            if name == "release-graph-authenticated" and evidence is not None:
-                validate_coverage_receipt(evidence[0], operational_template, release_graph_check, errors)
+            if coverage and name == "release-graph-authenticated" and evidence is not None:
+                validate_coverage_receipt(evidence[0], operational_template, template,
+                                          release_graph_check, errors)
     for name in sorted(REQUIRED_ASSERTIONS - names):
         errors.append(f"assertion:{name}:missing")
     for name in sorted(names - REQUIRED_ASSERTIONS):
         errors.append(f"assertion:{name}:unknown")
 
 
-def validate_coverage_receipt(raw: bytes, template: tuple[Path, bytes, str] | None,
-                              graph_check: dict[str, Any],
+def validate_coverage_receipt(raw: bytes,
+                              template_binding: tuple[Path, bytes, str],
+                              operational: dict[str, Any], graph_check: dict[str, Any],
                               errors: list[str]) -> None:
-    try:
-        receipt = json.loads(raw)
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return  # Earlier admission evidence can be text.
-    if not isinstance(receipt, dict) or receipt.get("purpose") != "COMPLETE_HISTORICAL_ROLLBACK_COVERAGE":
-        return
     predicate = "assertion:release-graph-authenticated:historical_coverage"
-    if (template is None or receipt.get("schemaVersion") != 2 or
-            receipt.get("state") != "RECONCILED_NO_EFFECT" or receipt.get("originalsModified") is not False or
-            receipt.get("destructiveCommands") != 0 or receipt.get("results") != [] or
-            receipt.get("successorOperationalState") != {"path": str(template[0]), "sha256": template[2]}):
-        errors.append(predicate)
-        return
-    try:
-        operational = json.loads(template[1])
-        graph = operational["observations"]["releaseGraph"]
-    except (UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError):
-        errors.append(predicate)
-        return
-    if (graph != receipt.get("successorGraph") or receipt.get("sourceGraph") == graph or
-            graph != {"path": graph_check.get("path"), "sha256": graph_check.get("sha256")}):
-        errors.append(predicate)
-        return
-    graphs = {}
-    for key in ("sourceGraph", "successorGraph"):
-        binding = receipt.get(key)
-        path = normalized_absolute(binding.get("path")) if isinstance(binding, dict) else None
-        if path is None or not path_is_physical(path) or not valid_sha(binding.get("sha256")):
-            errors.append(predicate)
-            return
-        observed = stable_regular(path, {0o600}, binding["sha256"], errors, f"{predicate}:{key}")
+    purpose = "COMPLETE_HISTORICAL_ROLLBACK_COVERAGE"
+
+    def bound_object(binding: Any, label: str, *, canonical_only: bool = False) -> dict[str, Any]:
+        if not isinstance(binding, dict) or set(binding) != {"path", "sha256"}:
+            raise ValueError(label)
+        path = normalized_absolute(binding["path"])
+        if path is None or not path_is_physical(path) or not valid_sha(binding["sha256"]):
+            raise ValueError(label)
+        observed = stable_regular(path, {0o600}, binding["sha256"], errors, f"{predicate}:{label}")
         if observed is None:
-            return
-        try:
-            graphs[key] = json.loads(observed[0])
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            errors.append(predicate)
-            return
-    original, successor = graphs["sourceGraph"], graphs["successorGraph"]
-    if not isinstance(original, dict) or not isinstance(successor, dict):
-        errors.append(predicate)
-        return
-    original_roles = original.get("immediateRollbackReleases")
-    roles = successor.get("immediateRollbackReleases")
-    if (not isinstance(original_roles, dict) or set(original_roles) != {"api", "frontend"} or
-            not isinstance(roles, dict) or set(roles) != {"api", "frontend", "worker"} or
-            any(roles[component] != previous for component, previous in original_roles.items()) or
-            dict(original, immediateRollbackReleases=roles) != successor or
-            any(operational.get(key) != value for key, value in successor.items())):
-        errors.append(predicate)
+            raise ValueError(label)
+        value = json.loads(observed[0])
+        if not isinstance(value, dict) or (canonical_only and observed[0] != canonical(value)):
+            raise ValueError(label)
+        return value
+
+    try:
+        coverage = operational["historicalRollbackCoverage"]
+        if set(coverage) != {"purpose", "request"} or coverage["purpose"] != purpose:
+            raise ValueError("template_purpose")
+        request = bound_object(coverage["request"], "request")
+        projection = json.loads(raw)
+        projection_keys = {"schemaVersion", "sourceGraph", "successorGraph",
+                           "reconciliationReceipt", "protectedGraphPaths", "inventoryPaths"}
+        if (not isinstance(projection, dict) or set(projection) != projection_keys or
+                projection["schemaVersion"] != 2 or raw != canonical(projection)):
+            raise ValueError("projection")
+        receipt = bound_object(projection["reconciliationReceipt"], "receipt", canonical_only=True)
+        receipt_keys = {"schemaVersion", "state", "reconciliationId", "requestSha256", "releaseRoot",
+                        "sourceGraph", "operationalState", "successorGraph", "privateDataParents",
+                        "activationEvidence", "results", "originalsModified", "destructiveCommands",
+                        "freshRecaptureRequiredBeforeRetirement", "purpose", "successorOperationalState"}
+        if not isinstance(request.get("activationEvidence"), dict):
+            raise ValueError("activation_evidence")
+        template_ref = {"path": str(template_binding[0]), "sha256": template_binding[2]}
+        if (set(receipt) != receipt_keys or receipt["schemaVersion"] != 2 or
+                receipt["purpose"] != purpose or receipt["state"] != "RECONCILED_NO_EFFECT" or
+                receipt["originalsModified"] is not False or receipt["destructiveCommands"] != 0 or
+                receipt["results"] != [] or receipt["privateDataParents"] != [] or
+                receipt["freshRecaptureRequiredBeforeRetirement"] is not True or
+                receipt["successorOperationalState"] != template_ref or
+                receipt["requestSha256"] != coverage["request"]["sha256"] or
+                request.get("purpose") != purpose or request.get("schemaVersion") != 2 or
+                request.get("entries") != [] or set(request["activationEvidence"]) != {"api", "frontend", "worker"} or
+                any(receipt[key] != request.get(key) for key in (
+                    "sourceGraph", "operationalState", "activationEvidence", "reconciliationId", "releaseRoot"))):
+            raise ValueError("receipt")
+        graph = operational["observations"]["releaseGraph"]
+        if (projection["sourceGraph"] != receipt["sourceGraph"] or
+                projection["successorGraph"] != receipt["successorGraph"] or graph != receipt["successorGraph"] or
+                graph != {"path": graph_check.get("path"), "sha256": graph_check.get("sha256")} or
+                receipt["sourceGraph"]["path"] == graph["path"]):
+            raise ValueError("graph_binding")
+        original = bound_object(receipt["sourceGraph"], "sourceGraph")
+        successor = bound_object(graph, "successorGraph")
+        source_state = bound_object(receipt["operationalState"], "operationalState")
+        original_roles = original.get("immediateRollbackReleases")
+        roles = successor.get("immediateRollbackReleases")
+        if (not isinstance(original_roles, dict) or set(original_roles) != {"api", "frontend"} or
+                not isinstance(roles, dict) or set(roles) != {"api", "frontend", "worker"} or
+                any(not isinstance(release, str) or release not in successor["rollbackReleases"] or
+                    release not in successor["installedVerifiedReleases"] for release in roles.values()) or
+                any(roles[component] != previous for component, previous in original_roles.items()) or
+                dict(original, immediateRollbackReleases=roles) != successor or
+                any(source_state.get(key) != value for key, value in original.items()) or
+                source_state["observations"]["releaseGraph"] != receipt["sourceGraph"]):
+            raise ValueError("graph_coverage")
+        expected = dict(source_state, immediateRollbackReleases=roles, historicalRollbackCoverage=coverage)
+        expected["observations"] = dict(source_state["observations"], releaseGraph=graph)
+        if operational != expected:
+            raise ValueError("operational_projection")
+        for component, evidence in receipt["activationEvidence"].items():
+            if set(evidence) != {"runtimeManifest", "transactionJournal"}:
+                raise ValueError("activation_evidence")
+            for name, binding in evidence.items():
+                bound_object(binding, f"{component}:{name}")
+        root = normalized_absolute(receipt["releaseRoot"])
+        if root is None or str(root) != operational["canonicalRoots"]["releases"]:
+            raise ValueError("release_root")
+        inventory = {str(root / release) for release in successor["installedVerifiedReleases"]}
+        live_references = (source_state["currentPaths"] + source_state["pm2LivePaths"] +
+                           source_state["pm2DumpPaths"] + source_state["dependencies"])
+        protected = {path for path in inventory
+                     if any(path in reference or Path(path).name in reference for reference in live_references)}
+        for key in ("activeReleases", "rollbackReleases", "transitiveReturnReleases", "candidateReleases"):
+            protected.update(str(root / release) for release in successor[key])
+        if (projection["inventoryPaths"] != sorted(inventory) or
+                projection["protectedGraphPaths"] != sorted(protected)):
+            raise ValueError("protection_projection")
+    except (KeyError, TypeError, ValueError) as error:
+        errors.append(f"{predicate}:{error}")
+
 
 
 def validate_controls(items: Any, errors: list[str]) -> dict[str, tuple[Path, bytes, str]]:
@@ -443,6 +493,9 @@ def validate_request(value: Any) -> tuple[
                         operational.get("targetCommit") != value.get("targetCommit") or
                         not isinstance(operational.get("controlPlaneArtifacts"), list)):
                     errors.append("operational_template:identity")
+                elif ("historicalRollbackCoverage" in operational and
+                      value.get("components") != ["api", "frontend", "worker"]):
+                    errors.append("operational_template:historical_coverage_components")
             except (UnicodeDecodeError, json.JSONDecodeError):
                 errors.append("operational_template:json")
     checks = value.get("checks")
@@ -665,6 +718,7 @@ def expected_materialization(
     payloads["preparation_artifact_lifecycle.py"] = _lifecycle_raw
     payloads["operational_state_contract.py"] = _operational_contract_raw
     operational = json.loads(template_raw)
+    coverage = operational.pop("historicalRollbackCoverage", None)
     operational["controlPlaneArtifacts"] = control_projection
     policy = operational_state_contract.validate_root_policy(
         controls["root-policy"][1], controls["root-policy"][2],
@@ -721,6 +775,12 @@ def expected_materialization(
             },
         ],
     }
+    if coverage is not None:
+        projection = next(item for item in value["assertions"] if item["name"] == "release-graph-authenticated")
+        report["historicalRollbackCoverage"] = {
+            "template": value["operationalStateTemplate"],
+            "projection": {"path": projection["evidencePath"], "sha256": projection["evidenceSha256"]},
+        }
     if preparation_contract is not None:
         report["preparationArtifactContract"] = {
             "path": str(final_root / "preparation-artifacts.contract.private.json"),
@@ -811,6 +871,12 @@ def materialize(value: dict[str, Any],
             stat.S_IMODE(info.st_mode) & 0o022):
         raise RuntimeError("final_root_parent_identity")
     template_raw = reobserve_inputs(controls, template_info, producer)
+    if "historicalRollbackCoverage" in json.loads(template_raw):
+        errors: list[str] = []
+        release_graph = next(item for item in value["checks"] if item["name"] == "release-graph")
+        validate_assertions(value["assertions"], errors, template_info, release_graph)
+        if errors:
+            raise RuntimeError("coverage_reobservation:" + ",".join(errors))
     payloads, report = expected_materialization(value, controls, template_raw, producer)
     if final_root.exists() or final_root.is_symlink():
         verify_existing_root(final_root, payloads)
