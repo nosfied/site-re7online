@@ -169,7 +169,7 @@ import { canonicalizeBrazilWaId } from "../utils/waid.js";
 import { recordConversationInboundMetrics } from "../metrics/conversationMetrics.js";
 import { buildInboxMessageMedia } from "../http/inboxMedia.js";
 import { extractMessageLocation } from "../inbox/messageLocation.js";
-import { withInboxMessageVisibility, type InboxMessageVisibility } from "../inbox/messageVisibility.js";
+import { INBOX_UNSUPPORTED_PLACEHOLDER, withInboxMessageVisibility, type InboxMessageVisibility } from "../inbox/messageVisibility.js";
 import { publishRealtimeEvent } from "../realtime/hub.js";
 import {
   buildWhatsAppMultichannelIdentity,
@@ -3828,7 +3828,7 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
           type: "UNKNOWN",
           allowlistHit: false,
           requestId: meta?.requestId,
-          rawPayload: { ...message.raw, inboxUnsupportedPlaceholder: true } as Prisma.InputJsonObject,
+          rawPayload: { ...message.raw, [INBOX_UNSUPPORTED_PLACEHOLDER]: true } as Prisma.InputJsonObject,
         });
       }
       continue;

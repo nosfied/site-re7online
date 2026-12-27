@@ -6,7 +6,9 @@
 final 9614 como referência. Corrige no código candidato a classificação
 Meta de eventos técnicos, a reconciliação de contraparte com identidade
 híbrida comprovada, o gate de formatos por transporte e as mensagens de
-erro. Permanece em revisão, com implantação e homologação humana pendentes.
+erro. A revisão corretiva cobre promoção atômica de placeholder Meta, filtros antes
+da seleção de atividade, documentos representativos e consistência do estado
+de submissão incerta. Permanece em revisão, com implantação e homologação humana pendentes.
 A produção documentada continua API 12A / frontend 4E / worker B6. Os dois
 `UNKNOWN` históricos ficam preservados, assim como o planejamento CRA-PR.
 Consulte a [matriz de mídia e as limitações verificadas](../whatsapp/web-session.md#compatibilidade-de-mídia-da-inbox--candidata-de-27122026).

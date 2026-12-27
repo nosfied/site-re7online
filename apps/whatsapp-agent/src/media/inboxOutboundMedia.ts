@@ -59,17 +59,24 @@ function readOfficeZipNames(content: Buffer) {
   return null;
 }
 
-function isSafeText(content: Buffer) {
+function isSafeText(content: Buffer, declaredType?: "text/plain" | "text/csv") {
+  const bom = content.length >= 2 ? content.readUInt16BE(0) : 0;
+  const encoding = bom === 0xfffe ? "utf-16le" : bom === 0xfeff ? "utf-16be" : "utf-8";
+  let value: string;
   try {
-    const value = new TextDecoder("utf-8", { fatal: true }).decode(content);
-    for (const character of value) {
-      const code = character.charCodeAt(0);
-      if (code < 32 && code !== 9 && code !== 10 && code !== 13) return false;
-    }
-    return !/^\s*<(?:!doctype|html|script|svg|\?xml)\b/i.test(value);
+    value = new TextDecoder(encoding, { fatal: true }).decode(content);
   } catch {
-    return false;
+    if (encoding !== "utf-8" || !declaredType) return false;
+    value = new TextDecoder("windows-1252").decode(content);
+    // With no Unicode signature, CSV needs both an explicit type and evidence
+    // of a delimited export. A generic unnamed binary cannot qualify.
+    if (declaredType === "text/csv" && !/^[^\r\n]*[,;\t][^\r\n]*(?:\r?\n|\r)/.test(value)) return false;
   }
+  for (const character of value) {
+    const code = character.charCodeAt(0);
+    if ((code < 32 && code !== 9 && code !== 10 && code !== 13) || (code >= 127 && code <= 159)) return false;
+  }
+  return !/^\s*<(?:!doctype|html|script|svg|\?xml)\b/i.test(value);
 }
 
 export function qualifyInboxOutboundMedia(params: {
@@ -120,7 +127,8 @@ export function qualifyInboxOutboundMedia(params: {
     kind = "document";
   } else if (mimeType === "text/plain" || mimeType === "text/csv") {
     if (provider === "meta" && mimeType === "text/csv") return { error: "unsupported_media_type" };
-    if (!isSafeText(content)) return { error: "media_invalid_content" };
+    const isZip = content.length >= 4 && content.readUInt32LE(0) === 0x04034b50;
+    if (isOle || isZip || !isSafeText(content, mimeType)) return { error: "media_invalid_content" };
     kind = "document";
   } else if (office) {
     if (office.extension !== extension) return { error: "media_mime_mismatch" };

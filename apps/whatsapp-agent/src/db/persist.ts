@@ -4,6 +4,8 @@ import {
   resolveOperationalDepartmentId,
 } from "../bootstrap/defaultOperationalDepartment.js";
 import { getPrisma } from "../db.js";
+import { inboxUnsupportedPlaceholderFilter, isInboxUnsupportedPlaceholder } from "../inbox/messageVisibility.js";
+import { getServiceCycleSnapshot, withServiceCycleSnapshot } from "../conversation/serviceCycle.js";
 import { logger } from "../logger/logger.js";
 import { makeConversationKey } from "../storage/conversationKey.js";
 import { canonicalizeBrazilWaId } from "../utils/waid.js";
@@ -67,40 +69,64 @@ export async function persistInboundMessage(params: {
     });
     if (anonymizedGuard.blocked) return false;
 
-    const existing = await prisma.inboundMessage.findUnique({
-      where: {
-        clientId_messageId: {
-          clientId: params.clientId,
-          messageId: params.messageId,
+    const key = { clientId: params.clientId, messageId: params.messageId };
+    const waIdCanonical = params.waIdCanonical ?? canonicalizeBrazilWaId(params.waId);
+    const data = {
+      ...key,
+      phoneNumberId: params.phoneNumberId,
+      channel,
+      provider,
+      channelAccountId,
+      externalMessageId: params.externalMessageId ?? undefined,
+      waId: params.waId,
+      waIdCanonical,
+      type: params.type,
+      bodyText: params.bodyText ?? undefined,
+      allowlistHit: params.allowlistHit,
+      requestId: params.requestId,
+      rawPayload: params.rawPayload,
+    };
+    const readExisting = () => prisma.inboundMessage.findUnique({
+      where: { clientId_messageId: key },
+      select: { id: true, rawPayload: true },
+    });
+    const confirmContent = async (existing: NonNullable<Awaited<ReturnType<typeof readExisting>>>) => {
+      if (provider !== "meta" || channel !== "whatsapp" || !params.phoneNumberId || params.type === "UNKNOWN" ||
+          !isInboxUnsupportedPlaceholder(existing.rawPayload)) return null;
+      const cycle = getServiceCycleSnapshot(existing.rawPayload);
+      const result = await prisma.inboundMessage.updateMany({
+        where: {
+          id: existing.id, ...key, provider, channel, phoneNumberId: params.phoneNumberId,
+          channelAccountId, type: "UNKNOWN", ...inboxUnsupportedPlaceholderFilter,
+          OR: [{ waId: params.waId }, { waIdCanonical }],
         },
-      },
-      select: { id: true },
-    });
-    if (existing) return false;
-    const created = await prisma.inboundMessage.create({
-      data: {
-        clientId: params.clientId,
-        phoneNumberId: params.phoneNumberId,
-        channel,
-        provider,
-        channelAccountId,
-        externalMessageId: params.externalMessageId ?? undefined,
-        waId: params.waId,
-        waIdCanonical: params.waIdCanonical ?? canonicalizeBrazilWaId(params.waId),
-        messageId: params.messageId,
-        type: params.type,
-        bodyText: params.bodyText ?? undefined,
-        allowlistHit: params.allowlistHit,
-        requestId: params.requestId,
-        rawPayload: params.rawPayload,
-      },
-      select: { id: true },
-    });
+        data: {
+          type: data.type, bodyText: params.bodyText ?? null, allowlistHit: data.allowlistHit,
+          requestId: params.requestId ?? null, createdAt: new Date(),
+          rawPayload: cycle ? withServiceCycleSnapshot(params.rawPayload, cycle) : params.rawPayload ?? Prisma.DbNull,
+        },
+      });
+      return result.count === 1 ? { id: existing.id } : null;
+    };
+    const existing = await readExisting();
+    let accepted: { id: string } | null;
+    if (existing) {
+      accepted = await confirmContent(existing);
+    } else {
+      try {
+        accepted = await prisma.inboundMessage.create({ data, select: { id: true } });
+      } catch (error) {
+        if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") throw error;
+        const concurrent = await readExisting();
+        accepted = concurrent ? await confirmContent(concurrent) : null;
+      }
+    }
+    if (!accepted) return false;
     if (isWhatsAppMultichannelShadowWriteEnabled()) {
       await safeApplyWhatsAppMultichannelShadow({
         prisma,
         model: "InboundMessage",
-        recordId: created.id,
+        recordId: accepted.id,
         clientId: params.clientId,
         waId: params.waId,
         phoneNumberId: params.phoneNumberId,

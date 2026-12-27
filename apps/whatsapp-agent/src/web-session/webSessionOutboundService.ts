@@ -373,7 +373,10 @@ async function callWorkerSendMedia(params: {
         message: body.ok ? undefined : body.message,
       };
     }
-    return { ok: true as const, externalMessageId: body.externalMessageId ?? null };
+    if (typeof body.externalMessageId !== "string" || !body.externalMessageId.trim()) {
+      return { ok: false as const, statusCode: 502, error: "media_send_outcome_unknown" };
+    }
+    return { ok: true as const, externalMessageId: body.externalMessageId.trim() };
   } catch (error) {
     return {
       ok: false as const,
@@ -1152,7 +1155,8 @@ export async function createWebSessionMediaOutboundMessage(params: {
     waIdCanonical: params.waIdCanonical ?? recipientWaId,
     messageId,
     requestId: `web-session-outbound-media:${messageId}`,
-    eventName: sendResult.ok ? "whatsapp.web.outbound.media.sent" : "whatsapp.web.outbound.media.failed",
+    eventName: sendResult.ok ? "whatsapp.web.outbound.media.sent"
+      : uncertain ? "whatsapp.web.outbound.media.submission_uncertain" : "whatsapp.web.outbound.media.failed",
     payloadJson: {
       source: "inbox_media",
       ...(params.routingDecision ? { routingDecision: params.routingDecision } : {}),
@@ -1209,7 +1213,8 @@ export async function createWebSessionMediaOutboundMessage(params: {
     });
   }
   logger.info({
-    event: sendResult.ok ? "whatsapp.web_session.outbound_media.persisted" : "whatsapp.web_session.outbound_media.failed",
+    event: sendResult.ok ? "whatsapp.web_session.outbound_media.persisted"
+      : uncertain ? "whatsapp.web_session.outbound_media.submission_uncertain" : "whatsapp.web_session.outbound_media.failed",
     tenantKey: params.clientKey,
     channelAccountId: account.channelAccountId,
     requestId: params.requestId,

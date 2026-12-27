@@ -45,3 +45,16 @@ test("Inbox binds OOXML to matching content and rejects relabelled ZIP archives"
     mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   }), { error: "media_invalid_content" });
 });
+
+test("qualifies Excel and administrative text encodings with evidence", () => {
+  const input = { provider: "web_session" as const, fileName: "agenda.csv", mimeType: "text/csv" };
+  const windowsCsv = Buffer.from("Nome;Cidade\r\nJoão;São Luís\r\n", "latin1");
+  assert.deepEqual(qualifyInboxOutboundMedia({ ...input, content: windowsCsv }), { mimeType: "text/csv" });
+  const utf16Txt = Buffer.from("\uFEFFAtendimento de João\r\n", "utf16le");
+  assert.deepEqual(qualifyInboxOutboundMedia({
+    ...input, fileName: "agenda.txt", mimeType: "text/plain", content: utf16Txt,
+  }), { mimeType: "text/plain" });
+  assert.deepEqual(qualifyInboxOutboundMedia({
+    ...input, content: Buffer.from("\uFEFF<svg xmlns='http://www.w3.org/2000/svg'/>", "utf16le"),
+  }), { error: "media_invalid_content" });
+});

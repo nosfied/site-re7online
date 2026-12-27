@@ -7,6 +7,7 @@
     "authority": "docs/whatsapp/web-session.md",
     "reference": "DEMO_9614_SANITIZED",
     "historicalUnknownSubtype": "UNAVAILABLE",
+    "independentReviewDelta": "A1_META_IDENTITY_A2_OPERATIONAL_FILTERS_A3_DOCUMENT_FIXTURES_A4_UNCERTAIN_SUBMISSION",
     "impact": { "api": true, "frontend": true, "worker": true, "migration": false },
     "productionDeployment": "PENDING",
     "humanAcceptance": "PENDING"

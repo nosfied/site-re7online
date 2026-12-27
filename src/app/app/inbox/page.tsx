@@ -37,6 +37,7 @@ import {
 import {
   acceptBackendAuthorizedTimelineMessages,
   omitReplacedInboxMediaPlaceholders,
+  isInboxSubmissionConfirmation,
   compareTimelineMessagesAscending,
   conversationMutationTargetsSelectedConversation,
   getRealtimeHumanInboxVisibility,
@@ -622,6 +623,9 @@ function getReferenceMediaFallbackLabel(kind: NonNullable<InboxMessageItem["medi
 
 function getConversationPreviewText(item: InboxConversationItem) {
   if (!item.lastMessage) return "Sem mensagem recente.";
+  if (item.lastMessage.direction === "OUTBOUND" && item.lastMessage.status === "SUBMISSION_UNCERTAIN") {
+    return "Envio não confirmado";
+  }
   if (item.lastMessage.bodyText?.trim()) return item.lastMessage.bodyText;
   const directionLabel = item.lastMessage.direction === "OUTBOUND" ? "enviado" : "recebido";
   const directionLabelFemale = item.lastMessage.direction === "OUTBOUND" ? "enviada" : "recebida";
@@ -1809,6 +1813,8 @@ function mergeMessagesByIdentity(current: InboxMessageItem[], incoming: InboxMes
     if (index === undefined) {
       indexByIdentity.set(identity, next.length);
       next.push(item);
+    } else if (isInboxSubmissionConfirmation(next[index]!, item)) {
+      next[index] = item;
     } else if (item.inboxContentIdentity && !next[index]?.inboxContentIdentity) {
       next[index] = { ...next[index]!, inboxContentIdentity: item.inboxContentIdentity };
     }

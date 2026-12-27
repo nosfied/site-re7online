@@ -707,9 +707,9 @@ lista fechada, código admitido, etapa e correlação, sem incluir conteúdo.
 | Saída, HEIC/HEIF | Conversão para JPEG pelo navegador quando consegue decodificar | Mesma conversão. A Inbox orienta exportar JPEG se falhar. |
 | Saída, vídeo | Gate comum por prefixo | Web Session admite MP4, MOV e WebM, com assinatura de contêiner compatível. Meta admite MP4 e 3GPP. A admissão de contêiner não certifica codecs, que continuam sujeitos ao transporte. |
 | Saída, áudio e voz | Gate comum por prefixo e normalização no produtor | Conversão e verificação no transcodificador OGG/Opus existente. Políticas de áudio e limites continuam aplicáveis. |
-| Saída, PDF, TXT, DOC e DOCX | Admitidos pelo gate comum | PDF com assinatura, texto UTF-8 sem controles inseguros, DOC com contêiner OLE e stream esperado, DOCX com perfil OOXML correspondente. |
+| Saída, PDF, TXT, DOC e DOCX | Admitidos pelo gate comum | PDF com assinatura, texto administrativo com codificação qualificada, DOC com contêiner OLE e stream esperado, DOCX com perfil OOXML correspondente. |
 | Saída, XLS, XLSX, PPT e PPTX | Bloqueio no gate comum antes da escolha de transporte | Admissão nos dois transportes mediante MIME e identificação de documento. OOXML exige diretório ZIP correspondente e exclui macros, nomes de arquivo inseguros e ZIP genérico. A qualificação do contêiner não valida o conteúdo de cada documento. |
-| Saída, CSV | Bloqueio no gate comum | Web Session com texto UTF-8 válido. Meta permanece incompatível com CSV. |
+| Saída, CSV | Bloqueio no gate comum | Web Session com texto qualificado. Meta permanece incompatível com CSV. |
 | Saída, MIME ausente, genérico ou variante | Gate comum rejeitava o MIME genérico | Aliases fechados. MIME genérico exige identificação positiva de imagem, PDF, OOXML ou texto com extensão correspondente. Arquivos OLE sem MIME específico e contêineres ambíguos não são inferidos. |
 
 O frontend limita o arquivo preparado a **9,2 MiB**, a API limita os bytes do
@@ -732,12 +732,40 @@ A documentação oficial descreve os códigos e subtipos de entrada e os MIME
 e limites do provedor. [Eventos unsupported](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/unsupported)
 [Capacidade de mídia Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/media).
 
+### Revisão corretiva do PR #529
+
+- **Identidade Meta.** O consumidor promove atomicamente apenas o placeholder
+  marcado, no mesmo tenant, remetente, conta Meta e ID. O row ID é preservado
+  e a data de entrada passa a refletir a materialização do conteúdo. Só a
+  promoção bem-sucedida dispara os efeitos da gravação de conteúdo real.
+  Ordem inversa, concorrência e replay foram exercitados no webhook.
+- **Busca e atividade.** O filtro é aplicado antes da seleção da última
+  mensagem, da paginação do preview e das contagens e datas operacionais.
+  O detalhe reserva capacidade para o conteúdo real e limita diagnósticos ao
+  intervalo da página. O histórico operacional CRM e os indicadores de
+  atividade excluem placeholders. O inventário técnico conserva as linhas;
+  a medição receptiva continua vinculada ao mesmo consumidor de billing.
+- **Documentos.** DOC/DOCX, XLS/XLSX, PPT/PPTX e PDF foram exportados com
+  LibreOffice de fontes sintéticas. Os testes HTTP conferem bytes, MIME e
+  uma submissão por documento nos produtores simulados. TXT e CSV mantêm
+  UTF-8 e podem qualificar UTF-16 com BOM. Para MIME textual explícito,
+  aceita-se Windows-1252 quando o conteúdo passa a validação de texto; CSV
+  sem assinatura Unicode exige também evidência de delimitador e linha.
+  MIME genérico ainda exige identificação positiva, sem inferência de texto
+  legado sem assinatura.
+- **Submissão incerta.** Timeline, preview, cache e indicadores distinguem
+  incerteza de falha confirmada. Recusa no upload Meta não faz submissão de
+  mensagem. Resposta sem ID de aceite e perda de resposta após submissão são
+  incertas. Uma confirmação posterior prevalece quando vinculável pelo ID
+  do consumidor existente. Sem essa identidade, a operação permanece
+  incerta, sem correlação inferida nem reenvio automático.
+
 Fronteira desta candidata: revisão independente. O classificador inclui API,
 frontend e worker pela superfície compartilhada `webSessionMedia.ts`.
 Uma promoção futura usa a matriz P00-D, o perfil nominal integral V2
-comprovado na D3C32FE1 e a autoridade permanente da Inbox
+comprovado em 9B1B e D3C32FE1, com closure V5, e a autoridade permanente da Inbox
 [`inbox-operational-continuity-acceptance.v1.json`](../../config/inbox-operational-continuity-acceptance.v1.json)
-com acceptance schema 2 e 14 verificações. A antiga lacuna de cache
+com acceptance schema 2 e 14 verificações. A negativa histórica da 95FD por cache
 materializado só depois da ativação deve ser qualificada pelo inventário
 canônico no momento aplicável. Os retornos, `privateDataOverlay`, lock,
 driver/wrapper e custódias devem ser vinculados à transação real.

@@ -1869,6 +1869,43 @@ test("Inbox unsupported Meta keeps a visible placeholder until exact Web content
   await Promise.all([pushUnsupported(concurrent, "media_placeholder", 131051), deliver(concurrent)]);
   await deliver(concurrent);
 
+  const inboundMetric = async () => (await prisma.conversationMetrics.findFirst({
+    where: { clientId: scenario.client.id }, select: { totalMessages: true },
+  }))?.totalMessages ?? 0;
+  const metricBeforeMeta = await inboundMetric();
+  const submitMetaText = (stanza: string) => receiveWebhook(metaWebhook({
+    ...scenario, text: "1", timestamp: new Date(), messageId: metaId(stanza),
+  }), { requestId: `media-content-${stanza}`, route: "/webhook", method: "POST", rawBodyLength: 0 });
+  for (const [stanza, order] of [
+    ["ABCDEF066666666666", "placeholder-first"],
+    ["ABCDEF077777777777", "content-first"],
+    ["ABCDEF088888888888", "concurrent"],
+  ] as const) {
+    const placeholder = () => pushUnsupported(stanza, "media_placeholder", 131051);
+    let originalRowId: string | undefined;
+    if (order === "placeholder-first") {
+      await placeholder();
+      originalRowId = (await prisma.inboundMessage.findUniqueOrThrow({
+        where: { clientId_messageId: { clientId: scenario.client.id, messageId: metaId(stanza) } },
+      })).id;
+      await submitMetaText(stanza);
+    } else if (order === "content-first") {
+      await submitMetaText(stanza);
+      await placeholder();
+    } else {
+      await Promise.all([placeholder(), submitMetaText(stanza)]);
+    }
+    await Promise.all([placeholder(), submitMetaText(stanza)]);
+    const matching = await prisma.inboundMessage.findMany({
+      where: { clientId: scenario.client.id, messageId: metaId(stanza) },
+    });
+    assert.equal(matching.length, 1, order);
+    if (originalRowId) assert.equal(matching[0]?.id, originalRowId);
+    assert.equal(matching[0]?.type, "TEXT", order);
+    assert.equal(matching[0]?.bodyText, "1", order);
+    assert.notEqual((matching[0]?.rawPayload as Record<string, unknown>)?.inboxUnsupportedPlaceholder, true, order);
+  }
+  assert.equal(await inboundMetric(), metricBeforeMeta + 3, "each promoted or original Meta message increments activity once");
   const items = await timeline();
   assert.equal(items.some((item) => item.messageId === metaId(technical)), false);
   assert.equal(items.some((item) => item.messageId === metaId(unknown)), true);

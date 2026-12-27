@@ -614,6 +614,10 @@ import {
 import { makeConversationKey } from "../storage/conversationKey.js";
 import {
   isManagementOnlyInboxMessage,
+  INBOX_UNSUPPORTED_PLACEHOLDER,
+  inboxUnsupportedPlaceholderFilter,
+  isInboxUnsupportedPlaceholder,
+  withoutInboxUnsupportedPlaceholder,
   shouldIncludeInboxMessageForView,
   shouldProjectConversationToHumanInbox,
   shouldUserSeeConversationInInbox,
@@ -22385,17 +22389,20 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           ? await Promise.all([
               prisma.inboundMessage.groupBy({
                 by: ["clientId"],
-                where: { clientId: { in: clientIds }, createdAt: { gte: from, lte: to } },
+                where: { clientId: { in: clientIds }, createdAt: { gte: from, lte: to }, AND: withoutInboxUnsupportedPlaceholder },
                 _count: { _all: true },
               }),
               prisma.outboundMessage.groupBy({
                 by: ["clientId", "status", "type"],
-                where: { clientId: { in: clientIds }, createdAt: { gte: from, lte: to } },
+                where: {
+                  clientId: { in: clientIds }, createdAt: { gte: from, lte: to },
+                  OR: [{ status: { not: "FAILED" } }, confirmedOutboundFailure],
+                },
                 _count: { _all: true },
               }),
               prisma.inboundMessage.groupBy({
                 by: ["clientId"],
-                where: { clientId: { in: clientIds } },
+                where: { clientId: { in: clientIds }, AND: withoutInboxUnsupportedPlaceholder },
                 _max: { createdAt: true },
               }),
               prisma.outboundMessage.groupBy({
@@ -27101,7 +27108,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           ...outbound.map((item) => ({
             direction: "OUTBOUND",
             type: item.type,
-            status: item.status,
+            status: projectInboxOutboundStatus(item.rawPayload, item.status),
             intent: null,
             bodyText: item.bodyText ? item.bodyText.slice(0, 300) : null,
             location: extractMessageLocation(item.rawPayload),
@@ -27239,7 +27246,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           lastErrors,
         ] = await Promise.all([
             prisma.inboundMessage.count({
-              where: { clientId: client.id, createdAt: { gte: from, lte: to } },
+              where: { clientId: client.id, createdAt: { gte: from, lte: to }, AND: withoutInboxUnsupportedPlaceholder },
             }),
             prisma.outboundMessage.count({
               where: {
@@ -27261,6 +27268,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
               where: {
                 clientId: client.id,
                 status: "FAILED",
+                AND: confirmedOutboundFailure,
                 createdAt: { gte: from, lte: to },
               },
             }),
@@ -27307,7 +27315,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
               },
             }),
             prisma.outboundMessage.findMany({
-              where: { clientId: client.id, status: "FAILED" },
+              where: { clientId: client.id, status: "FAILED", AND: confirmedOutboundFailure },
               orderBy: { createdAt: "desc" },
               take: 10,
               select: { createdAt: true, errorBody: true, requestId: true, templateName: true },
@@ -32670,8 +32678,21 @@ function incrementCampaignBlockedReason(
 
 
 
-function normalizeInboxMessageStatus(lastStatus: string | null, fallbackStatus: string) {
-  return normalizeCampaignMessageStatus(lastStatus, fallbackStatus).toUpperCase();
+const confirmedOutboundFailure = {
+  OR: [
+    { rawPayload: { path: ["submissionOutcome"], not: "uncertain" } },
+    { rawPayload: { path: ["submissionOutcome"], equals: Prisma.AnyNull } },
+    { rawPayload: { path: ["metaStatus", "lastStatus"], equals: "failed" } },
+  ],
+} satisfies Prisma.OutboundMessageWhereInput;
+
+function projectInboxOutboundStatus(rawPayload: Prisma.JsonValue | null, status: string) {
+  const { lastStatus } = extractMetaStatus(rawPayload);
+  const normalized = normalizeCampaignMessageStatus(lastStatus, status).toUpperCase();
+  const uncertain = rawPayload && typeof rawPayload === "object" && !Array.isArray(rawPayload)
+    && rawPayload.submissionOutcome === "uncertain";
+  const hasProviderDecision = lastStatus && ["sent", "delivered", "read", "failed"].includes(lastStatus.toLowerCase());
+  return uncertain && !hasProviderDecision && status.toUpperCase() === "FAILED" ? "SUBMISSION_UNCERTAIN" : normalized;
 }
 
 
@@ -37025,6 +37046,7 @@ async function buildConversationListPayload(
         SELECT "waId", "waIdCanonical", "bodyText", "rawPayload", "createdAt"
         FROM "InboundMessage"
         WHERE "clientId" = ${params.clientId}::uuid
+          AND "rawPayload" -> ${INBOX_UNSUPPORTED_PLACEHOLDER}::text IS DISTINCT FROM 'true'::jsonb
         UNION ALL
         SELECT "waId", "waIdCanonical", "bodyText", "rawPayload", "createdAt"
         FROM "OutboundMessage"
@@ -37295,6 +37317,7 @@ async function buildConversationListPayload(
     prisma.inboundMessage.findMany({
       where: {
         clientId: params.clientId,
+        AND: withoutInboxUnsupportedPlaceholder,
         OR: [{ waIdCanonical: { in: canonicalWaIds } }, { waId: { in: waIds } }],
       },
       orderBy: { createdAt: "desc" },
@@ -37332,7 +37355,7 @@ async function buildConversationListPayload(
   recordInboxListTiming(params.clientId, "last_message_lookup", lastMessageLookupStartedAt);
   recordInboxListCount(params.clientId, "last_message_lookup", 3);
   const humanTimelineInbound = inbound.filter((item) =>
-    !isManagementOnlyInboxMessage(item.rawPayload) && !isInboxUnsupportedPlaceholder(item.rawPayload)
+    !isManagementOnlyInboxMessage(item.rawPayload)
   );
   const humanTimelineOutbound = outbound.filter((item) => !isManagementOnlyInboxMessage(item.rawPayload));
   const runtimeStateLookupStartedAt = channelLatencyNow();
@@ -37704,10 +37727,7 @@ async function buildConversationListPayload(
           ? {
               direction: "OUTBOUND",
               type: latestOutbound.type,
-              status: normalizeInboxMessageStatus(
-                extractMetaStatus(latestOutbound.rawPayload).lastStatus,
-                latestOutbound.status
-              ),
+              status: projectInboxOutboundStatus(latestOutbound.rawPayload, latestOutbound.status),
               messageId: latestOutbound.messageId,
               bodyText: latestOutbound.bodyText ? latestOutbound.bodyText.slice(0, 300) : null,
               location: extractMessageLocation(latestOutbound.rawPayload),
@@ -37942,28 +37962,34 @@ async function buildConversationDetailPayload(
   params.latency?.duration("detailAssignedUser", assignedUserStartedAt);
 
   const messageQueryStartedAt = channelLatencyNow();
-  const [inbound, outbound] = await Promise.all([
+  const inboundPage = {
+    where: {
+      clientId: params.clientId,
+      ...(messageCreatedAfter ? { createdAt: { gt: messageCreatedAfter } } : {}),
+      OR: [{ waIdCanonical: { in: detailWaIds } }, { waId: { in: detailWaIds } }],
+    },
+    orderBy: { createdAt: params.order },
+    take: params.limit,
+    select: {
+      id: true,
+      createdAt: true,
+      messageId: true,
+      waIdCanonical: true,
+      provider: true,
+      channel: true,
+      externalMessageId: true,
+      type: true,
+      requestId: true,
+      bodyText: true,
+      rawPayload: true,
+    },
+  } satisfies Prisma.InboundMessageFindManyArgs;
+  const [inbound, diagnostics, outbound] = await prisma.$transaction([
     prisma.inboundMessage.findMany({
-      where: {
-        clientId: params.clientId,
-        ...(messageCreatedAfter ? { createdAt: { gt: messageCreatedAfter } } : {}),
-        OR: [{ waIdCanonical: { in: detailWaIds } }, { waId: { in: detailWaIds } }],
-      },
-      orderBy: { createdAt: params.order },
-      take: params.limit,
-      select: {
-        id: true,
-        createdAt: true,
-        messageId: true,
-        waIdCanonical: true,
-        provider: true,
-        channel: true,
-        externalMessageId: true,
-        type: true,
-        requestId: true,
-        bodyText: true,
-        rawPayload: true,
-      },
+      ...inboundPage, where: { ...inboundPage.where, AND: withoutInboxUnsupportedPlaceholder },
+    }),
+    prisma.inboundMessage.findMany({
+      ...inboundPage, where: { ...inboundPage.where, ...inboxUnsupportedPlaceholderFilter },
     }),
     prisma.outboundMessage.findMany({
       where: {
@@ -37988,7 +38014,7 @@ async function buildConversationDetailPayload(
         rawPayload: true,
       },
     }),
-  ]);
+  ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   params.latency?.duration("detailMessageQuery", messageQueryStartedAt);
   const inboxMessageView = params.includeManagementInteractions ? "authorized_automation" : "human";
   const humanTimelineInbound = await omitReplacedInboxUnsupportedPlaceholders(prisma, {
@@ -37996,7 +38022,7 @@ async function buildConversationDetailPayload(
     waIds: detailWaIds,
     historyVisibleAfter,
     includeManagementInteractions: params.includeManagementInteractions,
-    inbound: inbound.filter((item) => shouldIncludeInboxMessageForView(item.rawPayload, inboxMessageView)),
+    inbound: [...inbound, ...diagnostics].filter((item) => shouldIncludeInboxMessageForView(item.rawPayload, inboxMessageView)),
   });
   const humanTimelineOutbound = outbound.filter((item) =>
     shouldIncludeInboxMessageForView(item.rawPayload, inboxMessageView)
@@ -38023,17 +38049,19 @@ async function buildConversationDetailPayload(
   });
   params.latency?.duration("detailOperationalLookups", operationalLookupsStartedAt);
 
-  const items = [
+  const orderedItems = [
     ...humanTimelineInbound.map((item) => {
       const contextualReply = extractContextualReplyPayload(item.rawPayload);
       const serviceCycle = getServiceCycleSnapshot(item.rawPayload);
       const placeholder = item.provider === "meta" && isInboxUnsupportedPlaceholder(item.rawPayload);
-      const counterpart = item.provider === "web_session" && item.channel === "whatsapp" && isPreservedInboxInboundContent(item);
-      const logicalId = placeholder ? item.messageId : counterpart ? item.externalMessageId : null;
-      const contentIdentity = logicalId ? buildHybridInboundLogicalKey({
+      const counterpart = item.channel === "whatsapp" && isPreservedInboxInboundContent(item);
+      const provider = item.provider === "web_session" ? "web_session" : item.provider === "meta" ? "meta" : null;
+      const logicalId = provider === "meta" && (placeholder || counterpart) ? item.messageId
+        : provider === "web_session" && counterpart ? item.externalMessageId : null;
+      const contentIdentity = logicalId && provider ? buildHybridInboundLogicalKey({
         clientId: params.clientId,
         senderWaIdCanonical: item.waIdCanonical,
-        provider: placeholder ? "meta" : "web_session",
+        provider,
         providerMessageId: logicalId,
       }) : null;
       return {
@@ -38087,8 +38115,7 @@ async function buildConversationDetailPayload(
     }),
     ...humanTimelineOutbound.map((item) => {
       const metaStatus = extractMetaStatus(item.rawPayload);
-      const uncertainMedia = item.rawPayload && typeof item.rawPayload === "object" && !Array.isArray(item.rawPayload) &&
-        item.rawPayload.submissionOutcome === "uncertain" && !metaStatus.lastStatus;
+      const status = projectInboxOutboundStatus(item.rawPayload, item.status);
       const contextualReply = extractContextualReplyPayload(item.rawPayload);
       const actor = extractOutboundActorPayload(item.rawPayload);
       const serviceCycle = getServiceCycleSnapshot(item.rawPayload);
@@ -38102,7 +38129,7 @@ async function buildConversationDetailPayload(
         messageKind: "outbound",
         direction: "OUTBOUND",
         type: item.type,
-        status: uncertainMedia ? "SUBMISSION_UNCERTAIN" : normalizeInboxMessageStatus(metaStatus.lastStatus, item.status),
+        status,
         intent: null,
         bodyText: item.bodyText ?? null,
         location: extractMessageLocation(item.rawPayload),
@@ -38118,7 +38145,7 @@ async function buildConversationDetailPayload(
         requestId: item.requestId,
         messageId: item.messageId,
         metaMessageId: item.metaMessageId,
-        errorBody: uncertainMedia ? null :
+        errorBody: status === "SUBMISSION_UNCERTAIN" ? null :
           item.errorBody?.slice(0, 2000) ||
           metaStatus.statusDetail ||
           stringifyCampaignError(metaStatus.errorData) ||
@@ -38154,10 +38181,22 @@ async function buildConversationDetailPayload(
       if (!aValid) return 1;
       if (!bValid) return -1;
       return params.order === "asc" ? aTs - bTs : bTs - aTs;
-    })
-    .slice(0, params.limit);
+    });
 
   const includeRichReferencePreviews = !(params.order === "desc" && params.limit === 1 && !params.after);
+  const diagnosticsById = new Set(diagnostics.map((item) => item.id));
+  const isDiagnostic = (item: (typeof orderedItems)[number]) =>
+    item.direction === "INBOUND" && diagnosticsById.has(item.internalMessageId);
+  const operationalPage = orderedItems.filter((item) => !isDiagnostic(item)).slice(0, params.limit);
+  const operationalPageSet = new Set(operationalPage);
+  const through = operationalPage.length === params.limit ? operationalPage[params.limit - 1]?.createdAt : null;
+  const items = orderedItems.filter((item) => {
+    if (!isDiagnostic(item)) return operationalPageSet.has(item);
+    // A diagnostic row never claims an operational slot or advances the
+    // client's paging timestamp past the last operational row in this page.
+    return (includeRichReferencePreviews || operationalPage.length === 0) && (!through ||
+      (params.order === "asc" ? item.createdAt <= through : item.createdAt >= through));
+  });
   if (includeRichReferencePreviews) {
     const messageByInternalRef = new Map(
       items.map((item) => [
@@ -38318,11 +38357,6 @@ async function buildConversationDetailPayload(
   };
 }
 
-function isInboxUnsupportedPlaceholder(payload: Prisma.JsonValue | null) {
-  return Boolean(payload && typeof payload === "object" && !Array.isArray(payload) &&
-    payload.inboxUnsupportedPlaceholder === true);
-}
-
 function isPreservedInboxInboundContent(item: {
   type: string;
   bodyText: string | null;
@@ -38465,6 +38499,7 @@ async function buildContactTimelinePayload(
     prisma.inboundMessage.findMany({
       where: {
         clientId: params.clientId,
+        AND: withoutInboxUnsupportedPlaceholder,
         OR: [{ waIdCanonical: { in: detailWaIds } }, { waId: { in: detailWaIds } }],
         ...baseCreatedAtWhere,
       },
@@ -38543,18 +38578,11 @@ async function buildContactTimelinePayload(
       : Promise.resolve([]),
   ]);
 
-  const visibleInbound = await omitReplacedInboxUnsupportedPlaceholders(prisma, {
-    clientId: params.clientId,
-    waIds: detailWaIds,
-    historyVisibleAfter: visibleAfter,
-    includeManagementInteractions: params.includeManagementInteractions,
-    inbound: inbound.filter((item) => shouldIncludeInboxMessageForView(
+  const items = [
+    ...inbound.filter((item) => shouldIncludeInboxMessageForView(
       item.rawPayload,
       params.includeManagementInteractions ? "authorized_automation" : "human"
-    )),
-  });
-  const items = [
-    ...visibleInbound.map((item) => ({
+    )).map((item) => ({
       id: `inbound:${item.id}`,
       kind: "message",
       direction: "INBOUND",
@@ -38579,7 +38607,7 @@ async function buildContactTimelinePayload(
       createdAt: item.createdAt,
       metadata: {
         type: item.type,
-        status: item.status,
+        status: projectInboxOutboundStatus(item.rawPayload, item.status),
         messageId: item.messageId,
         metaMessageId: item.metaMessageId,
         location: extractMessageLocation(item.rawPayload),
@@ -43107,7 +43135,7 @@ async function adminSendMediaMessage(params: {
       replyToOriginalType: params.reply?.previewType ?? null,
     },
   });
-  const uncertain = !sendResult.ok && (!sendResult.status || sendResult.status >= 500);
+  const uncertain = !sendResult.ok && (!sendResult.status || sendResult.status === 408 || sendResult.status >= 500);
   const status = sendResult.ok ? "SENT" : "FAILED";
   const messageId = `admin.send_media.${params.requestId}`;
   const createdAt = new Date().toISOString();

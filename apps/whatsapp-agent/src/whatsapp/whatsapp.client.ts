@@ -306,11 +306,11 @@ export async function sendMediaMessage(params: {
       let messageId: string | undefined;
       try {
         const json = (await response.json()) as { messages?: Array<{ id?: string }> };
-        messageId = json.messages?.[0]?.id;
+        messageId = typeof json.messages?.[0]?.id === "string" ? json.messages[0].id.trim() : undefined;
       } catch {
         // ignore parse errors
       }
-      return { ok: true, status: response.status, messageId };
+      return messageId ? { ok: true, status: response.status, messageId } : { ok: false };
     }
 
     const errorText = await response.text().catch(() => "");

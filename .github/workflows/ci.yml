@@ -443,6 +443,9 @@ jobs:
           --test-name-pattern "campaign availability protects|template media routes enforce|template media multipart rejects|superadmin configures App ID|admin onboarding code exchange|media submit without tenant App ID|template submission reconciliation"
           src/http/campaignsFeatureRoutes.test.ts
       - name: Inbox media HTTP validation and uncertain submission
+        env:
+          WHATSAPP_ACCESS_TOKEN: synthetic-inbox-media-token
+          WHATSAPP_PHONE_NUMBER_ID: synthetic-inbox-media-phone
         run: >-
           node --import tsx --test
           --test-name-pattern "Inbox media sends compatible documents"
