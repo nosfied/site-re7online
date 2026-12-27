@@ -760,6 +760,13 @@ e limites do provedor. [Eventos unsupported](https://developers.facebook.com/doc
   do consumidor existente. Sem essa identidade, a operação permanece
   incerta, sem correlação inferida nem reenvio automático.
 
+**Residual A2.1.** A procura por atividade ainda ausente na timeline e o
+parâmetro `after` usam a mesma última mensagem operacional. Uma timeline só
+com diagnósticos abre a consulta incremental sem cursor. Os diagnósticos
+autorizados permanecem no cache e na ordem visual. O ensaio Chrome da página
+real usa o callback do polling existente com API sintética para recuperar
+conteúdo anterior ao diagnóstico, nas duas composições, sem recarregar a Inbox.
+
 Fronteira desta candidata: revisão independente. O classificador inclui API,
 frontend e worker pela superfície compartilhada `webSessionMedia.ts`.
 Uma promoção futura usa a matriz P00-D, o perfil nominal integral V2

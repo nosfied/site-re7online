@@ -8,7 +8,9 @@ Meta de eventos técnicos, a reconciliação de contraparte com identidade
 híbrida comprovada, o gate de formatos por transporte e as mensagens de
 erro. A revisão corretiva cobre promoção atômica de placeholder Meta, filtros antes
 da seleção de atividade, documentos representativos e consistência do estado
-de submissão incerta. Permanece em revisão, com implantação e homologação humana pendentes.
+de submissão incerta. O delta residual A2.1 impede que diagnósticos atrasem a
+sincronização incremental da Inbox. Permanece em revisão, com implantação e
+homologação humana pendentes.
 A produção documentada continua API 12A / frontend 4E / worker B6. Os dois
 `UNKNOWN` históricos ficam preservados, assim como o planejamento CRA-PR.
 Consulte a [matriz de mídia e as limitações verificadas](../whatsapp/web-session.md#compatibilidade-de-mídia-da-inbox--candidata-de-27122026).

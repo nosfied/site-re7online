@@ -1826,12 +1826,16 @@ function sortMessagesAscending(items: InboxMessageItem[]) {
   return [...items].sort(compareTimelineMessagesAscending);
 }
 
-function getLatestMessageTimestamp(items: InboxMessageItem[]) {
-  let latest: number | null = null;
+function getLatestOperationalMessageAt(items: InboxMessageItem[]) {
+  let latest: string | null = null;
+  let latestTimestamp = Number.NEGATIVE_INFINITY;
   for (const item of items) {
+    if (isDiagnosticMediaPlaceholder(item)) continue;
     const timestamp = Date.parse(item.createdAt);
-    if (!Number.isFinite(timestamp)) continue;
-    if (latest === null || timestamp > latest) latest = timestamp;
+    if (Number.isFinite(timestamp) && timestamp > latestTimestamp) {
+      latest = item.createdAt;
+      latestTimestamp = timestamp;
+    }
   }
   return latest;
 }
@@ -4153,7 +4157,8 @@ export default function AppInboxPage() {
       const activeConversation = sortedItems.find(
         (item) => getConversationIdentity(item) === selectedConversationKey
       );
-      const latestTimelineMessageTimestamp = getLatestMessageTimestamp(messages);
+      const latestTimelineMessageAt = getLatestOperationalMessageAt(messages);
+      const latestTimelineMessageTimestamp = latestTimelineMessageAt === null ? null : Date.parse(latestTimelineMessageAt);
       const activeConversationTimestamp = activeConversation ? getConversationActivityTimestamp(activeConversation) : null;
       if (
         activeConversation &&
@@ -4280,8 +4285,8 @@ export default function AppInboxPage() {
     selectedTimelineAbortRef.current = controller;
     const requestSeq = ++detailRequestSeqRef.current;
     const latestKnownAt =
-      mode === "append" && selectedConversationWaId === waId && messages.length > 0
-        ? messages[messages.length - 1]?.createdAt ?? null
+      mode === "append" && selectedConversationWaId === waId
+        ? getLatestOperationalMessageAt(messages)
         : null;
     const shouldStickToBottom = mode === "append" && isTimelineNearBottom();
     selectedTimelineLastRefreshAtRef.current = Date.now();
@@ -4365,7 +4370,7 @@ export default function AppInboxPage() {
     );
     const activityItems = responseItems.filter((item) => !isDiagnosticMediaPlaceholder(item));
     const latestActivityAt = activityItems[activityItems.length - 1]?.createdAt
-      ?? (latestKnownAt ? getLatestMessageTimestamp(messages.filter((item) => !isDiagnosticMediaPlaceholder(item))) : null);
+      ?? latestKnownAt;
     if (shouldMarkReadAfterTimelineRefresh({
       canMutateReadState: canCurrentUserMutateConversationReadState(response, activeSession.user.id),
       isForegroundFocused: isAppForegroundFocused(),
