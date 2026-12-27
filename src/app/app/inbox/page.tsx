@@ -36,6 +36,8 @@ import {
 } from "@/lib/inboxRealtimeInvalidation";
 import {
   acceptBackendAuthorizedTimelineMessages,
+  omitReplacedInboxMediaPlaceholders,
+  isInboxSubmissionConfirmation,
   compareTimelineMessagesAscending,
   conversationMutationTargetsSelectedConversation,
   getRealtimeHumanInboxVisibility,
@@ -500,7 +502,7 @@ function getMessageContentLabel(item: InboxMessageItem) {
     case "TEMPLATE":
       return "Modelo de mensagem";
     case "UNKNOWN":
-      return "Mensagem não suportada pelo WhatsApp.";
+      return "Conteúdo indisponível para visualização.";
     default:
       return "Mensagem";
   }
@@ -621,6 +623,9 @@ function getReferenceMediaFallbackLabel(kind: NonNullable<InboxMessageItem["medi
 
 function getConversationPreviewText(item: InboxConversationItem) {
   if (!item.lastMessage) return "Sem mensagem recente.";
+  if (item.lastMessage.direction === "OUTBOUND" && item.lastMessage.status === "SUBMISSION_UNCERTAIN") {
+    return "Envio não confirmado";
+  }
   if (item.lastMessage.bodyText?.trim()) return item.lastMessage.bodyText;
   const directionLabel = item.lastMessage.direction === "OUTBOUND" ? "enviado" : "recebido";
   const directionLabelFemale = item.lastMessage.direction === "OUTBOUND" ? "enviada" : "recebida";
@@ -638,7 +643,7 @@ function getConversationPreviewText(item: InboxConversationItem) {
     case "TEMPLATE":
       return "Modelo enviado";
     case "UNKNOWN":
-      return "Mensagem não suportada.";
+      return "Conteúdo indisponível para visualização.";
     default:
       return `Mensagem ${directionLabelFemale}`;
   }
@@ -1506,6 +1511,14 @@ function getMessageStatusTicks(item: InboxMessageItem) {
       title: "Enviada",
     };
   }
+  if (normalized === "SUBMISSION_UNCERTAIN") {
+    return {
+      label: "?",
+      className: "text-amber-700",
+      ariaLabel: "envio não confirmado",
+      title: "Envio não confirmado",
+    };
+  }
   if (normalized === "FAILED" || normalized === "ERROR") {
     return {
       label: "!",
@@ -1688,10 +1701,6 @@ function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number) 
   });
 }
 
-function formatFileSizeMb(bytes: number) {
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
 async function prepareMediaFileForUpload(file: File) {
   const forceJpegNormalization = shouldNormalizeImageForMeta(file);
   if (file.size <= MEDIA_UPLOAD_SOFT_LIMIT_BYTES && !forceJpegNormalization) return file;
@@ -1701,14 +1710,7 @@ async function prepareMediaFileForUpload(file: File) {
   try {
     image = await loadImageForCompression(file);
   } catch {
-    if (isHeicOrHeifImage(file)) {
-      throw Object.assign(new Error("Não foi possível converter esta foto do iPhone para envio."), {
-        details: "Tente selecionar a foto novamente, salvar como JPEG ou enviar pelo app Fotos em modo Mais compatível.",
-      });
-    }
-    throw Object.assign(new Error("Não foi possível preparar esta imagem para envio."), {
-      details: "Tente outra imagem ou compacte o arquivo antes de enviar.",
-    });
+    throw Object.assign(new Error("Falha ao preparar a imagem."), { errorCode: "image_conversion_failed" });
   }
   const sourceWidth = image.naturalWidth || image.width;
   const sourceHeight = image.naturalHeight || image.height;
@@ -1746,8 +1748,12 @@ async function prepareMediaFileForUpload(file: File) {
   return file;
 }
 
+function isDiagnosticMediaPlaceholder(item: InboxMessageItem) {
+  return item.inboxContentIdentity?.kind === "unsupported_placeholder";
+}
+
 function getInboundNotificationIdentity(waId: string | null, item: InboxMessageItem) {
-  if (item.direction !== "INBOUND") return null;
+  if (item.direction !== "INBOUND" || isDiagnosticMediaPlaceholder(item)) return null;
   return `${waId ?? "unknown"}:${item.messageId ?? item.metaMessageId ?? item.createdAt}:${item.type}`;
 }
 
@@ -1757,13 +1763,14 @@ function findFirstUnreadMessageIndex(items: InboxMessageItem[], lastReadAt: stri
   if (!hasReadTimestamp && unreadCount > 0) {
     let remainingInbound = unreadCount;
     for (let index = items.length - 1; index >= 0; index -= 1) {
-      if (items[index]?.direction !== "INBOUND") continue;
+      const item = items[index];
+      if (!item || item.direction !== "INBOUND" || isDiagnosticMediaPlaceholder(item)) continue;
       remainingInbound -= 1;
       if (remainingInbound <= 0) return index;
     }
   }
   return items.findIndex((item) => {
-    if (item.direction !== "INBOUND") return false;
+    if (item.direction !== "INBOUND" || isDiagnosticMediaPlaceholder(item)) return false;
     if (!hasReadTimestamp) return true;
     const createdAt = Date.parse(item.createdAt);
     return Number.isFinite(createdAt) && createdAt > lastReadTimestamp;
@@ -1799,27 +1806,36 @@ function rememberInboundMessages(
 function mergeMessagesByIdentity(current: InboxMessageItem[], incoming: InboxMessageItem[]) {
   if (incoming.length === 0) return current;
   const next = [...current];
-  const seen = new Set(current.map(getMessageIdentity));
+  const indexByIdentity = new Map(current.map((item, index) => [getMessageIdentity(item), index]));
   for (const item of incoming) {
     const identity = getMessageIdentity(item);
-    if (seen.has(identity)) continue;
-    seen.add(identity);
-    next.push(item);
+    const index = indexByIdentity.get(identity);
+    if (index === undefined) {
+      indexByIdentity.set(identity, next.length);
+      next.push(item);
+    } else if (isInboxSubmissionConfirmation(next[index]!, item)) {
+      next[index] = item;
+    } else if (item.inboxContentIdentity && !next[index]?.inboxContentIdentity) {
+      next[index] = { ...next[index]!, inboxContentIdentity: item.inboxContentIdentity };
+    }
   }
-  next.sort(compareTimelineMessagesAscending);
-  return next;
+  return omitReplacedInboxMediaPlaceholders(next).sort(compareTimelineMessagesAscending);
 }
 
 function sortMessagesAscending(items: InboxMessageItem[]) {
   return [...items].sort(compareTimelineMessagesAscending);
 }
 
-function getLatestMessageTimestamp(items: InboxMessageItem[]) {
-  let latest: number | null = null;
+function getLatestOperationalMessageAt(items: InboxMessageItem[]) {
+  let latest: string | null = null;
+  let latestTimestamp = Number.NEGATIVE_INFINITY;
   for (const item of items) {
+    if (isDiagnosticMediaPlaceholder(item)) continue;
     const timestamp = Date.parse(item.createdAt);
-    if (!Number.isFinite(timestamp)) continue;
-    if (latest === null || timestamp > latest) latest = timestamp;
+    if (Number.isFinite(timestamp) && timestamp > latestTimestamp) {
+      latest = item.createdAt;
+      latestTimestamp = timestamp;
+    }
   }
   return latest;
 }
@@ -4141,7 +4157,8 @@ export default function AppInboxPage() {
       const activeConversation = sortedItems.find(
         (item) => getConversationIdentity(item) === selectedConversationKey
       );
-      const latestTimelineMessageTimestamp = getLatestMessageTimestamp(messages);
+      const latestTimelineMessageAt = getLatestOperationalMessageAt(messages);
+      const latestTimelineMessageTimestamp = latestTimelineMessageAt === null ? null : Date.parse(latestTimelineMessageAt);
       const activeConversationTimestamp = activeConversation ? getConversationActivityTimestamp(activeConversation) : null;
       if (
         activeConversation &&
@@ -4268,8 +4285,8 @@ export default function AppInboxPage() {
     selectedTimelineAbortRef.current = controller;
     const requestSeq = ++detailRequestSeqRef.current;
     const latestKnownAt =
-      mode === "append" && selectedConversationWaId === waId && messages.length > 0
-        ? messages[messages.length - 1]?.createdAt ?? null
+      mode === "append" && selectedConversationWaId === waId
+        ? getLatestOperationalMessageAt(messages)
         : null;
     const shouldStickToBottom = mode === "append" && isTimelineNearBottom();
     selectedTimelineLastRefreshAtRef.current = Date.now();
@@ -4351,10 +4368,9 @@ export default function AppInboxPage() {
         applyConversationOperationalPayload(item, response)
       )
     );
-    const latestActivityAt =
-      (responseItems.length > 0
-        ? responseItems[responseItems.length - 1]?.createdAt
-        : latestKnownAt) ?? null;
+    const activityItems = responseItems.filter((item) => !isDiagnosticMediaPlaceholder(item));
+    const latestActivityAt = activityItems[activityItems.length - 1]?.createdAt
+      ?? latestKnownAt;
     if (shouldMarkReadAfterTimelineRefresh({
       canMutateReadState: canCurrentUserMutateConversationReadState(response, activeSession.user.id),
       isForegroundFocused: isAppForegroundFocused(),
@@ -6039,9 +6055,8 @@ export default function AppInboxPage() {
       try {
         const uploadFile = await prepareMediaFileForUpload(file);
         if (uploadFile.size > MEDIA_UPLOAD_SOFT_LIMIT_BYTES) {
-          throw Object.assign(new Error("Arquivo muito grande para envio. Tente uma imagem menor ou compacte o documento."), {
-            details: `Limite atual: 9 MB. Arquivo selecionado: ${formatFileSizeMb(file.size)}. Arquivo preparado: ${formatFileSizeMb(uploadFile.size)}.`,
-          });
+          setError("O arquivo ultrapassa o limite de 9,2 MiB da Inbox. Selecione um arquivo menor.");
+          return;
         }
         const response = await sendAppConversationMedia(
           session,
@@ -6144,13 +6159,17 @@ export default function AppInboxPage() {
           selectedConversation.waId
         );
       } catch (err) {
-        const typed = err as { status?: number; message?: string; details?: string };
+        const typed = err as { status?: number; errorCode?: string };
         if (typed.status === 401) {
           handleUnauthorized();
           return;
         }
-        setError(getAppErrorUxMessage({ status: typed.status, message: typed.message, fallback: "Não foi possível enviar o arquivo." }));
-        setErrorDetails(typed.details || null);
+        setError(getAppErrorUxMessage({
+          status: typed.status,
+          errorCode: typed.errorCode,
+          mediaSend: true,
+          fallback: "Não foi possível concluir o envio. Se o problema persistir, contate o suporte.",
+        }));
       } finally {
         setSendingMessage(false);
         focusComposer();
@@ -8635,9 +8654,9 @@ export default function AppInboxPage() {
                           </p>
                         ) : item.media || item.location ? null : isUnsupportedMessage(item) ? (
                           <div className="rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                            <p className="font-semibold">Mensagem não suportada</p>
+                            <p className="font-semibold">Conteúdo indisponível</p>
                             <p className="mt-1 text-xs leading-relaxed">
-                              O WhatsApp informou que este tipo de mensagem não está disponível para visualização.
+                              Não foi possível visualizar o conteúdo desta mensagem na Inbox. Se precisar, confirme com a pessoa o que foi enviado.
                             </p>
                           </div>
                         ) : (

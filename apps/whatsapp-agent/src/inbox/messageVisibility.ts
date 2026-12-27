@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 
 export type InboxMessageVisibility = "human_timeline" | "management_only";
 export type InboxVisibilityPolicy = "shared" | "assignee_only_after_assignment";
@@ -32,6 +32,25 @@ export function isManagementOnlyInboxMessage(rawPayload: unknown) {
   if (!rawPayload || typeof rawPayload !== "object" || Array.isArray(rawPayload)) return false;
   return (rawPayload as Record<string, unknown>).inboxVisibility === "management_only";
 }
+
+export const INBOX_UNSUPPORTED_PLACEHOLDER = "inboxUnsupportedPlaceholder";
+
+export function isInboxUnsupportedPlaceholder(payload: unknown) {
+  return Boolean(payload && typeof payload === "object" && !Array.isArray(payload) &&
+    (payload as Record<string, unknown>)[INBOX_UNSUPPORTED_PLACEHOLDER] === true);
+}
+
+// Prisma's negative JSON predicate alone drops SQL NULL/missing keys.
+export const inboxUnsupportedPlaceholderFilter = {
+  rawPayload: { path: [INBOX_UNSUPPORTED_PLACEHOLDER], equals: true },
+} satisfies Prisma.InboundMessageWhereInput;
+
+export const withoutInboxUnsupportedPlaceholder = {
+  OR: [
+    { rawPayload: { path: [INBOX_UNSUPPORTED_PLACEHOLDER], not: true } },
+    { rawPayload: { path: [INBOX_UNSUPPORTED_PLACEHOLDER], equals: Prisma.AnyNull } },
+  ],
+} satisfies Prisma.InboundMessageWhereInput;
 
 const inboxVisibleConsentInteractionKinds = new Set([
   "consent_prompt",

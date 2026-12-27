@@ -4,6 +4,8 @@ import test from "node:test";
 import type { InboxMessageItem } from "./whatsappAdminApi";
 import {
   acceptBackendAuthorizedTimelineMessages,
+  omitReplacedInboxMediaPlaceholders,
+  isInboxSubmissionConfirmation,
   compareTimelineMessagesAscending,
   conversationMutationTargetsSelectedConversation,
   getRealtimeHumanInboxVisibility,
@@ -369,4 +371,31 @@ test("survey partial message events preserve closed operational state", () => {
       event.source
     );
   }
+});
+
+test("cached unsupported placeholders only yield to the exact authorized counterpart", () => {
+  const unavailable = timelineMessage({ type: "UNKNOWN", inboxContentIdentity: { key: "one", kind: "unsupported_placeholder" } });
+  const unrelated = timelineMessage({ type: "UNKNOWN", inboxContentIdentity: { key: "two", kind: "unsupported_placeholder" } });
+  const actual = timelineMessage({ inboxContentIdentity: { key: "one", kind: "preserved" } });
+  assert.deepEqual(omitReplacedInboxMediaPlaceholders([unavailable, unrelated]), [unavailable, unrelated]);
+  assert.deepEqual(omitReplacedInboxMediaPlaceholders([unavailable, unrelated, actual]), [unrelated, actual]);
+  assert.deepEqual(omitReplacedInboxMediaPlaceholders([actual, unrelated, unavailable]), [actual, unrelated]);
+});
+
+test("a confirmed status replaces uncertainty but a stale uncertain snapshot does not replace confirmation", () => {
+  const uncertain = timelineMessage({ direction: "OUTBOUND", status: "SUBMISSION_UNCERTAIN" });
+  const confirmed = timelineMessage({ direction: "OUTBOUND", status: "DELIVERED" });
+  assert.equal(isInboxSubmissionConfirmation(uncertain, confirmed), true);
+  assert.equal(isInboxSubmissionConfirmation(confirmed, uncertain), false);
+  assert.equal(isInboxSubmissionConfirmation(uncertain, timelineMessage({ status: "FAILED" })), false);
+});
+
+test("real Meta content delivered by realtime supersedes the cached diagnostic with the same exact identity", () => {
+  const placeholder = timelineMessage({
+    type: "UNKNOWN", messageId: "wamid.first", inboxContentIdentity: { key: "bound", kind: "unsupported_placeholder" },
+  });
+  const other = timelineMessage({ messageId: "wamid.second", type: "TEXT" });
+  const exact = timelineMessage({ messageId: "wamid.first", type: "IMAGE" });
+  assert.deepEqual(omitReplacedInboxMediaPlaceholders([placeholder, other]), [placeholder, other]);
+  assert.deepEqual(omitReplacedInboxMediaPlaceholders([placeholder, other, exact]), [other, exact]);
 });

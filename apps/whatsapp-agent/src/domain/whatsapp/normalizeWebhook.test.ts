@@ -271,3 +271,16 @@ test("normalizeWebhook extrai metadados de location", () => {
     },
   });
 });
+
+test("Meta filtra eventos técnicos comprovados e mantém conteúdo indisponível", () => {
+  const cases = [
+    { id: "technical", unsupported: { type: "edit" }, errors: [{ code: 131051 }] },
+    { id: "unavailable", unsupported: { type: "edit" }, errors: [{ code: 131060 }] },
+    { id: "unknown", unsupported: { type: "unrecognized" }, errors: [{ code: 131051 }] },
+    { id: "placeholder", unsupported: { type: "media_placeholder" }, errors: [{ code: 131051 }] },
+  ];
+  const result = normalizeWebhook({ entry: [{ changes: [{ value: {
+    messages: cases.map((message) => ({ from: "5511000000000", type: "unsupported", ...message })),
+  } }] }] });
+  assert.deepEqual(result.messages.map((message) => message.messageId), ["unavailable", "unknown", "placeholder"]);
+});

@@ -1,6 +1,7 @@
 import "../campaigns/campaignOperationsTestSupport.js";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { gunzipSync } from "node:zlib";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import fs from "node:fs/promises";
@@ -21873,4 +21874,225 @@ test("campaign availability protects access and closed uploads persist no assets
   } finally {
     setCampaignOperations(true, campaignOperationsStatus().generation!, "synthetic-test", "restore isolated fixture");
   }
+});
+
+test("Inbox media sends compatible documents once and rejects invalid data before transport", async (t) => {
+  const waId = "5511940008936";
+  const channelAccountId = "inbox-media-outbound";
+  const workerEndpoint = "http://inbox-worker.invalid/web-session/send-media";
+  const originalFetch = globalThis.fetch;
+  const previousWorkerUrl = process.env.WHATSAPP_WEB_WORKER_CONTROL_URL;
+  const previousWorkerToken = process.env.WHATSAPP_WEB_WORKER_CONTROL_TOKEN;
+  const workerRequests: Array<Record<string, unknown>> = [];
+  const metaUploads: FormData[] = [];
+  const metaSubmissions: Array<Record<string, unknown>> = [];
+  let metaSelected = false;
+  let metaResponse: "confirmed" | "missing_receipt" | "upload_denied" = "confirmed";
+  let uncertain = false;
+  process.env.WHATSAPP_WEB_WORKER_CONTROL_URL = new URL(workerEndpoint).origin;
+  process.env.WHATSAPP_WEB_WORKER_CONTROL_TOKEN = "synthetic-inbox-media";
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url === workerEndpoint) {
+      workerRequests.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      if (uncertain) throw new TypeError("simulated connection loss after submission");
+      return Response.json({ ok: true, externalMessageId: `web-inbox-media-${workerRequests.length}` });
+    }
+    if (url.startsWith("https://graph.facebook.com/")) {
+      assert.equal(metaSelected, true, "unexpected provider fallback");
+      if (url.endsWith("/media")) {
+        assert.ok(init?.body instanceof FormData);
+        metaUploads.push(init.body);
+        if (metaResponse === "upload_denied") return Response.json({ error: { code: 100 } }, { status: 400 });
+        return Response.json({ id: `synthetic-upload-${metaUploads.length}` });
+      }
+      if (url.endsWith("/messages")) {
+        metaSubmissions.push(JSON.parse(String(init?.body)));
+        return Response.json(metaResponse === "missing_receipt" ? {} : { messages: [{ id: `wamid.media-${metaSubmissions.length}` }] });
+      }
+      assert.fail("unexpected Meta endpoint");
+    }
+
+    return originalFetch(input, init);
+  }) as typeof fetch;
+
+  const oldClient = await prisma.client.findUniqueOrThrow({ where: { id: businessClientId }, select: { features: true } });
+  const oldConfig = await prisma.tenantOperationalConfig.findUnique({ where: { clientId: businessClientId } });
+  t.after(async () => {
+    globalThis.fetch = originalFetch;
+    if (previousWorkerUrl === undefined) delete process.env.WHATSAPP_WEB_WORKER_CONTROL_URL;
+    else process.env.WHATSAPP_WEB_WORKER_CONTROL_URL = previousWorkerUrl;
+    if (previousWorkerToken === undefined) delete process.env.WHATSAPP_WEB_WORKER_CONTROL_TOKEN;
+    else process.env.WHATSAPP_WEB_WORKER_CONTROL_TOKEN = previousWorkerToken;
+    await prisma.client.update({
+      where: { id: businessClientId }, data: { features: oldClient.features as Prisma.InputJsonValue ?? Prisma.JsonNull },
+    });
+    if (oldConfig) {
+      await prisma.tenantOperationalConfig.update({
+        where: { clientId: businessClientId }, data: { config: oldConfig.config as Prisma.InputJsonValue },
+      });
+    } else {
+      await prisma.tenantOperationalConfig.delete({ where: { clientId: businessClientId } });
+    }
+  });
+  await prisma.client.update({ where: { id: businessClientId }, data: { features: { whatsappWebSession: true } } });
+  const config = {
+    ...(oldConfig?.config as Prisma.InputJsonObject ?? {}),
+    whatsappPrimaryTransport: "web_session",
+    whatsappTransports: { meta: { enabledForRouting: false }, webSession: { enabledForRouting: true } },
+  };
+  await prisma.tenantOperationalConfig.upsert({
+    where: { clientId: businessClientId },
+    update: { config },
+    create: { clientId: businessClientId, config },
+  });
+  await prisma.channelAccount.create({ data: {
+    clientId: businessClientId, channel: "whatsapp", provider: "web_session", channelAccountId,
+    enabled: true, runtimeEnabled: true, inboundPersistenceEnabled: true, outboundEnabled: true, status: "connected",
+    metadata: { webSession: { desiredState: "CONNECTED", observedState: "CONNECTED", lastConnectedAt: new Date().toISOString() } },
+  } });
+  const now = new Date();
+  const expiry = new Date(now.getTime() + 60_000);
+  await prisma.conversation.create({ data: {
+    clientId: businessClientId, waId, waIdCanonical: waId, channel: "whatsapp", provider: "web_session", channelAccountId,
+    windowIsOpen: true, windowExpiresAt: expiry, lastInboundAt: now,
+  } });
+  await prisma.conversationRuntimeState.create({ data: {
+    clientId: businessClientId, waId, waIdCanonical: waId, conversationKey: `${prefix}-business:${waId}`,
+    channel: "whatsapp", provider: "web_session", channelAccountId, lastInboundAt: now, windowIsOpen: true,
+    windowExpiresAt: expiry, mode: "HUMAN", status: "IN_PROGRESS", assignedUserId: businessAdmin.id,
+  } });
+  await seedHybridRuntimeState({
+    waId, waIdCanonical: waId, firstSeenAt: now.toISOString(), lastInboundAt: now.toISOString(),
+    window: { isOpen: true, expiresAt: expiry.toISOString() }, mode: "HUMAN", status: "IN_PROGRESS",
+    assignedUserId: businessAdmin.id, assignedTo: businessAdmin.name,
+  });
+  const route = `/app/conversation/${waId}/send-media`;
+  const csv = () => {
+    const form = new FormData();
+    form.set("file", new Blob(["id,total\n1,2\n"], { type: "text/csv" }), "sample.csv");
+    form.set("caption", "Dados de teste");
+    return form;
+  };
+  const success = await requestMultipart<{
+    ok: true; message: { media: { kind: string; mimeType: string; hasDownload: boolean } };
+  }>(route, businessAdmin, csv());
+  assert.equal(success.status, 200, JSON.stringify(success.body));
+  assert.equal(success.body.message.media.mimeType, "text/csv");
+  assert.equal(success.body.message.media.hasDownload, true);
+  assert.equal(workerRequests.length, 1);
+  assert.equal(workerRequests[0]?.mediaKind, "document");
+  assert.equal(workerRequests[0]?.caption, "Dados de teste");
+
+  const invalid = new FormData();
+  invalid.set("file", new Blob(["corrompido"], { type: "image/jpeg" }), "fake.jpg");
+  const rejected = await requestMultipart<ErrorPayload>(route, businessAdmin, invalid);
+  assert.equal(rejected.status, 400);
+  assert.equal(getErrorCode(rejected.body), "media_invalid_content");
+  assert.equal(workerRequests.length, 1);
+
+  const oversized = new FormData();
+  oversized.set("file", new Blob([Buffer.alloc(10 * 1024 * 1024 + 1)], { type: "text/plain" }), "large.txt");
+  const tooLarge = await requestMultipart<ErrorPayload>(route, businessAdmin, oversized);
+  assert.equal(tooLarge.status, 400);
+  assert.equal(getErrorCode(tooLarge.body), "file_too_large");
+  assert.equal(workerRequests.length, 1);
+
+  type MediaMetrics = { counts: { inbound: { received: number }; outbound: { failed: number } } };
+  const metricsBefore = await requestAdmin<MediaMetrics>("GET", "/admin/metrics?range=1h");
+  assert.equal(metricsBefore.status, 200);
+  await prisma.inboundMessage.create({ data: {
+    clientId: businessClientId, waId, messageId: `placeholder-${prefix}`,
+    type: "UNKNOWN", allowlistHit: false, rawPayload: { inboxUnsupportedPlaceholder: true },
+  } });
+  uncertain = true;
+  const pending = await requestMultipart<ErrorPayload>(route, businessAdmin, csv());
+  assert.equal(pending.status, 502);
+  assert.equal(getErrorCode(pending.body), "media_send_outcome_unknown");
+  assert.equal(workerRequests.length, 2);
+  const detail = await request<{ items: Array<{ status: string }> }>("GET", `/app/conversation/${waId}`, businessAdmin);
+  assert.equal(detail.status, 200, JSON.stringify(detail.body));
+  assert.equal(detail.body.items.filter((message) => message.status === "SUBMISSION_UNCERTAIN").length, 1);
+  const list = await request<{ items: Array<{ waId: string; lastMessage?: { status: string } }> }>(
+    "GET", "/app/conversations", businessAdmin
+  );
+  assert.equal(list.status, 200, JSON.stringify(list.body));
+  assert.equal(list.body.items.find((item) => item.waId === waId)?.lastMessage?.status, "SUBMISSION_UNCERTAIN");
+
+  const metricsAfter = await requestAdmin<MediaMetrics>("GET", "/admin/metrics?range=1h");
+  assert.deepEqual(metricsAfter.body.counts.inbound, metricsBefore.body.counts.inbound);
+  assert.equal(metricsAfter.body.counts.outbound.failed, metricsBefore.body.counts.outbound.failed);
+
+  const fixtureRoot = new URL("../media/fixtures/inbox-office/", import.meta.url);
+  const formats = [
+    ["letter.doc", "application/msword"],
+    ["letter.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+    ["sheet.xls", "application/vnd.ms-excel"],
+    ["sheet.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+    ["brief.ppt", "application/vnd.ms-powerpoint"],
+    ["brief.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+    ["letter.pdf", "application/pdf"],
+  ] as const;
+  const fixtures = await Promise.all(formats.map(async ([name, mimeType]) => ({
+    name, mimeType, bytes: name === "brief.ppt"
+      ? gunzipSync(await fs.readFile(new URL("brief.ppt.gz", fixtureRoot)))
+      : await fs.readFile(new URL(name, fixtureRoot)),
+  })));
+  const plainText = { name: "agenda.txt", mimeType: "text/plain", bytes: Buffer.from("\uFEFFAtendimento de João\r\n", "utf16le") };
+  const windowsCsv = { name: "agenda.csv", mimeType: "text/csv", bytes: Buffer.from("Nome;Cidade\r\nJoão;São Luís\r\n", "latin1") };
+  const multipart = ({ name, mimeType, bytes }: typeof plainText) => {
+    const form = new FormData();
+    form.set("file", new Blob([new Uint8Array(bytes)], { type: mimeType }), name);
+    return form;
+  };
+  uncertain = false;
+  for (const fixture of [...fixtures, plainText, windowsCsv]) {
+    const before: number = workerRequests.length;
+    const response = await requestMultipart(route, businessAdmin, multipart(fixture));
+    assert.equal(response.status, 200, `${fixture.name}: ${JSON.stringify(response.body)}`);
+    assert.equal(workerRequests.length, before + 1);
+    const submitted: Record<string, unknown> = workerRequests[before]!;
+    assert.equal(submitted.mimeType, fixture.mimeType);
+    assert.equal(submitted.fileName, fixture.name);
+    assert.equal(submitted.mediaKind, "document");
+    assert.deepEqual(await fs.readFile(String(submitted.mediaPath)), fixture.bytes);
+  }
+
+  await configureBusinessTemplateMetaTransport({ suffix: `inbox-media-${safeTemplatePrefix}` });
+  const metaConfig = await prisma.tenantOperationalConfig.findUniqueOrThrow({ where: { clientId: businessClientId } });
+  await prisma.tenantOperationalConfig.update({
+    where: { clientId: businessClientId },
+    data: { config: { ...(metaConfig.config as Prisma.InputJsonObject), whatsappPrimaryTransport: "meta" } },
+  });
+  metaSelected = true;
+  const workerCountBeforeMeta = workerRequests.length;
+  for (const fixture of [...fixtures, plainText]) {
+    const submissionsBefore = metaSubmissions.length;
+    const uploadsBefore = metaUploads.length;
+    const response = await requestMultipart(route, businessAdmin, multipart(fixture));
+    assert.equal(response.status, 200, `${fixture.name}: ${JSON.stringify(response.body)}`);
+    assert.equal(metaSubmissions.length, submissionsBefore + 1);
+    assert.equal(metaUploads.length, uploadsBefore + 1);
+    const upload = metaUploads[uploadsBefore]!;
+    const uploaded = upload.get("file");
+    assert.ok(uploaded instanceof File);
+    assert.equal(upload.get("type"), fixture.mimeType);
+    assert.deepEqual(Buffer.from(await uploaded.arrayBuffer()), fixture.bytes);
+    assert.deepEqual(metaSubmissions[submissionsBefore]?.document, { id: `synthetic-upload-${uploadsBefore + 1}`, filename: fixture.name });
+  }
+  const submissionsBeforeNegative = metaSubmissions.length;
+  const uploadsBeforeNegative = metaUploads.length;
+  assert.equal(getErrorCode((await requestMultipart<ErrorPayload>(route, businessAdmin, multipart(windowsCsv))).body), "unsupported_media_type");
+  assert.equal(metaUploads.length, uploadsBeforeNegative);
+  metaResponse = "upload_denied";
+  const preSubmission = await requestMultipart<ErrorPayload>(route, businessAdmin, multipart(plainText));
+  assert.equal(getErrorCode(preSubmission.body), "media_upload_failed");
+  assert.equal(metaSubmissions.length, submissionsBeforeNegative);
+  metaResponse = "missing_receipt";
+  const uncertainMeta = await requestMultipart<ErrorPayload>(route, businessAdmin, multipart(plainText));
+  assert.equal(uncertainMeta.status, 502);
+  assert.equal(getErrorCode(uncertainMeta.body), "media_send_outcome_unknown");
+  assert.equal(metaSubmissions.length, submissionsBeforeNegative + 1);
+  assert.equal(workerRequests.length, workerCountBeforeMeta);
+
 });

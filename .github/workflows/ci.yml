@@ -226,6 +226,9 @@ jobs:
           src/billing/activeMessageBilling.test.ts
           src/billing/receptiveSessionMeter.test.ts
           src/billing/metaUsageLedger.test.ts
+          src/domain/whatsapp/normalizeWebhook.test.ts
+          src/media/inboxOutboundMedia.test.ts
+          src/media/webSessionMedia.test.ts
       - name: Install WhatsApp Web worker dependencies
         working-directory: apps/whatsapp-web-worker
         run: npm ci
@@ -331,7 +334,7 @@ jobs:
           CONV_STATE_READ_SOURCE: postgres
         run: |
           node --import tsx --test src/channels/hybridInboundDedupe.postgres.test.ts
-          node --import tsx --test --test-name-pattern "Demo incident|Syer legacy|Syer lifecycle|SECULT lifecycle|policy disabled after connection|completion waits" \
+          node --import tsx --test --test-name-pattern "Demo incident|Syer legacy|Syer lifecycle|SECULT lifecycle|policy disabled after connection|completion waits|Inbox unsupported Meta" \
             src/whatsapp/webhookApiWebWindow.test.ts
       - name: Reporting automation authority and cross-transport parity
         env:
@@ -439,6 +442,14 @@ jobs:
           node --import tsx --test
           --test-name-pattern "campaign availability protects|template media routes enforce|template media multipart rejects|superadmin configures App ID|admin onboarding code exchange|media submit without tenant App ID|template submission reconciliation"
           src/http/campaignsFeatureRoutes.test.ts
+      - name: Inbox media HTTP validation and uncertain submission
+        env:
+          WHATSAPP_ACCESS_TOKEN: synthetic-inbox-media-token
+          WHATSAPP_PHONE_NUMBER_ID: synthetic-inbox-media-phone
+        run: >-
+          node --import tsx --test
+          --test-name-pattern "Inbox media sends compatible documents"
+          src/http/campaignsFeatureRoutes.test.ts
       - name: Frontend timeout, re-entry and CRM CSV UX contract tests
         working-directory: .
         run: |
@@ -452,6 +463,7 @@ jobs:
             src/lib/templateMediaUx.test.ts \
             src/lib/campaignDrafts.test.ts \
             src/lib/inboxRealtimeTimeline.test.ts \
+            src/lib/appUxLabels.test.ts \
             src/lib/inboxUnreadIndicator.test.ts
           apps/whatsapp-agent/node_modules/.bin/tsx --test \
             src/app/app/settings/privacy/privacyPageContract.test.ts

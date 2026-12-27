@@ -55,6 +55,16 @@ const sourceConversations = [
 const authorizedConversations = () => sourceConversations.filter(item =>
   item.tenantId === user.clientId && item.anonymizedAt === null);
 const readState = { lastReadAtByConversationKey: {}, manuallyUnreadByConversationKey: {} };
+const timelines = new Map();
+const diagnostic = (id, createdAt) => ({
+  internalMessageId: id, messageId: id, direction: 'INBOUND', type: 'UNKNOWN',
+  status: 'RECEIVED', bodyText: null, createdAt,
+  inboxContentIdentity: { key: id, kind: 'unsupported_placeholder' },
+});
+const inbound = (id, createdAt) => ({
+  internalMessageId: id, messageId: id, direction: 'INBOUND', type: 'TEXT',
+  status: 'RECEIVED', bodyText: id, createdAt,
+});
 const report = { scope: 'real Next Inbox page + Chrome/CDP + synthetic loopback API',
   cases: [], requests: [], exceptions: [], stateVectorSha256,
   apiProjection: { sourceCount: sourceConversations.length,
@@ -151,6 +161,8 @@ try {
       if (readMatch && request.method === 'POST') {
         const id = decodeURIComponent(readMatch[1]);
         const payload = JSON.parse(request.postData || '{}');
+        report.requests.at(-1).activityAt = payload.activityAt ?? null;
+        report.requests.at(-1).unread = payload.unread;
         if (payload.unread) readState.manuallyUnreadByConversationKey[id] = true;
         else {
           readState.lastReadAtByConversationKey[id] = payload.activityAt;
@@ -162,6 +174,15 @@ try {
       if (conversationMatch && request.method === 'GET') {
         const id = decodeURIComponent(conversationMatch[1]);
         const conversation = authorizedConversations().find(item => item.waId === id);
+        if (timelines.has(id)) {
+          const after = url.searchParams.get('after');
+          const order = url.searchParams.get('order');
+          Object.assign(report.requests.at(-1), { order, after });
+          const items = timelines.get(id).filter(item => !after || item.createdAt > after)
+            .sort((a, b) => order === 'desc'
+              ? b.createdAt.localeCompare(a.createdAt) : a.createdAt.localeCompare(b.createdAt));
+          return await fulfill(requestId, { ok: true, ...conversation, count: items.length, items });
+        }
         return await fulfill(requestId, { ok: true, count: 1, conversation,
           items: [{ id: `message-${id}`, messageId: `message-${id}`,
             direction: 'INBOUND', type: 'text', status: 'received',
@@ -189,6 +210,33 @@ try {
     width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await send('Page.addScriptToEvaluateOnNewDocument', { source:
     `sessionStorage.setItem('wa_app_session_session_v1',${JSON.stringify(JSON.stringify(session))});` });
+  // Drive the callback registered by the real Inbox. Only the 30s list
+  // timer is controlled so the regression can exercise both paths quickly.
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    (() => {
+      const timers = new Map();
+      const set = window.setInterval.bind(window);
+      const clear = window.clearInterval.bind(window);
+      const now = Date.now;
+      const hasFocus = document.hasFocus.bind(document);
+      let elapsed = 0;
+      let foreground = true;
+      Date.now = () => now() + elapsed;
+      document.hasFocus = () => foreground && hasFocus();
+      window.setInterval = (callback, delay, ...args) => {
+        const interval = set(callback, delay === 30000 ? 3600000 : delay, ...args);
+        if (delay === 30000) timers.set(interval, () => callback(...args));
+        return interval;
+      };
+      window.clearInterval = id => { timers.delete(id); clear(id); };
+      window.inboxBrowserPoll = async (advance, focused) => {
+        const callback = [...timers.values()].at(-1);
+        if (!callback) throw new Error('Inbox fallback timer missing');
+        elapsed += advance;
+        foreground = focused;
+        await callback();
+      };
+    })();` });
   const evaluate = async expression => {
     const result = await send('Runtime.evaluate', { expression, returnByValue: true,
       awaitPromise: true });
@@ -256,7 +304,75 @@ try {
   pass('browser renders the state preserved by the durable-rollback proof',
     'composite:state vector + test_post_commit_live_read_state_rolls_back_durably_without_restoring_snapshot',
     'COMPOSITE_CONTINUITY_NO_BROWSER_RELEASE_SWITCH');
-  assert.equal(report.cases.length, 10);
+  const pollCases = [];
+  const openConversation = async (label) => assert(await evaluate(`(() => {
+    const row = [...document.querySelectorAll('[role="button"]')]
+      .find(node => node.innerText.includes(${JSON.stringify(label)}));
+    if (!row) return false;
+    row.click();
+    return true;
+  })()`));
+  const visibleMessage = id => evaluate(`document.querySelectorAll('[data-internal-message-id="${id}"]').length`);
+  const startedAt = '2026-11-30T13:00:00.000Z';
+  const contentAt = '2026-11-30T13:10:00.000Z';
+  const diagnosticAt = '2026-11-30T13:20:00.000Z';
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  for (const [conversation, initial, elapsed, expectedAfter] of [
+    [sourceConversations[0], [inbound('cursor-operational', startedAt)], 0, startedAt],
+    [sourceConversations[1], [], 61000, null],
+  ]) {
+    const onlyDiagnostic = !initial.length;
+    const placeholder = diagnostic(`cursor-diagnostic-${conversation.waId}`, diagnosticAt);
+    const recovered = inbound(`cursor-recovered-${conversation.waId}`, contentAt);
+    timelines.set(conversation.waId, [...initial, placeholder]);
+    await openConversation(conversation.leadName);
+    await until(() => visibleMessage(placeholder.internalMessageId), 'diagnostic visible');
+    // The poll closure is installed by a passive effect after hydration.
+    await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    const since = report.requests.length;
+    timelines.get(conversation.waId).push(recovered);
+    if (!onlyDiagnostic) {
+      conversation.lastInboundAt = contentAt;
+      conversation.lastMessage.createdAt = contentAt;
+      conversation.updatedAt = contentAt;
+    }
+    await evaluate(`window.inboxBrowserPoll(${elapsed}, ${!onlyDiagnostic})`);
+    const detailRequests = () => report.requests.slice(since).filter(request =>
+      request.route === `/app/conversation/${conversation.waId}` && request.order === 'asc');
+    try {
+      await until(() => detailRequests().length > 0, 'incremental request after list activity', 2000);
+    } catch (error) {
+      if (error.message !== 'timeout:incremental request after list activity') throw error;
+    }
+    const request = detailRequests()[0];
+    const succeeded = Boolean(request) && request.after === expectedAfter;
+    if (succeeded) {
+      await until(() => visibleMessage(recovered.internalMessageId), 'recovered live by polling');
+      assert.equal(await visibleMessage(recovered.internalMessageId), 1);
+      assert.equal(await visibleMessage(placeholder.internalMessageId), 1);
+      if (!onlyDiagnostic) assert.equal(await visibleMessage('cursor-operational'), 1);
+      assert(report.requests.slice(since).filter(item => item.route.endsWith('/read-state'))
+        .every(item => item.activityAt !== diagnosticAt && item.activityAt !== Date.parse(diagnosticAt) && item.unread !== true));
+      pass(onlyDiagnostic ? 'diagnostic-only fallback starts without an after cursor'
+        : 'list activity recovers content between the old message and the diagnostic',
+      'browser:existing-list-and-timeline-poll');
+    }
+    pollCases.push({ conversation: conversation.waId, expectedAfter,
+      request: request ?? null, recovered: Boolean(await visibleMessage(recovered.internalMessageId)) });
+  }
+  report.incrementalPolling = pollCases;
+  assert(pollCases.every(result => result.request && result.request.after === result.expectedAfter && result.recovered),
+    JSON.stringify(pollCases));
+
+  // A fresh response containing no content cannot account for these rendered
+  // items after switching conversations. They come from the existing cache.
+  timelines.set('fixture-shared', []);
+  await openConversation(sourceConversations[0].leadName);
+  await until(() => visibleMessage('cursor-recovered-fixture-shared'), 'recovered message stays cached');
+  assert.equal(await visibleMessage('cursor-diagnostic-fixture-shared'), 1);
+  assert.equal(await visibleMessage('cursor-recovered-fixture-assigned'), 0);
+  pass('incremental content and diagnostics stay in their selected conversation cache', 'browser:timeline-cache');
+  assert.equal(report.cases.length, 13);
   assert.equal(report.exceptions.length, 0, JSON.stringify(report.exceptions));
   report.status = 'PASS';
 } catch (error) {

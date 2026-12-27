@@ -308,3 +308,29 @@ test("search preserves department RBAC and tenant isolation", async () => {
   assert.deepEqual(other.body.items.map((item) => item.waId), ["558166660001"]);
 });
 
+
+test("diagnostic placeholders cannot replace searchable activity or consume the detail limit", async () => {
+  const waId = "558155550098";
+  const text = "Diagnóstico respiratório original";
+  const humanAt = new Date("2026-11-10T09:00:00Z");
+  await createConversation({
+    waId, name: "Contato sintético", protocol: "CVT-MEDIA00001",
+    messageText: text, updatedAt: humanAt,
+  });
+  await prisma.inboundMessage.createMany({ data: [1, 2, 3].map((n) => ({
+    clientId: tenantA.id, waId, waIdCanonical: waId, provider: "meta", channel: "whatsapp",
+    messageId: `wamid.${Buffer.from(`${waId}-ABCDEF${String(n).padStart(12, "0")}`).toString("base64")}`, type: "UNKNOWN", allowlistHit: false,
+    rawPayload: { inboxUnsupportedPlaceholder: true },
+    createdAt: new Date(humanAt.getTime() + n * 1000),
+  })) });
+  const search = await request("/app/conversations?search=respiratorio%20original");
+  assert.equal(search.status, 200);
+  assert.equal(search.body.items[0]?.lastMessage?.bodyText, text);
+  const detail = await request(`/app/conversation/${waId}?order=desc&limit=1`);
+  assert.equal(detail.status, 200);
+  assert(detail.body.items.some((item) => (item as { bodyText?: string }).bodyText === text), JSON.stringify(detail.body));
+  const appended = await request(`/app/conversation/${waId}?order=asc&limit=1&after=${encodeURIComponent(new Date(humanAt.getTime() - 1000).toISOString())}`);
+  assert.equal(appended.status, 200);
+  assert.deepEqual(appended.body.items.map((item) => (item as { bodyText?: string }).bodyText), [text]);
+
+});

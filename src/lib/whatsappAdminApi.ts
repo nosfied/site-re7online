@@ -20,6 +20,7 @@ export type TenantSummaryItem = {
 };
 
 export type InboxMessageItem = {
+  inboxContentIdentity?: { key: string; kind: "unsupported_placeholder" | "preserved" };
   inboxVisibility?: "human_timeline" | "management_only";
   protocol?: string | null;
   cycleId?: string | null;

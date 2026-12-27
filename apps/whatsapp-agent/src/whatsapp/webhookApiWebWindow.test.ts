@@ -1796,3 +1796,122 @@ test("Meta inbound confirms a department choice only after the committed runtime
   assert.equal(await prisma.event.count({ where: { clientId: f.client.id, eventName: "chatbot.automation_participated.v1" } }), 1);
   assert.equal(await prisma.event.count({ where: { clientId: f.client.id, eventName: "chatbot.operational_choice.accepted.v1" } }), 1);
 });
+
+test("Inbox unsupported Meta keeps a visible placeholder until exact Web content is available", async () => {
+  const scenario = await fixture("inbox-unsupported");
+  const unrelated = await fixture("inbox-unsupported-other-tenant");
+  const webAccount = await prisma.channelAccount.findFirstOrThrow({
+    where: { clientId: scenario.client.id, provider: "web_session", channel: "whatsapp" },
+  });
+  const metaId = (stanza: string) => `wamid.${Buffer.from(`${scenario.waId}-${stanza}`).toString("base64")}`;
+  const pushUnsupported = async (stanza: string, subtype: string, code: number) => {
+    const event = metaWebhook({ ...scenario, text: "", timestamp: new Date(), messageId: metaId(stanza) });
+    const [change] = event.entry[0]!.changes;
+    const [message] = change!.value.messages;
+    const { text: _text, ...envelope } = message!;
+    await receiveWebhook({
+      ...event,
+      entry: [{ ...event.entry[0], changes: [{ ...change, value: {
+        ...change!.value,
+        messages: [{ ...envelope, type: "unsupported", unsupported: { type: subtype }, errors: [{ code }] }],
+      } }] }],
+    }, { requestId: `test-${subtype}-${stanza}`, route: "/webhook", method: "POST", rawBodyLength: 0 });
+  };
+  const admin = await prisma.user.create({ data: {
+    clientId: scenario.client.id, name: "Inbox admin", email: `${scenario.client.clientKey}@example.test`, role: "ADMIN", isActive: true,
+  } });
+  const sessionId = `${admin.id}-session`;
+  await prisma.appAuthSession.create({
+    data: { id: sessionId, clientId: scenario.client.id, userId: admin.id, expiresAt: buildAppAuthSessionExpiresAt() },
+  });
+  const timeline = async () => {
+    const response = await originalFetch(`${reportBaseUrl}/app/conversation/${scenario.waId}`, {
+      headers: { authorization: `Bearer ${issueClientAuthToken(admin, sessionId)}` },
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json() as { items: Array<{ messageId: string; inboxContentIdentity?: { kind: string } }> };
+    return body.items;
+  };
+  const operational = await prisma.tenantOperationalConfig.findUniqueOrThrow({ where: { clientId: scenario.client.id } });
+  await prisma.tenantOperationalConfig.update({
+    where: { clientId: scenario.client.id },
+    data: { config: { ...(operational.config as Prisma.InputJsonObject), allowAutomationConversationsInInbox: true } },
+  });
+  const runtimeWhere = { clientId_waId: { clientId: scenario.client.id, waId: scenario.waId } };
+  const runtimeBefore = await prisma.conversationRuntimeState.findUniqueOrThrow({ where: runtimeWhere });
+  const sendsBefore = sends;
+  const technical = "ABCDEF011111111111";
+  const metaFirst = "ABCDEF022222222222";
+  const webFirst = "ABCDEF033333333333";
+  const concurrent = "ABCDEF044444444444";
+  const unknown = "ABCDEF055555555555";
+
+  await pushUnsupported(technical, "edit", 131051);
+  await pushUnsupported(unknown, "unrecognized", 131060);
+  await pushUnsupported(metaFirst, "media_placeholder", 131051);
+  await pushUnsupported(metaFirst, "media_placeholder", 131051);
+  assert.deepEqual(await prisma.conversationRuntimeState.findUniqueOrThrow({ where: runtimeWhere }), runtimeBefore);
+  assert.equal(sends, sendsBefore);
+  assert.equal(await prisma.event.count({ where: { clientId: scenario.client.id, eventName: HYBRID_INBOUND_CLAIM_EVENT } }), 0);
+  assert.equal(await prisma.event.count({ where: { clientId: scenario.client.id, eventName: "billing.receptive_session.created" } }), 0);
+  await prisma.inboundMessage.create({ data: {
+    clientId: unrelated.client.id, waId: scenario.waId, waIdCanonical: scenario.waId,
+    provider: "web_session", channel: "whatsapp", externalMessageId: metaFirst, messageId: "unrelated-counterpart",
+    type: "TEXT", bodyText: "Outra organização", allowlistHit: true,
+  } });
+  assert.equal((await timeline()).filter((item) => item.messageId === metaId(metaFirst)).length, 1);
+  const deliver = (stanzaId: string) => deliverWebWorkerInbound({
+    client: scenario.client, account: webAccount, waId: scenario.waId, stanzaId,
+  });
+  await deliver(metaFirst);
+  await deliver(webFirst);
+  await pushUnsupported(webFirst, "media_placeholder", 131051);
+  await Promise.all([pushUnsupported(concurrent, "media_placeholder", 131051), deliver(concurrent)]);
+  await deliver(concurrent);
+
+  const inboundMetric = async () => (await prisma.conversationMetrics.findFirst({
+    where: { clientId: scenario.client.id }, select: { totalMessages: true },
+  }))?.totalMessages ?? 0;
+  const metricBeforeMeta = await inboundMetric();
+  const submitMetaText = (stanza: string) => receiveWebhook(metaWebhook({
+    ...scenario, text: "1", timestamp: new Date(), messageId: metaId(stanza),
+  }), { requestId: `media-content-${stanza}`, route: "/webhook", method: "POST", rawBodyLength: 0 });
+  for (const [stanza, order] of [
+    ["ABCDEF066666666666", "placeholder-first"],
+    ["ABCDEF077777777777", "content-first"],
+    ["ABCDEF088888888888", "concurrent"],
+  ] as const) {
+    const placeholder = () => pushUnsupported(stanza, "media_placeholder", 131051);
+    let originalRowId: string | undefined;
+    if (order === "placeholder-first") {
+      await placeholder();
+      originalRowId = (await prisma.inboundMessage.findUniqueOrThrow({
+        where: { clientId_messageId: { clientId: scenario.client.id, messageId: metaId(stanza) } },
+      })).id;
+      await submitMetaText(stanza);
+    } else if (order === "content-first") {
+      await submitMetaText(stanza);
+      await placeholder();
+    } else {
+      await Promise.all([placeholder(), submitMetaText(stanza)]);
+    }
+    await Promise.all([placeholder(), submitMetaText(stanza)]);
+    const matching = await prisma.inboundMessage.findMany({
+      where: { clientId: scenario.client.id, messageId: metaId(stanza) },
+    });
+    assert.equal(matching.length, 1, order);
+    if (originalRowId) assert.equal(matching[0]?.id, originalRowId);
+    assert.equal(matching[0]?.type, "TEXT", order);
+    assert.equal(matching[0]?.bodyText, "1", order);
+    assert.notEqual((matching[0]?.rawPayload as Record<string, unknown>)?.inboxUnsupportedPlaceholder, true, order);
+  }
+  assert.equal(await inboundMetric(), metricBeforeMeta + 3, "each promoted or original Meta message increments activity once");
+  const items = await timeline();
+  assert.equal(items.some((item) => item.messageId === metaId(technical)), false);
+  assert.equal(items.some((item) => item.messageId === metaId(unknown)), true);
+  for (const stanza of [metaFirst, webFirst, concurrent]) {
+    assert.equal(items.some((item) => item.messageId === metaId(stanza)), false);
+    assert.equal(items.filter((item) => item.messageId.endsWith(stanza) &&
+      item.inboxContentIdentity?.kind === "preserved").length, 1);
+  }
+});

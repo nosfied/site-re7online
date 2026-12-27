@@ -25,6 +25,24 @@ export function acceptBackendAuthorizedTimelineMessages(items: readonly InboxMes
   return [...items];
 }
 
+export function omitReplacedInboxMediaPlaceholders(items: readonly InboxMessageItem[]) {
+  const preserved = new Set(items.flatMap((item) =>
+    item.inboxContentIdentity?.kind === "preserved" ? [item.inboxContentIdentity.key] : []
+  ));
+  const hydrated = new Set(items.flatMap((item) =>
+    item.direction === "INBOUND" && item.type !== "UNKNOWN" &&
+    item.messageId?.startsWith("wamid.") ? [item.messageId] : []
+  ));
+  return items.filter((item) => item.inboxContentIdentity?.kind !== "unsupported_placeholder" ||
+    (!preserved.has(item.inboxContentIdentity.key) && (!item.messageId || !hydrated.has(item.messageId))));
+}
+
+export function isInboxSubmissionConfirmation(current: InboxMessageItem, incoming: InboxMessageItem) {
+  return current.direction === "OUTBOUND" && incoming.direction === "OUTBOUND" &&
+    current.status === "SUBMISSION_UNCERTAIN" &&
+    ["SENT", "DELIVERED", "READ", "FAILED"].includes(incoming.status.trim().toUpperCase());
+}
+
 export function compareTimelineMessagesAscending(
   left: Pick<
     InboxMessageItem,

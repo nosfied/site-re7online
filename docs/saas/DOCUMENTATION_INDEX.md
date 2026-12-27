@@ -433,6 +433,10 @@
 
 ## Backlog ativo separado
 
+- [Mídia e erros de envio da Inbox](../whatsapp/web-session.md#compatibilidade-de-mídia-da-inbox--candidata-de-27122026)
+  — candidata de compatibilidade Meta/Web Session, evidência Demo, critérios de identidade,
+  erros semânticos, limites e trilha para revisão. Implantação e homologação pendentes.
+
 - [Loop de handoff da Tendência — persistência P00](backlog/TENDENCIA_HANDOFF_PERSISTENCE_P00_2026-10-30.md)
   — encerrado em DEPLOYED_SANITIZED, aceite do owner PASS e repetição de qualquer fase proibida.
 - [Plano P00 de sanitização, retenção e higiene do projeto](backlog/PROJECT_SANITATION_AND_RETENTION_P00_2026-10-30.md)

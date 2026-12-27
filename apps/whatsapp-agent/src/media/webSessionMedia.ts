@@ -145,7 +145,7 @@ function normalizeMimeType(value: string | null | undefined) {
   return normalized.split(";")[0]?.trim() || "application/octet-stream";
 }
 
-function detectImageMimeType(content: Buffer) {
+export function detectImageMimeType(content: Buffer) {
   if (content.length >= 3 && content[0] === 0xff && content[1] === 0xd8 && content[2] === 0xff) return "image/jpeg";
   if (
     content.length >= 8 &&

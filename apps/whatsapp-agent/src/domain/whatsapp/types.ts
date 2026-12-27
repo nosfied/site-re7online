@@ -8,6 +8,12 @@ export type NormalizedMediaPayload = {
   sha256?: string;
 };
 
+export type UnsupportedWebhookDiagnostic = {
+  classification: "technical" | "unavailable" | "unknown";
+  subtype: string | null;
+  code: number | null;
+};
+
 export type NormalizedMessage = {
   messageId: string;
   from: string;
@@ -21,4 +27,5 @@ export type NormalizedMessage = {
 export type NormalizeResult = {
   messages: NormalizedMessage[];
   reason?: string;
+  unsupportedDiagnostics?: UnsupportedWebhookDiagnostic[];
 };

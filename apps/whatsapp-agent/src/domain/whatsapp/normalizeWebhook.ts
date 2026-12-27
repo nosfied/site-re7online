@@ -1,4 +1,4 @@
-import { NormalizeResult, NormalizedMediaPayload, NormalizedMessage, MessageType } from "./types.js";
+import { NormalizeResult, NormalizedMediaPayload, NormalizedMessage, MessageType, UnsupportedWebhookDiagnostic } from "./types.js";
 
 type IncomingPayload = {
   entry?: Array<{
@@ -44,6 +44,8 @@ type IncomingPayload = {
             name?: string;
             address?: string;
           };
+          unsupported?: { type?: unknown };
+          errors?: Array<{ code?: unknown }>;
           reaction?: {
             message_id?: string;
             emoji?: string;
@@ -68,8 +70,26 @@ function mapType(type?: string): MessageType {
   return "unknown";
 }
 
-function isNonContentMessage(message: IncomingMessagePayload) {
-  return message.type === "reaction";
+// Only the documented, non-conversational edits/reactions and metadata
+// updates with the explicit unsupported-type code can be suppressed.
+const TECHNICAL_UNSUPPORTED_TYPES = new Set(["edit", "reaction", "pin", "keep_in_chat", "poll_update"]);
+const KNOWN_UNSUPPORTED_TYPES = new Set([
+  ...TECHNICAL_UNSUPPORTED_TYPES, "button", "errors", "gif", "group_invite", "hsm", "image", "interactive",
+  "link_preview", "list", "location", "media_placeholder", "order", "poll_creation", "product",
+]);
+
+function classifyUnsupported(message: IncomingMessagePayload): UnsupportedWebhookDiagnostic | null {
+  if (message.type !== "unsupported") return null;
+  const value = message.unsupported?.type;
+  const subtype = typeof value === "string" && KNOWN_UNSUPPORTED_TYPES.has(value) ? value : null;
+  const errors = Array.isArray(message.errors) ? message.errors : [];
+  const code = errors.some((error) => error?.code === 131060) ? 131060
+    : errors.length > 0 && errors.every((error) => error?.code === 131051) ? 131051
+    : null;
+  const classification = code === 131060 ? "unavailable"
+    : code === 131051 && subtype && TECHNICAL_UNSUPPORTED_TYPES.has(subtype) ? "technical"
+    : "unknown";
+  return { classification, subtype, code };
 }
 
 function normalizeMediaPayload(message: IncomingMessagePayload, type: MessageType): NormalizedMediaPayload | null {
@@ -148,12 +168,14 @@ export function normalizeWebhook(payload: IncomingPayload): NormalizeResult {
     }
   }
 
-  const contentMessages = messages.filter((message) => !isNonContentMessage(message));
-  if (contentMessages.length === 0) {
-    return { messages: [], reason: "non_content_reaction" };
-  }
+  const unsupportedDiagnostics: UnsupportedWebhookDiagnostic[] = [];
+  const normalized: NormalizedMessage[] = [];
+  for (const message of messages) {
+    if (message.type === "reaction") continue;
+    const unsupported = classifyUnsupported(message);
+    if (unsupported) unsupportedDiagnostics.push(unsupported);
+    if (unsupported?.classification === "technical") continue;
 
-  const normalized: NormalizedMessage[] = contentMessages.map((message) => {
     const timestamp = message.timestamp
       ? new Date(Number(message.timestamp) * 1000).toISOString()
       : new Date().toISOString();
@@ -161,7 +183,7 @@ export function normalizeWebhook(payload: IncomingPayload): NormalizeResult {
     const media = normalizeMediaPayload(message, type);
     const location = type === "location" ? normalizeLocationPayload(message) : null;
 
-    return {
+    normalized.push({
       messageId: message.id ?? "unknown",
       from: message.from ?? "unknown",
       profileName: profileNameByWaId.get(message.from ?? "") ?? null,
@@ -173,9 +195,16 @@ export function normalizeWebhook(payload: IncomingPayload): NormalizeResult {
         type: message.type,
         ...(media ? { media } : {}),
         ...(location ? { location } : {}),
+        ...(unsupported ? { unsupported } : {}),
       },
-    };
-  });
+    });
+  }
 
-  return { messages: normalized };
+  return {
+    messages: normalized,
+    ...(normalized.length === 0 ? {
+      reason: unsupportedDiagnostics.length ? "non_content_unsupported" : "non_content_reaction",
+    } : {}),
+    ...(unsupportedDiagnostics.length ? { unsupportedDiagnostics } : {}),
+  };
 }
