@@ -2289,9 +2289,22 @@ autoridade administrativa, estado de lifecycle/retomada e regressão integrada.
 Evidência estável pode ser reaberta por SHA; seleção, processo, capacidade, lock
 e identidade física voláteis são recapturados na fronteira consumidora.
 
-Para o delta de cobertura histórica 2-key → 3/3, conserve o original e vincule
-grafo sucessor, estado operacional e receipt conforme
-[a finalidade de cobertura do reconciliador](DEPLOY_RUNBOOK.md#cobertura-histórica-antes-de-uma-promoção-integral).
+Para o delta de cobertura histórica 2-key → 3/3, antes da admission use
+`generation-retirement.py reconcile-release-graph` com request schema 2,
+finalidade `COMPLETE_HISTORICAL_ROLLBACK_COVERAGE`, `entries: []` e
+`--operational-output` em custódia privada. Vincule as três últimas seleções
+concluídas aos manifests schema 6 e journals originais. O consumidor confronta
+links atuais, predecessoras, marker, receipt e grafo terminal. O rollback durável
+do manifest mantém seu papel próprio. A rota de fechamento de dependências
+continua requerendo entries não vazias.
+
+Use o grafo sucessor no check de release graph, o estado operacional emitido
+como template e o receipt como evidência SHA-bound de
+`release-graph-authenticated`. Em ausência de receipt ou drift, preserve a
+custódia e pare. A projeção não altera categorias nem remove proteções. O driver
+mantém as exigências de cobertura e registra os novos retornos imediatos após a
+promoção. Recapture as observações físicas no P00-D.
+
 Target da aplicação e control plane sucessor são identidades independentes.
 Reabra a trilha de qualificação/admission, custódia Git, runtime manifest e
 `bind-driver-execution` para o par efetivo. Um PR de control plane não muda

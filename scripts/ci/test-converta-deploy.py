@@ -4084,19 +4084,37 @@ if config_path:
         historical_roles = {c: f"immutable-historical-{c}" for c in deploy.THREE_COMPONENTS}
         for component, release in historical_roles.items():
             (self.releases / release / deploy.RUNTIME_DIR[component]).mkdir(parents=True)
-        custody = self.base / "coverage"
+        retirement = generation_fixture.Fixture(active=True, release_id=self.candidate)
+        self.addCleanup(retirement.close)
+        self.releases.chmod(0o755)
+        policy = deploy.read_json(retirement.policy)
+        policy["canonicalRoots"]["releases"] = {
+            "path": str(self.releases), "ownerUid": os.geteuid(), "groupGid": os.getegid(),
+            "allowedModes": [f"{stat.S_IMODE(self.releases.stat().st_mode):04o}"],
+        }
+        put(retirement.policy, policy)
+        generation = deploy.read_json(retirement.contract)
+        generation["artifacts"] = [artifact for artifact in generation["artifacts"]
+                                    if artifact["class"] in {"PACKAGE_PRESERVE", "EVIDENCE_PRESERVE"}]
+        put(retirement.contract, generation)
+        custody = retirement.evidence_root / "coverage"
         custody.mkdir(mode=0o700)
         source = self.base / "historical-graph.private.json"
         template = self.retirement.operational_state
-        operational = deploy.read_json(template)
+        operational = deploy.read_json(retirement.operational)
         graph_keys = generation_fixture.MODULE.RICH_GRAPH_KEYS
         graph = {key: operational[key] for key in graph_keys}
         graph.update(activeReleases=list(selected.values()), rollbackReleases=list(historical_roles.values()),
                      installedVerifiedReleases=[self.candidate, *selected.values(), *historical_roles.values()],
                      immediateRollbackReleases={key: historical_roles[key] for key in ("api", "frontend")})
         put(source, graph)
-        operational.update(graph, schemaVersion=2, canonicalRoots={"releases": str(self.releases)})
-        operational.update(currentPaths=[], pm2LivePaths=[], pm2DumpPaths=[], dependencies=[])
+        operational.update(graph)
+        operational["canonicalRoots"]["releases"] = str(self.releases)
+        operational["deploymentState"] = {"state": "PENDING"}
+        retirement.pm2_state.write_text(json.dumps(list(self.host.rows.values())))
+        operational["observations"]["pm2"]["fingerprintSha256"] = (
+            FixtureDriver._retirement_pm2_fingerprint(list(self.host.rows.values())))
+        operational["observations"]["dump"] = {"path": str(self.dump), "sha256": sha(self.dump)}
         operational["observations"]["currentLinks"] = [
             {"path": str(link), "target": str(link.resolve(strict=True))}
             for link in self.stable.values()]
@@ -4138,22 +4156,22 @@ if config_path:
                        "accepted": "ACEITE TÉCNICO PASS", "components": promoted, "dumpSha256": "d" * 64}
             put(marker, payload)
             journal = {
-            "binding": {"release": release, "target": "c" * 40, "controlPlane": self.control_plane,
-                        "transactionRoot": str(historical_tx), "components": promoted,
-                        "runtimeManifest": str(historical_runtime), "runtimeManifestSha256": sha(historical_runtime),
-                        "generationRetirement": {"receiptRoot": str(historical_tx), "intentSha256": "f" * 64}},
-            "state": terminal, "saveCount": 1, "deployedMarkerCreated": True,
-            "deployedMarkerSha256": sha(marker), "finalDumpSha256": "d" * 64,
-            "components": promoted, "activationProgress": promoted,
-            "finalize": {"lockReleaseStarted": True, "markerPayload": payload},
-            "generationRetirementState": terminal,
-            "generationRetirement": {"receiptSha256": sha(receipt),
-                                     "operationalStatePath": str(terminal_state),
-                                     "operationalStateSha256": sha(terminal_state)},
-            "preflight": {"selections": {c: {"releaseId": historical_roles[c], "physicalRuntime":
-                str(self.releases / historical_roles[c] / deploy.RUNTIME_DIR[c])} for c in promoted}},
-            "previous": {"releases": {c: historical_roles[c] for c in promoted},
-                         "durableRollbackReleases": {c: "immutable-durable" for c in promoted}},
+                "binding": {"release": release, "target": "c" * 40, "controlPlane": self.control_plane,
+                            "transactionRoot": str(historical_tx), "components": promoted,
+                            "runtimeManifest": str(historical_runtime), "runtimeManifestSha256": sha(historical_runtime),
+                            "generationRetirement": {"receiptRoot": str(historical_tx), "intentSha256": "f" * 64}},
+                "state": terminal, "saveCount": 1, "deployedMarkerCreated": True,
+                "deployedMarkerSha256": sha(marker), "finalDumpSha256": "d" * 64,
+                "components": promoted, "activationProgress": promoted,
+                "finalize": {"lockReleaseStarted": True, "markerPayload": payload},
+                "generationRetirementState": terminal,
+                "generationRetirement": {"receiptSha256": sha(receipt),
+                                         "operationalStatePath": str(terminal_state),
+                                         "operationalStateSha256": sha(terminal_state)},
+                "preflight": {"selections": {c: {"releaseId": historical_roles[c], "physicalRuntime":
+                    str(self.releases / historical_roles[c] / deploy.RUNTIME_DIR[c])} for c in promoted}},
+                "previous": {"releases": {c: historical_roles[c] for c in promoted},
+                             "durableRollbackReleases": {c: "immutable-durable" for c in promoted}},
             }
             put(historical_journal, journal)
             evidence[component] = {"runtimeManifest": file_binding(historical_runtime),
@@ -4238,18 +4256,54 @@ if config_path:
                          deploy.read_json(outputs["receipt"])["successorOperationalState"])
         self.assertIn("release_reconciliation_output_identity", reconcile(request).stderr)
 
-        self.retirement = dataclasses.replace(self.retirement, operational_state=outputs["operational"],
-                                              operational_state_sha256=sha(outputs["operational"]))
+        retirement.operational = outputs["operational"]
+        prepared = retirement.prepare()
+        self.assertEqual(prepared.returncode, 0, prepared.stderr)
+        self.assertEqual([], deploy.read_json(retirement.intent)["commands"])
+        authorization = retirement.authorize("coverage-retirement-once")
+        tool = retirement.root / "retirement-tool"
+        tool.mkdir(mode=0o700)
+        for name in ("generation-retirement.py", "preparation_artifact_lifecycle.py",
+                     "operational_state_contract.py"):
+            (tool / name).write_bytes((ROOT / "scripts" / name).read_bytes())
+            (tool / name).chmod(0o600)
+        script = tool / "generation-retirement.py"
+        self.generation_contract = retirement.contract
+        self.retirement = deploy.RetirementBinding(
+            script, sha(script), retirement.intent, sha(retirement.intent), authorization, sha(authorization),
+            outputs["operational"], sha(outputs["operational"]), retirement.policy, sha(retirement.policy),
+            custody / "terminal-receipt", retirement.review, self.lock)
         self.inputs = dataclasses.replace(self.inputs, retirement=self.retirement)
         driver = self._driver()
-        driver.preflight(); driver.activate(); self.acceptance(); driver.finalize()
+        run_host = self.host.run
+        retirement_results = []
+
+        def run_with_real_retirement(command, **kwargs):
+            if command[1:3] == [str(script), "execute"]:
+                retirement.pm2_state.write_text(json.dumps(list(self.host.rows.values())))
+                self.host.retirement_calls += 1
+                result = subprocess.run(command, capture_output=True, text=True, **kwargs)
+                retirement_results.append(result)
+                return result
+            return run_host(command, **kwargs)
+
+        self.host.run = run_with_real_retirement
+        driver.preflight(); driver.activate(); self.acceptance()
+        self.external_lock()
+        with patch.dict(os.environ, {deploy.EXTERNAL_LOCK_ENV: "1"}):
+            driver.finalize()
         self.assertEqual(1, driver._journal_read()["saveCount"])
         self.assertEqual(1, self.host.retirement_calls)
+        self.assertEqual(1, len(retirement_results), driver._journal_read().get("generationRetirement"))
+        self.assertEqual(0, retirement_results[0].returncode, retirement_results[0].stderr)
         final = deploy.read_json(self.transaction / "generation-release-graph.final.private.json")
         self.assertEqual([self.candidate], final["activeReleases"])
         self.assertEqual(selected, final["immediateRollbackReleases"])
         self.assertTrue(set(historical_roles.values()).issubset(final["rollbackReleases"]))
-        self.assertFalse(self.lock.exists())
+        terminal_receipt = deploy.read_json(self.retirement.receipt_root / "execution-receipt.private.json")
+        self.assertEqual("DEPLOYED_SANITIZED", terminal_receipt["state"])
+        self.assertEqual(0, terminal_receipt["attemptedCommands"])
+        self.assertTrue(self.lock.is_file())  # The wrapper owns release of its inherited lock.
 
     def test_worker_only_uses_integral_payload_and_preserves_api_frontend(self) -> None:
         driver = self.worker_only()
