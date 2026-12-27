@@ -106,3 +106,21 @@ test("flow write errors use safe Portuguese messages instead of raw server detai
     assert.ok(!result.includes("PRIVATE") && !result.includes("tenants.json"));
   }
 });
+
+test("Inbox media errors distinguish policy, invalid content and uncertain submission without leaking details", () => {
+  const copy = (errorCode: string) => getAppErrorUxMessage({
+    errorCode, mediaSend: true, status: 502, message: "PRIVATE /path/provider-response", fallback: "fallback",
+  });
+  assert.match(copy("media_type_not_allowed"), /desabilitado/);
+  assert.match(copy("media_mime_mismatch"), /não corresponde/);
+  assert.match(copy("media_invalid_content"), /corrompido/);
+  assert.match(copy("file_too_large"), /limite/);
+  assert.match(copy("audio_transcode_failed"), /preparar o áudio/);
+  assert.match(copy("media_send_failed"), /foi recusado/);
+  for (const code of ["media_send_outcome_unknown", "network_timeout", "network_error"]) {
+    const message = copy(code);
+    assert.match(message, /pode ter ocorrido/);
+    assert.match(message, /histórico antes/);
+    assert.doesNotMatch(message, /PRIVATE|fallback/);
+  }
+});

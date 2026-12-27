@@ -1,5 +1,17 @@
 # Estado canônico do Converta
 
+## Inbox — compatibilidade de mídia e mensagens de erro — candidata
+
+`INBOX_MEDIA_COMPATIBILITY_AND_ERROR_UX` usa a sequência sanitizada do Demo
+final 9614 como referência. Corrige no código candidato a classificação
+Meta de eventos técnicos, a reconciliação de contraparte com identidade
+híbrida comprovada, o gate de formatos por transporte e as mensagens de
+erro. Permanece em revisão, com implantação e homologação humana pendentes.
+A produção documentada continua API 12A / frontend 4E / worker B6. Os dois
+`UNKNOWN` históricos ficam preservados, assim como o planejamento CRA-PR.
+Consulte a [matriz de mídia e as limitações verificadas](../whatsapp/web-session.md#compatibilidade-de-mídia-da-inbox--candidata-de-27122026).
+
+
 ## Demo — homologação humana do transporte híbrido — 26/12/2026
 
 O Owner homologou os cenários exercitados no Demo em API 12A / frontend 4E /

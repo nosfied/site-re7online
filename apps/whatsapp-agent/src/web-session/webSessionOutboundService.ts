@@ -369,7 +369,7 @@ async function callWorkerSendMedia(params: {
       return {
         ok: false as const,
         statusCode: response.status || workerStatusCode || 502,
-        error: body.ok ? "web_session_media_send_failed" : body.error ?? "web_session_media_send_failed",
+        error: !body.ok && body.error ? body.error : "media_send_outcome_unknown",
         message: body.ok ? undefined : body.message,
       };
     }
@@ -378,9 +378,7 @@ async function callWorkerSendMedia(params: {
     return {
       ok: false as const,
       statusCode: error instanceof Error && error.name === "AbortError" ? 504 : 502,
-      error: error instanceof Error && error.name === "AbortError"
-        ? "web_session_send_timeout"
-        : "web_session_worker_unavailable",
+      error: "media_send_outcome_unknown",
     };
   } finally {
     clearTimeout(timeout);
@@ -1042,6 +1040,9 @@ export async function createWebSessionMediaOutboundMessage(params: {
     replyTo: params.reply?.transportReference ?? null,
     requestId: params.requestId,
   });
+  const uncertain = !sendResult.ok && [
+    "media_send_outcome_unknown", "web_session_send_timeout", "web_session_media_send_failed",
+  ].includes(sendResult.error);
   const status = sendResult.ok ? MessageStatus.SENT : MessageStatus.FAILED;
   const prismaType =
     stored.kind === "image"
@@ -1100,6 +1101,7 @@ export async function createWebSessionMediaOutboundMessage(params: {
         }
       : {}),
     status: sendResult.ok ? "sent" : "failed",
+    ...(uncertain ? { submissionOutcome: "uncertain" } : {}),
     error: sendResult.ok ? null : sendResult.error,
   };
   const existingOutbound = await params.prisma.outboundMessage.findUnique({
@@ -1216,6 +1218,9 @@ export async function createWebSessionMediaOutboundMessage(params: {
     hasExternalMessageId: sendResult.ok ? Boolean(sendResult.externalMessageId) : false,
     error: sendResult.ok ? null : sendResult.error,
   });
+  if (!sendResult.ok) {
+    return { ok: false, statusCode: sendResult.statusCode, error: uncertain ? "media_send_outcome_unknown" : sendResult.error };
+  }
   return {
     ok: true,
     status,

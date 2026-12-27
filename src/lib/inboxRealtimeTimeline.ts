@@ -25,6 +25,14 @@ export function acceptBackendAuthorizedTimelineMessages(items: readonly InboxMes
   return [...items];
 }
 
+export function omitReplacedInboxMediaPlaceholders(items: readonly InboxMessageItem[]) {
+  const preserved = new Set(items.flatMap((item) =>
+    item.inboxContentIdentity?.kind === "preserved" ? [item.inboxContentIdentity.key] : []
+  ));
+  return items.filter((item) => item.inboxContentIdentity?.kind !== "unsupported_placeholder" ||
+    !preserved.has(item.inboxContentIdentity.key));
+}
+
 export function compareTimelineMessagesAscending(
   left: Pick<
     InboxMessageItem,

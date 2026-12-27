@@ -4,6 +4,7 @@ import test from "node:test";
 import type { InboxMessageItem } from "./whatsappAdminApi";
 import {
   acceptBackendAuthorizedTimelineMessages,
+  omitReplacedInboxMediaPlaceholders,
   compareTimelineMessagesAscending,
   conversationMutationTargetsSelectedConversation,
   getRealtimeHumanInboxVisibility,
@@ -369,4 +370,13 @@ test("survey partial message events preserve closed operational state", () => {
       event.source
     );
   }
+});
+
+test("cached unsupported placeholders only yield to the exact authorized counterpart", () => {
+  const unavailable = timelineMessage({ type: "UNKNOWN", inboxContentIdentity: { key: "one", kind: "unsupported_placeholder" } });
+  const unrelated = timelineMessage({ type: "UNKNOWN", inboxContentIdentity: { key: "two", kind: "unsupported_placeholder" } });
+  const actual = timelineMessage({ inboxContentIdentity: { key: "one", kind: "preserved" } });
+  assert.deepEqual(omitReplacedInboxMediaPlaceholders([unavailable, unrelated]), [unavailable, unrelated]);
+  assert.deepEqual(omitReplacedInboxMediaPlaceholders([unavailable, unrelated, actual]), [unrelated, actual]);
+  assert.deepEqual(omitReplacedInboxMediaPlaceholders([actual, unrelated, unavailable]), [actual, unrelated]);
 });

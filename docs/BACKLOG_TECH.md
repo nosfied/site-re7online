@@ -3145,6 +3145,14 @@ WATCH only:
   Validacao organica permanece observacao passiva; nao reabrir frente ativa sem
   nova evidencia representativa de bolhas `Mensagem nao suportada`.
 
+- `INBOX_MEDIA_COMPATIBILITY_AND_ERROR_UX`: CANDIDATE / INDEPENDENT REVIEW.
+  O caso Demo final 9614 abre a variante Meta e o envio manual da Inbox. O
+  precedente SECULT/Web Session permanece DEPLOYED / TESTED / WATCH. Os dois
+  `UNKNOWN` históricos sem subtipo autenticado permanecem sem backfill. A
+  [autoridade de mídia](whatsapp/web-session.md#compatibilidade-de-mídia-da-inbox--candidata-de-27122026)
+  registra o escopo, a compatibilidade, a fronteira de revisão e a
+  homologação humana futura. CRA-PR continua frente independente.
+
 Dividas tecnicas abertas:
 
 - `multichannel.shadow_write.failed` / `missing_channel_account_id`: preexistente, non-strict, sem retry loop, associado a projection/data-quality gap de Web Session, non-blocking;

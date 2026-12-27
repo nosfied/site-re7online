@@ -36,6 +36,7 @@ import {
 } from "@/lib/inboxRealtimeInvalidation";
 import {
   acceptBackendAuthorizedTimelineMessages,
+  omitReplacedInboxMediaPlaceholders,
   compareTimelineMessagesAscending,
   conversationMutationTargetsSelectedConversation,
   getRealtimeHumanInboxVisibility,
@@ -500,7 +501,7 @@ function getMessageContentLabel(item: InboxMessageItem) {
     case "TEMPLATE":
       return "Modelo de mensagem";
     case "UNKNOWN":
-      return "Mensagem não suportada pelo WhatsApp.";
+      return "Conteúdo indisponível para visualização.";
     default:
       return "Mensagem";
   }
@@ -638,7 +639,7 @@ function getConversationPreviewText(item: InboxConversationItem) {
     case "TEMPLATE":
       return "Modelo enviado";
     case "UNKNOWN":
-      return "Mensagem não suportada.";
+      return "Conteúdo indisponível para visualização.";
     default:
       return `Mensagem ${directionLabelFemale}`;
   }
@@ -1506,6 +1507,14 @@ function getMessageStatusTicks(item: InboxMessageItem) {
       title: "Enviada",
     };
   }
+  if (normalized === "SUBMISSION_UNCERTAIN") {
+    return {
+      label: "?",
+      className: "text-amber-700",
+      ariaLabel: "envio não confirmado",
+      title: "Envio não confirmado",
+    };
+  }
   if (normalized === "FAILED" || normalized === "ERROR") {
     return {
       label: "!",
@@ -1688,10 +1697,6 @@ function canvasToBlob(canvas: HTMLCanvasElement, type: string, quality: number) 
   });
 }
 
-function formatFileSizeMb(bytes: number) {
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-}
-
 async function prepareMediaFileForUpload(file: File) {
   const forceJpegNormalization = shouldNormalizeImageForMeta(file);
   if (file.size <= MEDIA_UPLOAD_SOFT_LIMIT_BYTES && !forceJpegNormalization) return file;
@@ -1701,14 +1706,7 @@ async function prepareMediaFileForUpload(file: File) {
   try {
     image = await loadImageForCompression(file);
   } catch {
-    if (isHeicOrHeifImage(file)) {
-      throw Object.assign(new Error("Não foi possível converter esta foto do iPhone para envio."), {
-        details: "Tente selecionar a foto novamente, salvar como JPEG ou enviar pelo app Fotos em modo Mais compatível.",
-      });
-    }
-    throw Object.assign(new Error("Não foi possível preparar esta imagem para envio."), {
-      details: "Tente outra imagem ou compacte o arquivo antes de enviar.",
-    });
+    throw Object.assign(new Error("Falha ao preparar a imagem."), { errorCode: "image_conversion_failed" });
   }
   const sourceWidth = image.naturalWidth || image.width;
   const sourceHeight = image.naturalHeight || image.height;
@@ -1747,7 +1745,7 @@ async function prepareMediaFileForUpload(file: File) {
 }
 
 function getInboundNotificationIdentity(waId: string | null, item: InboxMessageItem) {
-  if (item.direction !== "INBOUND") return null;
+  if (item.direction !== "INBOUND" || item.inboxContentIdentity?.kind === "unsupported_placeholder") return null;
   return `${waId ?? "unknown"}:${item.messageId ?? item.metaMessageId ?? item.createdAt}:${item.type}`;
 }
 
@@ -1798,16 +1796,16 @@ function rememberInboundMessages(
 
 function mergeMessagesByIdentity(current: InboxMessageItem[], incoming: InboxMessageItem[]) {
   if (incoming.length === 0) return current;
-  const next = [...current];
-  const seen = new Set(current.map(getMessageIdentity));
+  const next = new Map(current.map((item) => [getMessageIdentity(item), item]));
   for (const item of incoming) {
     const identity = getMessageIdentity(item);
-    if (seen.has(identity)) continue;
-    seen.add(identity);
-    next.push(item);
+    const existing = next.get(identity);
+    if (!existing) next.set(identity, item);
+    else if (item.inboxContentIdentity && !existing.inboxContentIdentity) {
+      next.set(identity, { ...existing, inboxContentIdentity: item.inboxContentIdentity });
+    }
   }
-  next.sort(compareTimelineMessagesAscending);
-  return next;
+  return omitReplacedInboxMediaPlaceholders([...next.values()]).sort(compareTimelineMessagesAscending);
 }
 
 function sortMessagesAscending(items: InboxMessageItem[]) {
@@ -6039,9 +6037,8 @@ export default function AppInboxPage() {
       try {
         const uploadFile = await prepareMediaFileForUpload(file);
         if (uploadFile.size > MEDIA_UPLOAD_SOFT_LIMIT_BYTES) {
-          throw Object.assign(new Error("Arquivo muito grande para envio. Tente uma imagem menor ou compacte o documento."), {
-            details: `Limite atual: 9 MB. Arquivo selecionado: ${formatFileSizeMb(file.size)}. Arquivo preparado: ${formatFileSizeMb(uploadFile.size)}.`,
-          });
+          setError("O arquivo ultrapassa o limite de 9,2 MiB da Inbox. Selecione um arquivo menor.");
+          return;
         }
         const response = await sendAppConversationMedia(
           session,
@@ -6144,13 +6141,17 @@ export default function AppInboxPage() {
           selectedConversation.waId
         );
       } catch (err) {
-        const typed = err as { status?: number; message?: string; details?: string };
+        const typed = err as { status?: number; errorCode?: string };
         if (typed.status === 401) {
           handleUnauthorized();
           return;
         }
-        setError(getAppErrorUxMessage({ status: typed.status, message: typed.message, fallback: "Não foi possível enviar o arquivo." }));
-        setErrorDetails(typed.details || null);
+        setError(getAppErrorUxMessage({
+          status: typed.status,
+          errorCode: typed.errorCode,
+          mediaSend: true,
+          fallback: "Não foi possível concluir o envio. Se o problema persistir, contate o suporte.",
+        }));
       } finally {
         setSendingMessage(false);
         focusComposer();
@@ -8635,9 +8636,9 @@ export default function AppInboxPage() {
                           </p>
                         ) : item.media || item.location ? null : isUnsupportedMessage(item) ? (
                           <div className="rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                            <p className="font-semibold">Mensagem não suportada</p>
+                            <p className="font-semibold">Conteúdo indisponível</p>
                             <p className="mt-1 text-xs leading-relaxed">
-                              O WhatsApp informou que este tipo de mensagem não está disponível para visualização.
+                              Não foi possível visualizar o conteúdo desta mensagem na Inbox. Se precisar, confirme com a pessoa o que foi enviado.
                             </p>
                           </div>
                         ) : (

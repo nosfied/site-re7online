@@ -17,6 +17,7 @@ import {
   logAppInboxEvent,
   logAppInboxEventSafely,
   savePendingAppCampaignDraftCreation,
+  sendAppConversationMedia,
   clearPendingAppCampaignDraftCreation,
   updateAppAgentSignatureSettings,
   updateAppSatisfactionPolicy,
@@ -1036,4 +1037,25 @@ test("agent signature settings helper can persist operational service messages",
     queuePositionNotice: { enabled: false, text: "Fila {position}" },
     closeNotice: { enabled: false, text: "Atendimento encerrado {protocol}" },
   });
+});
+
+test("Inbox multipart keeps the caption and reply binding and propagates the send outcome code", async (t) => {
+  const previousFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = previousFetch; });
+  let requests = 0;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    requests++;
+    assert.match(String(input), /\/app\/conversation\/reference\/send-media$/);
+    assert.equal(init?.method, "POST");
+    assert.ok(init?.body instanceof FormData);
+    assert.equal(init.body.get("caption"), "Tabela");
+    assert.equal((init.body.get("file") as File).name, "sample.csv");
+    assert.deepEqual(JSON.parse(String(init.body.get("replyTo"))), { kind: "inbound", id: "source" });
+    return jsonResponse(502, { error: { code: "media_send_outcome_unknown", message: "Resposta não confirmada." } });
+  }) as typeof fetch;
+  await assert.rejects(
+    sendAppConversationMedia(privacyAdminSession, "reference", new File(["a,b\n1,2"], "sample.csv", { type: "text/csv" }), "Tabela", { kind: "inbound", id: "source" }),
+    (error: AppApiError) => error.errorCode === "media_send_outcome_unknown" && error.status === 502
+  );
+  assert.equal(requests, 1);
 });

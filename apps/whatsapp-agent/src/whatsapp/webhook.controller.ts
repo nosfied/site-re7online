@@ -124,6 +124,7 @@ import {
 
 import {
   claimHybridInboundLogicalMessage,
+  extractUnderlyingWhatsAppStanzaId,
   evaluateHybridInboundAutomationEligibility,
   markHybridInboundLogicalMessageCompleted,
   markHybridInboundLogicalMessageFailedRetryable,
@@ -3633,6 +3634,15 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
         await correlateOutboundMetaStatuses(serializedStatuses);
       }
 
+      for (const diagnostic of normalized.unsupportedDiagnostics ?? []) {
+        logger.info({
+          event: "whatsapp.meta.inbound.unsupported",
+          stage: "normalize",
+          ...diagnostic,
+          requestId: meta?.requestId,
+        });
+      }
+
       if (normalized.messages.length === 0) {
         if (!hasStatuses) {
           logger.warn({
@@ -3796,6 +3806,31 @@ export async function receiveWebhook(payload: unknown, meta?: RequestMeta) {
       type: message.type,
       requestId: meta?.requestId,
     })) {
+      continue;
+    }
+    if (tenantClientId && phoneNumberId && allowlistHit && message.raw?.unsupported && !message.text &&
+      identity.reason === "resolved" &&
+      extractUnderlyingWhatsAppStanzaId({
+        provider: "meta",
+        providerMessageId: message.messageId,
+        senderWaIdCanonical: logicalSenderWaIdCanonical,
+      })) {
+      // A placeholder must not win the hybrid claim against real content.
+      // The normal tenant/privacy-aware writer retains it for history when
+      // no authorized Web Session counterpart becomes available.
+      if (tenantMetaInboundPersistenceEnabled) {
+        await persistInboundMessage({
+          clientId: tenantClientId,
+          phoneNumberId,
+          waId: identity.waId,
+          waIdCanonical: logicalSenderWaIdCanonical,
+          messageId: message.messageId,
+          type: "UNKNOWN",
+          allowlistHit: false,
+          requestId: meta?.requestId,
+          rawPayload: { ...message.raw, inboxUnsupportedPlaceholder: true } as Prisma.InputJsonObject,
+        });
+      }
       continue;
     }
     const quotaExcludeWaIds = new Set(

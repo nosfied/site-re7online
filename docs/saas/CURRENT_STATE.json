@@ -2,6 +2,15 @@
   "schemaVersion": 9,
   "updatedAtUtc": "2026-12-23T11:40:00Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
+  "inboxMediaCompatibilityAndErrorUx": {
+    "state": "CANDIDATE_INDEPENDENT_REVIEW",
+    "authority": "docs/whatsapp/web-session.md",
+    "reference": "DEMO_9614_SANITIZED",
+    "historicalUnknownSubtype": "UNAVAILABLE",
+    "impact": { "api": true, "frontend": true, "worker": true, "migration": false },
+    "productionDeployment": "PENDING",
+    "humanAcceptance": "PENDING"
+  },
   "vpsSanitationClosure20261227": {
     "state": "FINAL_SANITATION_READBACK_TARGET_REACHED",
     "timeZone": "America/Fortaleza",

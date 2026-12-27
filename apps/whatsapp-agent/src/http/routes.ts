@@ -385,6 +385,8 @@ import {
 } from "../web-session/webSessionOutboundService.js";
 import { closeWebSessionHumanService } from "../web-session/webSessionInbound.js";
 import { resolveWebSessionStoredMedia } from "../media/webSessionMedia.js";
+import { buildHybridInboundLogicalKey, extractUnderlyingWhatsAppStanzaId } from "../channels/hybridInboundDedupe.js";
+import { qualifyInboxOutboundMedia } from "../media/inboxOutboundMedia.js";
 import { hashPassword, issueClientAuthToken, verifyPassword } from "../auth/clientAuth.js";
 import {
   normalizeUserRole,
@@ -8514,7 +8516,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
       if (!body.file || body.file.content.length <= 0) {
         json(res, 400, {
           error: {
-            code: "bad_request",
+            code: "media_empty_file",
             message: "Selecione um arquivo valido para enviar.",
           },
         });
@@ -8524,22 +8526,12 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         json(res, 400, {
           error: {
             code: "file_too_large",
-            message: "Arquivo excede o limite permitido de 10 MB.",
+            message: "Arquivo excede o limite permitido de 10 MiB.",
           },
         });
         return;
       }
-      if (!isAllowedOutboundMediaMimeType(body.file.mimeType)) {
-        json(res, 400, {
-          error: {
-            code: "unsupported_media_type",
-            message: "Tipo de arquivo ainda nao suportado no inbox.",
-          },
-        });
-        return;
-      }
-
-      const client = await getScopedClientById(prisma, clientAuth.clientId);
+            const client = await getScopedClientById(prisma, clientAuth.clientId);
       if (!client) {
         json(res, 404, { error: "client_not_found" });
         return;
@@ -8700,6 +8692,15 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
       }
       const resolvedReplyContext = replyContext?.ok ? replyContext.reply : null;
 
+      const media = qualifyInboxOutboundMedia({
+        ...body.file,
+        provider: isWebSessionWhatsApp ? "web_session" : "meta",
+      });
+      if ("error" in media) {
+        json(res, media.error === "file_too_large" ? 413 : 400, { error: media.error });
+        return;
+      }
+
       const result =
         isWebSessionWhatsApp
           ? await createWebSessionMediaOutboundMessage({
@@ -8713,7 +8714,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
               clientId: client.id,
               requestId,
               actorUserId: clientAuth.userId,
-              mimeType: body.file.mimeType,
+              mimeType: media.mimeType,
               fileName: body.file.fileName,
               caption: body.caption,
               content: body.file.content,
@@ -8736,7 +8737,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
               clientId: client.id,
               requestId,
               actorUserId: clientAuth.userId,
-              mimeType: body.file.mimeType,
+              mimeType: media.mimeType,
               fileName: body.file.fileName,
               caption: body.caption,
               content: body.file.content,
@@ -8747,52 +8748,8 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           json(res, result.statusCode, { error: result.errorPayload });
           return;
         }
-        if (result.error === "unsupported_media_type") {
-          json(res, result.statusCode, {
-            error: {
-              code: "unsupported_media_type",
-              message: "Tipo de arquivo ainda nao suportado no inbox.",
-            },
-          });
-          return;
-        }
-        if (result.error === "media_type_not_allowed") {
-          json(res, result.statusCode, {
-            error: {
-              code: "media_type_not_allowed",
-              message: "Este tipo de midia nao esta habilitado para este atendimento.",
-            },
-          });
-          return;
-        }
-        if (result.error === "media_upload_failed") {
-          json(res, result.statusCode, {
-            error: {
-              code: "media_upload_failed",
-              message: "Nao foi possivel enviar o arquivo para a Meta.",
-              details: summarizeMetaErrorMessage(result.errorDetails || ""),
-            },
-          });
-          return;
-        }
-        if (result.error === "media_send_failed") {
-          json(res, result.statusCode, {
-            error: {
-              code: "media_send_failed",
-              message: "A Meta recusou o envio desta midia.",
-              details: summarizeMetaErrorMessage(result.errorDetails || ""),
-            },
-          });
-          return;
-        }
-        if (result.error === "audio_transcode_failed") {
-          json(res, result.statusCode, {
-            error: {
-              code: "audio_transcode_failed",
-              message: "Nao foi possivel normalizar o audio gravado para envio.",
-              details: summarizeMetaErrorMessage(result.errorDetails || ""),
-            },
-          });
+        if (["web_session_send_timeout", "web_session_media_send_failed", "media_send_outcome_unknown"].includes(result.error)) {
+          json(res, 502, { error: "media_send_outcome_unknown" });
           return;
         }
         json(res, result.statusCode, { error: result.error });
@@ -37374,7 +37331,9 @@ async function buildConversationListPayload(
   ]);
   recordInboxListTiming(params.clientId, "last_message_lookup", lastMessageLookupStartedAt);
   recordInboxListCount(params.clientId, "last_message_lookup", 3);
-  const humanTimelineInbound = inbound.filter((item) => !isManagementOnlyInboxMessage(item.rawPayload));
+  const humanTimelineInbound = inbound.filter((item) =>
+    !isManagementOnlyInboxMessage(item.rawPayload) && !isInboxUnsupportedPlaceholder(item.rawPayload)
+  );
   const humanTimelineOutbound = outbound.filter((item) => !isManagementOnlyInboxMessage(item.rawPayload));
   const runtimeStateLookupStartedAt = channelLatencyNow();
   const runtimeStateCandidates = winners.map((item) => {
@@ -37996,6 +37955,10 @@ async function buildConversationDetailPayload(
         id: true,
         createdAt: true,
         messageId: true,
+        waIdCanonical: true,
+        provider: true,
+        channel: true,
+        externalMessageId: true,
         type: true,
         requestId: true,
         bodyText: true,
@@ -38028,9 +37991,13 @@ async function buildConversationDetailPayload(
   ]);
   params.latency?.duration("detailMessageQuery", messageQueryStartedAt);
   const inboxMessageView = params.includeManagementInteractions ? "authorized_automation" : "human";
-  const humanTimelineInbound = inbound.filter((item) =>
-    shouldIncludeInboxMessageForView(item.rawPayload, inboxMessageView)
-  );
+  const humanTimelineInbound = await omitReplacedInboxUnsupportedPlaceholders(prisma, {
+    clientId: params.clientId,
+    waIds: detailWaIds,
+    historyVisibleAfter,
+    includeManagementInteractions: params.includeManagementInteractions,
+    inbound: inbound.filter((item) => shouldIncludeInboxMessageForView(item.rawPayload, inboxMessageView)),
+  });
   const humanTimelineOutbound = outbound.filter((item) =>
     shouldIncludeInboxMessageForView(item.rawPayload, inboxMessageView)
   );
@@ -38060,12 +38027,25 @@ async function buildConversationDetailPayload(
     ...humanTimelineInbound.map((item) => {
       const contextualReply = extractContextualReplyPayload(item.rawPayload);
       const serviceCycle = getServiceCycleSnapshot(item.rawPayload);
+      const placeholder = item.provider === "meta" && isInboxUnsupportedPlaceholder(item.rawPayload);
+      const counterpart = item.provider === "web_session" && item.channel === "whatsapp" && isPreservedInboxInboundContent(item);
+      const logicalId = placeholder ? item.messageId : counterpart ? item.externalMessageId : null;
+      const contentIdentity = logicalId ? buildHybridInboundLogicalKey({
+        clientId: params.clientId,
+        senderWaIdCanonical: item.waIdCanonical,
+        provider: placeholder ? "meta" : "web_session",
+        providerMessageId: logicalId,
+      }) : null;
       return {
         inboxVisibility: isManagementOnlyInboxMessage(item.rawPayload)
           ? "management_only" as const
           : "human_timeline" as const,
         protocol: serviceCycle?.protocol ?? null,
         cycleId: serviceCycle?.cycleId ?? null,
+        ...(contentIdentity ? { inboxContentIdentity: {
+          key: contentIdentity.hash,
+          kind: placeholder ? "unsupported_placeholder" as const : "preserved" as const,
+        } } : {}),
         internalMessageId: item.id,
         messageKind: "inbound",
         direction: "INBOUND",
@@ -38107,6 +38087,8 @@ async function buildConversationDetailPayload(
     }),
     ...humanTimelineOutbound.map((item) => {
       const metaStatus = extractMetaStatus(item.rawPayload);
+      const uncertainMedia = item.rawPayload && typeof item.rawPayload === "object" && !Array.isArray(item.rawPayload) &&
+        item.rawPayload.submissionOutcome === "uncertain" && !metaStatus.lastStatus;
       const contextualReply = extractContextualReplyPayload(item.rawPayload);
       const actor = extractOutboundActorPayload(item.rawPayload);
       const serviceCycle = getServiceCycleSnapshot(item.rawPayload);
@@ -38120,7 +38102,7 @@ async function buildConversationDetailPayload(
         messageKind: "outbound",
         direction: "OUTBOUND",
         type: item.type,
-        status: normalizeInboxMessageStatus(metaStatus.lastStatus, item.status),
+        status: uncertainMedia ? "SUBMISSION_UNCERTAIN" : normalizeInboxMessageStatus(metaStatus.lastStatus, item.status),
         intent: null,
         bodyText: item.bodyText ?? null,
         location: extractMessageLocation(item.rawPayload),
@@ -38136,7 +38118,7 @@ async function buildConversationDetailPayload(
         requestId: item.requestId,
         messageId: item.messageId,
         metaMessageId: item.metaMessageId,
-        errorBody:
+        errorBody: uncertainMedia ? null :
           item.errorBody?.slice(0, 2000) ||
           metaStatus.statusDetail ||
           stringifyCampaignError(metaStatus.errorData) ||
@@ -38336,6 +38318,67 @@ async function buildConversationDetailPayload(
   };
 }
 
+function isInboxUnsupportedPlaceholder(payload: Prisma.JsonValue | null) {
+  return Boolean(payload && typeof payload === "object" && !Array.isArray(payload) &&
+    payload.inboxUnsupportedPlaceholder === true);
+}
+
+function isPreservedInboxInboundContent(item: {
+  type: string;
+  bodyText: string | null;
+  rawPayload: Prisma.JsonValue | null;
+}) {
+  return item.type !== "UNKNOWN" && Boolean(
+    item.type === "TEXT" && item.bodyText?.trim() ||
+    item.type === "LOCATION" && extractMessageLocation(item.rawPayload) ||
+    extractRawMediaId(item.rawPayload)
+  );
+}
+
+async function omitReplacedInboxUnsupportedPlaceholders<T extends {
+  messageId: string;
+  waIdCanonical: string | null;
+  type: string;
+  rawPayload: Prisma.JsonValue | null;
+}>(prisma: ReturnType<typeof getPrisma>, params: {
+  clientId: string;
+  waIds: string[];
+  historyVisibleAfter: Date | null;
+  includeManagementInteractions?: boolean;
+  inbound: T[];
+}) {
+  const placeholders = new Map(params.inbound.flatMap((item) => {
+    if (item.type !== "UNKNOWN" || !item.waIdCanonical || !isInboxUnsupportedPlaceholder(item.rawPayload)) return [];
+    const stanza = extractUnderlyingWhatsAppStanzaId({
+      provider: "meta", providerMessageId: item.messageId, senderWaIdCanonical: item.waIdCanonical,
+    });
+    return stanza ? [[item.messageId, { stanza, sender: item.waIdCanonical }] as const] : [];
+  }));
+  if (!placeholders.size) return params.inbound;
+
+  const counterparts = await prisma.inboundMessage.findMany({
+    where: {
+      clientId: params.clientId,
+      channel: "whatsapp",
+      provider: "web_session",
+      waIdCanonical: { in: Array.from(new Set(Array.from(placeholders.values(), ({ sender }) => sender))) },
+      externalMessageId: { in: Array.from(new Set(Array.from(placeholders.values(), ({ stanza }) => stanza))) },
+      OR: [{ waId: { in: params.waIds } }, { waIdCanonical: { in: params.waIds } }],
+      ...(params.historyVisibleAfter ? { createdAt: { gt: params.historyVisibleAfter } } : {}),
+    },
+    select: { externalMessageId: true, waIdCanonical: true, type: true, bodyText: true, rawPayload: true },
+  });
+  const view = params.includeManagementInteractions ? "authorized_automation" : "human";
+  const preserved = new Set(counterparts.filter((row) =>
+    isPreservedInboxInboundContent(row) && shouldIncludeInboxMessageForView(row.rawPayload, view)
+  ).map((row) => `${row.waIdCanonical}:${row.externalMessageId}`));
+
+  return params.inbound.filter((item) => {
+    const identity = placeholders.get(item.messageId);
+    return !identity || !preserved.has(`${identity.sender}:${identity.stanza}`);
+  });
+}
+
 async function buildContactTimelinePayload(
   prisma: ReturnType<typeof getPrisma>,
   params: {
@@ -38500,11 +38543,18 @@ async function buildContactTimelinePayload(
       : Promise.resolve([]),
   ]);
 
-  const items = [
-    ...inbound.filter((item) => shouldIncludeInboxMessageForView(
+  const visibleInbound = await omitReplacedInboxUnsupportedPlaceholders(prisma, {
+    clientId: params.clientId,
+    waIds: detailWaIds,
+    historyVisibleAfter: visibleAfter,
+    includeManagementInteractions: params.includeManagementInteractions,
+    inbound: inbound.filter((item) => shouldIncludeInboxMessageForView(
       item.rawPayload,
       params.includeManagementInteractions ? "authorized_automation" : "human"
-    )).map((item) => ({
+    )),
+  });
+  const items = [
+    ...visibleInbound.map((item) => ({
       id: `inbound:${item.id}`,
       kind: "message",
       direction: "INBOUND",
@@ -41676,22 +41726,6 @@ function resolveFinalUploadMimeType(mediaKind: SendMediaKind, mimeType: string |
   return "application/octet-stream";
 }
 
-function isAllowedOutboundMediaMimeType(mimeType: unknown) {
-  if (typeof mimeType !== "string") return false;
-  const normalizedMime = mimeType.trim().toLowerCase();
-  if (!normalizedMime) return false;
-  return (
-    normalizedMime.startsWith("image/") ||
-    normalizedMime.startsWith("audio/") ||
-    normalizedMime.startsWith("video/") ||
-    normalizedMime === "application/pdf" ||
-    normalizedMime === "text/plain" ||
-    normalizedMime === "application/msword" ||
-    normalizedMime ===
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-  );
-}
-
 function formatElapsedSince(timestampIso?: string, nowMs = Date.now()) {
   if (!timestampIso) return null;
   const timestampMs = Date.parse(timestampIso);
@@ -43051,13 +43085,11 @@ async function adminSendMediaMessage(params: {
       requestId: params.requestId,
       waId: maskWaId(params.waId),
       status: uploaded.status ?? null,
-      errorBody: uploaded.errorBody ?? null,
     });
     return {
       ok: false,
       statusCode: uploaded.status ?? 502,
       error: "media_upload_failed",
-      errorDetails: uploaded.errorBody ?? null,
     };
   }
 
@@ -43075,6 +43107,7 @@ async function adminSendMediaMessage(params: {
       replyToOriginalType: params.reply?.previewType ?? null,
     },
   });
+  const uncertain = !sendResult.ok && (!sendResult.status || sendResult.status >= 500);
   const status = sendResult.ok ? "SENT" : "FAILED";
   const messageId = `admin.send_media.${params.requestId}`;
   const createdAt = new Date().toISOString();
@@ -43118,7 +43151,7 @@ async function adminSendMediaMessage(params: {
     bodyText: params.caption ?? null,
     requestId: params.requestId,
     metaMessageId: sendResult.messageId ?? null,
-    errorBody: sendResult.errorBody ?? null,
+    errorBody: sendResult.ok ? null : uncertain ? "media_send_outcome_unknown" : "media_send_failed",
     rawPayload: {
       type: mediaKind,
       media: {
@@ -43130,6 +43163,7 @@ async function adminSendMediaMessage(params: {
         localSize: storedMedia?.size ?? null,
       },
       source: "admin_inbox_media",
+      ...(uncertain ? { submissionOutcome: "uncertain" } : {}),
       ...(params.routingDecision ? { routingDecision: params.routingDecision } : {}),
       ...(params.actorUserId
         ? {
@@ -43141,7 +43175,6 @@ async function adminSendMediaMessage(params: {
         : {}),
       ...(params.reply ? { contextualReply: serializeContextualReplyPayload(params.reply) } : {}),
       status: sendResult.status ?? null,
-      errorBody: sendResult.errorBody ?? null,
       ...(serviceCycle
         ? {
             serviceCycle: {
@@ -43175,8 +43208,7 @@ async function adminSendMediaMessage(params: {
     return {
       ok: false,
       statusCode: sendResult.status ?? 502,
-      error: "media_send_failed",
-      errorDetails: sendResult.errorBody ?? null,
+      error: uncertain ? "media_send_outcome_unknown" : "media_send_failed",
     };
   }
 

@@ -42,6 +42,7 @@ export function getAppErrorUxMessage(input: {
   errorCode?: string;
   message?: string;
   fallback?: string;
+  mediaSend?: boolean;
 }) {
   const code = input.errorCode?.trim();
   const rawMessage = input.message?.trim() ?? "";
@@ -63,6 +64,49 @@ export function getAppErrorUxMessage(input: {
                 : normalizedMessage.includes("template_category_not_allowed")
                   ? "template_category_not_allowed"
                   : null);
+  if (input.mediaSend) {
+    switch (inferredCode) {
+      case "media_empty_file":
+        return "O arquivo está vazio. Selecione um arquivo com conteúdo.";
+      case "unsupported_media_type":
+        return "Este formato não está disponível para envio neste atendimento. Escolha um formato compatível.";
+      case "media_mime_mismatch":
+        return "O tipo informado não corresponde ao conteúdo do arquivo. Exporte-o novamente no formato correto.";
+      case "media_invalid_content":
+        return "O conteúdo do arquivo é inválido ou está corrompido. Selecione uma cópia válida.";
+      case "file_too_large":
+        return "O arquivo ultrapassa o limite de envio deste atendimento. Reduza o tamanho antes de enviar.";
+      case "image_conversion_failed":
+        return "Não foi possível preparar a imagem. Salve-a como JPEG ou selecione outra imagem.";
+      case "audio_transcode_failed":
+        return "Não foi possível preparar o áudio. Exporte-o novamente ou grave outro áudio.";
+      case "media_type_not_allowed":
+        return "Este tipo de mídia está desabilitado para o atendimento. Consulte um administrador.";
+      case "conversation_not_assigned":
+        return "Assuma a conversa antes de enviar um arquivo.";
+      case "media_upload_failed":
+        return "Não foi possível preparar o anexo para entrega. Se o problema persistir, contate o suporte.";
+      case "media_send_failed":
+      case "web_session_media_send_failed":
+        return "O envio do arquivo foi recusado. Se o problema persistir, contate o suporte.";
+      case "media_send_outcome_unknown":
+      case "web_session_send_timeout":
+      case "network_timeout":
+      case "network_error":
+      case "request_aborted":
+        return "O envio pode ter ocorrido. Confira o histórico antes de tentar enviar novamente.";
+      case "whatsapp_transport_unavailable":
+      case "web_session_worker_unavailable":
+      case "web_session_account_not_found":
+      case "web_session_disconnected":
+      case "outbound_disabled":
+      case "tenant_outbound_credentials_missing":
+        return "O envio está indisponível no momento. Se o problema persistir, contate o suporte.";
+    }
+    if (input.status === 413) return "A solicitação excede o limite de envio. Selecione um arquivo menor.";
+    if (input.status === 502 || input.status === 504) return "O envio pode ter ocorrido. Confira o histórico antes de tentar enviar novamente.";
+    if (input.status && input.status >= 500) return "Não foi possível confirmar o envio. Confira o histórico e, se necessário, contate o suporte.";
+  }
   switch (inferredCode) {
     case "forbidden":
       return "Você não tem permissão para realizar esta ação.";

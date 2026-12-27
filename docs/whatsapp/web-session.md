@@ -673,3 +673,71 @@ the post-effect exactly-once fences remain unchanged.
 The Owner confirmed [the Demo scenarios exercised on 2026-12-26](HYBRID_DEMO_HUMAN_ACCEPTANCE_2026-12-26.md).
 The evidence covers current account flags, one logical processing path per
 inbound, outbound preference, Web-to-Meta contingency and Web recovery.
+
+## Compatibilidade de mídia da Inbox — candidata de 27/12/2026
+
+A sequência Demo do contato final 9614 comprovou quatro JPEGs e dois MP4s
+recebidos via Web Session, com download HTTP 200 e contagens de bytes
+correspondentes. As seis cópias Meta equivalentes já foram deduplicadas. Dois
+eventos Meta `unsupported` tinham identidades distintas e foram gravados como
+`UNKNOWN`, sem texto ou anexo. Os subtipos originais desses dois eventos são
+desconhecidos. Dos 21 envios pela Inbox, 12 foram aceitos e tiveram confirmação
+de leitura e nove foram recusados com HTTP 400 compatível com
+`unsupported_media_type`. As evidências existentes não individualizam os
+arquivos recusados.
+
+Os precedentes Web Session `13acec7ea` (desencapsulamento) e `c308198aa`
+(eventos sem conteúdo) continuam válidos. A candidata trata o produtor Meta
+quando subtipo conhecido e código 131051 confirmam evento técnico. Código
+131060, subtipo ambíguo e conteúdo sem identificação suficiente permanecem
+consultáveis. Com conversa existente resolvida e identidade canônica extraível, o
+placeholder não ocupa a reserva híbrida. Fora desse escopo, a entrada
+desconhecida conserva o fluxo anterior. A projeção consulta conteúdo preservado no mesmo tenant e
+remetente, pela identidade exata e dentro da fronteira de histórico e da
+visibilidade autorizada. A Inbox também concilia essa identidade quando
+mescla páginas e atualizações. Sem contraparte comprovada, mostra
+“Conteúdo indisponível” sem atribuir perda a um arquivo. Nenhuma linha
+histórica foi alterada. Os diagnósticos novos registram classe, subtipo de
+lista fechada, código admitido, etapa e correlação, sem incluir conteúdo.
+
+| Direção e formato | Antes | Candidata e condições |
+| --- | --- | --- |
+| Entrada, JPEG/PNG/vídeo, documentos e áudio legítimos | Processamento e acesso existentes | Mesmos consumidores, referências, limites, privacidade e download autenticado. Metadados técnicos e conteúdo indisponível têm tratamento separado. |
+| Saída, JPEG, PNG, WebP, GIF | O gate comum aceitava prefixo de imagem. O produtor podia negar após a seleção. | Assinaturas reconhecidas. Web Session admite os quatro. Meta admite JPEG, PNG e WebP estático, com limite de 5.000.000 bytes para essas imagens. |
+| Saída, HEIC/HEIF | Conversão para JPEG pelo navegador quando consegue decodificar | Mesma conversão. A Inbox orienta exportar JPEG se falhar. |
+| Saída, vídeo | Gate comum por prefixo | Web Session admite MP4, MOV e WebM, com assinatura de contêiner compatível. Meta admite MP4 e 3GPP. A admissão de contêiner não certifica codecs, que continuam sujeitos ao transporte. |
+| Saída, áudio e voz | Gate comum por prefixo e normalização no produtor | Conversão e verificação no transcodificador OGG/Opus existente. Políticas de áudio e limites continuam aplicáveis. |
+| Saída, PDF, TXT, DOC e DOCX | Admitidos pelo gate comum | PDF com assinatura, texto UTF-8 sem controles inseguros, DOC com contêiner OLE e stream esperado, DOCX com perfil OOXML correspondente. |
+| Saída, XLS, XLSX, PPT e PPTX | Bloqueio no gate comum antes da escolha de transporte | Admissão nos dois transportes mediante MIME e identificação de documento. OOXML exige diretório ZIP correspondente e exclui macros, nomes de arquivo inseguros e ZIP genérico. A qualificação do contêiner não valida o conteúdo de cada documento. |
+| Saída, CSV | Bloqueio no gate comum | Web Session com texto UTF-8 válido. Meta permanece incompatível com CSV. |
+| Saída, MIME ausente, genérico ou variante | Gate comum rejeitava o MIME genérico | Aliases fechados. MIME genérico exige identificação positiva de imagem, PDF, OOXML ou texto com extensão correspondente. Arquivos OLE sem MIME específico e contêineres ambíguos não são inferidos. |
+
+O frontend limita o arquivo preparado a **9,2 MiB**, a API limita os bytes do
+arquivo a **10 MiB** e o proxy tem limite de **10 MiB para o corpo multipart**.
+O overhead inclui legenda, referência de resposta e framing. A candidata
+mantém o orçamento e distingue a recusa do arquivo da recusa do corpo.
+Alguns limites publicados pelo provedor são superiores ao teto de ingestão,
+especialmente para documentos. Uma ampliação exigiria autorização própria e
+verificação conjunta do proxy, da API e do transporte.
+
+Aparecem separadamente os códigos de formato incompatível, MIME divergente,
+conteúdo inválido, arquivo vazio, tamanho, conversão, política, janela,
+permissão, indisponibilidade, recusa e submissão incerta. Se a resposta se
+perder após a submissão, a Inbox pede conferir o histórico antes de tentar
+novamente. O arquivo, a legenda e a resposta contextual permanecem
+selecionados na negativa. A política de transporte continua resolvida antes
+de qualificar o formato, com uma única tentativa e sem fallback por erro.
+
+A documentação oficial descreve os códigos e subtipos de entrada e os MIME
+e limites do provedor. [Eventos unsupported](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages/unsupported)
+[Capacidade de mídia Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/media).
+
+Fronteira desta candidata: revisão independente. O classificador inclui API,
+frontend e worker pela superfície compartilhada `webSessionMedia.ts`.
+Uma promoção futura usa a matriz P00-D, o perfil nominal integral V2
+comprovado na D3C32FE1 e a autoridade permanente da Inbox
+[`inbox-operational-continuity-acceptance.v1.json`](../../config/inbox-operational-continuity-acceptance.v1.json)
+com acceptance schema 2 e 14 verificações. A antiga lacuna de cache
+materializado só depois da ativação deve ser qualificada pelo inventário
+canônico no momento aplicável. Os retornos, `privateDataOverlay`, lock,
+driver/wrapper e custódias devem ser vinculados à transação real.
