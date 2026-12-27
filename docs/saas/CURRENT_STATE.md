@@ -28,6 +28,83 @@ e o
 [roteiro de homologação](../bids/2026/cra-pr/READINESS_NOTES.md#homologação-residual-cra-pr--roteiro-de-26122026)
 consolidam as verificações restantes.
 
+## Saneamento da VPS concluído — 27/12/2026
+
+A leitura de `df` em **27/12/2026 às 09:04:36 em Fortaleza** confirmou
+**50% de ocupação**, com **41.118.113.792 bytes livres** e **9.549.261 inodes
+disponíveis**. A meta foi atingida após o `apt-get clean` da leitura final.
+A limpeza removeu dois caches binários gerados pelo APT e recuperou
+**120.872.960 bytes** na janela de 51% a 50%.
+
+Os sete lotes excepcionais tiveram **244/244 retiradas verificadas** e ganho
+medido de **30.496.862.208 bytes**. As duas janelas de limpeza ordinária
+somaram **596.357.120 bytes**. O ganho acumulado foi de
+**31.093.219.328 bytes**, pela soma dos deltas medidos em cada janela.
+
+| Lote | Alvos retirados | Bytes livres ganhos na janela | Escopo |
+| --- | ---: | ---: | --- |
+| 1 | 4 | 1.016.066.048 | Três pacotes históricos duplicados e um archive redundante. |
+| 2 | 25 | 9.763.840.000 | Onze subárvores de releases históricas, um pacote intermediário, sete pacotes duplicados e seis archives ou evidências. |
+| 3 | 23 | 7.987.499.008 | Dependências e derivados históricos, uma worktree removida pelo Git sem força, pacotes e archives administrativos. |
+| 4 | 108 | 5.946.351.616 | Seis subárvores de releases inativas, dois derivados de checkout legado, 96 logs arquivados e quatro archives de preparations. |
+| 5 | 45 | 2.433.859.584 | Saídas de build de releases inativas, dependências históricas e cinco arquivos administrativos. |
+| 6 | 18 | 2.167.853.056 | Dez cópias de pacotes de instalação, quatro arquivos administrativos e quatro derivados do worker legado. |
+| 7 | 21 | 1.181.392.896 | Dois arquivos de manutenção, oito cópias de dumps administrativos, dez derivados de E2E7 e um archive de código do worker. |
+
+A [reconciliação estruturada](CURRENT_STATE.json) em
+`vpsSanitationClosure20261227` vincula os sete manifests, as evidências de
+execução, a limpeza ordinária e a leitura final por SHA-256. No terceiro lote,
+a checagem de um lockfile já retirado encerrou com código 1. O readback
+posterior confirmou as 23 ausências, o lock de deploy liberado e o lockfile na
+custódia externa. A primeira chamada do quarto lote parou antes de qualquer
+retirada. A retomada autenticou a identidade física do PostgreSQL e concluiu
+os 108 alvos sob a mesma autorização.
+
+A produção manteve **API 12A / frontend 4E / worker B6**, retorno imediato
+**23DF**, demais retornos autenticados, identidades PM2, grafo e dump. Health e
+banco passaram e o lock de deploy estava ausente. Foram preservados o
+PostgreSQL e WAL, os 15 dumps em retenção, os quatro exemplares primários de
+dumps administrativos e os snapshots necessários. Permanecem os envelopes
+privados, custódias externas, sessões, configurações e dados dos tenants.
+O dump histórico de manutenção passou por decodificação integral isolada.
+Nenhum banco recebeu restauração. O planejamento funcional e contratual
+CRA-PR permanece vigente.
+
+## Saneamento excepcional da VPS — 26/12/2026
+
+Os dois lotes autorizados encerraram com **29/29 alvos retirados**. O ganho
+medido foi de 1.016.066.048 bytes no primeiro lote e 9.763.840.000 bytes no
+segundo. O ganho acumulado nas duas janelas de execução foi de
+**10.779.906.048 bytes e 216.893 inodes**. A ocupação passou de **89% na
+qualificação para 76% no readback final**, com **20.370.685.952 bytes livres**.
+
+| Lote | Escopo retirado | Evidência vinculada |
+| --- | --- | --- |
+| Prioritário, 4/4 | Pacotes 02A31A98, 236A527C e 71432FDD em `preparations` e archive redundante de `automation-20260929T220203Z`. | Manifesto `3d177c86…fe9`, execução `e0d8907e…2ad`. |
+| Abrangente, 25/25 | Onze subárvores reconstruíveis de oito releases históricas, um pacote de `releases/incoming`, sete pacotes duplicados de `preparations` e seis archives ou evidências históricas. | Manifesto `22786561…013`, execução `5e96393a…f06`. |
+
+O [estado estruturado](CURRENT_STATE.json) registra os 29 paths literais em
+`vpsExceptionalSanitation20261226`, por classe, e os nomes e SHA-256 integrais
+dos manifests e das evidências privadas de execução, custodiados fora do Git.
+A primeira chamada do lote abrangente parou em `KeyError: 'currentProduction'`
+antes de qualquer retirada. O lock foi liberado e os 25 alvos foram comprovados
+intactos antes da retomada pela mesma autorização SHA-bound. A retomada confirmou
+a ausência dos 25 alvos, sincronizou os diretórios-pai e liberou o lock de deploy.
+
+A produção manteve **API 12A / frontend 4E / worker B6**, com os mesmos PIDs,
+start ticks e contadores de restart. O retorno imediato da API continuou em
+23DF. Grafo, demais retornos e dump PM2 permaneceram íntegros, com health e banco
+OK. As raízes das releases, os envelopes privados `.data`, 195D, snapshots,
+dados, mídias, sessões e configurações dos tenants ficaram preservados. As
+evidências administrativas complementam os receipts, índices, markers e
+lifecycles históricos, mantidos byte a byte.
+
+As custódias externas verificadas e a recuperação byte-exata dos artefatos
+históricos estão registradas no
+[ciclo de vida dos artefatos](DEPLOY_ARTIFACT_LIFECYCLE.md#disposição-excepcional-complementar--26122026).
+Segue a política de retenção local mínima, descarte tempestivo dos derivados
+dispensáveis e custódia externa do material histórico necessário.
+
 ## 12A12FA1 — API ativa, frontend 4E e worker B6 preservados; retenção encerrada — 23/12/2026
 
 **`12A_API_ACTIVE / FRONTEND_4E_PRESERVED / WORKER_B6_PRESERVED /

@@ -1,5 +1,68 @@
 # Ciclo de vida dos artefatos de implantação
 
+## Encerramento do saneamento e retenção local — 27/12/2026
+
+O [estado canônico](CURRENT_STATE.md#saneamento-da-vps-concluído--27122026)
+consolida os sete lotes excepcionais, a limpeza ordinária e a leitura final de
+**50% de ocupação**. A [reconciliação estruturada](CURRENT_STATE.json) registra
+os 244 alvos verificados e vincula os manifests e as evidências privadas por
+SHA-256.
+
+Para cópias de transporte ou instalação retiradas, os runtimes ativos e de
+retorno continuam instalados. Se um handoff histórico exigir o pacote, aplica-se
+a reposição byte-exata ao caminho literal e a revalidação pelo consumidor
+existente. O pacote externo, o índice e o receipt original são preservados. Nas
+subárvores de código, a restauração usa somente o escopo autenticado, com
+conferência do índice ou lockfile aplicável.
+
+As cópias redundantes de dumps administrativos conservaram um exemplar
+primário por grupo na VPS e uma réplica externa com SHA conferido. Os controles
+e checksums da manutenção histórica permaneceram locais. A custódia externa
+preserva o envelope de manutenção completo. A verificação incluiu leitura
+integral do archive e decodificação do dump em ambiente isolado, sem aplicação
+ao banco. Os backups de retenção, envelopes privados, dados dos tenants e
+retornos necessários permaneceram na VPS.
+
+Os receipts, índices, markers e lifecycles históricos permanecem preservados.
+A disposição gerou evidências administrativas separadas. Segue a política
+vigente de retenção local mínima e descarte tempestivo dos derivados dispensáveis.
+
+## Disposição excepcional complementar — 26/12/2026
+
+Os lotes de 4 e 25 alvos estão encerrados. O
+[estado canônico](CURRENT_STATE.md#saneamento-excepcional-da-vps--26122026)
+registra capacidade e produção. Os manifests autorizados e as evidências
+administrativas identificam cada efeito em `vpsExceptionalSanitation20261226`
+do [estado estruturado](CURRENT_STATE.json). Os quatro arquivos do lote
+prioritário tiveram custódia verificada. No lote abrangente, foram
+reautenticados 14 objetos externos que cobrem os pacotes, os archives e a
+recuperação das subárvores. Os pacotes A838 e E2E7 foram preservados em
+custódias privadas fora da VPS, com SHA e índice conferidos.
+
+Nas releases históricas, o efeito alcançou somente os derivados enumerados,
+incluindo dependências `node_modules` e dois runtimes de worker. Os
+envelopes, os índices, os markers e as dependências privadas ficaram
+preservados. O exemplar principal usado para qualificar o archive redundante
+do lote prioritário permaneceu local naquela etapa. Sua disposição no lote
+abrangente usou a custódia externa previamente indexada, com prova de
+restauração isolada. Backups necessários e archives de tenants sem custódia
+equivalente permaneceram na VPS.
+
+A recuperação usa a restauração existente por custódia. Os arquivos históricos
+voltam byte a byte ao destino literal ausente, com SHA, tamanho, proprietário
+e modo autenticados em staging privado, sem sobrescrita. Para subárvores,
+extrai-se apenas o escopo autorizado e confronta-se cada entrada com a
+projeção do índice selado. Se houver revalidação de handoff, a cópia restaurada
+satisfaz o binding do arquivo e os demais predicados continuam aplicáveis.
+A nova identidade física é registrada separadamente do receipt histórico.
+
+As duas disposições foram excepcionais. Os receipts e lifecycles históricos
+permanecem byte a byte e a execução gerou somente evidência administrativa.
+Aplica-se a política vigente de manter localmente os runtimes selecionados,
+os retornos autenticados e o material necessário à recuperação. Derivados
+dispensáveis devem ser retirados ao cumprir sua finalidade. A custódia externa
+autenticada preserva o material histórico necessário com recuperação comprovada.
+
 ## Snapshot 12A12FA1 — 23/12/2026
 
 A release API-only `immutable-12a12fa1-external-20261222T211747Z`, target
