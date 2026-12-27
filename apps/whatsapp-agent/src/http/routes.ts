@@ -8531,7 +8531,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
         });
         return;
       }
-            const client = await getScopedClientById(prisma, clientAuth.clientId);
+      const client = await getScopedClientById(prisma, clientAuth.clientId);
       if (!client) {
         json(res, 404, { error: "client_not_found" });
         return;

@@ -1744,8 +1744,12 @@ async function prepareMediaFileForUpload(file: File) {
   return file;
 }
 
+function isDiagnosticMediaPlaceholder(item: InboxMessageItem) {
+  return item.inboxContentIdentity?.kind === "unsupported_placeholder";
+}
+
 function getInboundNotificationIdentity(waId: string | null, item: InboxMessageItem) {
-  if (item.direction !== "INBOUND" || item.inboxContentIdentity?.kind === "unsupported_placeholder") return null;
+  if (item.direction !== "INBOUND" || isDiagnosticMediaPlaceholder(item)) return null;
   return `${waId ?? "unknown"}:${item.messageId ?? item.metaMessageId ?? item.createdAt}:${item.type}`;
 }
 
@@ -1755,13 +1759,14 @@ function findFirstUnreadMessageIndex(items: InboxMessageItem[], lastReadAt: stri
   if (!hasReadTimestamp && unreadCount > 0) {
     let remainingInbound = unreadCount;
     for (let index = items.length - 1; index >= 0; index -= 1) {
-      if (items[index]?.direction !== "INBOUND") continue;
+      const item = items[index];
+      if (!item || item.direction !== "INBOUND" || isDiagnosticMediaPlaceholder(item)) continue;
       remainingInbound -= 1;
       if (remainingInbound <= 0) return index;
     }
   }
   return items.findIndex((item) => {
-    if (item.direction !== "INBOUND") return false;
+    if (item.direction !== "INBOUND" || isDiagnosticMediaPlaceholder(item)) return false;
     if (!hasReadTimestamp) return true;
     const createdAt = Date.parse(item.createdAt);
     return Number.isFinite(createdAt) && createdAt > lastReadTimestamp;
@@ -1796,16 +1801,19 @@ function rememberInboundMessages(
 
 function mergeMessagesByIdentity(current: InboxMessageItem[], incoming: InboxMessageItem[]) {
   if (incoming.length === 0) return current;
-  const next = new Map(current.map((item) => [getMessageIdentity(item), item]));
+  const next = [...current];
+  const indexByIdentity = new Map(current.map((item, index) => [getMessageIdentity(item), index]));
   for (const item of incoming) {
     const identity = getMessageIdentity(item);
-    const existing = next.get(identity);
-    if (!existing) next.set(identity, item);
-    else if (item.inboxContentIdentity && !existing.inboxContentIdentity) {
-      next.set(identity, { ...existing, inboxContentIdentity: item.inboxContentIdentity });
+    const index = indexByIdentity.get(identity);
+    if (index === undefined) {
+      indexByIdentity.set(identity, next.length);
+      next.push(item);
+    } else if (item.inboxContentIdentity && !next[index]?.inboxContentIdentity) {
+      next[index] = { ...next[index]!, inboxContentIdentity: item.inboxContentIdentity };
     }
   }
-  return omitReplacedInboxMediaPlaceholders([...next.values()]).sort(compareTimelineMessagesAscending);
+  return omitReplacedInboxMediaPlaceholders(next).sort(compareTimelineMessagesAscending);
 }
 
 function sortMessagesAscending(items: InboxMessageItem[]) {
@@ -4349,10 +4357,9 @@ export default function AppInboxPage() {
         applyConversationOperationalPayload(item, response)
       )
     );
-    const latestActivityAt =
-      (responseItems.length > 0
-        ? responseItems[responseItems.length - 1]?.createdAt
-        : latestKnownAt) ?? null;
+    const activityItems = responseItems.filter((item) => !isDiagnosticMediaPlaceholder(item));
+    const latestActivityAt = activityItems[activityItems.length - 1]?.createdAt
+      ?? (latestKnownAt ? getLatestMessageTimestamp(messages.filter((item) => !isDiagnosticMediaPlaceholder(item))) : null);
     if (shouldMarkReadAfterTimelineRefresh({
       canMutateReadState: canCurrentUserMutateConversationReadState(response, activeSession.user.id),
       isForegroundFocused: isAppForegroundFocused(),
