@@ -2,6 +2,202 @@
   "schemaVersion": 9,
   "updatedAtUtc": "2026-12-23T11:40:00Z",
   "canonicalBranch": "review/campaign-recovery-20260926",
+  "vpsSanitationClosure20261227": {
+    "state": "FINAL_SANITATION_READBACK_TARGET_REACHED",
+    "timeZone": "America/Fortaleza",
+    "dateRangeLocal": [
+      "2026-12-26",
+      "2026-12-27"
+    ],
+    "targetsRemoved": 244,
+    "exceptionalBatches": [
+      {
+        "ordinal": 1,
+        "targetsRemoved": 4,
+        "scope": "Três pacotes históricos duplicados e um archive redundante.",
+        "manifest": {
+          "custodyPath": "evidence/vps-sanitation-readback-20261226/PRIORITY_EXCEPTIONAL_RETIREMENT_MANIFEST.private.json",
+          "sha256": "3d177c86f2c06e433f3a7f1c013611e908a449f14ecef0900f191e27c7079fe9"
+        },
+        "executionEvidence": {
+          "custodyPath": "evidence/vps-sanitation-readback-20261226/PRIORITY_EXCEPTIONAL_RETIREMENT_EXECUTION.private.jsonl",
+          "sha256": "e0d8907e9605dc387a8bb23a13c7dff253b98610badd57505efd3b80147b32ad"
+        },
+        "measuredFreeBytesGain": 1016066048,
+        "measuredFreeInodesGain": 4,
+        "terminalReadbackUtc": "2026-12-27T01:03:20Z"
+      },
+      {
+        "ordinal": 2,
+        "targetsRemoved": 25,
+        "scope": "Onze subárvores de releases históricas, um pacote intermediário, sete pacotes duplicados e seis archives ou evidências.",
+        "manifest": {
+          "custodyPath": "evidence/vps-sanitation-readback-20261226/COMPREHENSIVE_RETENTION_MANIFEST.private.json",
+          "sha256": "22786561bf25a39ed35945bf0ef10b14e93bfce9fe82e39275aa1f24c860f013"
+        },
+        "executionEvidence": {
+          "custodyPath": "evidence/vps-sanitation-readback-20261226/COMPREHENSIVE_RETENTION_EXECUTION.private.jsonl",
+          "sha256": "5e96393a8ab65a179b473d3acb8283a9b815da465f2a00278d3f254f61bb9f06"
+        },
+        "measuredFreeBytesGain": 9763840000,
+        "measuredFreeInodesGain": 216889,
+        "terminalReadbackUtc": "2026-12-27T01:34:35Z"
+      },
+      {
+        "ordinal": 3,
+        "targetsRemoved": 23,
+        "scope": "Dependências e derivados históricos, uma worktree removida pelo Git sem força, pacotes e archives administrativos.",
+        "manifest": {
+          "custodyPath": "evidence/vps-target-50-20261226/ADDITIONAL_EXCEPTIONAL_RETIREMENT_MANIFEST.private.json",
+          "sha256": "7770076969ab3ede9bb94e74fd41b362d0f4a03a79062a888a04be6ad629fc4b"
+        },
+        "executionEvidence": {
+          "custodyPath": "evidence/vps-target-50-20261226/ADDITIONAL_EXCEPTIONAL_RETIREMENT_EXECUTION.private.jsonl",
+          "sha256": "32f06eb229526466a75e6bf64e01c034462baecce9b9fad28000c8cb49694a42"
+        },
+        "measuredFreeBytesGain": 7987499008,
+        "measuredFreeInodesGain": 108048,
+        "terminalReadbackUtc": "2026-12-27T02:33:17Z",
+        "readbackNote": "A verificação pós-efeito tentou abrir o lockfile já removido e saiu com código 1. O readback separado confirmou 23 ausências, registro Git ausente, lock liberado e lockfile histórico na custódia externa."
+      },
+      {
+        "ordinal": 4,
+        "targetsRemoved": 108,
+        "scope": "Seis subárvores de releases inativas, dois derivados de checkout legado, 96 logs arquivados e quatro archives de preparations.",
+        "manifest": {
+          "custodyPath": "evidence/vps-fourth-lot-20261226/FOURTH_EXCEPTIONAL_RETIREMENT_MANIFEST.private.json",
+          "sha256": "b54732b0dffcb30c7e4a932d8148f7290545d362afb449ab92ff35c28ec6c10b"
+        },
+        "executionEvidence": {
+          "custodyPath": "evidence/vps-fourth-lot-20261226/FOURTH_EXCEPTIONAL_RETIREMENT_EXECUTION_RESUMED.private.jsonl",
+          "sha256": "e429722d96634445ce6b9f73a1912584ff5c664b3722961898d66ffca50ac8d6"
+        },
+        "measuredFreeBytesGain": 5946351616,
+        "measuredFreeInodesGain": 119734,
+        "terminalReadbackUtc": "2026-12-27T02:58:14Z",
+        "preEffectEvidence": {
+          "custodyPath": "evidence/vps-fourth-lot-20261226/FOURTH_EXCEPTIONAL_RETIREMENT_EXECUTION.private.jsonl",
+          "sha256": "fd52b750d85be4be2c468e39f77d9efdd7933a6306be764a4803884cc5501434"
+        },
+        "readbackNote": "A primeira chamada parou antes da retirada por diferença na representação do estado do PostgreSQL. O lock foi liberado, a identidade reconfirmada e a retomada ficou vinculada à mesma autorização."
+      },
+      {
+        "ordinal": 5,
+        "targetsRemoved": 45,
+        "scope": "Saídas de build de releases inativas, dependências históricas e cinco arquivos administrativos.",
+        "manifest": {
+          "custodyPath": "evidence/vps-fifth-lot-20261227/FIFTH_EXCEPTIONAL_RETIREMENT_MANIFEST.private.json",
+          "sha256": "87ae24a5f9e2e213e7ea1f902a68f00b850c1bd445466e40d3f4c65b99c1eb19"
+        },
+        "executionEvidence": {
+          "custodyPath": "evidence/vps-fifth-lot-20261227/FIFTH_EXCEPTIONAL_RETIREMENT_EXECUTION.private.jsonl",
+          "sha256": "c11e06df2ea04dc72f09b93dfaf141c5817b56a3d105be517a33af5b5467d1f2"
+        },
+        "measuredFreeBytesGain": 2433859584,
+        "measuredFreeInodesGain": 50050,
+        "terminalReadbackUtc": "2026-12-27T03:14:24Z"
+      },
+      {
+        "ordinal": 6,
+        "targetsRemoved": 18,
+        "scope": "Dez cópias de pacotes de instalação, quatro arquivos administrativos e quatro derivados do worker legado.",
+        "manifest": {
+          "custodyPath": "evidence/vps-sixth-lot-20261227/SIXTH_EXCEPTIONAL_RETIREMENT_MANIFEST.private.json",
+          "sha256": "8237d9c237714d366bbbb0a50e82887010673fdf9493027d496a46b633bac1b0"
+        },
+        "executionEvidence": {
+          "custodyPath": "evidence/vps-sixth-lot-20261227/SIXTH_EXCEPTIONAL_RETIREMENT_EXECUTION.private.jsonl",
+          "sha256": "5790107e1a8cc489ce3bdfde8c2e89e3ba17f5d4335ee00e02e40702e6c17cf4"
+        },
+        "measuredFreeBytesGain": 2167853056,
+        "measuredFreeInodesGain": 3300,
+        "terminalReadbackUtc": "2026-12-27T03:26:50Z"
+      },
+      {
+        "ordinal": 7,
+        "targetsRemoved": 21,
+        "scope": "Dois arquivos de manutenção, oito cópias de dumps administrativos, dez derivados de E2E7 e um archive de código do worker.",
+        "manifest": {
+          "custodyPath": "evidence/vps-seventh-lot-20261227/SEVENTH_EXCEPTIONAL_RETIREMENT_MANIFEST.private.json",
+          "sha256": "6ac4415a32adbcc624f63134d278d404829018ea42e18e1a42c57773e5861c5a"
+        },
+        "executionEvidence": {
+          "custodyPath": "evidence/vps-seventh-lot-20261227/SEVENTH_EXCEPTIONAL_RETIREMENT_EXECUTION.private.jsonl",
+          "sha256": "b75ee894d466f79d914c3f83e9ce35c9bc6993d750f7f9a6e72e56e203886276"
+        },
+        "measuredFreeBytesGain": 1181392896,
+        "measuredFreeInodesGain": 6837,
+        "terminalReadbackUtc": "2026-12-27T11:59:13Z"
+      }
+    ],
+    "ordinaryMaintenance": [
+      {
+        "scope": "Cache npm e cache descartável APT",
+        "commands": [
+          "npm cache clean --force --cache /root/.npm --logs-max=0",
+          "apt-get clean"
+        ],
+        "measuredFreeBytesGain": 475484160,
+        "measuredFreeInodesGain": 1473,
+        "evidence": {
+          "custodyPath": "evidence/vps-target-50-20261226/ADDITIONAL_EXCEPTIONAL_RETIREMENT_MANIFEST.private.json",
+          "sha256": "7770076969ab3ede9bb94e74fd41b362d0f4a03a79062a888a04be6ad629fc4b"
+        }
+      },
+      {
+        "scope": "Dois caches binários gerados pelo APT",
+        "command": "apt-get clean",
+        "measuredFreeBytesGain": 120872960,
+        "measuredFreeInodesGain": 2,
+        "evidence": {
+          "custodyPath": "evidence/vps-final-readback-20261227/FINAL_SANITATION_READBACK.private.txt",
+          "sha256": "f79cff129024a8501205050fe927dabdc8145a489eadb6e974746e3cf27d41dd"
+        }
+      }
+    ],
+    "measuredFreeBytesGain": {
+      "exceptional": 30496862208,
+      "ordinary": 596357120,
+      "total": 31093219328,
+      "method": "Soma dos deltas medidos nas janelas. Variações entre as janelas permanecem fora do ganho atribuído."
+    },
+    "finalReadback": {
+      "utc": "2026-12-27T12:04:36Z",
+      "totalBytes": 82086711296,
+      "usedBytes": 40951820288,
+      "availableBytes": 41118113792,
+      "occupancyPercent": 50,
+      "freeInodes": 9549261,
+      "additionalBytesToTarget50": 0,
+      "evidence": {
+        "custodyPath": "evidence/vps-final-readback-20261227/FINAL_SANITATION_READBACK.private.txt",
+        "sha256": "f79cff129024a8501205050fe927dabdc8145a489eadb6e974746e3cf27d41dd"
+      }
+    },
+    "production": {
+      "selection": "API_12A12FA1_FRONTEND_4E565C5B_WORKER_B6B1935E",
+      "immediateApiReturn": "immutable-23df6798-external-20261220T113341Z",
+      "releaseGraphSha256": "8ca919c41aea36a6d65b2f459c1bb904ecf951d3754828beca0c3f4c877dd977",
+      "pm2DumpSha256": "90994ff3aaac2f7526844197efef1da61a086584fdd7757e11550948c3306288",
+      "pm2IdentitiesPreserved": true,
+      "healthAndDatabase": "PASS",
+      "deployLockState": "ABSENT",
+      "operationalPostgresDumpsPreserved": 15,
+      "administrativePrimaryDumpCopiesPreserved": 4,
+      "maintenanceDumpValidation": "ISOLATED_FULL_DECODE",
+      "maintenanceDatabaseRestorePerformed": false
+    },
+    "preserved": [
+      "runtimes ativos e retornos autenticados",
+      "dados, mídias, sessões, configurações e persistências dos tenants",
+      "PostgreSQL, WAL, snapshots e backups de retenção",
+      "envelopes privados, archives divergentes e frentes independentes",
+      "custódias externas, receipts, índices, markers e lifecycles históricos",
+      "planejamento funcional e contratual CRA-PR"
+    ],
+    "evidenceStoredOutsideGit": true,
+    "canonicalRetirementReceiptIssued": false
+  },
   "vpsExceptionalSanitation20261226": {
     "localDate": "2026-12-26",
     "timeZone": "America/Fortaleza",

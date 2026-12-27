@@ -1,5 +1,32 @@
 # Ciclo de vida dos artefatos de implantação
 
+## Encerramento do saneamento e retenção local — 27/12/2026
+
+O [estado canônico](CURRENT_STATE.md#saneamento-da-vps-concluído--27122026)
+consolida os sete lotes excepcionais, a limpeza ordinária e a leitura final de
+**50% de ocupação**. A [reconciliação estruturada](CURRENT_STATE.json) registra
+os 244 alvos verificados e vincula os manifests e as evidências privadas por
+SHA-256.
+
+Para cópias de transporte ou instalação retiradas, os runtimes ativos e de
+retorno continuam instalados. Se um handoff histórico exigir o pacote, aplica-se
+a reposição byte-exata ao caminho literal e a revalidação pelo consumidor
+existente. O pacote externo, o índice e o receipt original são preservados. Nas
+subárvores de código, a restauração usa somente o escopo autenticado, com
+conferência do índice ou lockfile aplicável.
+
+As cópias redundantes de dumps administrativos conservaram um exemplar
+primário por grupo na VPS e uma réplica externa com SHA conferido. Os controles
+e checksums da manutenção histórica permaneceram locais. A custódia externa
+preserva o envelope de manutenção completo. A verificação incluiu leitura
+integral do archive e decodificação do dump em ambiente isolado, sem aplicação
+ao banco. Os backups de retenção, envelopes privados, dados dos tenants e
+retornos necessários permaneceram na VPS.
+
+Os receipts, índices, markers e lifecycles históricos permanecem preservados.
+A disposição gerou evidências administrativas separadas. Segue a política
+vigente de retenção local mínima e descarte tempestivo dos derivados dispensáveis.
+
 ## Disposição excepcional complementar — 26/12/2026
 
 Os lotes de 4 e 25 alvos estão encerrados. O

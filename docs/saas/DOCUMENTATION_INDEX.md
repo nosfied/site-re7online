@@ -9,6 +9,13 @@
   — duas participações Visual Flow vinculadas à Conversation e ao ciclo da
   mesma requisição Meta. A conferência HTTP em sessão do tenant segue pendente.
 
+- [Encerramento do saneamento da VPS em 27/12](CURRENT_STATE.md#saneamento-da-vps-concluído--27122026)
+  — 244/244 alvos verificados em sete lotes, limpeza ordinária e readback
+  final de 50%. A [reconciliação estruturada](CURRENT_STATE.json) vincula
+  manifests e evidências privadas. O [ciclo de vida](DEPLOY_ARTIFACT_LIFECYCLE.md#encerramento-do-saneamento-e-retenção-local--27122026)
+  registra a recuperação por custódia externa e a preservação da produção e
+  dos retornos.
+
 - [Saneamento excepcional da VPS em 26/12](CURRENT_STATE.md#saneamento-excepcional-da-vps--26122026)
   — 29/29 alvos retirados, 10.779.906.048 bytes de ganho medido nas duas
   janelas e ocupação de 89% para 76%. Os manifests autorizados, as evidências
