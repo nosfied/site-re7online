@@ -1185,6 +1185,25 @@ class AdmissionTests(unittest.TestCase):
                 })
                 value["operationalStateTemplate"]["sha256"] = hashlib.sha256(
                     self.template.read_bytes()).hexdigest()
+                if len(components) == 3:
+                    receipt_path = self.private / "coverage-receipt.private.json"
+                    historical_graph = self.private / "coverage-historical.private.json"
+                    retirement_tests.private_json(historical_graph, dict(graph, immediateRollbackReleases={
+                        key: immediate[key] for key in ("api", "frontend")}))
+                    retirement_tests.private_json(receipt_path, {
+                        "purpose": "COMPLETE_HISTORICAL_ROLLBACK_COVERAGE",
+                        "schemaVersion": 2, "state": "RECONCILED_NO_EFFECT",
+                        "originalsModified": False, "destructiveCommands": 0, "results": [],
+                        "sourceGraph": {"path": str(historical_graph), "sha256": retirement_tests.sha(historical_graph)},
+                        "successorGraph": operational["observations"]["releaseGraph"],
+                        "successorOperationalState": value["operationalStateTemplate"],
+                    })
+                    assertion = next(item for item in value["assertions"]
+                                     if item["name"] == "release-graph-authenticated")
+                    assertion.update(evidencePath=str(receipt_path),
+                                     evidenceSha256=retirement_tests.sha(receipt_path))
+                    graph_check = next(item for item in value["checks"] if item["name"] == "release-graph")
+                    graph_check.update(path=str(fixture.graph), sha256=retirement_tests.sha(fixture.graph))
                 admitted, report = self.run_request(value)
                 self.assertEqual(admitted.returncode, 0, admitted.stdout + admitted.stderr)
                 root = Path(value["finalRoot"])
@@ -1213,6 +1232,17 @@ class AdmissionTests(unittest.TestCase):
                 self.assertEqual(prepared.returncode, 0, prepared.stdout + prepared.stderr)
                 self.assertEqual(json.loads(prepared.stdout)["result"],
                                  "GENERATION_RETIREMENT_PREPARED")
+                if len(components) == 3:
+                    receipt = json.loads(receipt_path.read_text())
+                    receipt["successorOperationalState"] = {"path": str(self.template), "sha256": H}
+                    retirement_tests.private_json(receipt_path, receipt)
+                    assertion["evidenceSha256"] = retirement_tests.sha(receipt_path)
+                    value["finalRoot"] = str(self.private / "mismatched-coverage")
+                    rejected, _ = self.run_request(value)
+                    self.assertNotEqual(rejected.returncode, 0)
+                    self.assertIn("assertion:release-graph-authenticated:historical_coverage",
+                                  rejected.stdout + rejected.stderr)
+                    self.assertFalse(Path(value["finalRoot"]).exists())
                 self.assertEqual(report["operationalStateSha256"],
                                  hashlib.sha256(operational_path.read_bytes()).hexdigest())
             finally:

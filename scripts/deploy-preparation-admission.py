@@ -246,7 +246,9 @@ def inspect_check(item: Any, errors: list[str]) -> None:
     errors.append(f"check:{name}:expectation")
 
 
-def validate_assertions(items: Any, errors: list[str]) -> None:
+def validate_assertions(items: Any, errors: list[str],
+                        operational_template: tuple[Path, bytes, str] | None,
+                        release_graph_check: dict[str, Any]) -> None:
     if not isinstance(items, list):
         errors.append("assertions:schema")
         return
@@ -270,12 +272,69 @@ def validate_assertions(items: Any, errors: list[str]) -> None:
         elif not path_is_physical(evidence_path):
             errors.append(f"assertion:{name}:evidence_symlink")
         else:
-            stable_regular(evidence_path, {0o600}, evidence_sha, errors,
-                           f"assertion:{name}:evidence")
+            evidence = stable_regular(evidence_path, {0o600}, evidence_sha, errors,
+                                      f"assertion:{name}:evidence")
+            if name == "release-graph-authenticated" and evidence is not None:
+                validate_coverage_receipt(evidence[0], operational_template, release_graph_check, errors)
     for name in sorted(REQUIRED_ASSERTIONS - names):
         errors.append(f"assertion:{name}:missing")
     for name in sorted(names - REQUIRED_ASSERTIONS):
         errors.append(f"assertion:{name}:unknown")
+
+
+def validate_coverage_receipt(raw: bytes, template: tuple[Path, bytes, str] | None,
+                              graph_check: dict[str, Any],
+                              errors: list[str]) -> None:
+    try:
+        receipt = json.loads(raw)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return  # Earlier admission evidence can be text.
+    if not isinstance(receipt, dict) or receipt.get("purpose") != "COMPLETE_HISTORICAL_ROLLBACK_COVERAGE":
+        return
+    predicate = "assertion:release-graph-authenticated:historical_coverage"
+    if (template is None or receipt.get("schemaVersion") != 2 or
+            receipt.get("state") != "RECONCILED_NO_EFFECT" or receipt.get("originalsModified") is not False or
+            receipt.get("destructiveCommands") != 0 or receipt.get("results") != [] or
+            receipt.get("successorOperationalState") != {"path": str(template[0]), "sha256": template[2]}):
+        errors.append(predicate)
+        return
+    try:
+        operational = json.loads(template[1])
+        graph = operational["observations"]["releaseGraph"]
+    except (UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError):
+        errors.append(predicate)
+        return
+    if (graph != receipt.get("successorGraph") or receipt.get("sourceGraph") == graph or
+            graph != {"path": graph_check.get("path"), "sha256": graph_check.get("sha256")}):
+        errors.append(predicate)
+        return
+    graphs = {}
+    for key in ("sourceGraph", "successorGraph"):
+        binding = receipt.get(key)
+        path = normalized_absolute(binding.get("path")) if isinstance(binding, dict) else None
+        if path is None or not path_is_physical(path) or not valid_sha(binding.get("sha256")):
+            errors.append(predicate)
+            return
+        observed = stable_regular(path, {0o600}, binding["sha256"], errors, f"{predicate}:{key}")
+        if observed is None:
+            return
+        try:
+            graphs[key] = json.loads(observed[0])
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            errors.append(predicate)
+            return
+    original, successor = graphs["sourceGraph"], graphs["successorGraph"]
+    if not isinstance(original, dict) or not isinstance(successor, dict):
+        errors.append(predicate)
+        return
+    original_roles = original.get("immediateRollbackReleases")
+    roles = successor.get("immediateRollbackReleases")
+    if (not isinstance(original_roles, dict) or set(original_roles) != {"api", "frontend"} or
+            not isinstance(roles, dict) or set(roles) != {"api", "frontend", "worker"} or
+            any(roles[component] != previous for component, previous in original_roles.items()) or
+            dict(original, immediateRollbackReleases=roles) != successor or
+            any(operational.get(key) != value for key, value in successor.items())):
+        errors.append(predicate)
 
 
 def validate_controls(items: Any, errors: list[str]) -> dict[str, tuple[Path, bytes, str]]:
@@ -388,6 +447,7 @@ def validate_request(value: Any) -> tuple[
                 errors.append("operational_template:json")
     checks = value.get("checks")
     names: set[str] = set()
+    release_graph_check: dict[str, Any] = {}
     if not isinstance(checks, list):
         errors.append("checks:schema")
     else:
@@ -396,12 +456,14 @@ def validate_request(value: Any) -> tuple[
                 if item["name"] in names:
                     errors.append(f"check:{item['name']}:duplicate")
                 names.add(item["name"])
+                if item["name"] == "release-graph":
+                    release_graph_check = item
             inspect_check(item, errors)
         for name in sorted(REQUIRED_CHECKS - names):
             errors.append(f"check:{name}:missing")
         for name in sorted(names - REQUIRED_CHECKS):
             errors.append(f"check:{name}:unknown")
-    validate_assertions(value.get("assertions"), errors)
+    validate_assertions(value.get("assertions"), errors, template_info, release_graph_check)
     producer: dict[str, tuple[Path, bytes, str]] = {}
     if value["schemaVersion"] in {2, 3, 4}:
         try:

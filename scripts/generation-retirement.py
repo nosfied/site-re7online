@@ -6842,8 +6842,140 @@ def _legacy_batch_closure(value: Any, release: str, target: str,
             "intent": {"path": str(intent_path), "sha256": intent_sha}}
 
 
+HISTORICAL_ROLLBACK_COVERAGE = "COMPLETE_HISTORICAL_ROLLBACK_COVERAGE"
+
+
+def _historical_component_return(evidence: Any, component: str, selected_root: Path,
+                                 release_root: Path) -> str:
+    if not isinstance(evidence, dict) or set(evidence) != {"runtimeManifest", "transactionJournal"}:
+        deny("release_reconciliation_activation_schema")
+    manifest_path, manifest_sha, manifest_raw = _closed_file_binding(
+        evidence["runtimeManifest"], f"activation:{component}:manifest")
+    journal_path, _, journal_raw = _closed_file_binding(
+        evidence["transactionJournal"], f"activation:{component}:journal")
+    manifest = object_json(manifest_raw, "historical-runtime-manifest")
+    journal = object_json(journal_raw, "historical-transaction-journal")
+    binding = journal.get("binding", {})
+    components = journal.get("components")
+    finalization = journal.get("finalize", {})
+    retirement = journal.get("generationRetirement", {})
+    retirement_binding = binding.get("generationRetirement", {})
+    state = journal.get("state")
+    if (manifest.get("schemaVersion") != 6 or
+            manifest.get("mode") != "fixed-current-existing-pm2" or
+            manifest.get("controlPlaneSha") != binding.get("controlPlane") or
+            binding.get("runtimeManifest") != str(manifest_path) or
+            binding.get("runtimeManifestSha256") != manifest_sha or
+            binding.get("transactionRoot") != str(journal_path.parent) or
+            journal_path.name != "transaction.v1.private.json" or
+            binding.get("release") != selected_root.name or
+            not re.fullmatch(r"[0-9a-f]{40}", str(binding.get("target", ""))) or
+            not isinstance(components, list) or component not in components or
+            components != binding.get("components") or
+            components != journal.get("activationProgress") or
+            state not in {"DEPLOYED_SANITIZED", "DEPLOYED_RETENTION_INCOMPLETE"} or
+            journal.get("generationRetirementState") != state or
+            journal.get("saveCount") != 1 or journal.get("deployedMarkerCreated") is not True or
+            finalization.get("lockReleaseStarted") is not True):
+        deny("release_reconciliation_terminal_activation")
+
+    marker, _ = stable_private(
+        selected_root / "DEPLOYED", str(journal.get("deployedMarkerSha256", "")))
+    payload = object_json(marker, "historical-deployed-marker")
+    if (payload != finalization.get("markerPayload") or
+            any(payload.get(key) != binding.get(key) for key in ("release", "target", "controlPlane")) or
+            payload.get("components", ["api", "frontend"]) != components or
+            payload.get("accepted") != "ACEITE TÉCNICO PASS" or
+            not SHA256.fullmatch(str(payload.get("dumpSha256", ""))) or
+            payload["dumpSha256"] != journal.get("finalDumpSha256")):
+        deny("release_reconciliation_terminal_marker")
+    receipt_path = Path(str(retirement_binding.get("receiptRoot", ""))) / "execution-receipt.private.json"
+    receipt_raw, _ = stable_private(receipt_path, str(retirement.get("receiptSha256", "")))
+    receipt = object_json(receipt_raw, "historical-retirement-receipt")
+    if (receipt.get("state") != state or
+            not SHA256.fullmatch(str(retirement_binding.get("intentSha256", ""))) or
+            receipt.get("intentSha256") != retirement_binding["intentSha256"]):
+        deny("release_reconciliation_terminal_receipt")
+
+    previous = journal.get("previous", {})
+    predecessor = manifest.get("predecessorReleases", {}).get(component, {}).get("releaseId")
+    selection = journal.get("preflight", {}).get("selections", {}).get(component, {})
+    durable = manifest.get("rollbackReleases", {}).get(component, {}).get("releaseId")
+    if (not isinstance(predecessor, str) or Path(predecessor).name != predecessor or
+            predecessor in {"", ".", ".."} or
+            previous.get("releases", {}).get(component) != predecessor or
+            selection.get("releaseId") != predecessor or
+            selection.get("physicalRuntime") != str(release_root / predecessor / f"{component}-runtime") or
+            not isinstance(durable, str) or not durable or
+            previous.get("durableRollbackReleases", {}).get(component) != durable):
+        deny("release_reconciliation_immediate_rollback_identity")
+
+    final_state_path = journal_path.parent / "generation-operational.final.private.json"
+    if retirement.get("operationalStatePath") != str(final_state_path):
+        deny("release_reconciliation_terminal_graph")
+    raw, _ = stable_private(final_state_path, str(retirement.get("operationalStateSha256", "")))
+    final_state = object_json(raw, "historical-final-operational-state")
+    graph_path, _, raw = _closed_file_binding(
+        final_state.get("observations", {}).get("releaseGraph"), "historical-final-graph")
+    graph = _rich_graph(object_json(raw, "historical-final-graph"), "historical")
+    if (graph_path != journal_path.parent / "generation-release-graph.final.private.json" or
+            final_state.get("releaseId") != binding["release"] or
+            final_state.get("targetCommit") != binding["target"] or
+            selected_root.name not in graph["activeReleases"] or
+            {"path": str(release_root.parent / "current" / component),
+             "target": str(selected_root / f"{component}-runtime")}
+            not in final_state["observations"].get("currentLinks", []) or
+            graph.get("immediateRollbackReleases", {}).get(component) != predecessor or
+            final_state.get("immediateRollbackReleases") != graph["immediateRollbackReleases"]):
+        deny("release_reconciliation_terminal_graph")
+    return predecessor
+
+
+def _complete_historical_rollback_coverage(request: dict[str, Any], source: dict[str, Any],
+                                           operational: dict[str, Any], release_root: Path) -> dict[str, str]:
+    components = ("api", "frontend", "worker")
+    immediate = source.get("immediateRollbackReleases", {})
+    evidence = request["activationEvidence"]
+    if (set(immediate) != {"api", "frontend"} or not isinstance(evidence, dict) or
+            set(evidence) != set(components) or operational.get("schemaVersion") != 2 or
+            operational.get("canonicalRoots", {}).get("releases") != str(release_root) or
+            any(operational.get(key) != value for key, value in source.items())):
+        deny("release_reconciliation_coverage_source")
+    links = operational["observations"].get("currentLinks")
+    if not isinstance(links, list):
+        deny("release_reconciliation_coverage_selection")
+    returns = {}
+    for component in components:
+        link = release_root.parent / "current" / component
+        try:
+            selected_runtime = link.resolve(strict=True)
+        except OSError:
+            deny("release_reconciliation_coverage_selection")
+        selected_root = selected_runtime.parent
+        if (not link.is_symlink() or selected_runtime.name != f"{component}-runtime" or
+                selected_root.parent != release_root or
+                selected_root.name not in source["activeReleases"] or
+                selected_root.name not in source["installedVerifiedReleases"] or
+                links.count({"path": str(link), "target": str(selected_runtime)}) != 1):
+            deny("release_reconciliation_coverage_selection")
+        predecessor = _historical_component_return(
+            evidence[component], component, selected_root, release_root)
+        runtime = release_root / predecessor / f"{component}-runtime"
+        if (predecessor not in source["rollbackReleases"] or
+                predecessor not in source["installedVerifiedReleases"] or
+                not runtime.is_dir() or runtime.resolve() != runtime):
+            deny("release_reconciliation_immediate_rollback_role")
+        if component in immediate and immediate[component] != predecessor:
+            deny("release_reconciliation_coverage_existing_role")
+        returns[component] = predecessor
+    return returns
+
+
 def reconcile_release_graph(args: argparse.Namespace) -> None:
+    operational_output = getattr(args, "operational_output", None)
     outputs = (args.graph_output, args.projection_output, args.receipt_output)
+    if operational_output is not None:
+        outputs += (operational_output,)
     if (len(set(outputs)) != len(outputs) or
             any(not path.is_absolute() or path.exists() or path.is_symlink()
                 for path in outputs)):
@@ -6852,17 +6984,21 @@ def reconcile_release_graph(args: argparse.Namespace) -> None:
     request = object_json(request_raw, "release-reconciliation-request")
     required = {"schemaVersion", "reconciliationId", "releaseRoot", "sourceGraph",
                 "operationalState", "activationEvidence", "entries"}
-    if (set(request) != required or request.get("schemaVersion") != 2 or
+    coverage = request.get("purpose") == HISTORICAL_ROLLBACK_COVERAGE
+    if (set(request) != (required | {"purpose"} if coverage else required) or
+            request.get("schemaVersion") != 2 or
             not isinstance(request.get("reconciliationId"), str) or
             not request["reconciliationId"].strip() or
-            not isinstance(request.get("entries"), list) or not request["entries"]):
+            not isinstance(request.get("entries"), list) or
+            bool(request["entries"]) == coverage or (operational_output is not None) != coverage):
         deny("release_reconciliation_request_schema")
     release_root = Path(str(request.get("releaseRoot", "")))
     if not release_root.is_absolute() or release_root != Path(os.path.normpath(str(release_root))):
         deny("release_reconciliation_release_root")
     source_path, source_sha, source_raw = _closed_file_binding(
         request["sourceGraph"], "source-graph")
-    source = _rich_graph(object_json(source_raw, "release-reconciliation-source"), "source")
+    source_value = object_json(source_raw, "release-reconciliation-source")
+    source = _rich_graph(source_value, "source")
     operational_path, operational_sha, operational_raw = _closed_file_binding(
         request["operationalState"], "operational-state")
     operational = object_json(operational_raw, "release-reconciliation-operational")
@@ -6870,14 +7006,29 @@ def reconcile_release_graph(args: argparse.Namespace) -> None:
     if (not isinstance(observations, dict) or
             observations.get("releaseGraph") != {"path": str(source_path), "sha256": source_sha}):
         deny("release_reconciliation_source_graph_binding")
-    immediate_rollbacks, activation_evidence = _activation_selection(
-        request["activationEvidence"], source, release_root)
+    if coverage:
+        if release_root.resolve() != release_root or any(
+                not path.parent.is_dir() or path.parent.resolve() != path.parent or
+                (path.parent.stat().st_uid, path.parent.stat().st_gid,
+                 stat.S_IMODE(path.parent.stat().st_mode)) != (os.geteuid(), os.getegid(), 0o700)
+                for path in outputs):
+            deny("release_reconciliation_coverage_destination")
+        immediate_rollbacks = _complete_historical_rollback_coverage(
+            request, source_value, operational, release_root)
+        activation_evidence = request["activationEvidence"]
+        if stable_private(source_path, source_sha)[0] != source_raw:
+            deny("release_reconciliation_source_graph_binding")
+    else:
+        immediate_rollbacks, activation_evidence = _activation_selection(
+            request["activationEvidence"], source, release_root)
     if any(release not in source["rollbackReleases"] for release in immediate_rollbacks.values()):
         deny("release_reconciliation_immediate_rollback_role")
     successor = {
         key: (dict(value) if key == "immediateRollbackReleases" else list(value))
         for key, value in source.items()
     }
+    if coverage:
+        successor["immediateRollbackReleases"] = immediate_rollbacks
     results = []
     private_parents: set[str] = set()
     seen: set[str] = set()
@@ -6962,9 +7113,14 @@ def reconcile_release_graph(args: argparse.Namespace) -> None:
                         "lifecycleSha256": lifecycle_sha,
                         "reviewSha256": review_sha,
                         "closure": normalized_closure})
-    successor = _rich_graph(successor, "successor")
+    if coverage:
+        successor = dict(source_value, immediateRollbackReleases=immediate_rollbacks)
+        _rich_graph(successor, "successor")
+    else:
+        successor = _rich_graph(successor, "successor")
     graph_raw = canonical(successor)
-    write_exclusive(args.graph_output, graph_raw)
+    if not coverage:
+        write_exclusive(args.graph_output, graph_raw)
     graph_sha = digest_bytes(graph_raw)
     protected_releases = sorted(set(successor["activeReleases"] + successor["rollbackReleases"] +
                                     successor["transitiveReturnReleases"] +
@@ -6991,8 +7147,18 @@ def reconcile_release_graph(args: argparse.Namespace) -> None:
                "results": results,
                "originalsModified": False, "destructiveCommands": 0,
                "freshRecaptureRequiredBeforeRetirement": True}
+    if coverage:
+        operational["immediateRollbackReleases"] = immediate_rollbacks
+        operational["observations"]["releaseGraph"] = receipt["successorGraph"]
+        successor_operational_raw = canonical(operational)
+        receipt.update(purpose=HISTORICAL_ROLLBACK_COVERAGE,
+                       successorOperationalState={"path": str(operational_output),
+                                                  "sha256": digest_bytes(successor_operational_raw)})
+        write_exclusive(args.graph_output, graph_raw)
+        write_exclusive(operational_output, successor_operational_raw)
     receipt_raw = canonical(receipt)
-    write_exclusive(args.receipt_output, receipt_raw)
+    if not coverage:
+        write_exclusive(args.receipt_output, receipt_raw)
     projection = {"schemaVersion": 2,
                   "sourceGraph": {"path": str(source_path), "sha256": source_sha},
                   "successorGraph": {"path": str(args.graph_output), "sha256": graph_sha},
@@ -7002,6 +7168,8 @@ def reconcile_release_graph(args: argparse.Namespace) -> None:
                   "inventoryPaths": inventory_paths}
     projection_raw = canonical(projection)
     write_exclusive(args.projection_output, projection_raw)
+    if coverage:
+        write_exclusive(args.receipt_output, receipt_raw)
     print(canonical({"result": "RELEASE_GRAPH_RECONCILED_NO_EFFECT",
                      "graphSha256": graph_sha,
                      "projectionSha256": digest_bytes(projection_raw),
@@ -7859,6 +8027,7 @@ def parser() -> argparse.ArgumentParser:
     reconciliation_parser.add_argument("--graph-output", type=Path, required=True)
     reconciliation_parser.add_argument("--projection-output", type=Path, required=True)
     reconciliation_parser.add_argument("--receipt-output", type=Path, required=True)
+    reconciliation_parser.add_argument("--operational-output", type=Path)
     reconciliation_parser.set_defaults(handler=reconcile_release_graph)
     prepare_parser = commands.add_parser("prepare")
     for name in ("contract", "lifecycle", "operational-state"):

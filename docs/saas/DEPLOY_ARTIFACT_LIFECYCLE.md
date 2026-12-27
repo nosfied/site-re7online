@@ -2289,6 +2289,14 @@ autoridade administrativa, estado de lifecycle/retomada e regressão integrada.
 Evidência estável pode ser reaberta por SHA; seleção, processo, capacidade, lock
 e identidade física voláteis são recapturados na fronteira consumidora.
 
+Para o delta de cobertura histórica 2-key → 3/3, conserve o original e vincule
+grafo sucessor, estado operacional e receipt conforme
+[a finalidade de cobertura do reconciliador](DEPLOY_RUNBOOK.md#cobertura-histórica-antes-de-uma-promoção-integral).
+Target da aplicação e control plane sucessor são identidades independentes.
+Reabra a trilha de qualificação/admission, custódia Git, runtime manifest e
+`bind-driver-execution` para o par efetivo. Um PR de control plane não muda
+implicitamente o target já qualificado nem autoriza a composição entre commits.
+
 Essa é a única matriz P00-D. Cada geração reutiliza as linhas cujo produtor,
 consumidor, schema e perfil continuam idênticos e registra somente o delta. Para
 cada interface, a linha aplicável identifica:
