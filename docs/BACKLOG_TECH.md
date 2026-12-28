@@ -1,8 +1,19 @@
 # BACKLOG — RE7ONLINE WHATSAPP AGENT
 
+## 44144D3E — finalize nominal e homologação residual
+
+O PR #529 está ativo em 3/3, com aceite técnico V2 e continuidade do Inbox
+14/14. A [seleção vigente](saas/CURRENT_STATE.md#44144d3e--seleção-integral-ativa-e-finalize-v2-pendente)
+registra o cache elegível e a sucessão documental necessária ao finalize V2.
+Após a integração autorizada do sucessor, ficam pendentes o finalize único,
+o retirement zero-action e as closures administrativas sob autorização
+própria. A homologação funcional humana das correções de mídia e os aceites
+residuais CRA-PR continuam pendentes.
+
 ## P1 integrado e implantado — autoridade viva da política Web Session (#514)
 
-O worker B6 contém a correção. O Owner confirmou o comportamento observado
+A correção foi implantada no worker B6 e integra o target ativo 44144D3E.
+O Owner confirmou o comportamento observado
 na [homologação do Demo de 26/12](whatsapp/HYBRID_DEMO_HUMAN_ACCEPTANCE_2026-12-26.md).
 
 O worker mantinha no callback Baileys a fotografia de `ChannelAccount` capturada na
@@ -47,7 +58,7 @@ billing, campanha ou produção foi alterada. `#encerrar#` continua frente indep
 
 Os PRs #506 e #507 foram integrados. A implantação no frontend 80E058BE
 recebeu aceite técnico do Owner, com validação funcional 17/17 e continuidade
-do Inbox 14/14. O delta integra o frontend 4E vigente. A
+do Inbox 14/14. O delta integrou o frontend 4E e está presente no target ativo 44144D3E. A
 [autoridade terminal 80E058BE](saas/CURRENT_STATE.md#80e058be--fotografia-histórica-builder-success-e-control-plane-encerrados--14122026)
 preserva a limitação conhecida do CSV de Satisfação.
 
