@@ -1,13 +1,17 @@
 # Modelo operacional canônico de implantação do Converta
 
-**Status: CANÔNICO / API 12A12FA1 / FRONTEND 4E565C5B / WORKER B6B1935E / SAVE ÚNICO / PRODUÇÃO PRESERVADA**
+**Status: CANÔNICO / 44144D3E 3/3 / ACEITE TÉCNICO V2 / FINALIZE PENDENTE**
 
-A seleção vigente é API 12A12FA1, frontend 4E565C5B e worker B6B1935E. A
-23DF6798 é o retorno imediato autenticado da API. A fotografia 23DF abaixo
-permanece histórica e não é seleção vigente. A
-fotografia B6 anterior selecionava B6 em API/worker e 4E no frontend; naquela
-transação, CA636CC1 era predecessora e retorno imediato de API/worker, enquanto
-80E058BE era retorno imediato do frontend. B6 permanece selecionada pelo worker.
+A seleção vigente é 44144D3E em API, frontend e worker. O acceptance V2 passou
+com Inbox 14/14. O journal permanece em `AWAITING_ACCEPTANCE`, com `saveCount=0`,
+lock `BOUND` e marker ausente. O [estado canônico](CURRENT_STATE.md#44144d3e--seleção-integral-ativa-e-finalize-v2-pendente)
+registra o binding original e as autoridades desta transação.
+
+Na fotografia anterior, API 12A12FA1, frontend 4E565C5B e worker B6B1935E
+estavam ativos, e 23DF6798 era o retorno imediato autenticado da API 12A.
+Na fotografia B6, API e worker estavam em B6 e o frontend em 4E. CA636CC1
+era predecessora e retorno imediato de API e worker, e 80E058BE era o
+retorno imediato do frontend.
 
 O grafo terminal 23DF autenticado por `c4e79ea4…fbba` contém literalmente
 `immediateRollbackReleases={api:B6B1935E, frontend:80E058BE}`. A projeção da

@@ -326,9 +326,9 @@ O delta implantado autentica em lote a autoridade terminal por tenant, conversa,
 ciclo, protocolo e `closedAt`, usando-a apenas como fallback de projeção
 `CLOSED`. Não restaura runtime, não amplia SUPERVISOR/AGENT e preserva os 505/505
 encerramentos Web Session observados na SECULT. A prova composta atravessa o
-encerramento Meta e os consumidores HTTP/DB reais. A correção entrou na API 23DF
-e permanece integrada na API 12A vigente; frontend 4E e worker B6 continuam
-preservados. Em 21/12/2026, o Owner confirmou que Moto Entrega,
+encerramento Meta e os consumidores HTTP/DB reais. A correção entrou na API 23DF,
+foi preservada na API 12A e integra o target 44144D3E. Em 21/12/2026, na
+composição então vigente, o Owner confirmou que Moto Entrega,
 final sanitizado `3410`, reaparece em **Todas** e **Encerradas** na Inbox
 `ADMIN`, tanto com a flag `allowAgentOwnClosedConversations` marcada quanto
 desmarcada. Isso é coerente com o RBAC: a flag concede acesso adicional aos
@@ -729,9 +729,9 @@ histórica CB2 permanecem protegidos.
 O campo legado `activeDeploymentRecord` permanece apontando para o registro
 7F8870F4 exclusivamente por compatibilidade com consumidores schema 9. Ele não é
 a autoridade da seleção vigente. Esta fotografia histórica permanece em
-`frontendOnly3e1e46f9Active20261212`; a seleção atual deriva de
-`currentSelectionAuthorityKey=apiOnly12a12fa1Active20261223` e da composição
-API 12A, frontend 4E e worker B6 registrada no início deste documento.
+`frontendOnly3e1e46f9Active20261212`. A seleção vigente deriva de
+`currentSelectionAuthorityKey=integral44144d3eActive20261227`, com API, frontend
+e worker em 44144D3E, conforme o início deste documento.
 
 O saneamento estrutural SHA-bound autorizado após o encerramento B6 terminou nos
 lotes documentados acima. Os dez roots sem Git e os archives sem autoridade de

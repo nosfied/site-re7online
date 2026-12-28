@@ -2371,6 +2371,15 @@ O fechamento da matriz é avaliado por quatro condições, sem novo schema:
 composição, mas não autentica automaticamente inputs físicos produtivos nem
 concede autorização de execução.
 
+Antes de futuras ativações integrais, qualificar na P00-D a disponibilidade
+de um sucessor legítimo e distinto do control plane original para o finalize
+V2, quando o cache pode surgir após `activate`. Confirmar a autoridade Git e
+a rota de materialização no host consumidor, mantendo o binding original da
+transação. Esta qualificação antecede a ativação mesmo se o cache estiver
+ausente naquela leitura. O inventário vivo e os hashes do request e da
+autoridade de cache pertencem às suas fronteiras nominais, conforme a
+[retrospectiva 9B1B](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
+
 **Delta P00-D da 44144D3E, da sucessão documental à closure**
 
 | Fronteira | Produtor e consumidor vinculantes | Prontidão e evidência esperada |
