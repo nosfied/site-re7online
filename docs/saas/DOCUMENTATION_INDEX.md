@@ -1,5 +1,10 @@
 # Índice documental vigente
 
+- [44144D3E: seleção integral e aceite técnico](CURRENT_STATE.md#44144d3e--seleção-integral-ativa-e-finalize-v2-pendente)
+  — API, frontend e worker ativos, Inbox 14/14 e transação com lock vinculado.
+  A [trilha de custódia e sucessão V2](DEPLOY_ARTIFACT_LIFECYCLE.md#44144d3e--custódia-entre-hosts-e-sucessão-documental-v2)
+  registra a base física e as fases pendentes.
+
 - [Demo: homologação humana do transporte híbrido em 26/12](../whatsapp/HYBRID_DEMO_HUMAN_ACCEPTANCE_2026-12-26.md)
   — matriz do BOT reativo em 12A/4E/B6 com Automático, preferências de
   envio, deduplicação, contingência Web→Meta e retorno à Web após reconexão.
@@ -25,7 +30,7 @@
   privados e dos retornos.
 
 - [12A12FA1: API ativa, frontend 4E e worker B6 preservados; retenção encerrada](CURRENT_STATE.md#12a12fa1--api-ativa-frontend-4e-e-worker-b6-preservados-retenção-encerrada--23122026)
-  — estado produtivo vigente 12A/4E/B6. Registra acceptance schema 2, Inbox
+  — fotografia histórica 12A/4E/B6, sucedida pela 44144D3E. Registra acceptance schema 2, Inbox
   14/14, save único, dump, marker, retirement zero-action, lock ausente, grafo
   ativo e 23DF como retorno imediato da API. Preserva literalmente o journal
   histórico `DEPLOYED_RETENTION_INCOMPLETE` e o complementa com as closures

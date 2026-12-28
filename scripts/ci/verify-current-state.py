@@ -735,13 +735,13 @@ if record.get("recordType") == "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLO
         api_12a_transaction = api_12a.get("transaction", {})
         api_12a_retirement = api_12a_transaction.get("retirement", {})
         api_12a_closures = api_12a.get("administrativeClosures", {})
-        api_12a_active_valid = (
+        last_12a_change = last_change.get("previousOperationalStatePreserved", {})
+        api_12a_historical_valid = (
             api_23df_active_valid and
-            state.get("currentSelectionAuthorityKey") ==
-            "apiOnly12a12fa1Active20261223" and
-            state.get("currentProductionSelection") ==
+            api_12a.get("historicalSnapshot") is True and
+            api_12a.get("supersededBy") == "integral44144d3eActive20261227" and
+            api_12a.get("productionSelection") ==
             "API_12A12FA1_FRONTEND_4E565C5B_WORKER_B6B1935E" and
-            api_12a.get("productionSelection") == state.get("currentProductionSelection") and
             api_12a.get("releaseId") ==
             "immutable-12a12fa1-external-20261222T211747Z" and
             api_12a.get("targetCommit") ==
@@ -796,15 +796,15 @@ if record.get("recordType") == "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLO
             api_12a.get("functionalValidation", {}).get(
                 "naturalProspectiveProductionObservation") == "NOT_OBSERVED" and
             api_12a.get("productionPreserved") is True and
-            last_change.get("state") ==
+            last_12a_change.get("state") ==
             "ACTIVE_ACCEPTED_FINALIZED_RETIREMENT_ZERO_ACTION_ADMINISTRATIVE_CLOSURES_RECORDED" and
-            last_change.get("productionSelection") == api_12a.get("productionSelection") and
-            last_change.get("releaseId") == api_12a.get("releaseId") and
-            last_change.get("targetCommit") == api_12a.get("targetCommit") and
-            last_change.get("journalSha256") == api_12a_transaction.get("journalSha256") and
-            last_change.get("saveCount") == 1 and
-            last_change.get("markerPresent") is True and
-            last_change.get("lockState") == "ABSENT" and
+            last_12a_change.get("productionSelection") == api_12a.get("productionSelection") and
+            last_12a_change.get("releaseId") == api_12a.get("releaseId") and
+            last_12a_change.get("targetCommit") == api_12a.get("targetCommit") and
+            last_12a_change.get("journalSha256") == api_12a_transaction.get("journalSha256") and
+            last_12a_change.get("saveCount") == 1 and
+            last_12a_change.get("markerPresent") is True and
+            last_12a_change.get("lockState") == "ABSENT" and
             all(SHA.fullmatch(value or "") for value in (
                 api_12a.get("packageSha256"), api_12a.get("releaseGraphSha256"),
                 api_12a_acceptance.get("authoritySha256"),
@@ -822,15 +822,47 @@ if record.get("recordType") == "API_WORKER_FIXED_CURRENT_IMMUTABLE_RELEASE_DEPLO
                 "B6 historical partial selection authority")
         require(api_23df_active_valid,
                 "23DF historical API-only selection authority")
-        require(api_12a_active_valid,
-                "12A current API-only selection authority")
+        require(api_12a_historical_valid,
+                "12A historical API-only selection authority")
+        integral_441 = state.get("integral44144d3eActive20261227", {})
+        txn_441 = integral_441.get("transaction", {})
+        acceptance_441 = integral_441.get("acceptance", {})
+        integral_441_pending_valid = (
+            api_12a_historical_valid and
+            state.get("currentSelectionAuthorityKey") == "integral44144d3eActive20261227" and
+            state.get("currentProductionSelection") ==
+            integral_441.get("productionSelection") == last_change.get("productionSelection") ==
+            "44144D3E_3_OF_3" and
+            integral_441.get("releaseId") == last_change.get("releaseId") ==
+            "immutable-44144d3e-external-20261227T213105Z" and
+            integral_441.get("targetCommit") == last_change.get("targetCommit") ==
+            "44144d3ee7da3b2997df72ceb3de2d76df0e4249" and
+            integral_441.get("controlPlane") == "66beab7f994e3546c0da4a340f1e022deba0cb7b" and
+            integral_441.get("components") == dict.fromkeys(
+                ("api", "frontend", "worker"), integral_441["releaseId"]) and
+            integral_441.get("transactionPredecessors") == api_12a.get("components") and
+            integral_441.get("productionPreserved") is True and
+            last_change.get("state") ==
+            "ACTIVE_ACCEPTED_FINALIZE_V2_PENDING_LOCK_BOUND_SAVECOUNT_0_MARKER_ABSENT" and
+            txn_441.get("journalStateLiteral") == "AWAITING_ACCEPTANCE" and
+            txn_441.get("journalSha256") == last_change.get("journalSha256") ==
+            "f69d442f0e12d37c3ece967bdd17cc2e37b57eb8d1470c8c75149b0404db9ce1" and
+            txn_441.get("saveCount") == last_change.get("saveCount") == 0 and
+            txn_441.get("markerPresent") is last_change.get("markerPresent") is False and
+            txn_441.get("finalizeExecuted") is False and
+            txn_441.get("lock", {}).get("state") == last_change.get("lockState") == "BOUND" and
+            txn_441.get("retirement", {}).get("executed") is False and
+            acceptance_441.get("schemaVersion") == 2 and acceptance_441.get("state") == "PASS" and
+            acceptance_441.get("inboxPermanentRequirementsPassed") == "14/14" and
+            acceptance_441.get("humanAcceptance") == "NOT_PERFORMED" and
+            integral_441.get("finalizeV2Succession", {}).get("finalizeRequestPublished") is False)
         current_change_valid = (
             last_change.get("state") == "RETENTION_CLOSURE_DOCUMENTED" or
             frontend_active_valid or
             d3_active_valid or
             cb2_active_valid or
             frontend_3e_active_valid or
-            api_12a_active_valid or
+            integral_441_pending_valid or
             (last_change.get("state") ==
              "ROLLED_BACK_PRODUCTION_RESTORED_LOCK_DISPOSITION_PENDING_AUTHORIZATION" and
              last_change.get("transactionStateSha256") ==

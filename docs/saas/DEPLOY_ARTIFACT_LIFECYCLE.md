@@ -63,6 +63,42 @@ os retornos autenticados e o material necessário à recuperação. Derivados
 dispensáveis devem ser retirados ao cumprir sua finalidade. A custódia externa
 autenticada preserva o material histórico necessário com recuperação comprovada.
 
+## 44144D3E — custódia entre hosts e sucessão documental V2
+
+O reconciliador autenticou na VPS as seleções 12A/4E/B6, o grafo terminal
+de origem e as autoridades de ativação e finalização históricas. A projeção
+`COMPLETE_HISTORICAL_ROLLBACK_COVERAGE` completou os três papéis
+históricos com 23DF/80E/CA636. A operação preservou os retornos duráveis,
+as seleções e as dependências privadas. O grafo pós-install é autoridade
+anterior à ativação e permanece separado do grafo terminal a emitir.
+
+O transporte SCP autenticado por SSH publicou no builder, sem sobrescrita,
+oito documentos históricos e seis documentos da reconciliação nos caminhos
+absolutos já vinculados. Os diretórios privados pertencem ao executor local,
+os arquivos ficaram em `0600` e o readback conferiu SHAs e identidades locais.
+Os originais ficaram na VPS, com `/opt` e sudoers preservados. A admission V4
+reabriu as cópias locais e aprovou report `54416718…30f9`, projeção `78b96103…def0`
+e receipt `581c84aa…c23a`. O [estado estruturado](CURRENT_STATE.json) registra
+os hashes completos. Preservar o lote no builder durante closure e enquanto
+a cadeia de revalidação depender dele. Sua disposição fica sob decisão própria.
+
+O builder permanece `EXPORTED/AUTHORITY_EXPORTED/SUCCESS` e a worktree
+original do control plane está `SANITIZED/CLOSURE_RECORDED`. A geração está
+ativa e tecnicamente aceita em 3/3, com lock vinculado e save ainda pendente.
+A recaptura de 27/12 às 23:19 em Fortaleza passou em
+`next_image_cache_inventory()`, com dois arquivos (22.012 bytes) e quatro
+diretórios fora do índice selado, confinados ao cache de imagens. A leitura
+autenticou manifesto e índice pelo receipt de instalação. O retrato do cache
+tem valor de elegibilidade e será recapturado na publicação e no consumo.
+
+O predicado `initial_cache_successor` bloqueia a emissão enquanto o HEAD
+Git do checkout de finalize coincidir com o control plane original. Os PRs
+[#484](https://github.com/nosfied/site-re7online/pull/484) (9B1B/84FD) e
+[#508](https://github.com/nosfied/site-re7online/pull/508) (4E/CB51092D)
+comprovaram a sucessão por integração documental e o fechamento posterior.
+O delta 44144D3E na matriz P00-D delimita a retomada. O binding original 66BEAB7F permanece como autoridade
+da transação.
+
 ## Snapshot 12A12FA1 — 23/12/2026
 
 A release API-only `immutable-12a12fa1-external-20261222T211747Z`, target
@@ -2334,6 +2370,31 @@ O fechamento da matriz é avaliado por quatro condições, sem novo schema:
 `EXECUTION_AUTHORIZED` são resultados independentes. Prova isolada pode fechar a
 composição, mas não autentica automaticamente inputs físicos produtivos nem
 concede autorização de execução.
+
+Antes de futuras ativações integrais, qualificar na P00-D a disponibilidade
+de um sucessor legítimo e distinto do control plane original para o finalize
+V2, quando o cache pode surgir após `activate`. Confirmar a autoridade Git e
+a rota de materialização no host consumidor, mantendo o binding original da
+transação. Esta qualificação antecede a ativação mesmo se o cache estiver
+ausente naquela leitura. O inventário vivo e os hashes do request e da
+autoridade de cache pertencem às suas fronteiras nominais, conforme a
+[retrospectiva 9B1B](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md).
+
+**Delta P00-D da 44144D3E, da sucessão documental à closure**
+
+| Fronteira | Produtor e consumidor vinculantes | Prontidão e evidência esperada |
+| --- | --- | --- |
+| Sucessor documental e checkout | Merge autorizado do PR documental → materialização Git exclusiva na VPS | Autenticar assinatura, pais, HEAD, tree, blobs e árvore física. Usar o checkout limpo do sucessor legítimo com driver e wrapper nos modos `0500` ou `0600` admitidos para finalize. Preservar target, manifesto runtime schema 6 e consumed execution de 66BEAB7F. |
+| Cache V2 e request | `fixed-current-finalize-request-materialize.py` → `load_request()` do wrapper real | Recapturar o cache `NEXT_IMAGE_CACHE_V1`, manifesto e índice instalados. O produtor emite, em custódia privada e destinos exclusivos, a cópia exata do journal de acceptance, a autoridade V2 e o request. Reabrir driver do sucessor, lock, acceptance, intenção zero-action, runtime manifest, grafo, persistência e argv com os bindings originais. |
+| Finalize e retirement VPS | `fixed-current-finalization-continuation.py` → driver autenticado → consumidor de retirement já vinculado | Após autorização única, o wrapper abre o lock existente sem seguir symlink, exige `deploy:deploy 0600` e usa flock exclusivo e FD 9 herdável. Confirmar stdout/stderr/exit exclusivos, recapturar cache imediatamente antes do save, autenticar save único, dump, marker, journal e receipt zero-action. A liberação nominal do lock depende do readback terminal. |
+| Closure do builder | Lifecycle exportado, admission V4, capacity contract, receipt V5 e succession aplicável → `disposable-builder-lifecycle.py` | Reabrir o helper no builder, validar bytes, identidade `root:root 0500`, receipt e sudoers preservado. Usar o observador privilegiado no contexto PTY exigido e a autorização própria. Os efeitos selados limitam-se à worktree sem força e ao root descartável. Confirmar 2/2, custódia exportada e authorities entre hosts preservadas. |
+| Consume do sucessor | Lifecycle e receipt próprios do checkout → `deploy-control-worktree-materialize.py consume` | Após finalize, autenticar a árvore física contra Git, com Python sem bytecode. Se wrapper ou driver tiverem sido normalizados para finalize, qualificar a restauração pontual do modo Git antes do consume, preservando inode e bytes. Autenticar custódia, receipt terminal e ausência da worktree e do registro Git. |
+
+A prova composta `NORMAL_V2_THREE_COMPONENT_PHYSICAL_COMPOSITION_PASS`
+permanece válida para o código operacional. Essa prova e os precedentes
+4E/9B1B cobrem a composição. A prontidão física do checkout sucessor e os
+hashes dos outputs dependem da integração e dos readbacks de cada fase.
+A autorização desta atualização documental termina na revisão independente.
 
 Para retirement externo, a linha P00-D registra separadamente composição física,
 componentes selecionados, perfil operacional e fronteira pré/pós-save. A

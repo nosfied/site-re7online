@@ -1,19 +1,46 @@
 # Estado canônico do Converta
 
-## Inbox — compatibilidade de mídia e mensagens de erro — candidata
+## 44144D3E — seleção integral ativa e finalize V2 pendente
+
+A geração `immutable-44144d3e-external-20261227T213105Z` está ativa em
+API, frontend e worker. O target de aplicação é
+`44144d3ee7da3b2997df72ceb3de2d76df0e4249` e a transação continua vinculada ao
+control plane original `66beab7f994e3546c0da4a340f1e022deba0cb7b`. Consulte
+`integral44144d3eActive20261227` no [estado estruturado](CURRENT_STATE.json)
+para os hashes integrais e o readback de processos, health, banco e persistência.
+Os campos legados de deployment continuam apontando a fotografia terminal
+que seus validadores autenticam. A seleção vigente é resolvida pela chave acima.
+
+O acceptance schema 2 `8c87ed5d…3100` passou com continuidade do Inbox
+**14/14**, receipt `7973b63a…d549`. O journal `f69d442f…9ce1` permanece
+`AWAITING_ACCEPTANCE`, com `saveCount=0`, marker ausente e lock `BOUND`
+(device/inode `64769:790331`). API, frontend e worker mantêm as identidades
+observadas após a ativação e o worker tem cardinalidade um.
+
+As predecessoras da ativação foram 12A/4E/B6. A projeção de cobertura histórica
+3/3 preservou 23DF/80E/CA636 por componente, além dos retornos duráveis
+C282/80E/4E. Esses papéis permanecem distintos até a emissão do grafo terminal.
+A [trilha de custódia e o delta P00-D](DEPLOY_ARTIFACT_LIFECYCLE.md#44144d3e--custódia-entre-hosts-e-sucessão-documental-v2)
+registram as autoridades entre hosts, o cache vivo elegível e a dependência
+do sucessor documental para o finalize nominal V2.
+
+Finalize, save, marker, retirement zero-action e closures do builder e do
+sucessor permanecem pendentes. O control plane original já foi consumido e
+sanitizado. A homologação humana das correções de mídia segue `NOT_PERFORMED`.
+Os aceites residuais CRA-PR permanecem no backlog.
+
+## Inbox — compatibilidade de mídia e mensagens de erro
 
 `INBOX_MEDIA_COMPATIBILITY_AND_ERROR_UX` usa a sequência sanitizada do Demo
-final 9614 como referência. Corrige no código candidato a classificação
-Meta de eventos técnicos, a reconciliação de contraparte com identidade
-híbrida comprovada, o gate de formatos por transporte e as mensagens de
-erro. A revisão corretiva cobre promoção atômica de placeholder Meta, filtros antes
-da seleção de atividade, documentos representativos e consistência do estado
-de submissão incerta. O delta residual A2.1 impede que diagnósticos atrasem a
-sincronização incremental da Inbox. Permanece em revisão, com implantação e
-homologação humana pendentes.
-A produção documentada continua API 12A / frontend 4E / worker B6. Os dois
-`UNKNOWN` históricos ficam preservados, assim como o planejamento CRA-PR.
-Consulte a [matriz de mídia e as limitações verificadas](../whatsapp/web-session.md#compatibilidade-de-mídia-da-inbox--candidata-de-27122026).
+final 9614 como referência. O PR #529 foi integrado no target 44144D3E e
+está ativo nos três componentes. A correção cobre classificação Meta de
+eventos técnicos, reconciliação de contraparte com identidade híbrida,
+formatos por transporte e mensagens de erro. As regressões cobrem promoção
+atômica de placeholder, filtros antes da seleção de atividade, documentos
+representativos, submissão incerta e a preservação do cursor operacional
+quando existem diagnósticos mais recentes. Os dois `UNKNOWN` históricos
+permanecem preservados. Consulte a
+[matriz de mídia](../whatsapp/web-session.md#compatibilidade-de-mídia-da-inbox--candidata-de-27122026).
 
 
 ## Demo — homologação humana do transporte híbrido — 26/12/2026
@@ -129,15 +156,15 @@ MARKER_DEPLOYED / RETIREMENT_ZERO_ACTION / LOCK_ABSENT / BUILDER_CLOSED /
 WRAPPER_CONTROL_PLANE_CLOSED / PRODUCTION_HEALTHY`.** A release API-only
 `immutable-12a12fa1-external-20261222T211747Z`, target
 `12a12fa1b004934d8117b95bde41287faf1e028e`, tree
-`cbcaa8be83de317adc99f0c4b155344ba2179da8`, está selecionada na API. O
-frontend permanece na 4E e o worker na B6. O package
+`cbcaa8be83de317adc99f0c4b155344ba2179da8`, estava selecionada na API nessa fotografia histórica, com frontend 4E e
+worker B6. A 44144D3E sucedeu essa composição. O package
 `b3174d46dc6edad6b366f7becda428d6716d6e5041be8ffab430b17a1845d740`
 e as cinco autoridades exportadas permanecem na custódia privada.
 
 O release graph terminal
 `8ca919c41aea36a6d65b2f459c1bb904ecf951d3754828beca0c3f4c877dd977`
-contém 12A, 4E e B6 como releases ativas. 23DF é o retorno imediato autenticado
-da API; 4E e B6 continuam selecionadas pelo frontend e worker, com seus papéis
+contém 12A, 4E e B6 como releases ativas. 23DF era o retorno imediato autenticado
+da API; 4E e B6 estavam selecionadas pelo frontend e worker, com seus papéis
 históricos e transitivos preservados pelo grafo. O acceptance schema 2
 `d03c81243d37845995e56cdf64198b0dcac78d206c1d6bcd54d5339e36587584`
 passou com os 14 requisitos permanentes do Inbox.
@@ -299,9 +326,9 @@ O delta implantado autentica em lote a autoridade terminal por tenant, conversa,
 ciclo, protocolo e `closedAt`, usando-a apenas como fallback de projeção
 `CLOSED`. Não restaura runtime, não amplia SUPERVISOR/AGENT e preserva os 505/505
 encerramentos Web Session observados na SECULT. A prova composta atravessa o
-encerramento Meta e os consumidores HTTP/DB reais. A correção entrou na API 23DF
-e permanece integrada na API 12A vigente; frontend 4E e worker B6 continuam
-preservados. Em 21/12/2026, o Owner confirmou que Moto Entrega,
+encerramento Meta e os consumidores HTTP/DB reais. A correção entrou na API 23DF,
+foi preservada na API 12A e integra o target 44144D3E. Em 21/12/2026, na
+composição então vigente, o Owner confirmou que Moto Entrega,
 final sanitizado `3410`, reaparece em **Todas** e **Encerradas** na Inbox
 `ADMIN`, tanto com a flag `allowAgentOwnClosedConversations` marcada quanto
 desmarcada. Isso é coerente com o RBAC: a flag concede acesso adicional aos
@@ -702,9 +729,9 @@ histórica CB2 permanecem protegidos.
 O campo legado `activeDeploymentRecord` permanece apontando para o registro
 7F8870F4 exclusivamente por compatibilidade com consumidores schema 9. Ele não é
 a autoridade da seleção vigente. Esta fotografia histórica permanece em
-`frontendOnly3e1e46f9Active20261212`; a seleção atual deriva de
-`currentSelectionAuthorityKey=apiOnly12a12fa1Active20261223` e da composição
-API 12A, frontend 4E e worker B6 registrada no início deste documento.
+`frontendOnly3e1e46f9Active20261212`. A seleção vigente deriva de
+`currentSelectionAuthorityKey=integral44144d3eActive20261227`, com API, frontend
+e worker em 44144D3E, conforme o início deste documento.
 
 O saneamento estrutural SHA-bound autorizado após o encerramento B6 terminou nos
 lotes documentados acima. Os dez roots sem Git e os archives sem autoridade de
