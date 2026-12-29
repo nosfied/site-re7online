@@ -38,7 +38,7 @@ def sha256(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def read_regular(path: Path, mode: int | None = None) -> bytes:
+def read_regular(path: Path, mode: int | None = None, *, private_owner: bool = False) -> bytes:
     before = path.lstat()
     if stat.S_ISLNK(before.st_mode) or not stat.S_ISREG(before.st_mode):
         raise Denied(f"input_not_regular:{path}")
@@ -49,12 +49,15 @@ def read_regular(path: Path, mode: int | None = None) -> bytes:
         opened = os.fstat(fd)
         if (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):
             raise Denied(f"input_identity_changed:{path}")
+        if private_owner and (opened.st_uid, opened.st_gid) != (os.geteuid(), os.getegid()):
+            raise Denied(f"input_owner:{path}")
         chunks: list[bytes] = []
         while chunk := os.read(fd, 1024 * 1024):
             chunks.append(chunk)
         after = os.fstat(fd)
         identity = lambda value: (value.st_dev, value.st_ino, value.st_size,
-                                  value.st_mtime_ns, value.st_ctime_ns)
+                                  value.st_mtime_ns, value.st_ctime_ns,
+                                  value.st_uid, value.st_gid, value.st_mode)
         if identity(opened) != identity(after):
             raise Denied(f"input_changed_during_read:{path}")
         return b"".join(chunks)
@@ -73,6 +76,12 @@ def load_request(path: Path, expected_sha256: str) -> dict[str, Any]:
         "dumpSha256", "markerPath", "environment", "terminalStates",
     }
     version = value.get("schemaVersion")
+    if version == 5:
+        tool = Path(str(value.get("retirementTool", "")))
+        if (value.get("action") != "resolve_fixed_current_post_terminal_retirement" or
+                tool != Path(__file__).resolve().with_name("generation-retirement.py")):
+            raise Denied("request_schema")
+        return value
     if version in {3, 4}:
         required = {
             "schemaVersion", "action", "lockPath", "transactionRoot", "target", "release",
@@ -558,16 +567,47 @@ def release_terminal_lock(lock_path: Path, fd: int) -> None:
         raise Denied("terminal_lock_present")
 
 
-def _load_retirement_module(request: dict[str, Any]):
+def _deny(predicate: str) -> None:
+    raise Denied(predicate)
+
+
+def _read_fixed_current_authority(path: Path, expected: str) -> bytes:
+    if not path.is_absolute():
+        raise Denied("fixed_current_authority_path")
+    raw = read_regular(path, 0o600, private_owner=True)
+    if sha256(raw) != expected:
+        raise Denied("fixed_current_authority_sha256")
+    return raw
+
+
+def _load_retirement_module(request: dict[str, Any], args: argparse.Namespace | None = None):
     tool = Path(request["retirementTool"])
-    if sha256(read_regular(tool)) != request["retirementToolSha256"]:
+    fixed_current = request["schemaVersion"] == 5
+    raw = read_regular(tool, 0o600 if fixed_current else None, private_owner=fixed_current)
+    if sha256(raw) != request["retirementToolSha256"]:
         raise Denied("retirement_tool_sha256")
+    if fixed_current:
+        if (args is None or args.resolution_authorization is None or
+                args.resolution_authorization_sha256 is None):
+            raise Denied("post_terminal_authorization_required")
+        authorization = _read_fixed_current_authority(
+            args.resolution_authorization, args.resolution_authorization_sha256)
+        helper = tool.with_name("operational_state_contract.py")
+        contract_bytes = read_regular(helper)
+        if sha256(contract_bytes) != "b2d0c78000861af97eee7e0173344e03706dd9ed6abb5af09407e10f2958897c":
+            raise Denied("post_terminal_contract_sha256")
+        namespace = {"__name__": "_retirement_contract"}
+        exec(compile(contract_bytes, str(helper), "exec"), namespace)
+        namespace["validate_post_terminal_authorization"](
+            authorization, args.request_sha256, _deny)
+        namespace["authenticate_retirement_successor"](
+            tool, raw, request["authority"], _read_fixed_current_authority, _deny)
     spec = importlib.util.spec_from_file_location("bound_generation_retirement", tool)
     if spec is None or spec.loader is None:
         raise Denied("retirement_tool_import")
     module = importlib.util.module_from_spec(spec)
     try:
-        spec.loader.exec_module(module)
+        exec(compile(raw, str(tool), "exec"), module.__dict__)
     except Exception as error:
         raise Denied("retirement_tool_import") from error
     if not callable(getattr(module, "acquire_or_authenticate_lock", None)):
@@ -579,7 +619,8 @@ def _post_terminal_lock_ids(request: dict[str, Any]) -> tuple[int, int]:
     lock = Path(request["lockPath"])
     tx = Path(request["transactionRoot"])
     if (os.environ.get("RE7_ISOLATED_TEST_CURRENT_LOCK_IDS") == "1" and
-            Path("/tmp") in lock.parents and Path("/tmp") in tx.parents):
+            Path("/tmp") in lock.resolve().parents and
+            Path("/tmp") in tx.resolve().parents):
         return os.geteuid(), os.getegid()
     return _deploy_ids()
 
@@ -618,6 +659,9 @@ def _post_terminal_attempt_value(request: dict[str, Any], terminal_raw: bytes,
         "intentSha256": request["intentSha256"],
         "authorizationSha256": request["authorizationSha256"],
         "lock": lock_authority,
+        **({"requestSha256": request["_requestSha256"],
+            "resolutionAuthorizationSha256": request["_resolutionAuthorizationSha256"]}
+           if request["schemaVersion"] == 5 else {}),
     }
 
 
@@ -647,7 +691,12 @@ def _expected_external_debt(request: dict[str, Any], module: Any,
     if intent.get("externalHandoff") is None:
         return None
     try:
+        verifier = None
+        if request["schemaVersion"] == 5:
+            verifier = module.authenticate_fixed_current_post_terminal(
+                {k: v for k, v in request.items() if not k.startswith("_")})
         evidence = module.authenticate_external_retirement_intent(argparse.Namespace(
+            _post_terminal_verifier=verifier,
             root_policy=Path(request["rootPolicy"]),
             root_policy_sha256=request["rootPolicySha256"],
             deployment_lock=Path(request["lockPath"]),
@@ -819,7 +868,7 @@ def _validate_post_terminal_request(request: dict[str, Any]) -> tuple[Any, bytes
 
 
 def _retirement_argv(request: dict[str, Any], fd: int) -> list[str]:
-    return [
+    argv = [
         sys.executable, "-B", request["retirementTool"], "execute",
         "--intent", request["intent"], "--intent-sha256", request["intentSha256"],
         "--authorization", request["authorization"], "--authorization-sha256",
@@ -830,6 +879,14 @@ def _retirement_argv(request: dict[str, Any], fd: int) -> list[str]:
         "--deployment-lock-fd", str(fd), "--receipt-root", request["receiptRoot"],
         "--review-output", request["reviewOutput"],
     ]
+    if request["schemaVersion"] == 5:
+        argv.extend([
+            "--post-terminal-resolution", request["_requestPath"],
+            "--post-terminal-resolution-sha256", request["_requestSha256"],
+            "--post-terminal-authorization", request["_resolutionAuthorization"],
+            "--post-terminal-authorization-sha256", request["_resolutionAuthorizationSha256"],
+        ])
+    return argv
 
 
 def _validate_pre_effect_predecessor(request: dict[str, Any],
@@ -1232,14 +1289,82 @@ def run(request: dict[str, Any], fd: int) -> None:
     release_terminal_lock(Path(request["lockPath"]), fd)
 
 
+def authenticate_fixed_current_execution_attempt(
+        request: dict[str, Any], request_sha: str, authorization_sha: str, fd: int) -> None:
+    """Reopen the existing protocol's durable attempt with the inherited lock."""
+    request = dict(request, _requestSha256=request_sha,
+                   _resolutionAuthorizationSha256=authorization_sha)
+    terminal = read_regular(Path(request["terminalJournal"]), 0o600)
+    if sha256(terminal) != request["terminalJournalSha256"]:
+        raise Denied("terminal_journal_sha256")
+    _, recorded, _ = _durable_operation_authority(request, terminal, require_execution=True)
+    if _post_terminal_lock_authority(request, fd) != recorded:
+        raise Denied("retirement_lock_attempt_identity")
+
+
+def run_fixed_current_post_terminal(request: dict[str, Any], args: argparse.Namespace) -> None:
+    try:
+        module = _load_retirement_module(request, args)
+        module.authenticate_fixed_current_post_terminal(request)
+    except (KeyError, TypeError, ValueError, RuntimeError) as error:
+        raise Denied(f"fixed_current_post_terminal:{error}") from error
+    request.update(_requestPath=str(args.request), _requestSha256=args.request_sha256,
+                   _resolutionAuthorization=str(args.resolution_authorization),
+                   _resolutionAuthorizationSha256=args.resolution_authorization_sha256)
+    tx_fd, _ = _open_authenticated_transaction(Path(request["transactionRoot"]))
+    os.close(tx_fd)
+    terminal_raw = read_regular(Path(request["terminalJournal"]), 0o600)
+    if sha256(terminal_raw) != request["terminalJournalSha256"]:
+        raise Denied("terminal_journal_sha256")
+    lock = Path(request["lockPath"])
+    if _post_terminal_lock_ids(request) != (os.geteuid(), os.getegid()):
+        raise Denied("retirement_lock_operator_identity")
+    attempt = Path(request["attemptOutput"])
+    execution = Path(request["executionOutput"])
+    receipt = Path(request["receiptRoot"]) / "execution-receipt.private.json"
+    if os.path.lexists(request["resolutionReceiptOutput"]):
+        raise Denied("retirement_resolution_already_completed")
+    if os.path.lexists(request["lockReleaseAttemptOutput"]) and not os.path.lexists(lock):
+        _publish_post_terminal_resolution(request, module, terminal_raw)
+        return
+    if os.path.lexists(execution) and not os.path.lexists(receipt):
+        raise Denied("retirement_execution_outcome_uncertain")
+    initial = not os.path.lexists(attempt)
+    if initial:
+        if os.path.lexists(lock) or os.path.lexists(execution) or os.path.lexists(receipt):
+            raise Denied("retirement_initial_state_not_empty")
+        _prevalidate_retirement_destinations(request, module)
+        _prevalidate_execution_outputs(request)
+    elif not os.path.lexists(lock):
+        raise Denied("retirement_continuation_lock_missing")
+    try:
+        acquired = module.acquire_or_authenticate_lock(
+            lock, None, request["intentSha256"], require_exclusive_creation=initial)
+    except Exception as error:
+        raise Denied(f"retirement_lock:{error}") from error
+    fd = _normalize_fd9(acquired)
+    try:
+        resolve_post_terminal_retirement(request, module, fd, terminal_raw)
+    finally:
+        os.close(fd)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--request", type=Path, required=True)
     parser.add_argument("--request-sha256", required=True)
+    parser.add_argument("--resolution-authorization", type=Path)
+    parser.add_argument("--resolution-authorization-sha256")
     args = parser.parse_args()
     fd = -1
     try:
         request = load_request(args.request, args.request_sha256)
+        if request["schemaVersion"] == 5:
+            run_fixed_current_post_terminal(request, args)
+            print("FIXED_CURRENT_POST_TERMINAL_RETIREMENT_PASS")
+            return 0
+        if args.resolution_authorization is not None or args.resolution_authorization_sha256 is not None:
+            raise Denied("unexpected_resolution_authorization")
         # Internal-only binding: schema 4 resolves a consumed predecessor and
         # durably binds that resolution to the exact successor request bytes.
         if request["schemaVersion"] == 4:

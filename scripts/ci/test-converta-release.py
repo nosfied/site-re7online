@@ -2055,7 +2055,7 @@ class ReleaseProducerTest(unittest.TestCase):
         cache_leaf.write_bytes(b"derived after activation")
         cache_leaf.chmod(0o644)
         for mutation, predicate in (
-            ("symlink", "legacy_f160_runtime_cache_overlay_symlink"),
+            ("symlink", "runtime_cache_symlink"),
             ("hardlink", "runtime_cache_file"),
             ("invalid", "runtime_cache_file"),
             ("wrong-path", "release_index_inventory"),
@@ -2402,6 +2402,34 @@ class ReleaseProducerTest(unittest.TestCase):
                                 "--components", COMPONENTS)
         self.assert_denied(package_result,
                            "forbidden_release_entry:frontend-runtime/.next/cache")
+
+    def test_nominal_image_cache_stays_confined_without_private_overlay(self) -> None:
+        root = self.copy_release("nominal-next-image-cache")
+        marker = root / "DEPLOYED"
+        write(marker, '{"state":"DEPLOYED"}\n', 0o600)
+        cache = root / "frontend-runtime/.next/cache"
+        key = cache / "images/RuntimeCacheAfterActivation1234567890"
+        image = key / "14400.runtime-cache-after-activation.webp"
+        write(image, "image fixture", 0o644)
+        for directory in (cache, key.parent, key):
+            directory.chmod(0o755)
+        args = ("verify", "--release-root", str(root), "--target", self.target,
+                "--release-id", self.release_id, "--components", COMPONENTS,
+                "--deployed-marker-sha256", hashlib.sha256(marker.read_bytes()).hexdigest(),
+                "--runtime-cache-policy", "NEXT_IMAGE_CACHE_V1")
+        accepted = invoke(*args)
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        result = json.loads(accepted.stdout)
+        self.assertNotIn("privateDataOverlay", result)
+        self.assertEqual(result["runtimeCacheOverlay"], {
+            "path": "frontend-runtime/.next/cache", "classification": "EPHEMERAL_RUNTIME_CACHE",
+            "state": "ACTIVE_DEPENDENCY", "rootIdentity": {
+                "device": cache.stat().st_dev, "inode": cache.stat().st_ino},
+            "ownerUid": cache.stat().st_uid, "groupGid": cache.stat().st_gid,
+            "mode": 0o755, "observedEntries": 4})
+        write(cache / "outside-images.bin", "not covered by the policy", 0o644)
+        self.assert_denied(invoke(*args),
+                           "forbidden_release_entry:frontend-runtime/.next/cache/outside-images.bin")
 
     def test_p00_cache_overlay_is_closed_to_known_releases_and_denies_external_drift(self) -> None:
         release_id, target = next(iter(MODULE.P00_LEGACY_RUNTIME_CACHE_RELEASES.items()))

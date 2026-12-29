@@ -8,6 +8,8 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
+import subprocess
 from typing import Any, Callable, NoReturn
 
 
@@ -145,3 +147,106 @@ def validate_operational_structure(value: dict[str, Any], contract: dict[str, An
             not Path(str(dependency_observation.get("path", ""))).is_absolute() or
             not SHA256.fullmatch(str(dependency_observation.get("sha256", "")))):
         deny("operational_dependencies_observation")
+
+
+def _cache_directory_identity(info: os.stat_result) -> tuple[int, ...]:
+    return (info.st_dev, info.st_ino, info.st_uid, info.st_gid, info.st_mode,
+            info.st_mtime_ns, info.st_ctime_ns)
+
+
+def authenticate_next_image_cache(release_root: Path, read_file, deny: Deny) -> list[dict[str, Any]]:
+    cache_parent = release_root / "frontend-runtime/.next/cache"
+    cache_root = cache_parent / "images"
+    try:
+        resolved_cache = cache_root.resolve(strict=True)
+    except (OSError, RuntimeError):
+        deny("runtime_cache_inventory")
+    if resolved_cache != cache_root:
+        deny("runtime_cache_symlink")
+    paths = [cache_parent, cache_root, *sorted(
+        cache_root.rglob("*"), key=lambda item: item.relative_to(release_root).as_posix())]
+    if not 2 <= len(paths) <= 256:
+        deny("runtime_cache_inventory")
+    release_info = release_root.lstat()
+    entries: list[dict[str, Any]] = []
+    directories = {}
+    for path in paths:
+        try:
+            info = path.lstat()
+        except OSError:
+            deny("runtime_cache_inventory")
+        relative = path.relative_to(release_root).as_posix()
+        parts = relative.split("/")
+        if (info.st_uid, info.st_gid) != (release_info.st_uid, release_info.st_gid):
+            deny("runtime_cache_owner_group")
+        if stat.S_ISLNK(info.st_mode):
+            deny("runtime_cache_symlink")
+        if stat.S_ISDIR(info.st_mode):
+            if (stat.S_IMODE(info.st_mode) != 0o755 or relative not in {
+                    "frontend-runtime/.next/cache", "frontend-runtime/.next/cache/images"} and
+                    (len(parts) != 5 or parts[:4] !=
+                     ["frontend-runtime", ".next", "cache", "images"] or
+                     not re.fullmatch(r"[A-Za-z0-9_-]{20,96}", parts[4]))):
+                deny("runtime_cache_directory")
+            directories[path] = _cache_directory_identity(info)
+            entries.append({"path": relative, "type": "directory", "mode": 0o755})
+        elif stat.S_ISREG(info.st_mode):
+            if (stat.S_IMODE(info.st_mode) != 0o644 or info.st_nlink != 1 or
+                    len(parts) != 6 or parts[:4] !=
+                    ["frontend-runtime", ".next", "cache", "images"] or
+                    not re.fullmatch(r"[A-Za-z0-9_-]{20,96}", parts[4]) or
+                    not re.fullmatch(r"[A-Za-z0-9._-]{20,240}\.(?:webp|png|jpeg)", parts[5]) or
+                    info.st_size > 10 * 1024 * 1024):
+                deny("runtime_cache_file")
+            raw, stable = read_file(path)
+            entries.append({"path": relative, "type": "file", "mode": 0o644,
+                            "size": stable.st_size, "sha256": hashlib.sha256(raw).hexdigest()})
+        else:
+            deny("runtime_cache_entry_type")
+    if any(_cache_directory_identity(path.lstat()) != value
+           for path, value in directories.items()):
+        deny("runtime_cache_changed")
+    return entries
+
+
+def authenticate_retirement_successor(tool: Path, raw: bytes, authority: dict[str, Any],
+                                      read_bound, deny: Deny) -> None:
+    """Authenticate the checkout and tool bytes before loading its Python module."""
+    repo = tool.parent.parent
+    successor = authority.get("successorCommit")
+    tree = authority.get("successorTree")
+    if (not all(re.fullmatch(r"[0-9a-f]{40}", str(value)) for value in (successor, tree)) or
+            tool.resolve() != tool or tool.parent.name != "scripts"):
+        deny("post_terminal_successor_git")
+    terminal = authority.get("terminalJournal")
+    if not isinstance(terminal, dict) or set(terminal) != {"path", "sha256"}:
+        deny("post_terminal_successor_journal")
+    journal = json.loads(read_bound(Path(str(terminal["path"])), terminal["sha256"]))
+    control = journal.get("binding", {}).get("controlPlane")
+    if (not re.fullmatch(r"[0-9a-f]{40}", str(control)) or control == successor):
+        deny("post_terminal_successor_journal")
+
+    def git(*args):
+        result = subprocess.run(["git", "--no-replace-objects", "-C", str(repo), *args],
+                                check=False, capture_output=True)
+        if result.returncode:
+            deny("post_terminal_successor_git")
+        return result.stdout
+
+    if (git("rev-parse", "--show-toplevel").decode().strip() != str(repo) or
+            git("rev-parse", "HEAD", "HEAD^{tree}").decode().split() != [successor, tree] or
+            git("show", f"{successor}:scripts/generation-retirement.py") != raw or
+            git("status", "--porcelain=v1", "--untracked-files=all")):
+        deny("post_terminal_successor_git")
+    git("merge-base", "--is-ancestor", control, successor)
+
+
+def validate_post_terminal_authorization(raw: bytes, request_sha: str, deny: Deny) -> None:
+    value = json.loads(raw)
+    canonical = (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    if (not isinstance(value, dict) or
+            set(value) != {"schemaVersion", "decision", "requestSha256", "owner"} or
+            canonical != raw or value["schemaVersion"] != 1 or
+            value["decision"] != "AUTHORIZE_ONCE" or value["requestSha256"] != request_sha or
+            not isinstance(value["owner"], str) or not value["owner"].strip()):
+        deny("post_terminal_authorization_binding")

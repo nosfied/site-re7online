@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULE_PATH = ROOT / "scripts/frontend-finalization-continuation.py"
@@ -273,6 +274,20 @@ class ContinuationTests(unittest.TestCase):
             with self.assertRaisesRegex(CONTINUATION.Denied, predicate):
                 CONTINUATION.acquire_lock(
                     self.fixture.lock, binding, (os.getuid(), os.getgid()))
+
+    def test_schema5_fixture_flag_cannot_override_production_lock_identity(self):
+        request = {
+            "schemaVersion": 5, "transactionRoot": "/tmp/fixture-transaction",
+            "lockPath": "/opt/re7online/backups/converta-persistent/deploy.lock",
+        }
+        with mock.patch.dict(os.environ, {"RE7_ISOLATED_TEST_CURRENT_LOCK_IDS": "1"}):
+            with mock.patch.object(CONTINUATION, "_deploy_ids", return_value=(65001, 65002)):
+                self.assertEqual(CONTINUATION._post_terminal_lock_ids(request), (65001, 65002))
+                request["lockPath"] = "/tmp/../opt/re7online/backups/converta-persistent/deploy.lock"
+                self.assertEqual(CONTINUATION._post_terminal_lock_ids(request), (65001, 65002))
+                request["lockPath"] = "/tmp/fixture-lock"
+                self.assertEqual(CONTINUATION._post_terminal_lock_ids(request),
+                                 (os.geteuid(), os.getegid()))
 
     def test_flag_without_fd9_flock_denies(self):
         fd = os.open(self.fixture.lock, os.O_RDWR)
