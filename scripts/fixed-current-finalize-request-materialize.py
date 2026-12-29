@@ -140,6 +140,12 @@ def absolute(value: Any, predicate: str) -> Path:
 def load_request(path: Path, expected: str) -> dict[str, Any]:
     raw = bound_regular(path, expected, modes={0o600})
     value = json_object(raw, path.name)
+    if value.get("action") == "materialize_fixed_current_post_terminal_retirement":
+        if set(value) != {"schemaVersion", "action", "authority", "finalizeRequestOutput"} or \
+                value["schemaVersion"] != 1 or not isinstance(value["authority"], dict):
+            raise Denied("fixed_current_post_terminal_materialization")
+        absolute(value["finalizeRequestOutput"], "fixed_current_post_terminal_output")
+        return value
     if value.get("action") == \
             "materialize_private_data_external_retirement_finalize_continuation":
         required = {
@@ -2250,6 +2256,27 @@ def publish_failed_finalize_continuation(request: dict[str, Any]) -> dict[str, A
         result["negativeJournalAuthority"] = journal_receipt
     return result
 
+def publish_fixed_current_post_terminal_retirement(request: dict[str, Any]) -> dict[str, Any]:
+    authority = request["authority"]
+    tool = authority.get("retirementTool", {})
+    path = absolute(tool.get("path"), "fixed_current_post_terminal_tool")
+    if path != Path(__file__).resolve().with_name("generation-retirement.py"):
+        raise Denied("fixed_current_post_terminal_tool")
+    raw = bound_regular(path, str(tool.get("sha256", "")), modes={0o600})
+    spec = importlib.util.spec_from_file_location("bound_fixed_current_retirement", path)
+    module = importlib.util.module_from_spec(spec)
+    exec(compile(raw, str(path), "exec"), module.__dict__)
+    try:
+        derived = module.fixed_current_post_terminal_request(authority)
+    except (ValueError, RuntimeError) as error:
+        raise Denied(str(error)) from error
+    if (Path(derived["lockPath"]).exists() or Path(derived["lockPath"]).is_symlink() or
+            any(os.path.lexists(derived[field]) for field in
+                ("receiptRoot", "attemptOutput", "executionOutput", "resolutionReceiptOutput"))):
+        raise Denied("fixed_current_post_terminal_pre_effect_state")
+    return publish(request, derived)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--request", type=Path, required=True)
@@ -2257,7 +2284,9 @@ def main() -> int:
     args = parser.parse_args()
     try:
         request = load_request(args.request, args.request_sha256)
-        receipt = (publish_private_data_external_retirement_finalize_continuation(request)
+        receipt = (publish_fixed_current_post_terminal_retirement(request)
+                   if request["action"] == "materialize_fixed_current_post_terminal_retirement"
+                   else publish_private_data_external_retirement_finalize_continuation(request)
                    if request["action"] ==
                    "materialize_private_data_external_retirement_finalize_continuation"
                    else publish_external_retirement_finalize_continuation(request)

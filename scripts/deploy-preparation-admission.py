@@ -28,7 +28,7 @@ _lifecycle_spec = importlib.util.spec_from_file_location(
 preparation_lifecycle = importlib.util.module_from_spec(_lifecycle_spec)
 _lifecycle_spec.loader.exec_module(preparation_lifecycle)
 
-OPERATIONAL_STATE_CONTRACT_SHA256 = "715dd7f17500ce0734188dd4aab86d5979967b80be79f0a557aec6a2cfad5c1d"
+OPERATIONAL_STATE_CONTRACT_SHA256 = "787812ebc83fd1641ec36f14010b1fdb1160780e9fd0fd0374d308acdc273afb"
 _operational_contract_path = Path(__file__).resolve().parent / "operational_state_contract.py"
 try:
     _operational_contract_raw = _operational_contract_path.read_bytes()

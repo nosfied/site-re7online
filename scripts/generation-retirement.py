@@ -35,7 +35,7 @@ preparation_lifecycle = importlib.util.module_from_spec(_preparation_spec)
 # Execute the authenticated bytes without reopening the dependency or writing bytecode.
 exec(compile(_preparation_raw, str(_preparation_path), "exec"), preparation_lifecycle.__dict__)
 
-OPERATIONAL_STATE_CONTRACT_SHA256 = "715dd7f17500ce0734188dd4aab86d5979967b80be79f0a557aec6a2cfad5c1d"
+OPERATIONAL_STATE_CONTRACT_SHA256 = "787812ebc83fd1641ec36f14010b1fdb1160780e9fd0fd0374d308acdc273afb"
 _operational_contract_path = Path(__file__).resolve().parent / "operational_state_contract.py"
 try:
     _operational_contract_raw = _operational_contract_path.read_bytes()
@@ -1391,48 +1391,8 @@ def authenticate_failed_build_worktree_disposition(
 
 
 def authenticate_next_image_cache(release_root: Path) -> list[dict[str, Any]]:
-    cache_parent = release_root / RUNTIME_CACHE_PATH.parent
-    cache_root = release_root / RUNTIME_CACHE_PATH
-    paths = [cache_parent, cache_root, *sorted(
-        cache_root.rglob("*"), key=lambda item: item.relative_to(release_root).as_posix())]
-    if not 2 <= len(paths) <= 256:
-        deny("runtime_cache_inventory")
-    release_info = release_root.lstat()
-    entries: list[dict[str, Any]] = []
-    for path in paths:
-        try:
-            info = path.lstat()
-        except OSError:
-            deny("runtime_cache_inventory")
-        relative = path.relative_to(release_root).as_posix()
-        parts = relative.split("/")
-        if (info.st_uid, info.st_gid) != (release_info.st_uid, release_info.st_gid):
-            deny("runtime_cache_owner_group")
-        if stat.S_ISLNK(info.st_mode):
-            deny("runtime_cache_symlink")
-        if stat.S_ISDIR(info.st_mode):
-            if (stat.S_IMODE(info.st_mode) != 0o755 or relative not in {
-                    "frontend-runtime/.next/cache", "frontend-runtime/.next/cache/images"} and
-                    (len(parts) != 5 or parts[:4] !=
-                     ["frontend-runtime", ".next", "cache", "images"] or
-                     not re.fullmatch(r"[A-Za-z0-9_-]{20,96}", parts[4]))):
-                deny("runtime_cache_directory")
-            entries.append({"path": relative, "type": "directory", "mode": 0o755})
-        elif stat.S_ISREG(info.st_mode):
-            if (stat.S_IMODE(info.st_mode) != 0o644 or info.st_nlink != 1 or
-                    len(parts) != 6 or parts[:4] !=
-                    ["frontend-runtime", ".next", "cache", "images"] or
-                    not re.fullmatch(r"[A-Za-z0-9_-]{20,96}", parts[4]) or
-                    not re.fullmatch(r"[A-Za-z0-9._-]{20,240}\.(?:webp|png|jpeg)", parts[5]) or
-                    info.st_size > 10 * 1024 * 1024):
-                deny("runtime_cache_file")
-            raw, stable = stable_regular_read(path, "runtime_cache_file")
-            entries.append({"path": relative, "type": "file", "mode": 0o644,
-                            "size": stable.st_size, "sha256": digest_bytes(raw)})
-        else:
-            deny("runtime_cache_entry_type")
-    return entries
-
+    return operational_state_contract.authenticate_next_image_cache(
+        release_root, lambda path: stable_regular_read(path, "runtime_cache_file"), deny)
 
 def authenticate_artifact(artifact: dict[str, Any],
                           ignored_paths: set[Path] | None = None) -> None:
@@ -2795,6 +2755,7 @@ def external_payload_verification_required(
 def authenticate_external_handoff(
         args: argparse.Namespace, *, verify_payload: bool,
         fixed_current_profile_authenticated: bool = False,
+        verifier_successor: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Verify an inert installation plus completed retirement or explicit external debt."""
     submitted_raw, _ = stable_private(args.handoff, args.handoff_sha256)
@@ -3014,6 +2975,14 @@ def authenticate_external_handoff(
     if _path_has_symlink(installed, local_releases):
         deny("external_handoff_installation_path")
     components = runtime_components[frozenset(runtimes)]
+    verifier_sha = handoff["canonicalVerifierSha256"]
+    if verifier_successor is not None:
+        if (schema != 3 or submitted["schemaVersion"] != 4 or not verify_payload or
+                fixed_current_profile_authenticated or components != ("api", "frontend", "worker") or
+                verifier_successor["originalVerifierSha256"] != verifier_sha or
+                verifier_successor["handoffSha256"] != args.handoff_sha256):
+            deny("post_terminal_verifier_scope")
+        verifier_sha = verifier_successor["successorVerifierSha256"]
     if external_payload_verification_required(
             verify_payload, components, fixed_current_profile_authenticated):
         live_cache = (installed / RUNTIME_CACHE_PATH.parent).exists()
@@ -3025,7 +2994,7 @@ def authenticate_external_handoff(
         private_data = installed / "api-runtime/.data"
         verification = _run_legacy_verifier(
             {"targetCommit": target, "releaseId": release,
-             "canonicalVerifierSha256": handoff["canonicalVerifierSha256"],
+             "canonicalVerifierSha256": verifier_sha,
              "manifest": {"sha256": hashes["manifestSha256"]}, "index": {"sha256": hashes["indexSha256"]}},
             ["--release-root", str(installed)], "external_handoff_installation_verification",
             components=components,
@@ -3038,6 +3007,14 @@ def authenticate_external_handoff(
         verification_keys = ["apiEntrySha256", "buildId", "indexEntries"]
         if components == ("api", "frontend", "worker"):
             verification_keys.append("workerEntrySha256")
+        if verifier_successor is not None:
+            overlay = verification.get("privateDataOverlay", {})
+            runtime_cache = verification.get("runtimeCacheOverlay", {})
+            if (overlay.get("present") is not True or
+                    overlay.get("classification") != "PRIVATE_DATA_NEVER_RETIRE" or
+                    runtime_cache.get("policy") != "NEXT_IMAGE_CACHE_V1" or
+                    runtime_cache.get("entries") != authenticate_next_image_cache(installed)):
+                deny("post_terminal_overlay_authority")
         if any(verification.get(key) != installation.get(key) for key in verification_keys):
             deny("external_handoff_installed_payload")
     else:
@@ -3291,6 +3268,236 @@ def authenticate_fixed_current_retirement_profile(
     return True
 
 
+FIXED_CURRENT_POST_TERMINAL_ACTION = "resolve_fixed_current_post_terminal_retirement"
+COMBINED_OVERLAY_DENIAL = (
+    "GENERATION_RETIREMENT_DENY:external_handoff_installation_verification:"
+    "RELEASE_DENY:legacy_overlay_conflict")
+
+
+def authenticate_post_terminal_authorization(request_sha: str, path: Path | None,
+                                             expected: str | None) -> None:
+    if path is None or not path.is_absolute() or not SHA256.fullmatch(str(expected or "")):
+        deny("post_terminal_authorization_required")
+    raw, _ = stable_private(path, expected)
+    value = object_json(raw, "post-terminal-authorization")
+    if (set(value) != {"schemaVersion", "decision", "requestSha256", "owner"} or
+            canonical(value) != raw or value["schemaVersion"] != 1 or
+            value["decision"] != "AUTHORIZE_ONCE" or value["requestSha256"] != request_sha or
+            not isinstance(value["owner"], str) or not value["owner"].strip()):
+        deny("post_terminal_authorization_binding")
+
+
+def fixed_current_post_terminal_request(authority: dict[str, Any]) -> dict[str, Any]:
+    """Derive the only retirement operation admissible after the closed failure."""
+    if not isinstance(authority, dict) or set(authority) != {
+            "terminalJournal", "priorRequest", "successorCommit", "successorTree",
+            "retirementTool", "verifierSha256"}:
+        deny("post_terminal_authority")
+    tx_journal, tx_sha, raw = _closed_file_binding(authority["terminalJournal"], "terminal-journal")
+    _, _, prior_raw = _closed_file_binding(authority["priorRequest"], "prior-request")
+    tx = tx_journal.parent
+    journal = object_json(raw, "terminal-journal")
+    binding = journal.get("binding", {})
+    retirement = binding.get("generationRetirement", {})
+    finalize = journal.get("finalize", {})
+    denial = journal.get("generationRetirement", {})
+    if (tx_journal.name != "transaction.v1.private.json" or binding.get("transactionRoot") != str(tx) or
+            journal.get("schemaVersion") != 1 or journal.get("state") != "DEPLOYED_RETENTION_INCOMPLETE" or
+            journal.get("generationRetirementState") != journal["state"] or journal.get("saveCount") != 1 or
+            journal.get("deployedMarkerCreated") is not True or finalize.get("lockReleaseStarted") is not True or
+            binding.get("components") != ["api", "frontend", "worker"] or
+            denial.get("exitCode") != 2 or denial.get("failurePredicate") != COMBINED_OVERLAY_DENIAL):
+        deny("post_terminal_original_state")
+    for name, expected in (("stdout", b""), ("stderr", (COMBINED_OVERLAY_DENIAL + "\n").encode()),
+                           ("exit", b"2\n")):
+        path = tx / f"generation-retirement.{name}.private.txt"
+        if denial.get(f"{name}Path") != str(path):
+            deny("post_terminal_original_evidence")
+        evidence_raw, _ = stable_private(path, denial.get(f"{name}Sha256", ""))
+        if evidence_raw != expected:
+            deny("post_terminal_original_evidence")
+    driver_exit, _ = stable_private(tx / "fixed-current-finalize-continuation.exit.private.txt")
+    if driver_exit != b"0\n":
+        deny("post_terminal_original_finalize_exit")
+    prior = object_json(prior_raw, "original-finalize-request")
+    argv = prior.get("finalizeArgv", [])
+    release, target, control = (binding[k] for k in ("release", "target", "controlPlane"))
+    lock = Path(retirement["deploymentLock"])
+    def original_arg(flag):
+        if argv.count(flag) != 1 or argv.index(flag) == len(argv) - 1:
+            deny("post_terminal_prior_request_binding")
+        return argv[argv.index(flag) + 1]
+    if (prior["action"] != "finalize" or prior["transactionRoot"] != str(tx) or
+            prior["lockPath"] != str(lock) or
+            argv[:4] != ["/usr/bin/python3", "-B", prior["driver"], "finalize"] or
+            any(original_arg(flag) != val for flag, val in (
+                ("--release", release), ("--target", target), ("--control-plane", control),
+                ("--components", "api,frontend,worker"), ("--transaction-root", str(tx)),
+                ("--runtime-manifest", binding["runtimeManifest"]),
+                ("--runtime-manifest-sha256", binding["runtimeManifestSha256"]),
+                ("--generation-retirement-tool", retirement["tool"]),
+                ("--generation-retirement-tool-sha256", retirement["toolSha256"]),
+                ("--generation-retirement-intent", retirement["intent"]),
+                ("--generation-retirement-intent-sha256", retirement["intentSha256"]),
+                ("--generation-retirement-authorization", retirement["authorization"]),
+                ("--generation-retirement-authorization-sha256", retirement["authorizationSha256"]),
+                ("--generation-retirement-receipt-root", retirement["receiptRoot"])))):
+        deny("post_terminal_prior_request_binding")
+    stable_private(Path(prior["driver"]), prior["driverSha256"])
+    execution = binding["consumedControlPlaneExecution"]
+    if (original_arg("--consumed-control-plane-execution") != execution["authority"] or
+            original_arg("--consumed-control-plane-execution-sha256") != execution["authoritySha256"]):
+        deny("post_terminal_consumed_execution")
+    execution_raw, _ = stable_private(Path(execution["authority"]), execution["authoritySha256"])
+    executed = object_json(execution_raw, "original-consumed-execution")
+    if (executed.get("controlCommit") != control or executed.get("controlTree") != binding["controlPlaneTree"] or
+            executed.get("transactionRoot") != str(tx) or executed.get("runtimeManifest") != {
+                "path": binding["runtimeManifest"], "sha256": binding["runtimeManifestSha256"]}):
+        deny("post_terminal_consumed_execution")
+    _closed_file_binding(executed["driver"], "original-consumed-driver")
+    runtime, _ = stable_private(Path(binding["runtimeManifest"]), binding["runtimeManifestSha256"])
+    runtime_value = object_json(runtime, "fixed-current-runtime")
+    if (runtime_value.get("schemaVersion") != 6 or runtime_value.get("controlPlaneSha") != control or
+            runtime_value.get("durablePersistence") != binding.get("durablePersistence")):
+        deny("post_terminal_runtime")
+    private_cache, _ = stable_private(Path(original_arg("--runtime-cache-reconciliation")),
+                                      original_arg("--runtime-cache-reconciliation-sha256"))
+    cache = object_json(private_cache, "original-cache")
+    acceptance = tx / "acceptance.private.txt"
+    acceptance_raw, _ = stable_private(acceptance, cache["acceptanceSha256"])
+    accept = object_json(acceptance_raw, "fixed-current-acceptance")
+    if (cache.get("kind") != RUNTIME_CACHE_RECONCILIATION_KIND_V2 or
+            cache.get("cachePolicy") != RUNTIME_CACHE_POLICY_V2 or
+            cache.get("retirementToolSuccession") is not None or
+            cache.get("transactionRoot") != str(tx) or cache.get("releaseId") != release or
+            cache.get("targetCommit") != target or cache.get("originalControlPlane") != control or
+            cache.get("lockSha256") != journal.get("lockDigest") or
+            cache.get("runtimeManifestSha256") != binding["runtimeManifestSha256"] or
+            cache.get("retirementIntentSha256") != retirement["intentSha256"] or
+            accept.get("schemaVersion") != 2 or accept.get("kind") != "CONVERTA_FIXED_CURRENT_ACCEPTANCE_V2" or
+            accept.get("decision") != "ACEITE TÉCNICO PASS" or accept.get("release") != release or
+            accept.get("target") != target or accept.get("transactionRoot") != str(tx)):
+        deny("post_terminal_acceptance_binding")
+    _, _, acceptance_journal = _closed_file_binding(cache["acceptanceJournal"], "original-acceptance-journal")
+    initial = object_json(acceptance_journal, "acceptance-journal")
+    if (initial.get("binding") != binding or initial.get("state") != "AWAITING_ACCEPTANCE" or
+            initial.get("saveCount") != 0 or initial.get("lockDigest") != journal.get("lockDigest")):
+        deny("post_terminal_acceptance_binding")
+    policy_path = Path(retirement["rootPolicy"])
+    policy_raw, _ = stable_policy(policy_path, retirement["rootPolicySha256"])
+    policy = validate_root_policy(policy_raw, retirement["rootPolicySha256"])
+    release_root = Path(policy["canonicalRoots"]["releases"]) / release
+    marker = release_root / "DEPLOYED"
+    marker_raw, _ = stable_private(marker, journal["deployedMarkerSha256"])
+    marker_value = object_json(marker_raw, "fixed-current-marker")
+    if (marker_value != finalize.get("markerPayload") or marker_value.get("release") != release or
+            marker_value.get("target") != target or marker_value.get("controlPlane") != control or
+            marker_value.get("accepted") != accept["decision"] or
+            marker_value.get("dumpSha256") != journal["finalDumpSha256"] or
+            marker_value.get("components") != binding["components"]):
+        deny("post_terminal_marker")
+    operational_path = tx / "generation-operational.final.private.json"
+    operational_raw, _ = stable_private(operational_path)
+    operational = object_json(operational_raw, "final-operational")
+    graph_path, _, graph_raw = _closed_file_binding(
+        operational["observations"]["releaseGraph"], "terminal-graph")
+    graph = object_json(graph_raw, "terminal-graph")
+    dump_path, dump_sha, _ = _closed_file_binding(operational["observations"]["dump"], "terminal-dump")
+    if (graph_path != tx / "generation-release-graph.final.private.json" or
+            dump_sha != journal["finalDumpSha256"] or graph.get("activeReleases") != [release] or
+            operational.get("deploymentState") != {"state": "DEPLOYED"}):
+        deny("post_terminal_graph")
+    identity = {"generationId": release, "releaseId": release, "targetCommit": target}
+    validate_operational(operational, identity, policy)
+    expected_graph = {key: operational[key] for key in graph}
+    if expected_graph != graph:
+        deny("post_terminal_graph_binding")
+    intent_path = Path(retirement["intent"])
+    intent_raw, _ = stable_private(intent_path, retirement["intentSha256"])
+    intent = object_json(intent_raw, "zero-action-intent")
+    auth_raw, _ = stable_private(Path(retirement["authorization"]), retirement["authorizationSha256"])
+    auth = object_json(auth_raw, "original-zero-action-authorization")
+    if (validate_intent(intent, operational, retirement["rootPolicySha256"]) != [] or
+            auth.get("approvedPaths") != [] or auth.get("decision") != "AUTHORIZE_ONCE" or
+            auth.get("intentSha256") != retirement["intentSha256"] or
+            intent["executionContract"]["canonicalLock"] != str(lock)):
+        deny("post_terminal_zero_action")
+    _, handoff_sha, handoff_raw = _closed_file_binding(intent["externalHandoff"], "handoff-v4")
+    handoff = object_json(handoff_raw, "handoff-v4")
+    _, _, predecessor_raw = _closed_file_binding(handoff["predecessorHandoff"], "handoff-v3")
+    predecessor = object_json(predecessor_raw, "handoff-v3")
+    original_tool = Path(retirement["tool"])
+    stable_private(original_tool, retirement["toolSha256"])
+    stable_regular_hash(original_tool.with_name("converta-release.py"),
+                        predecessor["canonicalVerifierSha256"], "post_terminal_original_verifier")
+    tool_path, tool_sha, _ = _closed_file_binding(authority["retirementTool"], "successor-retirement-tool")
+    verifier = tool_path.with_name("converta-release.py")
+    verifier_sha = authority["verifierSha256"]
+    stable_regular_hash(verifier, verifier_sha, "post_terminal_successor_verifier")
+    repo = tool_path.parent.parent
+    successor, tree = authority["successorCommit"], authority["successorTree"]
+    if (tool_path != Path(__file__).resolve() or tool_path.name != "generation-retirement.py" or
+            tool_path.parent.name != "scripts" or handoff.get("schemaVersion") != 4 or
+            predecessor.get("schemaVersion") != 3 or successor == control or
+            tool_sha == retirement["toolSha256"] or verifier_sha == predecessor["canonicalVerifierSha256"] or
+            not re.fullmatch(r"[0-9a-f]{40}", str(successor)) or
+            not re.fullmatch(r"[0-9a-f]{40}", str(tree))):
+        deny("post_terminal_successor_scope")
+    def checkout_output(*args):
+        result = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, check=False)
+        if result.returncode:
+            deny("post_terminal_successor_git")
+        return result.stdout
+    if (checkout_output("rev-parse", "HEAD", "HEAD^{tree}").decode().split() != [successor, tree] or
+            checkout_output("status", "--porcelain=v1", "--untracked-files=all") or
+            digest_bytes(checkout_output("show", f"{successor}:scripts/generation-retirement.py")) != tool_sha or
+            digest_bytes(checkout_output("show", f"{successor}:scripts/converta-release.py")) != verifier_sha):
+        deny("post_terminal_successor_git")
+    checkout_output("merge-base", "--is-ancestor", control, successor)
+    validator = repo / "scripts/fixed-current-acceptance-materialize.py"
+    validator_sha = digest_bytes(checkout_output(
+        "show", f"{successor}:scripts/fixed-current-acceptance-materialize.py"))
+    validation_source, _ = stable_regular_hash(validator, validator_sha, "post_terminal_acceptance_validator")
+    spec = importlib.util.spec_from_file_location("bound_fixed_current_acceptance", validator)
+    acceptance_module = importlib.util.module_from_spec(spec)
+    exec(compile(validation_source, str(validator), "exec"), acceptance_module.__dict__)
+    try:
+        acceptance_module.validate_acceptance_output(acceptance, binding=binding, transaction_root=tx)
+    except (OSError, ValueError, RuntimeError):
+        deny("post_terminal_acceptance_authority")
+    receipt = Path(retirement["receiptRoot"])
+    if receipt.exists() or receipt.is_symlink():
+        deny("post_terminal_original_effect")
+    next_receipt = receipt.with_name(receipt.name + "-post-terminal")
+    result = {"schemaVersion": 5, "action": FIXED_CURRENT_POST_TERMINAL_ACTION,
+              "authority": authority, "transactionRoot": str(tx), "terminalJournal": str(tx_journal),
+              "terminalJournalSha256": tx_sha, "release": release, "target": target,
+              "lockPath": str(lock), "receiptRoot": str(next_receipt),
+              "retirementTool": str(tool_path), "retirementToolSha256": tool_sha,
+              "permanentAcceptance": str(acceptance), "permanentAcceptanceSha256": digest_bytes(acceptance_raw),
+              "dumpPath": str(dump_path), "dumpSha256": dump_sha,
+              "markerPath": str(marker), "markerSha256": digest_bytes(marker_raw),
+              "operationalState": str(operational_path), "operationalStateSha256": digest_bytes(operational_raw),
+              "handoffSha256": handoff_sha, "originalVerifierSha256": predecessor["canonicalVerifierSha256"],
+              "successorVerifierSha256": verifier_sha}
+    for field in ("intent", "intentSha256", "authorization", "authorizationSha256",
+                  "rootPolicy", "rootPolicySha256", "reviewOutput"):
+        result[field] = retirement[field]
+    for field, suffix in (
+            ("attemptOutput", "attempt"), ("executionOutput", "execution"),
+            ("lockReleaseAttemptOutput", "lock-release-attempt"),
+            ("resolutionReceiptOutput", "resolution-receipt")):
+        result[field] = str(tx / f"post-terminal-retirement-fixed-current-{suffix}.private.json")
+    return result
+
+
+def authenticate_fixed_current_post_terminal(request: dict[str, Any]) -> dict[str, str]:
+    if request != fixed_current_post_terminal_request(request.get("authority")):
+        deny("post_terminal_request_binding")
+    return {key: request[key] for key in (
+        "handoffSha256", "originalVerifierSha256", "successorVerifierSha256")}
+
+
 def authenticate_external_projection(contract: dict[str, Any], lifecycle: dict[str, Any],
                                      contract_path: Path, lifecycle_path: Path,
                                      lifecycle_sha: str, args: argparse.Namespace) -> dict[str, Any]:
@@ -3307,7 +3514,8 @@ def authenticate_external_projection(contract: dict[str, Any], lifecycle: dict[s
     evidence = authenticate_external_handoff(argparse.Namespace(
         handoff=Path(str(binding["path"])), handoff_sha256=binding["sha256"],
         root_policy=args.root_policy, root_policy_sha256=args.root_policy_sha256),
-        verify_payload=True, fixed_current_profile_authenticated=fixed_current)
+        verify_payload=True, fixed_current_profile_authenticated=fixed_current,
+        verifier_successor=getattr(args, "_post_terminal_verifier", None))
     release, target = evidence["releaseId"], evidence["targetCommit"]
     policy_raw, _ = stable_policy(args.root_policy, args.root_policy_sha256)
     policy = validate_root_policy(policy_raw, args.root_policy_sha256)
@@ -6074,6 +6282,31 @@ def execute(args: argparse.Namespace) -> None:
             not isinstance(authorization.get("owner"), str) or not authorization["owner"].strip()):
         deny("authorization_invalid")
     commands = validate_intent(intent, operational, args.root_policy_sha256)
+    resolution = getattr(args, "post_terminal_resolution", None)
+    resolution_sha = getattr(args, "post_terminal_resolution_sha256", None)
+    if resolution is not None or resolution_sha is not None:
+        if (resolution is None or resolution_sha is None or commands != [] or
+                getattr(args, "deployment_lock_fd", None) is None):
+            deny("post_terminal_execution_scope")
+        request_raw, _ = stable_private(resolution, resolution_sha)
+        request = object_json(request_raw, "post-terminal-resolution")
+        for field, option in (
+                ("intent", "intent"), ("intentSha256", "intent_sha256"),
+                ("authorization", "authorization"), ("authorizationSha256", "authorization_sha256"),
+                ("operationalState", "operational_state"),
+                ("operationalStateSha256", "operational_state_sha256"),
+                ("rootPolicy", "root_policy"), ("rootPolicySha256", "root_policy_sha256"),
+                ("lockPath", "deployment_lock"), ("receiptRoot", "receipt_root"),
+                ("reviewOutput", "review_output")):
+            if request.get(field) != str(getattr(args, option)):
+                deny("post_terminal_execution_binding")
+        authenticate_post_terminal_authorization(
+            resolution_sha, args.post_terminal_authorization,
+            args.post_terminal_authorization_sha256)
+        args._post_terminal_verifier = authenticate_fixed_current_post_terminal(request)
+    elif (getattr(args, "post_terminal_authorization", None) is not None or
+          getattr(args, "post_terminal_authorization_sha256", None) is not None):
+        deny("post_terminal_execution_scope")
     administrative_binding = intent.get("externalAdministrativeRetirement")
     supplied_administrative = (
         getattr(args, "external_administrative_authority", None),
@@ -6163,6 +6396,22 @@ def execute(args: argparse.Namespace) -> None:
         raise
     receipt_state = "DEPLOYED_SANITIZED" if operational["deploymentState"]["state"] == "DEPLOYED" else "SANITIZED"
     try:
+        if resolution is not None:
+            resolution_wrapper = Path(__file__).resolve().with_name("frontend-finalization-continuation.py")
+            blob = subprocess.run([
+                "git", "-C", str(resolution_wrapper.parent.parent), "show",
+                f"{request['authority']['successorCommit']}:scripts/{resolution_wrapper.name}",
+            ], check=True, capture_output=True).stdout
+            wrapper_source, _ = stable_regular_hash(
+                resolution_wrapper, digest_bytes(blob), "post_terminal_wrapper")
+            spec = importlib.util.spec_from_file_location("bound_post_terminal_wrapper", resolution_wrapper)
+            wrapper = importlib.util.module_from_spec(spec)
+            exec(compile(wrapper_source, str(resolution_wrapper), "exec"), wrapper.__dict__)
+            try:
+                wrapper.authenticate_fixed_current_execution_attempt(
+                    request, resolution_sha, args.post_terminal_authorization_sha256, canonical_fd)
+            except (OSError, ValueError, RuntimeError) as error:
+                deny(f"post_terminal_execution_attempt:{error}")
         # These observations happen only after both locks and before the first
         # ATTEMPT. A stale prepare snapshot cannot authorize a deletion.
         validate_artifact_roots({"artifacts": intent["artifacts"]}, operational, policy)
@@ -8074,6 +8323,9 @@ def parser() -> argparse.ArgumentParser:
     execute_parser.add_argument("--review-output", type=Path, required=True)
     execute_parser.add_argument("--external-administrative-authority", type=Path)
     execute_parser.add_argument("--external-administrative-authority-sha256")
+    for name in ("post-terminal-resolution", "post-terminal-authorization"):
+        execute_parser.add_argument(f"--{name}", type=Path)
+        execute_parser.add_argument(f"--{name}-sha256")
     execute_parser.set_defaults(handler=execute)
     preservation_lock = commands.add_parser("materialize-builder-preservation-lock")
     preservation_lock.add_argument("--request", type=Path, required=True)

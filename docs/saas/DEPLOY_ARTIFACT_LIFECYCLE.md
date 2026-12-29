@@ -2387,6 +2387,8 @@ autoridade de cache pertencem às suas fronteiras nominais, conforme a
 | Sucessor documental e checkout | Merge autorizado do PR documental → materialização Git exclusiva na VPS | Autenticar assinatura, pais, HEAD, tree, blobs e árvore física. Usar o checkout limpo do sucessor legítimo com driver e wrapper nos modos `0500` ou `0600` admitidos para finalize. Preservar target, manifesto runtime schema 6 e consumed execution de 66BEAB7F. |
 | Cache V2 e request | `fixed-current-finalize-request-materialize.py` → `load_request()` do wrapper real | Recapturar o cache `NEXT_IMAGE_CACHE_V1`, manifesto e índice instalados. O produtor emite, em custódia privada e destinos exclusivos, a cópia exata do journal de acceptance, a autoridade V2 e o request. Reabrir driver do sucessor, lock, acceptance, intenção zero-action, runtime manifest, grafo, persistência e argv com os bindings originais. |
 | Finalize e retirement VPS | `fixed-current-finalization-continuation.py` → driver autenticado → consumidor de retirement já vinculado | Após autorização única, o wrapper abre o lock existente sem seguir symlink, exige `deploy:deploy 0600` e usa flock exclusivo e FD 9 herdável. Confirmar stdout/stderr/exit exclusivos, recapturar cache imediatamente antes do save, autenticar save único, dump, marker, journal e receipt zero-action. A liberação nominal do lock depende do readback terminal. |
+| Overlays no retirement integral | Handoff schema 4 → projeção schema 3 → `generation-retirement.py` → `converta-release.py verify` | Quando `api-runtime/.data` e `NEXT_IMAGE_CACHE_V1` coexistirem após o marker, exigir as duas autoridades e recapturá-las separadamente. Preservar a classificação `PRIVATE_DATA_NEVER_RETIRE/ACTIVE_DEPENDENCY` e excluir do índice somente a persistência autorizada e a estrutura inventariada de `cache/images`. Manter estritos o pacote, a instalação inerte e o restante da árvore. |
+| Negativa pós-terminal integral | Materializador de finalize existente → extensão da resolução pós-terminal do #492 → retirement zero-action | Para `legacy_overlay_conflict`, reabrir stdout/stderr/exit históricos, journal terminal, acceptance V2, dump, marker, grafo e intent. Autenticar o verificador original do handoff e os blobs distintos da sucessão Git. Exigir autorização própria vinculada ao request, novo lock exclusivo, tentativa durável e receipt complementar. Ausência de receipt após início incerto bloqueia reexecução. A dívida externa segue vinculada às closures. |
 | Closure do builder | Lifecycle exportado, admission V4, capacity contract, receipt V5 e succession aplicável → `disposable-builder-lifecycle.py` | Reabrir o helper no builder, validar bytes, identidade `root:root 0500`, receipt e sudoers preservado. Usar o observador privilegiado no contexto PTY exigido e a autorização própria. Os efeitos selados limitam-se à worktree sem força e ao root descartável. Confirmar 2/2, custódia exportada e authorities entre hosts preservadas. |
 | Consume do sucessor | Lifecycle e receipt próprios do checkout → `deploy-control-worktree-materialize.py consume` | Após finalize, autenticar a árvore física contra Git, com Python sem bytecode. Se wrapper ou driver tiverem sido normalizados para finalize, qualificar a restauração pontual do modo Git antes do consume, preservando inode e bytes. Autenticar custódia, receipt terminal e ausência da worktree e do registro Git. |
 
@@ -2572,6 +2574,16 @@ lifecycle `560cf363…ed6`; `530af` por terminal `309a83f3…891` e lifecycle
 `678f0499…2eb`; `666599` por terminal `192c8d5b…f42` e lifecycle
 `2ed4c72b…15f`; `9177fa7b` por terminal `666f0429…fab` e lifecycle
 `438e4c0f…b40`.
+
+Na 44144D3E, a negativa literal foi
+`GENERATION_RETIREMENT_DENY:external_handoff_installation_verification:RELEASE_DENY:legacy_overlay_conflict`,
+antes da execução de comandos de retirement. O verificador original vinculado
+em `canonicalVerifierSha256` é
+`37ef0f7d9c0f620b38d37b3ee6096b3b2dc6cf826328001067a39e283b8490de`.
+A extensão para recuperação usa uma autoridade complementar e mantém os bytes
+históricos, o journal `DEPLOYED_RETENTION_INCOMPLETE`, o save único, o dump e
+o marker. A qualificação física e a execução produtiva da resolução pertencem
+a uma autorização posterior.
 
 O saneamento Git posterior custodiou e retirou 231 registros administrativos,
 preservou 57 commits destacados em refs de auditoria e deixou 23 registros

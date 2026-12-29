@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import fcntl
 import hashlib
 import http.client
 import http.server
@@ -33,6 +34,12 @@ def load(name: str, path: Path):
 
 REAL = load("normal_finalize_real_pm2", ROOT / "scripts/ci/verify-pm2-definition-isolated.py")
 TEST = REAL.DEPLOY_TEST
+BASELINE = "08f95684ec18a28fb0f1344f20b97f184de17e02"
+
+
+def baseline_blob(name: str) -> bytes:
+    return subprocess.check_output(["git", "-C", str(ROOT), "show", f"{BASELINE}:scripts/{name}"])
+
 
 
 def sha(path: Path) -> str:
@@ -211,7 +218,8 @@ def install_zero_action_retirement(case):
 
 
 def install_external_zero_action_retirement(
-        case, durable_request: Path | None, environment: dict[str, str]):
+        case, durable_request: Path | None, environment: dict[str, str], *,
+        disposable: bool = False, baseline: bool = False):
     """Create the real external projection consumed by fixed-current finalize."""
     fixture = TEST.generation_fixture.Fixture(
         active=False, candidate=True, deployed=False, release_id=case.candidate)
@@ -414,7 +422,9 @@ def install_external_zero_action_retirement(
     package.chmod(0o644)
     predecessor_handoff = roots["evidence"] / "handoff-predecessor.private.json"
     binding = lambda path: {"path": str(path), "sha256": sha(path)}
-    private(predecessor_handoff, {
+    verifier_bytes = (baseline_blob("converta-release.py") if baseline else
+                      (ROOT / "scripts/converta-release.py").read_bytes())
+    handoff_value = {
         "schemaVersion": 1, "builderPolicy": binding(copied["builder-policy"]),
         "contract": binding(copied["generation-contract"]),
         "lifecycle": binding(copied["generation-lifecycle"]),
@@ -423,8 +433,48 @@ def install_external_zero_action_retirement(
         "receipt": binding(copied["builder-receipt"]),
         "journal": binding(copied["builder-journal"]),
         "installation": binding(installation), "packagePath": str(package),
-        "canonicalVerifierSha256": sha(ROOT / "scripts/converta-release.py"),
-    })
+        "canonicalVerifierSha256": hashlib.sha256(verifier_bytes).hexdigest(),
+    }
+    if disposable:
+        disposable_root = fixture.root / "external-disposable"
+        disposable_custody = fixture.root / "external-custody"
+        for path in (disposable_root, disposable_custody):
+            path.mkdir(mode=0o700)
+        info = disposable_root.stat()
+        identity = {"path": str(disposable_root), "device": info.st_dev, "inode": info.st_ino,
+                    "ownerUid": info.st_uid, "groupGid": info.st_gid, "mode": "0700"}
+        disposable_contract = roots["evidence"] / "disposable-contract.private.json"
+        disposable_lifecycle = roots["evidence"] / "disposable-lifecycle.private.json"
+        export = roots["evidence"] / "export-receipt.private.json"
+        private(disposable_contract, {
+            "schemaVersion": 1, "generationId": case.candidate, "targetCommit": case.target,
+            "disposableRoot": str(disposable_root), "custodyRoot": str(disposable_custody),
+        })
+        private(export, {
+            "schemaVersion": 1, "kind": "DISPOSABLE_BUILDER_EXPORT", "outcome": "SUCCESS",
+            "generationId": case.candidate, "contractSha256": sha(disposable_contract),
+            "artifacts": [{"name": name, **binding(path)} for name, path in (
+                ("package", package), ("manifest", fixture.manifest), ("index", fixture.index),
+                ("generation-contract", copied["generation-contract"]),
+                ("generation-lifecycle", copied["generation-lifecycle"]))],
+        })
+        private(disposable_lifecycle, {
+            "schemaVersion": 1, "generationId": case.candidate, "targetCommit": case.target,
+            "contractSha256": sha(disposable_contract), "exportReceiptSha256": sha(export),
+            "state": "EXPORTED", "event": "AUTHORITY_EXPORTED", "rootIdentity": identity,
+        })
+        for key in ("intent", "authorization", "receipt", "journal"):
+            handoff_value.pop(key)
+        handoff_value.update(schemaVersion=3, disposableContract=binding(disposable_contract),
+                             disposableLifecycle=binding(disposable_lifecycle),
+                             exportReceipt=binding(export), retentionDebt={
+                                 "state": "PENDING_RETENTION_DEBT", "generationId": case.candidate,
+                                 "targetCommit": case.target, "disposableRoot": str(disposable_root),
+                                 "rootIdentity": identity, "custodyRoot": str(disposable_custody),
+                                 "retainedBytes": 0, "retainedInodes": 1,
+                                 "preservedPaths": [str(disposable_root)],
+                             })
+    private(predecessor_handoff, handoff_value)
     handoff = predecessor_handoff
     if durable_request is not None:
         durable_copy = roots["evidence"] / "durable-persistence.private.json"
@@ -449,6 +499,9 @@ def install_external_zero_action_retirement(
                  "fixed-current-finalize-request-materialize.py"):
         shutil.copyfile(ROOT / "scripts" / name, control / name)
         (control / name).chmod(0o600)
+    if baseline:
+        for name in ("generation-retirement.py", "converta-release.py", "operational_state_contract.py"):
+            (control / name).write_bytes(baseline_blob(name))
     for label, path in {
             "builder-outputs": fixture.output_root,
             "local-outputs": roots["outputs"],
@@ -723,7 +776,10 @@ def assert_terminal(case, retirement_fixture, wrapper: Path, output: Path,
         detail = {name: Path(path).read_text() if Path(path).is_file() else None
                   for name, path in evidence.items()}
         raise AssertionError(f"{completed.stderr.strip()}:{detail}")
-    assert terminal["state"] == "DEPLOYED_SANITIZED", terminal
+    expected = ("DEPLOYED_RETENTION_INCOMPLETE" if
+                scenario == "NORMAL_V2_THREE_COMPONENT_COMBINED_OVERLAYS_PASS"
+                else "DEPLOYED_SANITIZED")
+    assert terminal["state"] == expected, terminal
     assert terminal["saveCount"] == 1
     assert marker.is_file() and not case.lock.exists()
     retirement_journal = case.retirement.receipt_root / "command-results.private.jsonl"
@@ -731,6 +787,13 @@ def assert_terminal(case, retirement_fixture, wrapper: Path, output: Path,
     assert retirement_journal.is_file() and retirement_receipt.is_file()
     assert case.retirement.review_output.is_file()
     assert json.loads(case.retirement.intent.read_text())["commands"] == []
+    receipt = json.loads(retirement_receipt.read_text())
+    assert receipt["attemptedCommands"] == receipt["completedCommands"] == 0
+    assert receipt["removedPaths"] == []
+    if expected == "DEPLOYED_RETENTION_INCOMPLETE":
+        debt = receipt["externalRetentionDebt"]
+        assert Path(debt["disposableRoot"]).is_dir()
+        assert not receipt["remainingDerivedPaths"]
     dump_before_replay = sha(case.dump)
     replay = run([
         sys.executable, "-B", str(wrapper), "--request", str(output),
@@ -752,6 +815,150 @@ def assert_terminal(case, retirement_fixture, wrapper: Path, output: Path,
         "retirementReviewSha256": sha(case.retirement.review_output),
         "lockAbsent": True, "replayDenied": True,
         "wrapperStdout": completed.stdout.strip(),
+    }
+
+
+def prove_combined_verifier_negatives(case, environment):
+    root = case.releases / case.candidate
+    intent = json.loads(case.retirement.intent.read_text())
+    handoff = json.loads(Path(intent["externalHandoff"]["path"]).read_text())
+    predecessor = json.loads(Path(handoff["predecessorHandoff"]["path"]).read_text())
+    durable = handoff["durablePersistenceAdmission"]
+    contract = predecessor["contract"]
+    verifier = case.retirement.tool.with_name("converta-release.py")
+    marker = root / "DEPLOYED"
+    core = [sys.executable, "-B", str(verifier), "verify", "--release-root", str(root),
+            "--target", case.target, "--release-id", case.candidate,
+            "--components", "api,frontend,worker", "--deployed-marker-sha256", sha(marker),
+            "--runtime-cache-policy", "NEXT_IMAGE_CACHE_V1",
+            "--durable-persistence-request", durable["path"],
+            "--durable-persistence-request-sha256", durable["sha256"]]
+    bindings = ["--artifact-contract", contract["path"],
+                "--artifact-contract-sha256", contract["sha256"]]
+    positive = json.loads(run([*core, *bindings], environment).stdout)
+    assert positive["privateDataOverlay"]["classification"] == "PRIVATE_DATA_NEVER_RETIRE"
+    assert positive["runtimeCacheOverlay"]["policy"] == "NEXT_IMAGE_CACHE_V1"
+    assert run(core, environment, check=False).returncode == 2
+    divergent = run([*core, *bindings[:-1], "f" * 64], environment, check=False)
+    assert divergent.returncode == 2 and "private_data_contract_identity" in divergent.stderr
+    leaves = [
+        (root / "frontend-runtime/.next/cache/images/unauthorized.bin", "runtime_cache_file"),
+        (root / "frontend-runtime/.next/cache/outside-images.bin", "forbidden_release_entry"),
+        (root / "api-runtime/outside-private-data.bin", "release_index_inventory"),
+    ]
+    for path, predicate in leaves:
+        path.write_bytes(b"outside authorized overlay inventory")
+        path.chmod(0o644)
+        try:
+            denied = run([*core, *bindings], environment, check=False)
+            assert denied.returncode == 2 and predicate in denied.stderr, denied
+        finally:
+            path.unlink()
+    return ["missing_artifact_contract", "wrong_artifact_contract_sha",
+            "invalid_image_cache_entry", "cache_sibling_outside_overlay", "immutable_index_drift"]
+
+
+def prove_combined_post_terminal(case, source, custody, prior, completed, environment,
+                                 uncertain):
+    journal = case.transaction / "transaction.v1.private.json"
+    terminal = json.loads(journal.read_text())
+    assert completed.returncode == 0, completed
+    assert terminal["state"] == "DEPLOYED_RETENTION_INCOMPLETE", terminal
+    assert terminal["saveCount"] == 1 and not case.lock.exists(), terminal
+    assert not case.retirement.receipt_root.exists()
+    assert terminal["generationRetirement"]["failurePredicate"].endswith(
+        "RELEASE_DENY:legacy_overlay_conflict"), terminal
+    release = case.releases / case.candidate
+    private_state = release / "api-runtime/.data/baileys-auth-state.private.json"
+    images = release / "frontend-runtime/.next/cache/images"
+    preserved = {path: sha(path) for path in (
+        journal, case.dump, release / "DEPLOYED", private_state,
+        *sorted(path for path in images.rglob("*") if path.is_file()))}
+
+    successor_source = case.base / "fixed-current-post-terminal-successor"
+    subprocess.run(["git", "-C", str(source), "worktree", "add", "--detach",
+                    str(successor_source), "HEAD"], check=True, capture_output=True)
+    resolver = successor_source / "scripts/frontend-finalization-continuation.py"
+    shutil.copyfile(ROOT / "scripts/frontend-finalization-continuation.py", resolver)
+    resolver.chmod(0o600)
+    successor, _, _, producer, tool = commit_external_retirement_successor_control_plane(
+        successor_source, "fixed-current post-terminal retirement successor")
+    tree = subprocess.check_output(
+        ["git", "-C", str(successor_source), "rev-parse", "HEAD^{tree}"], text=True).strip()
+    authority = {
+        "terminalJournal": {"path": str(journal), "sha256": sha(journal)},
+        "priorRequest": {"path": str(prior), "sha256": sha(prior)},
+        "successorCommit": successor, "successorTree": tree,
+        "retirementTool": {"path": str(tool), "sha256": sha(tool)},
+        "verifierSha256": sha(tool.with_name("converta-release.py")),
+    }
+    materialization = custody / "materialize-fixed-current-resolution.private.json"
+    output = custody / "fixed-current-resolution.private.json"
+    private(materialization, {
+        "schemaVersion": 1, "action": "materialize_fixed_current_post_terminal_retirement",
+        "authority": authority, "finalizeRequestOutput": str(output),
+    })
+    env = {**environment, "RE7_ISOLATED_TEST_CURRENT_LOCK_IDS": "1"}
+    producer_argv = [sys.executable, "-B", str(producer), "--request",
+                     str(materialization), "--request-sha256"]
+    materialized = run([*producer_argv, sha(materialization)], env)
+    request = json.loads(output.read_text())
+    assert json.loads(materialized.stdout)["sha256"] == sha(output)
+    authorization = custody / "resolution-authorization.private.json"
+    private(authorization, {"schemaVersion": 1, "decision": "AUTHORIZE_ONCE",
+                            "requestSha256": sha(output), "owner": "fixture-owner"})
+    argv = [sys.executable, "-B", str(resolver), "--request", str(output),
+            "--request-sha256", sha(output)]
+    bound = [*argv, "--resolution-authorization", str(authorization),
+             "--resolution-authorization-sha256", sha(authorization)]
+    missing = run(argv, env, check=False)
+    assert missing.returncode == 2 and "authorization" in missing.stderr, missing
+    wrong = run([*bound[:-1], "f" * 64], env, check=False)
+    assert wrong.returncode == 2 and "authorization" in wrong.stderr, wrong
+    crossed = custody / "crossed-request.private.json"
+    private(crossed, {**request, "receiptRoot": str(custody / "unbound-receipt")})
+    crossed_args = [*bound[:3], "--request", str(crossed),
+                    "--request-sha256", sha(crossed), *bound[7:]]
+    denied_cross = run(crossed_args, env, check=False)
+    assert denied_cross.returncode == 2 and "post_terminal_request_binding" in denied_cross.stderr, denied_cross
+    private(case.lock, {"fixture": "competing lock"})
+    with case.lock.open("rb") as occupied:
+        fcntl.flock(occupied, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        concurrent = run(bound, env, check=False)
+        assert concurrent.returncode == 2 and "initial_state_not_empty" in concurrent.stderr, concurrent
+    assert not Path(request["attemptOutput"]).exists()
+    case.lock.unlink()
+
+    if uncertain:
+        interrupted = run(bound, {**env, "RE7_TEST_FAIL_AFTER_POST_TERMINAL_EXECUTION_AUTHORITY": "1"},
+                          check=False)
+        assert interrupted.returncode == 2 and "isolated_failure_after_retirement_execution_authority" in interrupted.stderr, interrupted
+        denied = run(bound, env, check=False)
+        assert denied.returncode == 2 and "retirement_execution_outcome_uncertain" in denied.stderr, denied
+        assert Path(request["executionOutput"]).is_file()
+        assert not Path(request["receiptRoot"]).exists()
+    else:
+        resolved = run(bound, env, check=False)
+        assert resolved.returncode == 0, (
+            resolved, (case.transaction / "post-terminal-retirement-successor.stderr.private.txt").read_text()
+            if (case.transaction / "post-terminal-retirement-successor.stderr.private.txt").exists() else "")
+        receipt_path = Path(request["receiptRoot"]) / "execution-receipt.private.json"
+        receipt = json.loads(receipt_path.read_text())
+        resolution = json.loads(Path(request["resolutionReceiptOutput"]).read_text())
+        assert resolution["retirementReceiptSha256"] == sha(receipt_path)
+        assert receipt["attemptedCommands"] == receipt["completedCommands"] == 0
+        assert receipt["removedPaths"] == [] and not case.lock.exists()
+        assert not case.retirement.receipt_root.exists()
+        replay = run(bound, env, check=False)
+        assert replay.returncode == 2 and "already_completed" in replay.stderr, replay
+    assert {path: sha(path) for path in preserved} == preserved
+    return {
+        "result": ("FIXED_CURRENT_POST_TERMINAL_UNCERTAIN_DENIAL_PASS" if uncertain else
+                   "FIXED_CURRENT_POST_TERMINAL_COMBINED_OVERLAYS_PASS"),
+        "initialDenial": terminal["generationRetirement"]["failurePredicate"],
+        "journalSha256": sha(journal), "saveCount": terminal["saveCount"],
+        "requestSha256": sha(output), "historicalEvidencePreserved": True,
+        "authorizationAndConcurrentLockDenied": True,
     }
 
 
@@ -785,6 +992,8 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             "recovery-private-data-retirement-p0",
         }
         api_worker_private_data = scenario in private_data_scenarios
+        historic_failure = scenario.startswith("post-terminal-v2-3of3-overlays")
+        combined = scenario == "normal-v2-3of3-overlays" or historic_failure
         p0_worker_restart = scenario == "recovery-private-data-retirement-p0"
         if two_component:
             REAL.prepare_real_api_frontend_fixture(case, node)
@@ -792,42 +1001,66 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
         else:
             REAL.prepare_real_driver_fixture(case, node)
             if api_worker_private_data:
-                candidate_root = case.releases / case.candidate
-                candidate_root.chmod(0o755)
-                for directory in (path for path in candidate_root.rglob("*")
-                                  if path.is_dir()):
-                    directory.chmod(0o755)
-                manifest_path = candidate_root / "manifest.json"
-                index_path = candidate_root / "index.sha256"
-                manifest_path.chmod(0o644); index_path.chmod(0o644)
-                TEST.put(index_path, TEST.release_index(candidate_root), 0o444)
-                TEST.put(manifest_path, {
-                    "schemaVersion": 1,
-                    "producer": {"name": "converta-release.py", "formatVersion": 1},
-                    "releaseId": case.candidate, "targetCommit": case.target,
-                    "components": ["api", "frontend", "worker"],
-                    "sourceDateEpoch": 1234567890,
-                    "builtAt": "2009-02-13T23:31:30Z",
-                    "toolchain": {"node": "v20.20.0", "npm": "10.8.2"},
-                    "runtimes": {
-                        "api": {"entrypoint": "api-runtime/dist/index.js",
-                                "entrySha256": sha(
-                                    candidate_root / "api-runtime/dist/index.js")},
-                        "frontend": {"buildId": (candidate_root /
-                            "frontend-runtime/.next/BUILD_ID").read_text().strip()},
-                        "worker": {"entrypoint":
-                            "worker-runtime/dist/whatsapp-web-worker/src/index.js",
-                            "entrySha256": sha(candidate_root /
-                                "worker-runtime/dist/whatsapp-web-worker/src/index.js")},
-                    },
-                    "indexSha256": sha(index_path),
-                    "reproducibility": {"deterministic": True,
-                                        "nonReproducibleFields": []},
-                }, 0o444)
                 case.inputs = dataclasses.replace(
                     case.inputs, components=TEST.deploy.API_WORKER_COMPONENTS)
                 case.driver = case._driver()
-        if two_component:
+        if combined or api_worker_private_data:
+            candidate_root = case.releases / case.candidate
+            candidate_root.chmod(0o755)
+            for directory in (path for path in candidate_root.rglob("*") if path.is_dir()):
+                directory.chmod(0o755)
+            manifest_path = candidate_root / "manifest.json"
+            index_path = candidate_root / "index.sha256"
+            manifest_path.chmod(0o644); index_path.chmod(0o644)
+            TEST.put(index_path, TEST.release_index(candidate_root), 0o444)
+            TEST.put(manifest_path, {
+                "schemaVersion": 1,
+                "producer": {"name": "converta-release.py", "formatVersion": 1},
+                "releaseId": case.candidate, "targetCommit": case.target,
+                "components": ["api", "frontend", "worker"],
+                "sourceDateEpoch": 1234567890,
+                "builtAt": "2009-02-13T23:31:30Z",
+                "toolchain": {"node": "v20.20.0", "npm": "10.8.2"},
+                "runtimes": {
+                    "api": {"entrypoint": "api-runtime/dist/index.js",
+                            "entrySha256": sha(
+                                candidate_root / "api-runtime/dist/index.js")},
+                    "frontend": {"buildId": (candidate_root /
+                        "frontend-runtime/.next/BUILD_ID").read_text().strip()},
+                    "worker": {"entrypoint":
+                        "worker-runtime/dist/whatsapp-web-worker/src/index.js",
+                        "entrySha256": sha(candidate_root /
+                            "worker-runtime/dist/whatsapp-web-worker/src/index.js")},
+                },
+                "indexSha256": sha(index_path),
+                "reproducibility": {"deterministic": True,
+                                    "nonReproducibleFields": []},
+            }, 0o444)
+        if combined:
+            rollback_root = case.releases / case.rollback
+            rollback_manifest = rollback_root / "manifest.json"
+            value = json.loads(rollback_manifest.read_text())
+            value.update(releaseId=case.rollback, targetCommit="c" * 40)
+            rollback_manifest.chmod(0o644)
+            TEST.put(rollback_manifest, value, 0o444)
+            durable_request = case.enable_read_state_cutover()
+            durable_admission = case.bind_compiled_temporal_authority(durable_request)
+            runtime = json.loads(case.runtime_manifest.read_text())
+            runtime["predecessorReleases"] = runtime["rollbackReleases"]
+            for role, release in (("candidate", case.candidate), ("rollback", case.rollback)):
+                worker = runtime["workerPm2"][role]
+                definition = Path(worker["sourceArtifact"])
+                value = json.loads(definition.read_text())
+                worker_root = case.releases / release
+                value["releaseIdentity"].update(
+                    releaseManifestSha256=sha(worker_root / "manifest.json"),
+                    componentTreeSha256=sha(worker_root / "index.sha256"))
+                private(definition, value)
+                worker["sourceSha256"] = sha(definition)
+            private(case.runtime_manifest, runtime)
+            case.inputs = dataclasses.replace(
+                case.inputs, runtime_manifest_sha256=sha(case.runtime_manifest))
+        elif two_component:
             durable_request = case.enable_read_state_cutover()
             durable_admission = case.bind_compiled_temporal_authority(durable_request)
             runtime_value = json.loads(case.runtime_manifest.read_text())
@@ -854,13 +1087,20 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
         host.cutover_result = prepared_host.cutover_result
         case.host = host
         case.pm2 = pm2
-        REAL.start_initial_processes(case, host, pm2)
+        if combined:
+            REAL.start_initial_processes(
+                case, host, pm2, api_namespace="default", api_environment={
+                    "TEMPLATE_MEDIA_ROOT": "/opt/re7online/content/template-campaign-media"})
+            REAL.materialize_authenticated_api_pair(case, durable_request, pm2, pm2_home, node)
+        else:
+            REAL.start_initial_processes(case, host, pm2)
         retirement_fixture = (install_external_zero_action_retirement(
                                   case, (None if api_worker_private_data else
-                                         durable_admission), environment)
-                              if two_component or api_worker_private_data else
+                                         durable_admission), environment,
+                                  disposable=combined, baseline=historic_failure)
+                              if two_component or api_worker_private_data or combined else
                               install_zero_action_retirement(case))
-        if api_worker_private_data:
+        if api_worker_private_data or combined:
             operational_value = json.loads(
                 case.retirement.operational_state.read_text())
             operational_value["immediateRollbackReleases"] = {
@@ -956,7 +1196,7 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             assert retirement_check.returncode == 0, retirement_check.stderr
         driver.preflight()
         driver.activate()
-        if api_worker_private_data:
+        if api_worker_private_data or combined:
             overlay = case.releases / case.candidate / "api-runtime/.data"
             overlay.mkdir(mode=0o755)
             state = overlay / "baileys-auth-state.private.json"
@@ -1005,6 +1245,9 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
         custody_name = {
             "normal-no-cache": "normal-no-cache-custody",
             "normal-v2-3of3": "normal-v2-custody",
+            "normal-v2-3of3-overlays": "normal-v2-overlay-custody",
+            "post-terminal-v2-3of3-overlays": "post-terminal-v2-overlay-custody",
+            "post-terminal-v2-3of3-overlays-uncertain": "post-terminal-v2-overlay-uncertain-custody",
             "recovery-v3": "recovery-v3-custody",
             "normal-v2-2of2": "normal-v2-2of2-custody",
             "recovery-external-retirement": "recovery-external-retirement-custody",
@@ -1436,7 +1679,7 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                 "executedDriverSha256": sha(consumed_driver),
                 "cacheCreatedAfterActivation": [],
             })
-        elif scenario in {"normal-v2-3of3", "normal-v2-2of2"}:
+        elif scenario in {"normal-v2-3of3", "normal-v2-2of2"} or combined:
             successor, successor_driver, wrapper, materializer = (
                 commit_successor_control_plane(source, "normal v2 3of3 successor"))
             request, output = normal_materialization_request(
@@ -1489,11 +1732,18 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             completed = run([
                 sys.executable, "-B", str(wrapper), "--request", str(output),
                 "--request-sha256", sha(output)], environment, check=False)
-            result = assert_terminal(
-                case, retirement_fixture, wrapper, output, environment, completed,
-                ("NORMAL_V2_TWO_COMPONENT_PHYSICAL_COMPOSITION_PASS"
-                 if two_component else
-                 "NORMAL_V2_THREE_COMPONENT_PHYSICAL_COMPOSITION_PASS"))
+            if historic_failure:
+                result = prove_combined_post_terminal(
+                    case, source, custody, output, completed, environment,
+                    scenario.endswith("-uncertain"))
+            else:
+                result = assert_terminal(
+                    case, retirement_fixture, wrapper, output, environment, completed,
+                    ("NORMAL_V2_THREE_COMPONENT_COMBINED_OVERLAYS_PASS" if combined else
+                     "NORMAL_V2_TWO_COMPONENT_PHYSICAL_COMPOSITION_PASS" if two_component else
+                     "NORMAL_V2_THREE_COMPONENT_PHYSICAL_COMPOSITION_PASS"))
+                if combined:
+                    result["overlayNegatives"] = prove_combined_verifier_negatives(case, environment)
             result.update({
                 "originalControlPlane": original_head,
                 "successorControlPlane": successor,
@@ -1852,6 +2102,8 @@ def main() -> None:
     parser.add_argument("--node", type=Path, required=True)
     parser.add_argument("--scenario", choices=(
         "normal-no-cache", "normal-v2-2of2", "normal-v2-3of3", "recovery-v3",
+        "normal-v2-3of3-overlays", "post-terminal-v2-3of3-overlays",
+        "post-terminal-v2-3of3-overlays-uncertain",
         "recovery-external-retirement", "recovery-private-data-retirement",
         "recovery-private-data-retirement-p0"),
                         required=True)

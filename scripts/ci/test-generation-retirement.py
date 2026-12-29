@@ -2644,7 +2644,10 @@ class GenerationRetirementTest(unittest.TestCase):
         descriptor = json.loads(descriptor_path.read_text())
         self.assertEqual(descriptor, MODULE.LEGACY_123BA_BINDING)
         self.assertEqual(descriptor["canonicalVerifierSha256"],
-                         sha(ROOT / "scripts/converta-release.py"))
+                         hashlib.sha256(subprocess.check_output([
+            "git", "-C", str(ROOT), "show",
+            "08f95684ec18a28fb0f1344f20b97f184de17e02:scripts/converta-release.py",
+        ])).hexdigest())
 
     def test_versioned_a959_descriptor_is_closed_and_distinct_from_123ba(self):
         descriptor_path = ROOT / "config/legacy-generation-a959129e-v1-preserve.json"
@@ -2655,7 +2658,10 @@ class GenerationRetirementTest(unittest.TestCase):
                          "b585d6cab251b8578cf808a080fe3794c5debef7408929562408fbc9c1c2498a")
         self.assertEqual(descriptor["review"]["sha256"],
                          "6c550cdf53d8bffa55886e8a998638646cb869cc29e7615b65e3c4455134e98b")
-        self.assertEqual(descriptor["canonicalVerifierSha256"], sha(ROOT / "scripts/converta-release.py"))
+        self.assertEqual(descriptor["canonicalVerifierSha256"], hashlib.sha256(subprocess.check_output([
+            "git", "-C", str(ROOT), "show",
+            "08f95684ec18a28fb0f1344f20b97f184de17e02:scripts/converta-release.py",
+        ])).hexdigest())
 
     def test_authenticated_prior_retention_is_denied_for_non_a959_contract(self):
         fixture = Fixture()
