@@ -1116,15 +1116,14 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             case.inputs = dataclasses.replace(
                 case.inputs, retirement=case.retirement)
         if scenario == "recovery-external-retirement" or api_worker_private_data:
-            predecessor = subprocess.run([
-                "git", "-C", str(ROOT), "show",
-                (("ca636cc1186bfb467d169d307afb9c28a997c4d9"
-                  if api_worker_private_data else
-                  "4aeeaf6658232f95445f9f51bac2a450ee202b73") +
-                 ":scripts/generation-retirement.py"),
-            ], check=True, capture_output=True).stdout
-            case.retirement.tool.write_bytes(predecessor)
-            case.retirement.tool.chmod(0o600)
+            historical_control = ("ca636cc1186bfb467d169d307afb9c28a997c4d9"
+                                  if api_worker_private_data else
+                                  "4aeeaf6658232f95445f9f51bac2a450ee202b73")
+            for name in ("generation-retirement.py", "operational_state_contract.py"):
+                path = case.retirement.tool.with_name(name)
+                path.write_bytes(subprocess.check_output(
+                    ["git", "-C", str(ROOT), "show", f"{historical_control}:scripts/{name}"]))
+                path.chmod(0o600)
             operational = json.loads(case.retirement.operational_state.read_text())
             controls = operational["controlPlaneArtifacts"]
             assert len(controls) == 1
