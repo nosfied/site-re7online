@@ -1063,11 +1063,11 @@ def validate_f160_runtime_cache_overlay(release_root: Path) -> dict[str, Any]:
 
 
 def _next_image_cache_observer():
-    # The combined installed-release profile uses the same closed inventory as
+    # The installed-release policy uses the same closed inventory as
     # retirement. Resolve the real verifier path even when executed via an FD.
     helper = Path(__file__).resolve().with_name("operational_state_contract.py")
     raw, _ = stable_bytes(helper)
-    if sha256_bytes(raw) != "787812ebc83fd1641ec36f14010b1fdb1160780e9fd0fd0374d308acdc273afb":
+    if sha256_bytes(raw) != "b2d0c78000861af97eee7e0173344e03706dd9ed6abb5af09407e10f2958897c":
         deny("runtime_cache_inventory_consumer")
     namespace = {"__name__": "_runtime_cache_contract"}
     exec(compile(raw, str(helper), "exec"), namespace)
@@ -1078,7 +1078,7 @@ def scan_runtime(release_root: Path, components: tuple[str, ...] = BASE_COMPONEN
                  allow_private_data_overlay: bool = False,
                  allow_a959_private_data_overlay: bool = False,
                  allow_f160_runtime_cache_overlay: bool = False,
-                 combined_next_image_cache: bool = False,
+                 next_image_cache: bool = False,
                  ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     resolved_root = release_root.resolve(strict=True)
     entries: list[dict[str, Any]] = []
@@ -1089,8 +1089,8 @@ def scan_runtime(release_root: Path, components: tuple[str, ...] = BASE_COMPONEN
                validate_f160_runtime_cache_overlay(release_root)
                if allow_f160_runtime_cache_overlay else None)
     cache_entries = []
-    if combined_next_image_cache:
-        if not allow_private_data_overlay or not overlay["present"]:
+    if next_image_cache:
+        if allow_private_data_overlay and not overlay["present"]:
             deny("combined_private_data_overlay")
         observe_cache = _next_image_cache_observer()
         cache_entries = observe_cache(release_root, stable_bytes, deny)
@@ -1149,7 +1149,7 @@ def scan_runtime(release_root: Path, components: tuple[str, ...] = BASE_COMPONEN
         if any(overlay_after[field] != overlay[field] for field in stable_fields):
             deny("legacy_overlay_changed")
         overlay = overlay_after
-    if combined_next_image_cache:
+    if next_image_cache:
         after_cache = observe_cache(release_root, stable_bytes, deny)
         for path, before in zip((cache_root, image_root), cache_identity, strict=True):
             after = path.lstat()
@@ -1158,14 +1158,19 @@ def scan_runtime(release_root: Path, components: tuple[str, ...] = BASE_COMPONEN
                 deny("runtime_cache_changed")
         if after_cache != cache_entries:
             deny("runtime_cache_changed")
-        overlay = {
-            "privateDataOverlay": overlay,
-            "runtimeCacheOverlay": {
-                "path": F160_RUNTIME_CACHE_OVERLAY.as_posix(),
-                "classification": "EPHEMERAL_RUNTIME_CACHE", "state": "ACTIVE_DEPENDENCY",
-                "policy": "NEXT_IMAGE_CACHE_V1", "entries": after_cache,
-            },
+        cache_overlay = {
+            "path": F160_RUNTIME_CACHE_OVERLAY.as_posix(),
+            "classification": "EPHEMERAL_RUNTIME_CACHE", "state": "ACTIVE_DEPENDENCY",
         }
+        if allow_private_data_overlay:
+            overlay = {"privateDataOverlay": overlay, "runtimeCacheOverlay": {
+                **cache_overlay, "policy": "NEXT_IMAGE_CACHE_V1", "entries": after_cache}}
+        else:
+            cache_info = cache_identity[0]
+            overlay = {**cache_overlay, "rootIdentity": {
+                "device": cache_info.st_dev, "inode": cache_info.st_ino},
+                "ownerUid": cache_info.st_uid, "groupGid": cache_info.st_gid,
+                "mode": stat.S_IMODE(cache_info.st_mode), "observedEntries": len(after_cache)}
     return entries, overlay
 
 
@@ -1173,7 +1178,7 @@ def validate_index(release_root: Path, raw: bytes, components: tuple[str, ...] =
                    allow_private_data_overlay: bool = False,
                    allow_a959_private_data_overlay: bool = False,
                    allow_f160_runtime_cache_overlay: bool = False,
-                   combined_next_image_cache: bool = False,
+                   next_image_cache: bool = False,
                    ) -> tuple[str, int, dict[str, Any] | None]:
     index = json_object(raw, "index.sha256")
     if set(index) != {"schemaVersion", "scope", "entries"}:
@@ -1212,7 +1217,7 @@ def validate_index(release_root: Path, raw: bytes, components: tuple[str, ...] =
         release_root, components, allow_private_data_overlay=allow_private_data_overlay,
         allow_a959_private_data_overlay=allow_a959_private_data_overlay,
         allow_f160_runtime_cache_overlay=allow_f160_runtime_cache_overlay,
-        combined_next_image_cache=combined_next_image_cache,
+        next_image_cache=next_image_cache,
     )
     if observed != entries:
         expected_by_path = {entry["path"]: entry for entry in entries}
@@ -1230,7 +1235,7 @@ def validate_manifest(release_root: Path, expected_target: str, expected_release
                       allow_private_data_overlay: bool = False,
                       allow_a959_private_data_overlay: bool = False,
                       allow_f160_runtime_cache_overlay: bool = False,
-                      combined_next_image_cache: bool = False) -> dict[str, Any]:
+                      next_image_cache: bool = False) -> dict[str, Any]:
     manifest_raw, _ = stable_bytes(release_root / "manifest.json")
     index_raw, _ = stable_bytes(release_root / "index.sha256")
     manifest = json_object(manifest_raw, "manifest.json")
@@ -1261,7 +1266,7 @@ def validate_manifest(release_root: Path, expected_target: str, expected_release
         allow_private_data_overlay=allow_private_data_overlay,
         allow_a959_private_data_overlay=allow_a959_private_data_overlay,
         allow_f160_runtime_cache_overlay=allow_f160_runtime_cache_overlay,
-        combined_next_image_cache=combined_next_image_cache,
+        next_image_cache=next_image_cache,
     )
     if manifest.get("indexSha256") != index_sha:
         deny("release_manifest_index")
@@ -1330,7 +1335,7 @@ def validate_manifest(release_root: Path, expected_target: str, expected_release
               "apiEntrySha256": api["entrySha256"]}
     if worker_entry_sha is not None:
         result["workerEntrySha256"] = worker_entry_sha
-    if combined_next_image_cache:
+    if next_image_cache and allow_private_data_overlay:
         result.update(overlay)
     elif overlay is not None:
         result["privateDataOverlay" if (allow_private_data_overlay or
@@ -1547,7 +1552,7 @@ def verify_root(root: Path, target: str, release_id: str,
                 allow_private_data_overlay: bool = False,
                 allow_a959_private_data_overlay: bool = False,
                 allow_f160_runtime_cache_overlay: bool = False,
-                combined_next_image_cache: bool = False,
+                next_image_cache: bool = False,
                 physical_name: str | None = None,
                 expected_root_mode: int = 0o755) -> dict[str, Any]:
     if not root.is_absolute() or not root.is_dir() or root.is_symlink():
@@ -1573,7 +1578,7 @@ def verify_root(root: Path, target: str, release_id: str,
         marker_sha256 = sha256_bytes(marker_raw)
         if marker_sha256 != deployed_marker_sha256:
             deny("deployed_marker_mismatch")
-        if combined_next_image_cache:
+        if next_image_cache and allow_private_data_overlay:
             marker = json_object(marker_raw, "deployed-marker")
             if (marker.get("release") != release_id or marker.get("target") != target or
                     marker.get("accepted") != "ACEITE TÉCNICO PASS"):
@@ -1584,7 +1589,7 @@ def verify_root(root: Path, target: str, release_id: str,
         allow_private_data_overlay=allow_private_data_overlay,
         allow_a959_private_data_overlay=allow_a959_private_data_overlay,
         allow_f160_runtime_cache_overlay=allow_f160_runtime_cache_overlay,
-        combined_next_image_cache=combined_next_image_cache,
+        next_image_cache=next_image_cache,
     )
     if marker_sha256 is not None:
         result["operationalMarkerSha256"] = marker_sha256
@@ -2151,10 +2156,8 @@ def verify(args: argparse.Namespace) -> None:
             allow_private_data_overlay=contract_bound,
             allow_a959_private_data_overlay=args.legacy_a959_private_data_overlay,
             allow_f160_runtime_cache_overlay=(args.legacy_f160_runtime_cache_overlay or
-                                               args.legacy_p00_runtime_cache_overlay or
-                                               args.runtime_cache_policy == "NEXT_IMAGE_CACHE_V1"
-                                               and not combined_next_image_cache),
-            combined_next_image_cache=combined_next_image_cache,
+                                               args.legacy_p00_runtime_cache_overlay),
+            next_image_cache=args.runtime_cache_policy == "NEXT_IMAGE_CACHE_V1",
         )
     else:
         with tempfile.TemporaryDirectory(prefix="converta-release-verify-") as temporary:

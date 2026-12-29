@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import subprocess
 from typing import Any, Callable, NoReturn
 
 
@@ -206,3 +207,46 @@ def authenticate_next_image_cache(release_root: Path, read_file, deny: Deny) -> 
            for path, value in directories.items()):
         deny("runtime_cache_changed")
     return entries
+
+
+def authenticate_retirement_successor(tool: Path, raw: bytes, authority: dict[str, Any],
+                                      read_bound, deny: Deny) -> None:
+    """Authenticate the checkout and tool bytes before loading its Python module."""
+    repo = tool.parent.parent
+    successor = authority.get("successorCommit")
+    tree = authority.get("successorTree")
+    if (not all(re.fullmatch(r"[0-9a-f]{40}", str(value)) for value in (successor, tree)) or
+            tool.resolve() != tool or tool.parent.name != "scripts"):
+        deny("post_terminal_successor_git")
+    terminal = authority.get("terminalJournal")
+    if not isinstance(terminal, dict) or set(terminal) != {"path", "sha256"}:
+        deny("post_terminal_successor_journal")
+    journal = json.loads(read_bound(Path(str(terminal["path"])), terminal["sha256"]))
+    control = journal.get("binding", {}).get("controlPlane")
+    if (not re.fullmatch(r"[0-9a-f]{40}", str(control)) or control == successor):
+        deny("post_terminal_successor_journal")
+
+    def git(*args):
+        result = subprocess.run(["git", "--no-replace-objects", "-C", str(repo), *args],
+                                check=False, capture_output=True)
+        if result.returncode:
+            deny("post_terminal_successor_git")
+        return result.stdout
+
+    if (git("rev-parse", "--show-toplevel").decode().strip() != str(repo) or
+            git("rev-parse", "HEAD", "HEAD^{tree}").decode().split() != [successor, tree] or
+            git("show", f"{successor}:scripts/generation-retirement.py") != raw or
+            git("status", "--porcelain=v1", "--untracked-files=all")):
+        deny("post_terminal_successor_git")
+    git("merge-base", "--is-ancestor", control, successor)
+
+
+def validate_post_terminal_authorization(raw: bytes, request_sha: str, deny: Deny) -> None:
+    value = json.loads(raw)
+    canonical = (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+    if (not isinstance(value, dict) or
+            set(value) != {"schemaVersion", "decision", "requestSha256", "owner"} or
+            canonical != raw or value["schemaVersion"] != 1 or
+            value["decision"] != "AUTHORIZE_ONCE" or value["requestSha256"] != request_sha or
+            not isinstance(value["owner"], str) or not value["owner"].strip()):
+        deny("post_terminal_authorization_binding")

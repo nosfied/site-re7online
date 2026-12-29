@@ -35,7 +35,7 @@ preparation_lifecycle = importlib.util.module_from_spec(_preparation_spec)
 # Execute the authenticated bytes without reopening the dependency or writing bytecode.
 exec(compile(_preparation_raw, str(_preparation_path), "exec"), preparation_lifecycle.__dict__)
 
-OPERATIONAL_STATE_CONTRACT_SHA256 = "787812ebc83fd1641ec36f14010b1fdb1160780e9fd0fd0374d308acdc273afb"
+OPERATIONAL_STATE_CONTRACT_SHA256 = "b2d0c78000861af97eee7e0173344e03706dd9ed6abb5af09407e10f2958897c"
 _operational_contract_path = Path(__file__).resolve().parent / "operational_state_contract.py"
 try:
     _operational_contract_raw = _operational_contract_path.read_bytes()
@@ -3279,12 +3279,7 @@ def authenticate_post_terminal_authorization(request_sha: str, path: Path | None
     if path is None or not path.is_absolute() or not SHA256.fullmatch(str(expected or "")):
         deny("post_terminal_authorization_required")
     raw, _ = stable_private(path, expected)
-    value = object_json(raw, "post-terminal-authorization")
-    if (set(value) != {"schemaVersion", "decision", "requestSha256", "owner"} or
-            canonical(value) != raw or value["schemaVersion"] != 1 or
-            value["decision"] != "AUTHORIZE_ONCE" or value["requestSha256"] != request_sha or
-            not isinstance(value["owner"], str) or not value["owner"].strip()):
-        deny("post_terminal_authorization_binding")
+    operational_state_contract.validate_post_terminal_authorization(raw, request_sha, deny)
 
 
 def fixed_current_post_terminal_request(authority: dict[str, Any]) -> dict[str, Any]:

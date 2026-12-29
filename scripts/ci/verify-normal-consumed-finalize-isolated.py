@@ -626,6 +626,21 @@ def bind_opt(case, node: Path) -> None:
     case.inputs = dataclasses.replace(case.inputs, retirement=case.retirement)
 
 
+def bind_fixture_deploy_identity(case) -> None:
+    # The production-shaped lock must use the real deploy:deploy check even in
+    # this fixture; define that identity only inside this mount namespace.
+    uid = int(os.environ.get("SUDO_UID", os.getuid()))
+    gid = int(os.environ.get("SUDO_GID", os.getgid()))
+    for name, entry in (("passwd", f"deploy:x:{uid}:{gid}:fixture:/home/deploy:/bin/false"),
+                        ("group", f"deploy:x:{gid}:")):
+        destination = Path("/etc") / name
+        local = case.base / ("fixture-" + name)
+        rows = destination.read_text().splitlines()
+        local.write_text("\n".join(
+            [row for row in rows if not row.startswith("deploy:")] + [entry, ""]))
+        subprocess.run(["mount", "--bind", str(local), str(destination)], check=True)
+
+
 class _PublicHealthProxy(http.server.BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802 - stdlib handler contract
         api = self.path == "/agent-api/health"
@@ -901,6 +916,40 @@ def prove_combined_post_terminal(case, source, custody, prior, completed, enviro
     env = {**environment, "RE7_ISOLATED_TEST_CURRENT_LOCK_IDS": "1"}
     producer_argv = [sys.executable, "-B", str(producer), "--request",
                      str(materialization), "--request-sha256"]
+    original_tool = tool.read_bytes()
+    canary = custody / "untrusted-tool-executed"
+    # Match the tampered bytes in both SHA-bound inputs, leaving the Git blob intact.
+    tool.write_bytes(original_tool + (
+        f"\nfrom pathlib import Path as _CanaryPath\n"
+        f"_CanaryPath({str(canary)!r}).touch()\n").encode())
+    try:
+        forged_authority = {**authority, "retirementTool": {
+            "path": str(tool), "sha256": sha(tool)}}
+        forged_materialization = custody / "forged-materialization.private.json"
+        private(forged_materialization, {
+            **json.loads(materialization.read_text()), "authority": forged_authority})
+        denied_producer = run([*producer_argv[:-2], str(forged_materialization),
+                               "--request-sha256", sha(forged_materialization)], env, check=False)
+        assert denied_producer.returncode == 2 and "post_terminal_successor_git" in denied_producer.stderr, denied_producer
+        assert not canary.exists() and not output.exists()
+
+        forged_request = custody / "forged-resolution.private.json"
+        private(forged_request, {
+            "schemaVersion": 5, "action": "resolve_fixed_current_post_terminal_retirement",
+            "authority": forged_authority, "retirementTool": str(tool),
+            "retirementToolSha256": sha(tool)})
+        forged_auth = custody / "forged-resolution-auth.private.json"
+        private(forged_auth, {"schemaVersion": 1, "decision": "AUTHORIZE_ONCE",
+                              "requestSha256": sha(forged_request), "owner": "fixture-owner"})
+        denied_resolver = run([
+            sys.executable, "-B", str(resolver), "--request", str(forged_request),
+            "--request-sha256", sha(forged_request), "--resolution-authorization",
+            str(forged_auth), "--resolution-authorization-sha256", sha(forged_auth),
+        ], env, check=False)
+        assert denied_resolver.returncode == 2 and "post_terminal_successor_git" in denied_resolver.stderr, denied_resolver
+        assert not canary.exists() and not case.lock.exists()
+    finally:
+        tool.write_bytes(original_tool)
     materialized = run([*producer_argv, sha(materialization)], env)
     request = json.loads(output.read_text())
     assert json.loads(materialized.stdout)["sha256"] == sha(output)
@@ -914,11 +963,16 @@ def prove_combined_post_terminal(case, source, custody, prior, completed, enviro
     missing = run(argv, env, check=False)
     assert missing.returncode == 2 and "authorization" in missing.stderr, missing
     wrong = run([*bound[:-1], "f" * 64], env, check=False)
-    assert wrong.returncode == 2 and "authorization" in wrong.stderr, wrong
+    assert wrong.returncode == 2 and "fixed_current_authority_sha256" in wrong.stderr, wrong
+    assert not case.lock.exists() and not Path(request["attemptOutput"]).exists()
     crossed = custody / "crossed-request.private.json"
     private(crossed, {**request, "receiptRoot": str(custody / "unbound-receipt")})
-    crossed_args = [*bound[:3], "--request", str(crossed),
-                    "--request-sha256", sha(crossed), *bound[7:]]
+    crossed_auth = custody / "crossed-authorization.private.json"
+    private(crossed_auth, {"schemaVersion": 1, "decision": "AUTHORIZE_ONCE",
+                           "requestSha256": sha(crossed), "owner": "fixture-owner"})
+    crossed_args = [*bound[:3], "--request", str(crossed), "--request-sha256", sha(crossed),
+                    "--resolution-authorization", str(crossed_auth),
+                    "--resolution-authorization-sha256", sha(crossed_auth)]
     denied_cross = run(crossed_args, env, check=False)
     assert denied_cross.returncode == 2 and "post_terminal_request_binding" in denied_cross.stderr, denied_cross
     private(case.lock, {"fixture": "competing lock"})
@@ -959,6 +1013,7 @@ def prove_combined_post_terminal(case, source, custody, prior, completed, enviro
         "journalSha256": sha(journal), "saveCount": terminal["saveCount"],
         "requestSha256": sha(output), "historicalEvidencePreserved": True,
         "authorizationAndConcurrentLockDenied": True,
+        "tamperedToolDeniedBeforeExecution": True,
     }
 
 
@@ -978,6 +1033,8 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
     retirement_fixture = None
     try:
         bind_opt(case, node)
+        if scenario.startswith("post-terminal-v2-3of3-overlays"):
+            bind_fixture_deploy_identity(case)
         public_health_proxy, certificate = start_public_health_proxy(case)
         environment["SSL_CERT_FILE"] = str(certificate)
         environment["NO_PROXY"] = "127.0.0.1,localhost,converta.re7online.com"

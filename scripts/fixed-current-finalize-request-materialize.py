@@ -2263,6 +2263,15 @@ def publish_fixed_current_post_terminal_retirement(request: dict[str, Any]) -> d
     if path != Path(__file__).resolve().with_name("generation-retirement.py"):
         raise Denied("fixed_current_post_terminal_tool")
     raw = bound_regular(path, str(tool.get("sha256", "")), modes={0o600})
+    helper = path.with_name("operational_state_contract.py")
+    contract_bytes = bound_regular(helper, "b2d0c78000861af97eee7e0173344e03706dd9ed6abb5af09407e10f2958897c", modes={0o600, 0o644})
+    namespace = {"__name__": "_retirement_contract"}
+    exec(compile(contract_bytes, str(helper), "exec"), namespace)
+    def deny(predicate):
+        raise Denied(predicate)
+    namespace["authenticate_retirement_successor"](
+        path, raw, authority,
+        lambda journal, digest: bound_regular(journal, digest, modes={0o600}), deny)
     spec = importlib.util.spec_from_file_location("bound_fixed_current_retirement", path)
     module = importlib.util.module_from_spec(spec)
     exec(compile(raw, str(path), "exec"), module.__dict__)
