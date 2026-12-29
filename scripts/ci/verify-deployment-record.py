@@ -2029,7 +2029,12 @@ def main() -> None:
             integral_441 = state.get("integral44144d3eActive20261227", {})
             txn_441 = integral_441.get("transaction", {})
             acceptance_441 = integral_441.get("acceptance", {})
-            integral_441_pending_valid = (
+            prefinalize_441 = integral_441.get("preFinalizeSnapshot", {}).get("transaction", {})
+            retirement_441 = txn_441.get("retirement", {})
+            closure_441 = integral_441.get("administrativeClosures", {})
+            builder_441 = closure_441.get("builder", {})
+            successors_441 = closure_441.get("successorControlPlanes", {})
+            integral_441_terminal_valid = (
                 api_12a_historical_valid and
                 state.get("currentSelectionAuthorityKey") == "integral44144d3eActive20261227" and
                 state.get("currentProductionSelection") ==
@@ -2044,27 +2049,63 @@ def main() -> None:
                     ("api", "frontend", "worker"), integral_441["releaseId"]) and
                 integral_441.get("transactionPredecessors") == api_12a.get("components") and
                 integral_441.get("productionPreserved") is True and
-                last_change.get("state") ==
-                "ACTIVE_ACCEPTED_FINALIZE_V2_PENDING_LOCK_BOUND_SAVECOUNT_0_MARKER_ABSENT" and
-                txn_441.get("journalStateLiteral") == "AWAITING_ACCEPTANCE" and
-                txn_441.get("journalSha256") == last_change.get("journalSha256") ==
+                last_change.get("state") == integral_441.get("state") ==
+                "ACTIVE_ACCEPTED_FINALIZED_RETIREMENT_ZERO_ACTION_ADMINISTRATIVE_CLOSURES_RECORDED" and
+                prefinalize_441.get("journalStateLiteral") == "AWAITING_ACCEPTANCE" and
+                prefinalize_441.get("journalSha256") ==
                 "f69d442f0e12d37c3ece967bdd17cc2e37b57eb8d1470c8c75149b0404db9ce1" and
-                txn_441.get("saveCount") == last_change.get("saveCount") == 0 and
-                txn_441.get("markerPresent") is last_change.get("markerPresent") is False and
-                txn_441.get("finalizeExecuted") is False and
-                txn_441.get("lock", {}).get("state") == last_change.get("lockState") == "BOUND" and
-                txn_441.get("retirement", {}).get("executed") is False and
+                prefinalize_441.get("saveCount") == 0 and
+                txn_441.get("journalStateLiteral") == "DEPLOYED_RETENTION_INCOMPLETE" and
+                txn_441.get("journalSha256") == last_change.get("journalSha256") ==
+                "2283309b68b5857a2408eb63d3fa7409593074cb14022469a0c7153536a83f37" and
+                txn_441.get("productiveJournalRewritten") is False and
+                txn_441.get("saveCount") == last_change.get("saveCount") == 1 and
+                txn_441.get("markerPresent") is last_change.get("markerPresent") is True and
+                txn_441.get("markerSha256") == last_change.get("markerSha256") and
+                txn_441.get("dumpSha256") == last_change.get("dumpSha256") and
+                txn_441.get("finalizeExecuted") is True and
+                txn_441.get("lock", {}).get("state") == last_change.get("lockState") == "ABSENT" and
+                integral_441.get("immediateRollbackReleases") == api_12a.get("components") and
+                retirement_441.get("state") == "POST_TERMINAL_RETIREMENT_RESOLVED" and
+                retirement_441.get("receiptStateLiteral") == "DEPLOYED_RETENTION_INCOMPLETE" and
+                retirement_441.get("executed") is True and
+                retirement_441.get("commands") == retirement_441.get("removedPaths") == [] and
+                retirement_441.get("attemptedCommands") == retirement_441.get("completedCommands") == 0 and
+                retirement_441.get("complementaryResolutionLockReleased") is True and
+                retirement_441.get("resolutionReceiptSha256") ==
+                last_change.get("retirementResolutionReceiptSha256") and
+                closure_441.get("originalControlPlane") == "SANITIZED_CLOSURE_RECORDED" and
+                closure_441.get("normalizedControls") == 3 and
+                closure_441.get("privateCustodiesPreserved") is True and
+                builder_441.get("state") == "SANITIZED_CLOSURE_RECORDED" and
+                builder_441.get("completedCommands") == 2 and
+                all(builder_441.get(key) is True for key in (
+                    "rootAndWorktreeRegistrationAbsent", "locksFree", "exportedCustodyPreserved")) and
+                set(successors_441) == {"finalizeSuccessor", "retirementSuccessor"} and
+                all(successors_441.get(key, {}).get("state") == "SANITIZED_CLOSURE_RECORDED" and
+                    successors_441[key].get("worktreeAndRegistrationAbsent") is True and
+                    successors_441[key].get("custodiedControls") == count
+                    for key, count in (("finalizeSuccessor", 5), ("retirementSuccessor", 8))) and
+                all(SHA256.fullmatch(value or "") for value in (
+                    txn_441.get("markerSha256"), txn_441.get("dumpSha256"),
+                    integral_441.get("releaseGraphSha256"), retirement_441.get("receiptSha256"),
+                    retirement_441.get("resolutionReceiptSha256"),
+                    closure_441.get("successorControlPlaneManifestSha256"),
+                    builder_441.get("terminalReceiptSha256"), builder_441.get("lifecycleSha256"),
+                    *(item.get(field) for item in successors_441.values() for field in (
+                        "requestSha256", "operationReceiptSha256", "terminalReceiptSha256", "lifecycleSha256")),
+                )) and
                 acceptance_441.get("schemaVersion") == 2 and acceptance_441.get("state") == "PASS" and
                 acceptance_441.get("inboxPermanentRequirementsPassed") == "14/14" and
                 acceptance_441.get("humanAcceptance") == "NOT_PERFORMED" and
-                integral_441.get("finalizeV2Succession", {}).get("finalizeRequestPublished") is False)
+                integral_441.get("finalizeV2Succession", {}).get("finalizeRequestPublished") is True)
             current_change_valid = (
                 last_change.get("state") == "RETENTION_CLOSURE_DOCUMENTED" or
                 frontend_active_valid or
                 d3_active_valid or
                 cb2_failed_pre_save_valid or
                 frontend_3e_active_valid or
-                integral_441_pending_valid or
+                integral_441_terminal_valid or
                 (last_change.get("state") ==
                  "ROLLED_BACK_PRODUCTION_RESTORED_LOCK_DISPOSITION_PENDING_AUTHORIZATION" and
                  last_change.get("transactionStateSha256") ==
