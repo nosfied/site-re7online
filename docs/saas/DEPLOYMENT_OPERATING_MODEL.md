@@ -1,11 +1,12 @@
 # Modelo operacional canônico de implantação do Converta
 
-**Status: CANÔNICO / 44144D3E 3/3 / ACEITE TÉCNICO V2 / FINALIZE PENDENTE**
+**Status: CANÔNICO / 44144D3E 3/3 / ACEITE TÉCNICO V2 / ENCERRAMENTO REGISTRADO**
 
-A seleção vigente é 44144D3E em API, frontend e worker. O acceptance V2 passou
-com Inbox 14/14. O journal permanece em `AWAITING_ACCEPTANCE`, com `saveCount=0`,
-lock `BOUND` e marker ausente. O [estado canônico](CURRENT_STATE.md#44144d3e--seleção-integral-ativa-e-finalize-v2-pendente)
-registra o binding original e as autoridades desta transação.
+A seleção vigente é 44144D3E em API, frontend e worker, com Inbox 14/14.
+O finalize V2 registrou `saveCount=1`, marker DEPLOYED e lock ausente. O
+journal histórico mantém `DEPLOYED_RETENTION_INCOMPLETE`. O
+[estado canônico](CURRENT_STATE.md#44144d3e--seleção-integral-ativa-e-encerramento-registrado) vincula
+a resolução complementar zero-action e as closures do builder e dos control planes.
 
 Na fotografia anterior, API 12A12FA1, frontend 4E565C5B e worker B6B1935E
 estavam ativos, e 23DF6798 era o retorno imediato autenticado da API 12A.

@@ -677,7 +677,7 @@ inbound, outbound preference, Web-to-Meta contingency and Web recovery.
 ## Compatibilidade de mídia da Inbox — candidata de 27/12/2026
 
 A candidata descrita nesta fotografia corresponde ao PR #529, ativo em 3/3
-na [44144D3E](../saas/CURRENT_STATE.md#44144d3e--seleção-integral-ativa-e-finalize-v2-pendente).
+na [44144D3E](../saas/CURRENT_STATE.md#44144d3e--seleção-integral-ativa-e-encerramento-registrado).
 O aceite técnico da transação passou e a homologação humana específica está pendente.
 
 A sequência Demo do contato final 9614 comprovou quatro JPEGs e dois MP4s
