@@ -1,33 +1,36 @@
 # Estado canônico do Converta
 
-## 44144D3E — seleção integral ativa e finalize V2 pendente
+## 44144D3E — seleção integral ativa e encerramento registrado
 
-A geração `immutable-44144d3e-external-20261227T213105Z` está ativa em
-API, frontend e worker. O target de aplicação é
-`44144d3ee7da3b2997df72ceb3de2d76df0e4249` e a transação continua vinculada ao
-control plane original `66beab7f994e3546c0da4a340f1e022deba0cb7b`. Consulte
-`integral44144d3eActive20261227` no [estado estruturado](CURRENT_STATE.json)
-para os hashes integrais e o readback de processos, health, banco e persistência.
-Os campos legados de deployment continuam apontando a fotografia terminal
-que seus validadores autenticam. A seleção vigente é resolvida pela chave acima.
+A geração `immutable-44144d3e-external-20261227T213105Z` está ativa em API,
+frontend e worker. O target de aplicação é
+`44144d3ee7da3b2997df72ceb3de2d76df0e4249`; a transação conserva o control plane
+original `66beab7f994e3546c0da4a340f1e022deba0cb7b`. O acceptance schema 2
+`8c87ed5d…3100` passou com continuidade do Inbox **14/14**, receipt
+`7973b63a…d549`. Os campos legados de deployment preservam a fotografia que seus
+validadores autenticam. A seleção vigente deriva de `integral44144d3eActive20261227`
+no [estado estruturado](CURRENT_STATE.json).
 
-O acceptance schema 2 `8c87ed5d…3100` passou com continuidade do Inbox
-**14/14**, receipt `7973b63a…d549`. O journal `f69d442f…9ce1` permanece
-`AWAITING_ACCEPTANCE`, com `saveCount=0`, marker ausente e lock `BOUND`
-(device/inode `64769:790331`). API, frontend e worker mantêm as identidades
-observadas após a ativação e o worker tem cardinalidade um.
+O finalize V2 registrou `saveCount=1`, marker DEPLOYED `0874d64e…5e63`,
+dump PM2 `b4630ceb…47ab` e lock ausente. O journal histórico `2283309b…3f37`
+conserva o estado literal `DEPLOYED_RETENTION_INCOMPLETE`. Em 29/12, a resolução
+schema 5 pelo sucessor E9928BD7 emitiu receipt complementar `b8e3bc4d…0104`
+e receipt de retirement `b65f6018…7ea9`, com zero comandos, zero paths
+removidos e lock liberado.
 
-As predecessoras da ativação foram 12A/4E/B6. A projeção de cobertura histórica
-3/3 preservou 23DF/80E/CA636 por componente, além dos retornos duráveis
-C282/80E/4E. Esses papéis permanecem distintos até a emissão do grafo terminal.
-A [trilha de custódia e o delta P00-D](DEPLOY_ARTIFACT_LIFECYCLE.md#44144d3e--custódia-entre-hosts-e-sucessão-documental-v2)
-registram as autoridades entre hosts, o cache vivo elegível e a dependência
-do sucessor documental para o finalize nominal V2.
+O builder terminou `SANITIZED/CLOSURE_RECORDED` com 2/2 efeitos verificados
+e custódia de export preservada. Os control planes 08F95684 e E9928BD7
+atingiram o mesmo estado administrativo, com 13 controles custodiados e
+ambas as worktrees e seus registros Git ausentes. O control plane original
+já estava sanitizado. A [trilha de lifecycle](DEPLOY_ARTIFACT_LIFECYCLE.md#44144d3e--custódia-entre-hosts-e-sucessão-documental-v2)
+liga os receipts à reconciliação administrativa.
 
-Finalize, save, marker, retirement zero-action e closures do builder e do
-sucessor permanecem pendentes. O control plane original já foi consumido e
-sanitizado. A homologação humana das correções de mídia segue `NOT_PERFORMED`.
-Os aceites residuais CRA-PR permanecem no backlog.
+O grafo terminal `64e4154d…2679` confirma 12A/4E/B6 como retornos imediatos
+de API/frontend/worker, respectivamente. A projeção histórica conserva
+23DF/80E/CA636 por componente; os retornos duráveis C282/80E/4E permanecem
+distintos. O readback depois dos consumes confirmou a seleção, a identidade
+PM2, o dump e o grafo. A homologação humana de mídia segue `NOT_PERFORMED`,
+e os aceites residuais CRA-PR permanecem no backlog.
 
 ## Inbox — compatibilidade de mídia e mensagens de erro
 

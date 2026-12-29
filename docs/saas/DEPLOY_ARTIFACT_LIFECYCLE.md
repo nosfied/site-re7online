@@ -82,22 +82,31 @@ e receipt `581c84aa…c23a`. O [estado estruturado](CURRENT_STATE.json) registra
 os hashes completos. Preservar o lote no builder durante closure e enquanto
 a cadeia de revalidação depender dele. Sua disposição fica sob decisão própria.
 
-O builder permanece `EXPORTED/AUTHORITY_EXPORTED/SUCCESS` e a worktree
-original do control plane está `SANITIZED/CLOSURE_RECORDED`. A geração está
-ativa e tecnicamente aceita em 3/3, com lock vinculado e save ainda pendente.
-A recaptura de 27/12 às 23:19 em Fortaleza passou em
-`next_image_cache_inventory()`, com dois arquivos (22.012 bytes) e quatro
-diretórios fora do índice selado, confinados ao cache de imagens. A leitura
-autenticou manifesto e índice pelo receipt de instalação. O retrato do cache
-tem valor de elegibilidade e será recapturado na publicação e no consumo.
+Antes do finalize, o builder estava em `EXPORTED/AUTHORITY_EXPORTED/SUCCESS`
+e o control plane original em `SANITIZED/CLOSURE_RECORDED`. A recaptura de
+27/12 às 23:19 em Fortaleza passou em `next_image_cache_inventory()`, com
+dois arquivos (22.012 bytes) e quatro diretórios fora do índice selado,
+confinados ao cache de imagens. Os PRs #484 e #508 fundamentaram a sucessão
+documental. O #531 integrou 08F95684 para o finalize nominal V2 da 44144D3E.
 
-O predicado `initial_cache_successor` bloqueia a emissão enquanto o HEAD
-Git do checkout de finalize coincidir com o control plane original. Os PRs
-[#484](https://github.com/nosfied/site-re7online/pull/484) (9B1B/84FD) e
-[#508](https://github.com/nosfied/site-re7online/pull/508) (4E/CB51092D)
-comprovaram a sucessão por integração documental e o fechamento posterior.
-O delta 44144D3E na matriz P00-D delimita a retomada. O binding original 66BEAB7F permanece como autoridade
-da transação.
+O finalize executou uma vez. O journal `2283309b…3f37` preserva literalmente
+`DEPLOYED_RETENTION_INCOMPLETE`. O #532 integrou E9928BD7, que resolveu
+`legacy_overlay_conflict` pelo request schema 5 `2907efa7…f74a`. O receipt
+complementar `b8e3bc4d…0104` e o receipt zero-action `b65f6018…7ea9`
+atestam zero comandos e zero remoções. Marker, dump e grafo ficaram preservados.
+
+A closure V5 executou os 2/2 efeitos selados no intent `51fc5ae5…d0e7`.
+O receipt `d403f354…42d8` confirma a ausência da raiz e do registro Git,
+3.399.180.288 bytes alocados e 92.326 inodes retirados, locks livres e
+custódia de export preservada. Lifecycle terminal `e5a9a1cd…394c`.
+
+Pelo manifesto `a3502803…7bfc`, três arquivos voltaram ao modo Git `0644`
+mantendo bytes e inodes. A árvore de cada control plane foi autenticada
+antes do consume canônico. 08F95684 custodiou cinco controles e emitiu
+receipt `b105275a…d606` e lifecycle `3066d2e8…67db`. E9928BD7 custodiou
+oito controles e emitiu receipt `97703ec5…a92d` e lifecycle `3bf3b349…3d10`.
+As worktrees e seus registros Git estão ausentes. Os hashes integrais e as
+autoridades de operação constam do [estado estruturado](CURRENT_STATE.json).
 
 ## Snapshot 12A12FA1 — 23/12/2026
 
@@ -2582,8 +2591,8 @@ em `canonicalVerifierSha256` é
 `37ef0f7d9c0f620b38d37b3ee6096b3b2dc6cf826328001067a39e283b8490de`.
 A extensão para recuperação usa uma autoridade complementar e mantém os bytes
 históricos, o journal `DEPLOYED_RETENTION_INCOMPLETE`, o save único, o dump e
-o marker. A qualificação física e a execução produtiva da resolução pertencem
-a uma autorização posterior.
+o marker. A resolução foi executada uma vez sob autorização SHA-bound. As closures
+posteriores estão autenticadas na seção 44144D3E e no estado estruturado.
 
 O saneamento Git posterior custodiou e retirou 231 registros administrativos,
 preservou 57 commits destacados em refs de auditoria e deixou 23 registros

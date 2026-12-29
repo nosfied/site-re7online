@@ -1,9 +1,9 @@
 # Índice documental vigente
 
-- [44144D3E: seleção integral e aceite técnico](CURRENT_STATE.md#44144d3e--seleção-integral-ativa-e-finalize-v2-pendente)
-  — API, frontend e worker ativos, Inbox 14/14 e transação com lock vinculado.
+- [44144D3E: seleção integral e encerramento registrado](CURRENT_STATE.md#44144d3e--seleção-integral-ativa-e-encerramento-registrado)
+  — API, frontend e worker ativos, Inbox 14/14, save único e closures registradas.
   A [trilha de custódia e sucessão V2](DEPLOY_ARTIFACT_LIFECYCLE.md#44144d3e--custódia-entre-hosts-e-sucessão-documental-v2)
-  registra a base física e as fases pendentes.
+  registra a base física, a resolução zero-action e as closures autenticadas.
 
 - [Demo: homologação humana do transporte híbrido em 26/12](../whatsapp/HYBRID_DEMO_HUMAN_ACCEPTANCE_2026-12-26.md)
   — matriz do BOT reativo em 12A/4E/B6 com Automático, preferências de

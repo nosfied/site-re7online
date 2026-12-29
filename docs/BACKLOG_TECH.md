@@ -1,14 +1,12 @@
 # BACKLOG — RE7ONLINE WHATSAPP AGENT
 
-## 44144D3E — finalize nominal e homologação residual
+## 44144D3E — homologação funcional residual
 
 O PR #529 está ativo em 3/3, com aceite técnico V2 e continuidade do Inbox
-14/14. A [seleção vigente](saas/CURRENT_STATE.md#44144d3e--seleção-integral-ativa-e-finalize-v2-pendente)
-registra o cache elegível e a sucessão documental necessária ao finalize V2.
-Após a integração autorizada do sucessor, ficam pendentes o finalize único,
-o retirement zero-action e as closures administrativas sob autorização
-própria. A homologação funcional humana das correções de mídia e os aceites
-residuais CRA-PR continuam pendentes.
+14/14. O [encerramento registrado](saas/CURRENT_STATE.md#44144d3e--seleção-integral-ativa-e-encerramento-registrado)
+vincula o finalize com save único, a resolução zero-action e as closures
+administrativas. A homologação funcional humana das correções de mídia e os
+aceites residuais CRA-PR continuam pendentes.
 
 ## P1 integrado e implantado — autoridade viva da política Web Session (#514)
 
