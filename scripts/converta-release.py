@@ -1583,6 +1583,12 @@ def verify_root(root: Path, target: str, release_id: str,
             if (marker.get("release") != release_id or marker.get("target") != target or
                     marker.get("accepted") != "ACEITE TÉCNICO PASS"):
                 deny("combined_overlay_marker_binding")
+            # Both nominal drivers can omit components. Only fixed-current
+            # binds its control plane in the marker.
+            if components == BASE_COMPONENTS and (
+                    not SHA40.fullmatch(str(marker.get("controlPlane", ""))) or
+                    marker.get("components", list(BASE_COMPONENTS)) != list(BASE_COMPONENTS)):
+                deny("combined_overlay_marker_binding")
     result = validate_manifest(
         root, target, release_id, components,
         durable_persistence_request_sha256=durable_persistence_request_sha256,
@@ -2141,7 +2147,8 @@ def verify(args: argparse.Namespace) -> None:
                 args.deployed_marker_sha256 is None or "frontend" not in components):
             deny("runtime_cache_policy_binding")
     combined_next_image_cache = (contract_bound and args.runtime_cache_policy is not None and
-                                 components == THREE_COMPONENTS and persistence is not None)
+                                 components in (BASE_COMPONENTS, THREE_COMPONENTS) and
+                                 persistence is not None)
     if sum((contract_bound, args.legacy_a959_private_data_overlay,
             args.legacy_f160_runtime_cache_overlay,
             args.legacy_p00_runtime_cache_overlay,

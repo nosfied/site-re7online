@@ -117,7 +117,7 @@ def assert_external_retirement_recovery_negatives(
     return proven
 
 
-def restrict_candidate_to_api_frontend(case) -> None:
+def restrict_candidate_to_api_frontend(case, *, canonical_package: bool = False) -> None:
     """Make the installed candidate's physical payload genuinely two-component."""
     release = case.releases / case.candidate
     release.chmod(0o755)
@@ -132,6 +132,9 @@ def restrict_candidate_to_api_frontend(case) -> None:
     manifest_path = release / "manifest.json"
     build_id = (release / "frontend-runtime/.next/BUILD_ID").read_text().strip()
     epoch = 1234567890
+    if canonical_package:
+        producer = load("nominal_two_component_release", ROOT / "scripts/converta-release.py")
+        producer.normalize_tree(release, epoch)
     manifest = {
         "schemaVersion": 1,
         "producer": {"name": "converta-release.py", "formatVersion": 1},
@@ -219,11 +222,17 @@ def install_zero_action_retirement(case):
 
 def install_external_zero_action_retirement(
         case, durable_request: Path | None, environment: dict[str, str], *,
-        disposable: bool = False, baseline: bool = False):
+        disposable: bool = False, baseline: bool = False,
+        install_package: bool = False):
     """Create the real external projection consumed by fixed-current finalize."""
     fixture = TEST.generation_fixture.Fixture(
         active=False, candidate=True, deployed=False, release_id=case.candidate)
     fixture.target = case.target
+    if install_package:
+        producer = load("nominal_two_component_release", ROOT / "scripts/converta-release.py")
+        fixture.package.unlink()
+        producer.write_package(case.releases / case.candidate, fixture.package, 1234567890)
+
     # The external handoff is the builder authority for the installed bytes.
     # Keep the disposable fixture paths, but bind its manifest/index evidence to
     # the exact candidate that the fixed-current consumer will authenticate.
@@ -420,6 +429,31 @@ def install_external_zero_action_retirement(
     package = roots["evidence"] / fixture.package.name
     shutil.copyfile(fixture.package, package)
     package.chmod(0o644)
+    if install_package:
+        assert durable_request is not None
+        release = case.releases / case.candidate
+        cache = release / "frontend-runtime/.next/cache"
+        overlay = release / "api-runtime/.data"
+        assert not cache.exists() and not overlay.exists()
+        common = ["--package", str(package), "--target", case.target,
+                  "--release-id", case.candidate, "--components", "api,frontend",
+                  "--durable-persistence-request", str(durable_request),
+                  "--durable-persistence-request-sha256", sha(durable_request)]
+        verifier = [sys.executable, "-B", str(ROOT / "scripts/converta-release.py")]
+        verified = run([*verifier, "verify", *common], environment)
+        assert json.loads(verified.stdout)["result"] == "RELEASE VERIFIED"
+        # Replace only the synthetic source in the isolated mount. Install
+        # from the sealed package while the selected releases are untouched.
+        shutil.rmtree(release)
+        installed = run([*verifier, "install", *common,
+                         "--installed-releases-root", str(case.releases),
+                         "--root-policy", str(local_policy),
+                         "--root-policy-sha256", sha(local_policy)], environment)
+        assert json.loads(installed.stdout) == {
+            **installation_value, "recoveredExistingStaging": False}
+        installation.write_text(installed.stdout)
+        assert not cache.exists() and not overlay.exists() and not (release / "DEPLOYED").exists()
+
     predecessor_handoff = roots["evidence"] / "handoff-predecessor.private.json"
     binding = lambda path: {"path": str(path), "sha256": sha(path)}
     verifier_bytes = (baseline_blob("converta-release.py") if baseline else
@@ -792,14 +826,15 @@ def assert_terminal(case, retirement_fixture, wrapper: Path, output: Path,
                   for name, path in evidence.items()}
         raise AssertionError(f"{completed.stderr.strip()}:{detail}")
     expected = ("DEPLOYED_RETENTION_INCOMPLETE" if
-                scenario == "NORMAL_V2_THREE_COMPONENT_COMBINED_OVERLAYS_PASS"
+                scenario in {"NORMAL_V2_THREE_COMPONENT_COMBINED_OVERLAYS_PASS",
+                             "NORMAL_V2_TWO_COMPONENT_COMBINED_OVERLAYS_PASS"}
                 else "DEPLOYED_SANITIZED")
     assert terminal["state"] == expected, terminal
     assert terminal["saveCount"] == 1
     assert marker.is_file() and not case.lock.exists()
     retirement_journal = case.retirement.receipt_root / "command-results.private.jsonl"
     retirement_receipt = case.retirement.receipt_root / "execution-receipt.private.json"
-    assert retirement_journal.is_file() and retirement_receipt.is_file()
+    assert retirement_journal.is_file() and retirement_receipt.is_file(), terminal["generationRetirement"]
     assert case.retirement.review_output.is_file()
     assert json.loads(case.retirement.intent.read_text())["commands"] == []
     receipt = json.loads(retirement_receipt.read_text())
@@ -844,13 +879,15 @@ def prove_combined_verifier_negatives(case, environment):
     marker = root / "DEPLOYED"
     core = [sys.executable, "-B", str(verifier), "verify", "--release-root", str(root),
             "--target", case.target, "--release-id", case.candidate,
-            "--components", "api,frontend,worker", "--deployed-marker-sha256", sha(marker),
+            "--components", ",".join(case.inputs.components),
+            "--deployed-marker-sha256", sha(marker),
             "--runtime-cache-policy", "NEXT_IMAGE_CACHE_V1",
             "--durable-persistence-request", durable["path"],
             "--durable-persistence-request-sha256", durable["sha256"]]
     bindings = ["--artifact-contract", contract["path"],
                 "--artifact-contract-sha256", contract["sha256"]]
     positive = json.loads(run([*core, *bindings], environment).stdout)
+    assert sha(verifier) == predecessor["canonicalVerifierSha256"]
     assert positive["privateDataOverlay"]["classification"] == "PRIVATE_DATA_NEVER_RETIRE"
     assert positive["runtimeCacheOverlay"]["policy"] == "NEXT_IMAGE_CACHE_V1"
     assert run(core, environment, check=False).returncode == 2
@@ -869,8 +906,72 @@ def prove_combined_verifier_negatives(case, environment):
             assert denied.returncode == 2 and predicate in denied.stderr, denied
         finally:
             path.unlink()
-    return ["missing_artifact_contract", "wrong_artifact_contract_sha",
-            "invalid_image_cache_entry", "cache_sibling_outside_overlay", "immutable_index_drift"]
+    proven = ["missing_artifact_contract", "wrong_artifact_contract_sha",
+              "invalid_image_cache_entry", "cache_sibling_outside_overlay", "immutable_index_drift"]
+    if case.inputs.components == TEST.deploy.COMPONENTS:
+        def denied(args, predicate):
+            result = run(args, environment, check=False)
+            assert result.returncode == 2 and predicate in result.stderr, result
+            proven.append(predicate)
+
+        gate_index = core.index("--durable-persistence-request")
+        denied([*core[:gate_index], *bindings], "legacy_overlay_conflict")
+        wrong_components = core.copy()
+        wrong_components[core.index("--components") + 1] = "api,frontend,worker"
+        denied([*wrong_components, *bindings], "release_root_inventory")
+
+        gate = case.base / "wrong-generation-gate.private.json"
+        value = json.loads(Path(durable["path"]).read_text())
+        value["candidateIdentity"]["generationId"] = "wrong-generation"
+        private(gate, value)
+        wrong_gate = core[:gate_index] + [
+            "--durable-persistence-request", str(gate),
+            "--durable-persistence-request-sha256", sha(gate)]
+        denied([*wrong_gate, *bindings], "durable_persistence_request_schema")
+
+        retirement = TEST.generation_fixture.MODULE
+        try:
+            retirement._run_legacy_verifier(
+                {"canonicalVerifierSha256": hashlib.sha256(
+                    baseline_blob("converta-release.py")).hexdigest()},
+                ["--release-root", str(root)], "combined_verifier_binding",
+                components=case.inputs.components)
+        except retirement.Denied as error:
+            assert str(error) == "legacy_verifier_identity", error
+            proven.append(str(error))
+        else:
+            raise AssertionError("historical_verifier_binding_must_be_denied")
+
+        marker_raw = marker.read_bytes()
+        try:
+            value = json.loads(marker_raw)
+            value["components"] = ["frontend"]
+            private(marker, value)
+            wrong_marker = core.copy()
+            wrong_marker[core.index("--deployed-marker-sha256") + 1] = sha(marker)
+            denied([*wrong_marker, *bindings], "combined_overlay_marker_binding")
+
+            # frontend-only-activation.sh also omits components, but does not
+            # bind a control plane in its marker.
+            legacy_marker = {key: value[key] for key in
+                             ("target", "release", "dumpSha256", "accepted")}
+            legacy_marker.update(state="DEPLOYED", saveCount=1,
+                                 acceptanceSha256=sha(case.transaction / "acceptance.private.txt"))
+            private(marker, legacy_marker)
+            wrong_marker[core.index("--deployed-marker-sha256") + 1] = sha(marker)
+            denied([*wrong_marker, *bindings], "combined_overlay_marker_binding")
+            proven[-1] = "frontend_only_marker_denied"
+        finally:
+            marker.write_bytes(marker_raw)
+
+        overlay = root / "api-runtime/.data"
+        mode = stat.S_IMODE(overlay.stat().st_mode)
+        try:
+            overlay.chmod(0o777)
+            denied([*core, *bindings], "private_data_overlay_identity")
+        finally:
+            overlay.chmod(mode)
+    return proven
 
 
 def prove_combined_post_terminal(case, source, custody, prior, completed, environment,
@@ -1043,25 +1144,28 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
         host.environment["NO_PROXY"] = environment["NO_PROXY"]
         host.environment["no_proxy"] = environment["NO_PROXY"]
         drop_to_invoking_user(case)
-        two_component = scenario in {"normal-v2-2of2", "recovery-external-retirement"}
+        partial_combined = scenario == "normal-v2-2of2-overlays"
+        two_component = partial_combined or scenario in {
+            "normal-v2-2of2", "recovery-external-retirement"}
         private_data_scenarios = {
             "recovery-private-data-retirement",
             "recovery-private-data-retirement-p0",
         }
         api_worker_private_data = scenario in private_data_scenarios
         historic_failure = scenario.startswith("post-terminal-v2-3of3-overlays")
-        combined = scenario == "normal-v2-3of3-overlays" or historic_failure
+        integral_combined = scenario == "normal-v2-3of3-overlays" or historic_failure
+        combined = partial_combined or integral_combined
         p0_worker_restart = scenario == "recovery-private-data-retirement-p0"
         if two_component:
             REAL.prepare_real_api_frontend_fixture(case, node)
-            restrict_candidate_to_api_frontend(case)
+            restrict_candidate_to_api_frontend(case, canonical_package=partial_combined)
         else:
             REAL.prepare_real_driver_fixture(case, node)
             if api_worker_private_data:
                 case.inputs = dataclasses.replace(
                     case.inputs, components=TEST.deploy.API_WORKER_COMPONENTS)
                 case.driver = case._driver()
-        if combined or api_worker_private_data:
+        if integral_combined or api_worker_private_data:
             candidate_root = case.releases / case.candidate
             candidate_root.chmod(0o755)
             for directory in (path for path in candidate_root.rglob("*") if path.is_dir()):
@@ -1093,7 +1197,7 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                 "reproducibility": {"deterministic": True,
                                     "nonReproducibleFields": []},
             }, 0o444)
-        if combined:
+        if integral_combined:
             rollback_root = case.releases / case.rollback
             rollback_manifest = rollback_root / "manifest.json"
             value = json.loads(rollback_manifest.read_text())
@@ -1144,7 +1248,7 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
         host.cutover_result = prepared_host.cutover_result
         case.host = host
         case.pm2 = pm2
-        if combined:
+        if integral_combined:
             REAL.start_initial_processes(
                 case, host, pm2, api_namespace="default", api_environment={
                     "TEMPLATE_MEDIA_ROOT": "/opt/re7online/content/template-campaign-media"})
@@ -1154,10 +1258,11 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
         retirement_fixture = (install_external_zero_action_retirement(
                                   case, (None if api_worker_private_data else
                                          durable_admission), environment,
-                                  disposable=combined, baseline=historic_failure)
+                                  disposable=combined, baseline=historic_failure,
+                                  install_package=partial_combined)
                               if two_component or api_worker_private_data or combined else
                               install_zero_action_retirement(case))
-        if api_worker_private_data or combined:
+        if api_worker_private_data or integral_combined:
             operational_value = json.loads(
                 case.retirement.operational_state.read_text())
             operational_value["immediateRollbackReleases"] = {
@@ -1250,8 +1355,14 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                 "--root-policy-sha256", case.retirement.root_policy_sha256,
             ], timeout=180)
             assert retirement_check.returncode == 0, retirement_check.stderr
+        worker_before = driver._worker(host.pm2_rows(pm2)) if partial_combined else None
+        initial_cache = case.releases / case.candidate / "frontend-runtime/.next/cache"
+        if partial_combined:
+            assert not initial_cache.exists()
         driver.preflight()
         driver.activate()
+        if partial_combined:
+            assert not initial_cache.exists()
         if api_worker_private_data or combined:
             overlay = case.releases / case.candidate / "api-runtime/.data"
             overlay.mkdir(mode=0o755)
@@ -1260,6 +1371,8 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             state.chmod(0o600)
         cache_paths = ([] if scenario == "normal-no-cache" or api_worker_private_data
                        else install_live_next_image_cache(case))
+        preserved_overlays = ({item: sha(item) for item in (state, *cache_paths)
+                               if item.is_file()} if partial_combined else {})
         acceptance_materializer, acceptance_request = \
             case.acceptance_materializer_request()
         accepted = case.run_acceptance_materializer(
@@ -1306,6 +1419,7 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             "post-terminal-v2-3of3-overlays-uncertain": "post-terminal-v2-overlay-uncertain-custody",
             "recovery-v3": "recovery-v3-custody",
             "normal-v2-2of2": "normal-v2-2of2-custody",
+            "normal-v2-2of2-overlays": "normal-v2-2of2-overlay-custody",
             "recovery-external-retirement": "recovery-external-retirement-custody",
             "recovery-private-data-retirement":
                 "recovery-private-data-retirement-custody",
@@ -1736,8 +1850,24 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                 "cacheCreatedAfterActivation": [],
             })
         elif scenario in {"normal-v2-3of3", "normal-v2-2of2"} or combined:
+            if partial_combined:
+                shutil.copyfile(ROOT / "scripts/converta-release.py",
+                                source / "scripts/converta-release.py")
             successor, successor_driver, wrapper, materializer = (
-                commit_successor_control_plane(source, "normal v2 3of3 successor"))
+                commit_successor_control_plane(source, "normal v2 cache successor"))
+            if partial_combined:
+                tree = subprocess.check_output(
+                    ["git", "-C", str(source), "rev-parse", f"{successor}^{{tree}}"],
+                    text=True).strip()
+                successor_checkout, successor_materialization = case.materialize_fixture_control(
+                    source, successor, tree, "finalize-successor")
+                successor_driver, wrapper, materializer = (
+                    successor_checkout / "scripts" / path.name
+                    for path in (successor_driver, wrapper, materializer))
+                for path in (successor_driver, wrapper, materializer):
+                    path.chmod(0o600)
+                assert sha(successor_checkout / "scripts/converta-release.py") == sha(
+                    case.retirement.tool.with_name("converta-release.py"))
             request, output = normal_materialization_request(
                 case, custody, wrapper, successor)
             cache_manifest = custody / "runtime-cache-v2.private.json"
@@ -1795,9 +1925,21 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
             else:
                 result = assert_terminal(
                     case, retirement_fixture, wrapper, output, environment, completed,
-                    ("NORMAL_V2_THREE_COMPONENT_COMBINED_OVERLAYS_PASS" if combined else
+                    ("NORMAL_V2_TWO_COMPONENT_COMBINED_OVERLAYS_PASS" if partial_combined else
+                     "NORMAL_V2_THREE_COMPONENT_COMBINED_OVERLAYS_PASS" if combined else
                      "NORMAL_V2_TWO_COMPONENT_PHYSICAL_COMPOSITION_PASS" if two_component else
                      "NORMAL_V2_THREE_COMPONENT_PHYSICAL_COMPOSITION_PASS"))
+                if partial_combined:
+                    assert driver._worker(host.pm2_rows(pm2)) == worker_before
+                    graph = json.loads((case.transaction /
+                        "generation-release-graph.final.private.json").read_text())
+                    assert case.candidate in graph["activeReleases"]
+                    assert case.rollback in graph["rollbackReleases"]
+                    assert graph["immediateRollbackReleases"] == {
+                        "api": case.rollback, "frontend": case.rollback}
+                    assert sha(case.dump) == json.loads(journal.read_text())["finalDumpSha256"]
+                    assert {item: sha(item) for item in preserved_overlays} == preserved_overlays
+                    result.update(workerPreserved=True, activeGraph=graph, overlaysPreserved=True)
                 if combined:
                     result["overlayNegatives"] = prove_combined_verifier_negatives(case, environment)
             result.update({
@@ -1809,6 +1951,14 @@ def main_inside(pm2: Path, node: Path, scenario: str) -> None:
                 "acceptanceJournalSha256": sha(journal_authority),
                 "cacheCreatedAfterActivation": [str(path) for path in cache_paths],
             })
+            if partial_combined:
+                for path in (successor_driver, wrapper, materializer):
+                    path.chmod(0o644)
+                consumed_successor = case.consume_fixture_control(
+                    source, successor, successor_checkout, successor_materialization,
+                    [successor_driver.name, wrapper.name, materializer.name, "converta-release.py"],
+                    custody / "successor-controls", bind_driver=False)
+                result["successorControlPlaneClosure"] = consumed_successor
         elif scenario == "recovery-v3":
             request, prior_output = normal_materialization_request(
                 case, custody, original_wrapper, original_head)
@@ -2158,7 +2308,7 @@ def main() -> None:
     parser.add_argument("--node", type=Path, required=True)
     parser.add_argument("--scenario", choices=(
         "normal-no-cache", "normal-v2-2of2", "normal-v2-3of3", "recovery-v3",
-        "normal-v2-3of3-overlays", "post-terminal-v2-3of3-overlays",
+        "normal-v2-2of2-overlays", "normal-v2-3of3-overlays", "post-terminal-v2-3of3-overlays",
         "post-terminal-v2-3of3-overlays-uncertain",
         "recovery-external-retirement", "recovery-private-data-retirement",
         "recovery-private-data-retirement-p0"),

@@ -2424,48 +2424,52 @@ sucessão e closure V5. O encerramento da 44144D3E conserva seus bindings.
 | acceptance → finalize → retirement | Inbox 14/14 e readback A1/A2/A3 no Demo com os casos existentes. Reabrir cache no consumo nominal, separar persistência privada e cache, autenticar save único, dump, marker, grafo e receipt. |
 | closure | Usar autoridade V5 no host correto com autenticação privilegiada. Conferir custódias, modos, árvore física e consume; autenticar receipt terminal e ausência de worktrees e locks. |
 
-O verificador combinado pós-marker de #532 exige três componentes. No
-perfil parcial, confirme os pontos que requerem verificação física do handoff
-e a autoridade fixed-current para os overlays reais. A prova 3/3 não cobre
-esse predicado. A rota nominal não pode depender de produzir negativa para
-usar a resolução schema 5. Qualquer divergência material entre a prova
-2/2 e a topologia real deve ser resolvida antes da ativação.
+**Extensão nominal de coexistência API/frontend (#534)**
 
-**Readback da revisão de composição API/frontend (#534)**
+Na baseline, o verificador combinado do #532 aceita 3/3. A prova isolada
+do perfil 2/2 mostrou cache e overlay privado aceitos separadamente e a
+negativa `legacy_overlay_conflict` quando ambos estão no mesmo root.
+911A9708 e 36B94C6D comprovam a promoção 2/2 com worker preservado.
+O #502 cobre a autenticação pré-save via journal, lock, runtime
+manifest e cache authority. Após o marker, o retirement reabre o handoff
+e aplica o verificador físico nele vinculado.
 
-911A9708 e 36B94C6D comprovam promoção 2/2 com worker preservado. As
-autoridades publicadas não comprovam coexistência de ambos os overlays
-no verificador externo pós-marker. O caso normal 2/2 comprova o cache
-sob a autoridade do #502, sem materializar o overlay privado na
-candidata. 4E comprova a rota própria de frontend. O #502 autentica
-journal, lock e cache antes do save, quando o marker ainda está
-ausente. O materializador e o wrapper reutilizam esse contrato.
+Na candidata, a mesma verificação combinada admite o conjunto físico
+exato `api,frontend`, com contrato de `api-runtime/.data`, Gate V5, manifesto
+e índice autenticados, marker íntegro e cache na política
+`NEXT_IMAGE_CACHE_V1`. O marker nominal do driver API/frontend usa a
+composição padrão quando omite `components`. O perfil combinado 2/2
+exige o `controlPlane` do marker fixed-current, pois o marker histórico
+frontend-only também omite `components`. Se o campo estiver presente,
+deve declarar a composição exata. As rotas históricas de overlay isolado e a recuperação schema 5 para
+3/3 conservam seus contratos.
 
-No finalize nominal, após save único e marker, o driver chama
-generation-retirement.py execute. A reabertura do handoff usa o
-canonicalVerifierSha256 original. O contrato pré-save não se aplica
-nessa fronteira. Em fixture 2/2 do verificador real, cache isolado e
-overlay privado isolado passaram. Ambos no mesmo root instalado
-foram recusados por legacy_overlay_conflict. O predicado de
-coexistência do #532 exige três componentes também quando a
-persistência está autenticada.
+Inclua o blob corrigido em todas as etapas de preparação que consomem
+`converta-release.py`. Qualifique o mesmo blob no produtor do pacote,
+verify e install, e vincule seu SHA literal a
+`canonicalVerifierSha256` no handoff schema 4. Na VPS, autentique os
+bytes do verificador irmão do retirement tool efetivo que reabre esse
+handoff. O target identifica aplicação e pacote. O control plane
+identifica driver consumido e executáveis operacionais. Um sucessor
+documental para cache V2 conserva o binding original da transação e
+o SHA do verificador. Para esta candidata a extensão integra o mesmo
+delta Git. Em perfis com autoridades distintas, compare a igualdade
+dos blobs antes de emitir o handoff e antes da autorização de activate.
 
-A limitação está comprovada **se a topologia futura contiver os dois
-overlays na fronteira pós-marker**. A presença real dos dois exige
-readback posterior da candidata. Se coexistirem, interrompa a
-qualificação antes de autorizar a ativação. Para parecer próprio, a
-menor direção é estender a validação combinada existente ao
-conjunto físico 2/2 explicitamente autenticado, conservando prova
-de persistência privada, confinamento do cache, marker, índice e
-identidade do verificador vinculada ao handoff; então reproduzir
-prepare, finalize e retirement nominais com ambos e as closures
-existentes. Nenhum código de deploy foi alterado. Nenhum journal
-produtivo foi criado para obter essa prova.
+A regressão `normal-v2-2of2-overlays` usa o produtor existente para o
+pacote e a instalação isolada. Usa o handoff com o SHA do verificador
+que será executado, preflight, activate, acceptance V2, cache criado
+depois de activate, authority de finalize V2 e retirement zero-action.
+O ensaio também consome as worktrees de controle necessárias, autentica
+os controles custodiados e confirma a ausência física e Git do sucessor.
+A fixture de handoff representa builder exportado e dívida de retenção
+pendente. Admission e closure privilegiada V5 conservam suas provas
+canônicas próprias, com fixtures independentes. Os hashes, identidades físicas e
+autorizações da futura geração seguem sujeitos aos gates de cada fase.
 
-CODE_REVIEW_PASS, COMPOSITION_QUALIFIED, PHYSICAL_INPUTS_READY e
-EXECUTION_AUTHORIZED são independentes. Esta rodada prepara a revisão
-e identifica as provas restantes; hashes e receipts são produzidos nas
-respectivas fronteiras.
+`CODE_REVIEW_PASS`, `COMPOSITION_QUALIFIED`, `PHYSICAL_INPUTS_READY` e
+`EXECUTION_AUTHORIZED` são independentes. A integração e qualificação
+física da futura candidata requerem suas próprias decisões.
 
 Para retirement externo, a linha P00-D registra separadamente composição física,
 componentes selecionados, perfil operacional e fronteira pré/pós-save. A
