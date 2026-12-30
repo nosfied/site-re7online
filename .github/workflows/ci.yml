@@ -359,7 +359,7 @@ jobs:
             src/whatsapp/webhookApiWebWindow.test.ts
           node --import tsx --test --test-name-pattern "chatbot handoff opens a new human service cycle" \
             src/web-session/webSessionInbound.test.ts
-          node --import tsx --test --test-name-pattern "conversation reports separate human message activity" \
+          node --import tsx --test --test-name-pattern "conversation reports separate human message activity|conversation reports bind supervisor history" \
             src/http/campaignsFeatureRoutes.test.ts
       - name: Backend durable-operation and multi-tenant tests
         run: |

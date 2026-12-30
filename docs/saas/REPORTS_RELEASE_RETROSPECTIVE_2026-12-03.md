@@ -1,5 +1,34 @@
 # Relatórios gerenciais — retrospectiva da geração 95FD82B9 e continuidade 9B1B0FA7
 
+## Homologação controlada no Demo — 30/12/2026
+
+No recorte 11h07–11h30 UTC−03, houve três conversas, três ciclos Visual Flow
+e dois fechamentos com responsáveis distintos. A Web Session processou as 16
+entradas; repetir a opção de Registro no mesmo ciclo preservou uma escolha
+inicial. O Owner aceitou o detalhe por contato e o consolidado no Demo com
+ressalvas. O cenário Meta do #525, a consulta HTTP dos dois casos do CRA-PR
+e o aceite contratual seguem independentes.
+
+- **A1 — Escopo histórico.** No perfil supervisor, Fiscalização retornou nenhum
+  ciclo e um concluído. Antes da leitura de ciclos, Conversas exigia setor no
+  cadastro da conversa, que estava nulo. A candidata confere snapshot e
+  eventos do mesmo ciclo, setor e fila autorizados. Autoria, escolhas,
+  situação e métricas não atribuíveis a ciclos autorizados ficam fora.
+- **A2 — Responsável.** O responsável ADMIN ativo ficava fora do catálogo do
+  supervisor, e o detalhe mostrava «Usuário removido» na tela e nas saídas.
+  A candidata resolve nomes somente para responsáveis em linhas autorizadas
+  do tenant. O catálogo e o RBAC de usuários permanecem preservados.
+- **A3 — Referência temporal.** Os quadros distinguem a hora da consulta de
+  início, evento, fechamento, criação de pesquisa, login e competência.
+  Tela, CSV e impressão carregam as referências. Filtros incompatíveis
+  com contagem atual exibem «Não aplicável»; zero observado continua zero.
+  A data de geração não certifica atomicidade.
+
+Os PRs #486, #495, #506, #507 e #525 preservam unidades, evidência de
+participação e compatibilidade das saídas. O espaço inicial da impressão
+continua não bloqueante. A candidata está em revisão; competências e
+implantação terminal 44144D3E permanecem preservadas.
+
 ## Auditoria residual CRA-PR — 22/12/2026
 
 A evidência externa sanitizada de novembro confirmou paridade dos 199 protocolos

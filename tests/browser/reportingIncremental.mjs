@@ -35,7 +35,8 @@ const fixtureConversations = Array.from({ length: 137 }, (_, index) => {
     protocol: `CVT-FIXTURE${String(index + 1).padStart(4, '0')}`,
     contactPhone: index === 0 ? '5511999999999' : null,
     channel: 'whatsapp', channelName: 'WhatsApp', departmentId: 'department-a', departmentName: 'Atendimento',
-    assignedUserIds: index === 1 ? [user.id] : [],
+    assignedUserIds: index === 1 ? ['historical-admin', 'unavailable'] : [],
+    assignedUsers: index === 1 ? [{ id: 'historical-admin', name: 'Administrador histórico' }, { id: 'unavailable', name: null }] : [],
     automationParticipation: index === 1 ? 'mixed' : 'insufficient',
     automationProfiles,
     automationProven: index <= 2,
@@ -53,7 +54,7 @@ const conversationReport = {
   dedupe: false, channel: null, userId: null, departmentId: null, queueId: null, participant: null, initialChoiceId: null,
   generatedAt, dataAsOf: generatedAt, totalConversations: 137, totalCycles: 137, automatedConversations: 137,
   avgFirstResponseTimeSec: 45, avgResolutionTimeSec: 240, slaBreaches: 0,
-  slaOperational: { waitingFirstResponse: 0, inProgress: 1, waitingUser: 0, closed: 1, avgFirstResponseTimeSec: 45, avgResolutionTimeSec: 240 },
+  slaOperational: { currentStateAvailable: true, waitingFirstResponse: 0, inProgress: 1, waitingUser: 0, closed: 1, avgFirstResponseTimeSec: 45, avgResolutionTimeSec: 240 },
   automationClassification: { automationOnly: 0, mixed: 1, humanOnly: 0, insufficient: 136 },
   participationEvidence: { automationProven: 2, humanProven: 2, bothProven: 1, automationWithoutHumanEvidence: 1, humanWithoutAutomationEvidence: 1, neitherProven: 134 },
   initialChoiceFilterApplicable: true,
@@ -190,6 +191,7 @@ try {
           departmentId: url.searchParams.get('departmentId'),
           participant: url.searchParams.get('participant'),
           initialChoiceId: url.searchParams.get('initialChoiceId'),
+          slaOperational: { ...conversationReport.slaOperational, currentStateAvailable: !url.searchParams.get('participant') },
           initialChoiceFilterApplicable: visualAuthorityAvailable,
           dataAsOf: new Date(syntheticRelativeNowMs += 1000).toISOString(),
           totalConversations: selectedUserId === user.id ? 2 : evolvedRows.length,
@@ -306,7 +308,7 @@ try {
   };
   await send('Page.navigate', { url: `${local}/app/reports` });
   await until(() => evaluate(`document.body?.innerText.includes('Atendimentos concluídos por dia')`), 'reports page');
-  assert.equal(await evaluate(`document.body.innerText.includes('Fotografia capturada em')`), true); pass('snapshot timestamp and non-live semantics render');
+  assert.equal(await evaluate(`document.body.innerText.includes('Referência do relatório')`), true); pass('snapshot timestamp and non-live semantics render');
   assert.equal(await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.innerText.includes('Atendente'));return [...label.querySelectorAll('option')].some(x=>x.textContent==='Automação')})()`), true);
   assert.equal(await evaluate(`document.body.innerText.includes('Escolha inicial: Todas')`), true); pass('automation attendee and initial choice filters render');
   await evaluate(`(()=>{const tab=[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Automação'));tab.click();return true})()`);
@@ -345,7 +347,7 @@ try {
   await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
   await until(() => fs.existsSync(path.join(downloadDir, 'conversas-completo.csv')), 'conversations csv');
   const conversationsCsv = fs.readFileSync(path.join(downloadDir, 'conversas-completo.csv'), 'utf8');
-  assert.match(conversationsCsv, /Total — ciclos/); assert.match(conversationsCsv, /Subtotal — conversas/); assert.match(conversationsCsv, /Situação/); assert.match(conversationsCsv, /Canal/); assert.match(conversationsCsv, /Concluídos por setor/);
+  assert.match(conversationsCsv, /Total — ciclos/); assert.match(conversationsCsv, /Subtotal — conversas/); assert.match(conversationsCsv, /Estado na consulta/); assert.match(conversationsCsv, /Canal/); assert.match(conversationsCsv, /Concluídos por setor/);
   assert.match(conversationsCsv, /automationFirstChoiceIdentityAuthority/); assert.match(conversationsCsv, /initialChoiceEvidence/); assert.match(conversationsCsv, /automationParticipation/);
   assert.match(conversationsCsv, /Solicitar atendimento/); assert.match(conversationsCsv, /Atendimento institucional/); assert.match(conversationsCsv, /explicit_stable_id/); assert.match(conversationsCsv, /5511999999999/); assert.match(conversationsCsv, /CVT-FIXTURE0001/); assert.doesNotMatch(conversationsCsv, /Campanha Fixture/);
   const conversationOperationRequests = report.requests.slice(conversationOperationRequestStart).filter(item => item.startsWith('GET /app/reports/conversations'));
@@ -402,21 +404,31 @@ try {
   await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('SLA de atendimento')).click();return true})()`);
   await until(() => evaluate(`document.querySelector('[role="tab"][aria-selected="true"]')?.innerText.includes('SLA de atendimento') && document.body?.innerText.includes('SLA por responsável')`), 'sla tab');
   await assertSingleActiveOutputPair('SLA exposes one CSV/print pair');
+  const observedCards = await evaluate(`[...document.querySelectorAll('.report-kpi-card')].slice(0,4).map(x=>x.querySelectorAll('p')[1].textContent.trim())`);
+  assert.deepEqual(observedCards, ['0', '1', '0', '1']);
+  await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.querySelector('span')?.textContent.trim()==='Atendente');const select=label.querySelector('select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(select,'__automation__');select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  await until(() => evaluate(`[...document.querySelectorAll('.report-kpi-card')].slice(0,4).every(x=>x.querySelectorAll('p')[1].textContent.trim()==='Não aplicável')`), 'SLA current metrics not applicable under automation');
   await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
   await until(() => fs.existsSync(path.join(downloadDir, 'sla.csv')), 'sla csv');
-  const slaCsv = fs.readFileSync(path.join(downloadDir, 'sla.csv'), 'utf8'); assert.match(slaCsv, /Total — indicadores/); assert.match(slaCsv, /Pontos fora do SLA/); assert.doesNotMatch(slaCsv, /CVT-FIXTURE0001/);
+  const slaCsv = fs.readFileSync(path.join(downloadDir, 'sla.csv'), 'utf8'); assert.match(slaCsv, /Total — indicadores/); assert.match(slaCsv, /Pontos fora do SLA/); assert.match(slaCsv, /Não aplicável/); assert.match(slaCsv, /Critério temporal/); assert.doesNotMatch(slaCsv, /CVT-FIXTURE0001/);
   const slaPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'sla print');
-  assert.match(slaPrint.text, /Pontos fora do SLA/i); assert.doesNotMatch(slaPrint.text, /CVT-FIXTURE0001/);
-  pass('SLA primary CSV and print expose indicator units without conversation detail leakage');
+  assert.match(slaPrint.text, /Pontos fora do SLA/i); assert.match(slaPrint.text, /Não aplicável/); assert.doesNotMatch(slaPrint.text, /CVT-FIXTURE0001/);
+  pass('SLA separates observed zero and an inapplicable current state on screen, CSV and print');
+  await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.querySelector('span')?.textContent.trim()==='Atendente');const select=label.querySelector('select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(select,'');select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
 
   await evaluate(`(()=>{[...document.querySelectorAll('[role="tab"]')].find(x=>x.innerText.includes('Atendentes')).click();return true})()`);
   await until(() => evaluate(`document.body?.innerText.includes('Conversas atribuídas — detalhamento')`), 'agents tab');
   await assertSingleActiveOutputPair('agents exposes one CSV/print pair');
+  assert.ok(await evaluate(`document.body.innerText.includes('Administrador histórico, Nome indisponível neste relatório')`));
   await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
   await until(() => fs.existsSync(path.join(downloadDir, 'atendentes.csv')), 'agents csv');
   const agentsCsv = fs.readFileSync(path.join(downloadDir, 'atendentes.csv'), 'utf8');
+  assert.match(agentsCsv, /Administrador histórico, Nome indisponível neste relatório/);
+  assert.doesNotMatch(agentsCsv, /Usuário removido/);
   assert.match(agentsCsv, /Concluídos por setor\/atendente/); assert.match(agentsCsv, /Atendimento concluído — detalhe/); assert.match(agentsCsv, /Responsável \/ atendentes/); assert.match(agentsCsv, /Contato comprovado/); assert.match(agentsCsv, /CVT-COMPLETED1/); assert.doesNotMatch(agentsCsv, /Campanha Fixture/);
   const agentsPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'agents print');
+  assert.match(agentsPrint.text, /Administrador histórico, Nome indisponível neste relatório/);
+  assert.doesNotMatch(agentsPrint.text, /Usuário removido/);
   assert.match(agentsPrint.text, /Conversas atribuídas — detalhamento/i); assert.match(agentsPrint.text, /Atendimentos concluídos por setor e atendente/i); assert.match(agentsPrint.text, /CVT-COMPLETED1/); assert.doesNotMatch(agentsPrint.text, /Sessões receptivas/i);
   pass('agents complete CSV and print include distributions and individual detail without unrelated authorities');
   fs.rmSync(path.join(downloadDir, 'atendentes.csv'), { force: true });

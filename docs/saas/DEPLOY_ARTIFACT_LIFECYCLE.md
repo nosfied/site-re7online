@@ -2407,6 +2407,35 @@ permanece válida para o código operacional. Essa prova e os precedentes
 hashes dos outputs dependem da integração e dos readbacks de cada fase.
 A autorização desta atualização documental termina na revisão independente.
 
+**Delta P00-D prospectivo dos relatórios A1/A2/A3**
+
+O classificador aponta API e frontend, pacote físico API/frontend, worker
+44144D3E preservado e nenhuma migration. Use a rota API/frontend de
+911A9708/36B94C6D, o perfil fixed-current do #502 e a prova
+NORMAL_V2_TWO_COMPONENT_PHYSICAL_COMPOSITION_PASS. Use 4E para frontend
+e cache, 23DF/12A para preservação por componente, 9B1B/D3C32FE1 para
+sucessão e closure V5. O encerramento da 44144D3E conserva seus bindings.
+
+| Fronteira | Delta a recapturar na linha existente |
+| --- | --- |
+| qualification → admission | Vincular aplicação e control plane efetivos ao classificador. Recapturar topologia e retornos do worker preservado. Confrontar o grafo e usar a projeção histórica do #530 somente se o perfil efetivo a exigir. Autenticar paths e custódias no host consumidor antes de admission V4. |
+| open → build → verify → export → transfer → install | Após admission autorizada, reabrir lifecycle e worktree do alvo, autenticar o efeito único de cada fase e manter instalação inerte. O handoff vincula verificador, manifesto, índice e persistência durável. |
+| preflight → activate | Autenticar driver, wrapper, lock, runtime manifest e estados físicos. Confirmar worker preservado e retornos. Qualificar antecipadamente a disponibilidade de sucessor legítimo para finalize V2, mesmo com cache ausente. |
+| acceptance → finalize → retirement | Inbox 14/14 e readback A1/A2/A3 no Demo com os casos existentes. Reabrir cache no consumo nominal, separar persistência privada e cache, autenticar save único, dump, marker, grafo e receipt. |
+| closure | Usar autoridade V5 no host correto com autenticação privilegiada. Conferir custódias, modos, árvore física e consume; autenticar receipt terminal e ausência de worktrees e locks. |
+
+O verificador combinado pós-marker de #532 exige três componentes. No
+perfil parcial, confirme os pontos que requerem verificação física do handoff
+e a autoridade fixed-current para os overlays reais. A prova 3/3 não cobre
+esse predicado. A rota nominal não pode depender de produzir negativa para
+usar a resolução schema 5. Qualquer divergência material entre a prova
+2/2 e a topologia real deve ser resolvida antes da ativação.
+
+CODE_REVIEW_PASS, COMPOSITION_QUALIFIED, PHYSICAL_INPUTS_READY e
+EXECUTION_AUTHORIZED são independentes. Esta rodada prepara a revisão
+e identifica as provas restantes; hashes e receipts são produzidos nas
+respectivas fronteiras.
+
 Para retirement externo, a linha P00-D registra separadamente composição física,
 componentes selecionados, perfil operacional e fronteira pré/pós-save. A
 composição `api,frontend` não identifica por si só frontend-only: o perfil

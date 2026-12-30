@@ -402,7 +402,9 @@ export type ConversationReportConversationItem = {
   departmentId: string | null;
   departmentName: string | null;
   assignedUserIds: string[];
+  assignedUsers?: Array<{ id: string; name: string | null }>;
   status: string | null;
+  statusReference?: "current" | "closure" | null;
   startedAt: string;
   closedAt: string | null;
   automationChoice: {
@@ -474,6 +476,7 @@ export type ConversationReportResponse = {
   avgResolutionTimeSec: number | null;
   timingMetricConversationCount?: number;
   slaOperational?: {
+    currentStateAvailable?: boolean;
     waitingFirstResponse: number;
     inProgress: number;
     waitingUser: number;

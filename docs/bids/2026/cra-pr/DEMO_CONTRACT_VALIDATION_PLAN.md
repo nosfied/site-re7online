@@ -10,6 +10,13 @@ is not a CRA clone. No CRA contacts, recipients, tokens, WABA assets,
 templates, users, business data, flow ownership or billing evidence may be
 copied into Demo.
 
+## Evidência de relatórios de 30/12/2026
+
+O Owner aceitou detalhe por contato e consolidado no Demo com ressalvas.
+A amostra Web Session cobre o perfil exercitado na [homologação controlada](../../../saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md#homologação-controlada-no-demo--30122026).
+A confirmação Meta do CRA-PR e o aceite do Conselho são independentes.
+As fotografias de setembro abaixo são históricas.
+
 ## Preflight Snapshot
 
 - Canonical branch: detached checkout tracking `origin/flow-executor-quote-hardening`.

@@ -24,8 +24,10 @@ autorizada do CRA-PR com acesso aos relatórios.
    filtros, totais e subtotais comparáveis estão claros na tela e na
    impressão. Registrar separadamente o resultado humano do consolidado.
 
-Os dois aceites humanos estão pendentes. O aceite contratual exige
-manifestação própria. A
+O roteiro acima registra a situação de 26/12. Em 30/12, o Owner aceitou
+o detalhe por contato e o consolidado no Demo com ressalvas na [homologação controlada](../../../saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md#homologação-controlada-no-demo--30122026).
+Reutilize os três casos para o readback. O aceite contratual e a confirmação
+dos dois casos Meta no HTTP produtivo do CRA-PR exigem evidências próprias. A
 [matriz residual](CONTRACT_ADHERENCE_MATRIX.md#obrigações-contratuais-residuais--26122026)
 registra as evidências documentais faltantes.
 

@@ -363,6 +363,17 @@
     "otherTenantAcceptanceInferred": false,
     "record": "docs/whatsapp/HYBRID_DEMO_HUMAN_ACCEPTANCE_2026-12-26.md"
   },
+  "demoCraPrResidualReportingHumanAcceptance20261230": {
+    "scope": "DEMO_WEB_SESSION",
+    "completedServiceContactDetail": "ACCEPTED_WITH_FINDINGS",
+    "consolidatedManagementPresentation": "ACCEPTED_WITH_FINDINGS",
+    "A1": "HISTORICAL_DEPARTMENT_SCOPE_DIVERGENCE",
+    "A2": "ACTIVE_ASSIGNEE_LABELED_REMOVED",
+    "A3": "TEMPORAL_BASIS_AND_CURRENT_STATE_APPLICABILITY",
+    "metaProducerScenario": "NOT_EXERCISED",
+    "craPrProductionHttp": "PENDING_AUTHORIZED_TENANT_SESSION",
+    "craPrContractualAcceptance": "PENDING"
+  },
   "craPrProspectiveAutomationObservation20261226": {
     "apiTarget": "12a12fa1b004934d8117b95bde41287faf1e028e",
     "apiSelectionAtUtc": "2026-12-23T10:34:56.177967Z",

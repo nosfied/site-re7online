@@ -25,6 +25,7 @@ import {
 } from "@prisma/client";
 import type { ConversationState } from "../conversation/conversation.types.js";
 import { getDepartmentAvailability, getNextDepartmentOpenAt } from "../departments/businessHours.js";
+import { syncUserDepartmentMemberships } from "../users/departmentMemberships.js";
 import { createDepartmentWithOperationalQueue } from "../departments/operationalQueue.js";
 
 process.env.APP_AUTH_SECRET = process.env.APP_AUTH_SECRET || "campaigns-feature-route-test-secret";
@@ -10226,6 +10227,104 @@ test("completed service reports aggregate immutable snapshots with RBAC scope", 
   assert.match(supervisorDetailCsv.text, /"CVT-COMPLETED-A1"/);
   assert.match(supervisorDetailCsv.text, /"CVT-COMPLETED-A2"/);
   assert.doesNotMatch(supervisorDetailCsv.text, /CVT-COMPLETED-B1/);
+});
+
+test("conversation reports bind supervisor history and attribution to the authorized cycle", async () => {
+  const from = new Date("2032-05-01T00:00:00Z");
+  const to = new Date("2032-05-02T00:00:00Z");
+  const [allowed, other] = await Promise.all(["allowed", "other"].map((name) =>
+    prisma.department.create({ data: { clientId: businessClientId, name, slug: prefix + "-history-" + name } })
+  ));
+  const queue = await prisma.queue.create({ data: { clientId: businessClientId, departmentId: allowed.id, name: "Historical" } });
+  const supervisor = await createUser({ clientId: businessClientId, role: "SUPERVISOR", suffix: "historical-report" });
+  await assignUserDepartments({ clientId: businessClientId, userId: supervisor.id, departmentIds: [allowed.id] });
+  await assignUserDepartments({ clientId: businessClientId, userId: businessAdmin.id, departmentIds: [allowed.id] });
+  const choice = "c".repeat(64);
+  const basePath = `/app/reports/conversations?from=${from.toISOString()}&to=${to.toISOString()}`;
+  const cases = [
+    { suffix: "null", current: null, historical: allowed.id, expected: true },
+    { suffix: "equal", current: allowed.id, historical: allowed.id, expected: true },
+    { suffix: "drift", current: other.id, historical: allowed.id, expected: true },
+    { suffix: "denied", current: allowed.id, historical: other.id, expected: false },
+    { suffix: "missing", current: null, historical: null, expected: false },
+    { suffix: "mismatch", current: null, historical: allowed.id, expected: false },
+    { suffix: "repeat", current: null, historical: allowed.id, expected: true },
+  ];
+  for (const [index, item] of cases.entries()) {
+    const start = new Date(from.getTime() + (index * 10 + 1) * 60_000);
+    const close = new Date(start.getTime() + 60_000);
+    const successorStart = new Date(close.getTime() + 60_000);
+    const protocol = `CVT-123456789AB${index}`;
+    const successor = `CVT-223456789AB${index}`;
+    const cycleId = `${prefix}-history-${item.suffix}`;
+    const successorId = cycleId + "-next";
+    const waId = `551199880000${index}`;
+    const conversation = await prisma.conversation.create({ data: {
+      clientId: businessClientId, waId, waIdCanonical: item.suffix === "repeat" ? "5511998800000" : waId, channel: "whatsapp", departmentId: item.current,
+    } });
+    await prisma.conversationMetrics.create({ data: {
+      clientId: businessClientId, conversationId: conversation.id, startedAt: start, firstResponseTimeSec: 999,
+    } });
+    await prisma.conversationRuntimeState.create({ data: {
+      clientId: businessClientId, waId, departmentId: other.id, status: "IN_PROGRESS",
+      assignedUserId: supervisor.id, answers: {
+        operationalProtocol: { protocol: successor, cycleId: successorId, issuedAt: successorStart.toISOString() },
+      },
+    } });
+    const event = (name: string, key: string, at: Date, payload: Record<string, string>) => ({
+      clientId: businessClientId, conversationId: conversation.id, eventName: name,
+      requestId: cycleId + key, createdAt: at, payloadJson: payload,
+    });
+    await prisma.event.createMany({ data: [
+      event("conversation.protocol.started", "start", start, { cycleId, protocol, issuedAt: start.toISOString() }),
+      event("conversation.protocol.closed", "close", close, { cycleId, protocol, closedAt: close.toISOString() }),
+      event("conversation.assigned", "assignment", start, { cycleId, protocol, toUserId: businessAdmin.id }),
+      event("chatbot.operational_choice.accepted.v1", "choice", start, { cycleId, protocol, optionIdentity: choice, optionLabel: "Historic" }),
+      event("conversation.protocol.started", "successor", successorStart, { cycleId: successorId, protocol: successor, issuedAt: successorStart.toISOString() }),
+      event("conversation.assigned", "successor-assignment", successorStart, { cycleId: successorId, protocol: successor, toUserId: supervisor.id }),
+    ] });
+    if (item.historical) await prisma.completedServiceSnapshot.create({ data: {
+      clientId: businessClientId, conversationId: conversation.id, cycleId,
+      protocol: item.suffix === "mismatch" ? successor : protocol, closedAt: close, departmentId: item.historical,
+      queueId: item.historical === allowed.id ? queue.id : null, assignedUserId: businessAdmin.id,
+    } });
+    if (item.suffix === "missing") await prisma.completedServiceSnapshot.create({ data: {
+      clientId: governmentClientId, conversationId: conversation.id, cycleId, protocol, closedAt: close,
+    } });
+  }
+  type Report = {
+    conversations: Array<{ protocol: string; departmentId: string; status: string; assignedUsers: Array<{ id: string; name: string }> }>;
+    avgFirstResponseTimeSec: number | null;
+    slaOperational: { currentStateAvailable: boolean };
+  };
+  const expected = cases.flatMap((item, index) => item.expected ? [`CVT-123456789AB${index}`] : []);
+  const list = await request<Report>("GET", basePath, supervisor);
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.body.conversations.map((item) => item.protocol).sort(), expected);
+  assert.equal(list.body.avgFirstResponseTimeSec, null);
+  assert.ok(list.body.conversations.every((row) => row.departmentId === allowed.id && row.status === "CLOSED"));
+  assert.ok(list.body.conversations.every((row) => row.assignedUsers.some((person) => person.id === businessAdmin.id && person.name === businessAdmin.name)));
+  const filteredPath = basePath + `&departmentId=${allowed.id}&queueId=${queue.id}&userId=${businessAdmin.id}&participant=automation&initialChoiceId=${choice}`;
+  for (const dedupe of ["false", "true"]) {
+    const scoped = await request<Report>("GET", filteredPath + "&dedupe=" + dedupe, supervisor);
+    assert.equal(scoped.status, 200);
+    const dedupedExpected = dedupe === "true" ? expected.filter((protocol) => protocol !== "CVT-123456789AB0") : expected;
+    assert.deepEqual(scoped.body.conversations.map((item) => item.protocol).sort(), dedupedExpected);
+    assert.equal(scoped.body.slaOperational.currentStateAvailable, false);
+    const csv = await requestText("GET", filteredPath.replace("/conversations?", "/conversations/export?") + "&dedupe=" + dedupe, supervisor);
+    assert.equal(csv.status, 200);
+    for (const protocol of dedupedExpected) assert.match(csv.text, new RegExp(protocol));
+    if (dedupe === "true") assert.doesNotMatch(csv.text, /CVT-123456789AB0/);
+    assert.doesNotMatch(csv.text, /CVT-223456789AB|,999,/);
+  }
+  const admin = await request<Report>("GET", basePath, businessAdmin);
+  assert.equal(admin.status, 200);
+  assert.ok(admin.body.conversations.some((item) => item.protocol === "CVT-223456789AB0"));
+  assert.equal((await request("GET", basePath, businessAgent)).status, 403);
+  await syncUserDepartmentMemberships(prisma, { clientId: businessClientId, userId: supervisor.id, departmentIds: [], primaryDepartmentId: null });
+  const revoked = await request<Report>("GET", basePath, supervisor);
+  assert.equal(revoked.status, 200);
+  assert.deepEqual(revoked.body.conversations, []);
 });
 
 test("app reports scope supervisors to all active department memberships", async () => {

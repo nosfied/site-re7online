@@ -99,6 +99,19 @@ const REPORT_TABS: Array<{ id: ReportsTab; label: string; description: string }>
   { id: "exports", label: "Exportações", description: "CSV e impressão/PDF" },
 ];
 
+const CURRENT_STATE_BASIS = "Estado operacional na consulta, fora da janela histórica. A referência indica a leitura do relatório.";
+const REPORT_TEMPORAL_BASIS: Record<ReportsTab, string> = {
+  overview: "Conversas e tempos pelo início da conversa. Atribuições pelos eventos do ciclo. Atendimentos concluídos pela hora de fechamento. " + CURRENT_STATE_BASIS,
+  conversations: "Volume pelo início da conversa e detalhe por ciclo/protocolo. Concluídos pelo fechamento, com o setor registrado nessa hora. A situação indica estado atual ou estado no fechamento, conforme a linha.",
+  automation: "Participação e primeira escolha comprovadas por ciclo/protocolo do recorte. Participações humana e automatizada podem se sobrepor.",
+  sla: "Médias e violações para as conversas iniciadas no período, conforme a regra de SLA da consulta. " + CURRENT_STATE_BASIS,
+  agents: "Mensagens pela hora do envio, atribuições pelos eventos do ciclo e concluídos pela hora, setor e responsável do fechamento.",
+  satisfaction: "Pesquisas criadas no período. Respostas vinculadas disponíveis na consulta podem ter sido recebidas depois do fim do período.",
+  sessions: "Histórico pelo início da sessão; situação observada na consulta. Sessões abertas agora usam uma janela própria de 12 horas.",
+  measurement: "Competência mensal e fuso da autoridade. Conversas operacionais, sessões receptivas e unidades contratuais de mensagens têm critérios próprios.",
+  exports: "Cada saída identifica seu período, unidade, critérios de contagem e a referência da consulta, quando disponível.",
+};
+
 const SATISFACTION_SCORE_LABELS = [
   { score: 5, label: "Muito Satisfeito", tone: "ok" },
   { score: 4, label: "Satisfeito", tone: "ok" },
@@ -252,16 +265,38 @@ function assignedConversationTotalPresentation(report: ConversationReportRespons
 }
 
 function getSlaOperational(report: ConversationReportResponse | null) {
-  return (
-    report?.slaOperational ?? {
-      waitingFirstResponse: 0,
-      inProgress: 0,
-      waitingUser: 0,
-      closed: 0,
-      avgFirstResponseTimeSec: report?.avgFirstResponseTimeSec ?? null,
-      avgResolutionTimeSec: report?.avgResolutionTimeSec ?? null,
-    }
-  );
+  const operational = report?.slaOperational;
+  const fallback = operational?.currentStateAvailable === false || (report &&
+    (report.participant || (report.initialChoiceId && report.initialChoiceFilterApplicable)))
+    ? "Não aplicável" : "Indisponível";
+  const showState = operational && fallback !== "Não aplicável";
+  return {
+    waitingFirstResponse: showState ? operational.waitingFirstResponse : fallback,
+    inProgress: showState ? operational.inProgress : fallback,
+    waitingUser: showState ? operational.waitingUser : fallback,
+    closed: showState ? operational.closed : fallback,
+    avgFirstResponseTimeSec: operational?.avgFirstResponseTimeSec ?? report?.avgFirstResponseTimeSec ?? null,
+    avgResolutionTimeSec: operational?.avgResolutionTimeSec ?? report?.avgResolutionTimeSec ?? null,
+  };
+}
+
+function reportSlaBreaches(report: ConversationReportResponse | null) {
+  if (!report || (report.totalConversations > 0 && report.timingMetricConversationCount === 0)) return "Indisponível";
+  return report.slaBreaches;
+}
+
+function reportAssigneeNames(
+  item: NonNullable<ConversationReportResponse["conversations"]>[number],
+  userNameById: Map<string, string>
+) {
+  return item.assignedUserIds.map((id) => item.assignedUsers
+    ? item.assignedUsers.find((user) => user.id === id)?.name ?? "Nome indisponível neste relatório"
+    : userNameById.get(id) ?? "Nome indisponível neste relatório").join(", ");
+}
+
+function reportStatusReference(reference?: "current" | "closure" | null) {
+  return reference === "current" ? "Estado na consulta"
+    : reference === "closure" ? "Estado no fechamento" : "Referência indisponível";
 }
 
 function getSessionStatusTone(status: AppSessionAuditStatus) {
@@ -551,6 +586,8 @@ type ReportOutputContext = {
   filters: string[];
   dataReference: string;
   generatedAt: string;
+  temporalBasis: string;
+  timezone: string;
   total: number;
   totalLabel: string;
   subtotals?: Array<{ label: string; value: ReportOutputCell }>;
@@ -592,6 +629,8 @@ function outputContextRows(context: ReportOutputContext): ReportOutputCell[][] {
     ["Relatório", context.report],
     ["Período / competência", context.period],
     ["Filtros aplicados", context.filters.length ? context.filters.join("; ") : "Nenhum filtro adicional"],
+    ["Critério temporal", context.temporalBasis],
+    ["Fuso de exibição", context.timezone],
     ["Referência dos dados", context.dataReference],
     ["Gerado em", context.generatedAt],
     [`Total — ${context.totalLabel}`, context.total],
@@ -1652,6 +1691,7 @@ export default function AppReportsPage() {
     const assignedConversationRows = report.assignedConversationsByAgent ?? report.byAgent;
     const filters = [
       ["Período", periodLabel],
+      ["Fuso de exibição", Intl.DateTimeFormat().resolvedOptions().timeZone],
       channel ? ["Canal", channelLabel] : null,
       departmentId ? ["Setor", departmentLabel] : null,
       userId ? ["Atendente", userLabel] : null,
@@ -1661,11 +1701,10 @@ export default function AppReportsPage() {
     ].filter((item): item is string[] => Boolean(item));
     const sessionFilters = [
       [
-        sessionOpenNowMode ? "Modo" : "Período",
-        sessionOpenNowMode
-          ? "Sessões abertas agora"
-          : `${formatDateTime(completeSessionReport?.periodFrom ?? dateTimeLocalToIso(sessionFrom))} a ${formatDateTime(completeSessionReport?.periodTo ?? dateTimeLocalToIso(sessionTo))}`,
+        "Janela de sessões",
+        `${formatDateTime(completeSessionReport?.periodFrom ?? dateTimeLocalToIso(sessionFrom))} a ${formatDateTime(completeSessionReport?.periodTo ?? dateTimeLocalToIso(sessionTo))}`,
       ],
+      ["Modo", sessionOpenNowMode ? "Sessões abertas agora" : "Histórico pelo início da sessão"],
       sessionUserId ? ["Usuário", userNameById.get(sessionUserId) ?? "Usuário filtrado"] : null,
       sessionRole ? ["Perfil", getUserRoleUxLabel(sessionRole)] : null,
       sessionOpenNowMode
@@ -1699,20 +1738,22 @@ export default function AppReportsPage() {
     );
     const statusRows = printTableRows(
       [
-        ["Aguardando primeira resposta", slaOperational.waitingFirstResponse],
-        ["Em atendimento", slaOperational.inProgress],
-        ["Aguardando cliente", slaOperational.waitingUser],
-        ["Fechadas", slaOperational.closed],
+        ["Aguardando primeira resposta agora", slaOperational.waitingFirstResponse],
+        ["Em atendimento agora", slaOperational.inProgress],
+        ["Aguardando cliente agora", slaOperational.waitingUser],
+        ["Fechadas agora", slaOperational.closed],
       ],
-      2,
-      undefined,
-      [{ value: "Total de conversas" }, { value: report.totalConversations }]
+      2
     );
     const slaRows = printTableRows(
       [
-        ["Tempo médio de primeira resposta", formatSeconds(slaOperational.avgFirstResponseTimeSec), "Fórmula atual do relatório"],
+        ["Aguardando primeira resposta agora", slaOperational.waitingFirstResponse, "Estado na consulta"],
+        ["Em atendimento agora", slaOperational.inProgress, "Estado na consulta"],
+        ["Aguardando cliente agora", slaOperational.waitingUser, "Estado na consulta"],
+        ["Fechadas agora", slaOperational.closed, "Estado na consulta"],
+        ["Tempo médio de primeira resposta", formatSeconds(slaOperational.avgFirstResponseTimeSec), "Conversas iniciadas no período"],
         ["Tempo médio de resolução", formatSeconds(slaOperational.avgResolutionTimeSec), "Fórmula atual do relatório"],
-        ["Pontos fora do SLA de atendimento", report.slaBreaches, (report.slaBreaches ?? 0) > 0 ? "Atenção" : "Regular"],
+        ["Pontos fora do SLA de atendimento", reportSlaBreaches(report), "Conversas iniciadas no período"],
       ],
       3
     );
@@ -1742,7 +1783,7 @@ export default function AppReportsPage() {
         .map((item) => [
           item.protocol,
           item.contactPhone ?? "Indisponível",
-          item.assignedUserIds.map((id) => userNameById.get(id) ?? "Usuário removido").join(", "),
+          reportAssigneeNames(item, userNameById),
           item.channelName,
           formatDateTime(item.startedAt),
         ]),
@@ -1760,7 +1801,9 @@ export default function AppReportsPage() {
         item.departmentName ?? "-",
         initialChoiceEvidenceLabel(item),
         item.departmentChoice?.optionLabel ?? "Indisponível",
-        getConversationStatusUxLabel(item.status as Parameters<typeof getConversationStatusUxLabel>[0]),
+        item.status
+          ? `${getConversationStatusUxLabel(item.status as Parameters<typeof getConversationStatusUxLabel>[0])} · ${reportStatusReference(item.statusReference)}`
+          : "Indisponível",
         formatDateTime(item.startedAt),
       ]),
       8,
@@ -1942,12 +1985,12 @@ export default function AppReportsPage() {
     );
     const executiveCards = printMetricCards([
       { label: "Conversas", value: report.totalConversations, tone: "info" },
-      { label: "Fechadas", value: slaOperational.closed, tone: "neutral" },
-      { label: "Em atendimento", value: slaOperational.inProgress, tone: "info" },
-      { label: "Aguardando", value: slaOperational.waitingFirstResponse, tone: "warn" },
+      { label: "Fechadas agora", value: slaOperational.closed, tone: "neutral" },
+      { label: "Em atendimento agora", value: slaOperational.inProgress, tone: "info" },
+      { label: "Aguardando agora", value: slaOperational.waitingFirstResponse, tone: "warn" },
       { label: "Primeira resposta média", value: formatSeconds(report.avgFirstResponseTimeSec), tone: "ok" },
       { label: "Resolução média", value: formatSeconds(report.avgResolutionTimeSec), tone: "ok" },
-      { label: "Pontos fora do SLA", value: report.slaBreaches, tone: report.slaBreaches > 0 ? "risk" : "ok" },
+      { label: "Pontos fora do SLA", value: reportSlaBreaches(report), tone: report.slaBreaches > 0 ? "risk" : "ok" },
     ]);
     const sessionCards = printMetricCards([
       { label: "Total filtrado", value: completeSessionReport?.total ?? "-", tone: "info" },
@@ -2080,7 +2123,7 @@ export default function AppReportsPage() {
             <section class="section print-scope print-scope-overview">
               <div class="section-header">
                 <h2>Resumo executivo</h2>
-                <p class="section-description">KPIs principais do recorte selecionado, usando as metricas operacionais ja existentes.</p>
+                <p class="section-description">${escapeHtml(REPORT_TEMPORAL_BASIS.overview)}</p>
               </div>
               <div class="metrics">${executiveCards}</div>
               <h3 class="label" style="margin-top:14px;">Atendimentos concluídos por dia</h3>
@@ -2090,7 +2133,7 @@ export default function AppReportsPage() {
             <section class="section print-scope print-scope-conversations">
               <div class="section-header">
                 <h2>Conversas</h2>
-                <p class="section-description">Volume por situação do atendimento, canal e setor, seguido do detalhamento completo do recorte.</p>
+                <p class="section-description">${escapeHtml(REPORT_TEMPORAL_BASIS.conversations)}</p>
               </div>
               <div class="two-col">
                 <div>
@@ -2115,7 +2158,7 @@ export default function AppReportsPage() {
             <section class="section print-scope print-scope-automation">
               <div class="section-header">
                 <h2>Automação</h2>
-                <p class="section-description">Participação por ciclo e primeira escolha operacional comprovada; ausência de atendente não é inferida como automação.</p>
+                <p class="section-description">${escapeHtml(REPORT_TEMPORAL_BASIS.automation)}</p>
               </div>
               <table><thead><tr><th>Classificação</th><th>Ciclos</th></tr></thead><tbody>${automationClassificationRows}</tbody></table>
               <table style="margin-top: 12px;"><thead><tr><th>Protocolo</th><th>Contato</th><th>Perfil</th><th>Escolha operacional</th><th>Escolha de departamento</th><th>Participação comprovada</th><th>Início</th></tr></thead><tbody>${automationCycleRows}</tbody></table>
@@ -2124,7 +2167,7 @@ export default function AppReportsPage() {
             <section class="section print-scope print-scope-sla">
               <div class="section-header">
                 <h2>SLA</h2>
-                <p class="section-description">Indicadores de primeira resposta, resolução e pontos de atenção observados no período.</p>
+                <p class="section-description">${escapeHtml(REPORT_TEMPORAL_BASIS.sla)}</p>
               </div>
               <table><thead><tr><th>Indicador</th><th>Valor</th><th>Leitura</th></tr></thead><tbody>${slaRows}</tbody></table>
             </section>
@@ -2132,7 +2175,7 @@ export default function AppReportsPage() {
             <section class="section section-break print-scope print-scope-agents">
               <div class="section-header">
                 <h2>Atendentes</h2>
-                <p class="section-description">Atividade humana e distribuicao operacional sao leituras separadas.</p>
+                <p class="section-description">${escapeHtml(REPORT_TEMPORAL_BASIS.agents)}</p>
               </div>
               <h3 class="label">Mensagens enviadas por atendente</h3>
               <table><thead><tr><th>Atendente</th><th>Mensagens enviadas</th></tr></thead><tbody>${agentActivityRows}</tbody></table>
@@ -2159,7 +2202,7 @@ export default function AppReportsPage() {
             <section class="section section-break print-scope print-scope-satisfaction">
               <div class="section-header">
                 <h2>Satisfação</h2>
-                <p class="section-description">Resumo, distribuições e respostas completas do recorte selecionado, respeitando os mesmos filtros e o escopo de acesso.</p>
+                <p class="section-description">${escapeHtml(REPORT_TEMPORAL_BASIS.satisfaction)}</p>
               </div>
               <table><thead><tr><th>Nota</th><th>Classificação</th><th>Respostas</th><th>Percentual</th></tr></thead><tbody>${satisfactionDistributionRows}</tbody></table>
               <h3 class="label" style="margin-top: 14px;">Por atendente</h3>
@@ -2188,7 +2231,7 @@ export default function AppReportsPage() {
             <section class="section print-scope print-scope-sessions">
               <div class="section-header">
                 <h2>Acessos/Sessões</h2>
-                <p class="section-description">Resumo da auditoria de autenticação no período filtrado para sessões.</p>
+                <p class="section-description">${escapeHtml(REPORT_TEMPORAL_BASIS.sessions)}</p>
               </div>
               <div class="panel panel-muted">
                 <div class="label">Filtros de sessões</div>
@@ -2310,10 +2353,10 @@ export default function AppReportsPage() {
       );
       const operational = getSlaOperational(before.conversation);
       const managementRows: ReportOutputCell[][] = [
-        ["Situação", "Aguardando primeira resposta", operational.waitingFirstResponse, ""],
-        ["Situação", "Em atendimento", operational.inProgress, ""],
-        ["Situação", "Aguardando cliente", operational.waitingUser, ""],
-        ["Situação", "Fechadas", operational.closed, ""],
+        ["Estado na consulta", "Aguardando primeira resposta agora", operational.waitingFirstResponse, ""],
+        ["Estado na consulta", "Em atendimento agora", operational.inProgress, ""],
+        ["Estado na consulta", "Aguardando cliente agora", operational.waitingUser, ""],
+        ["Estado na consulta", "Fechadas agora", operational.closed, ""],
         ...(before.conversation.byChannel ?? []).map((item) => ["Canal", item.channelName, item.conversations, ""]),
         ...before.conversation.byDepartment.map((item) => ["Setor", item.departmentName ?? "Sem setor / legado", item.conversations, formatSeconds(item.avgResponseTimeSec)]),
         ...before.completed.byDepartment.map((item) => ["Concluídos por setor", item.name, item.completedCount, "Autoridade independente de atendimentos concluídos"]),
@@ -2380,11 +2423,14 @@ export default function AppReportsPage() {
     if (activeTab === "conversations") return handleExportConversations();
     if (activeTab === "overview") return exportReportRows("visao-geral.csv", ["Seção", "Indicador / dia", "Valor"], [
       ["Resumo", "Conversas", report.totalConversations], ["Resumo", "Ciclos", report.totalCycles ?? 0],
-      ["Resumo", "Atendimentos concluídos", completedServiceReport?.totalCompleted ?? 0],
+      ["Resumo", "Atendimentos concluídos no período", completedServiceReport?.totalCompleted ?? 0],
+      ["Estado na consulta", "Aguardando agora", slaOperational.waitingFirstResponse],
+      ["Estado na consulta", "Em atendimento agora", slaOperational.inProgress],
+      ["Estado na consulta", "Fechadas agora", slaOperational.closed],
       ["Resumo", "Tempo médio de primeira resposta", formatSeconds(report.avgFirstResponseTimeSec)],
-      ["Resumo", "Tempo médio de resolução", formatSeconds(report.avgResolutionTimeSec)], ["Resumo", "Pontos fora do SLA", report.slaBreaches],
+      ["Resumo", "Tempo médio de resolução", formatSeconds(report.avgResolutionTimeSec)], ["Resumo", "Pontos fora do SLA", reportSlaBreaches(report)],
       ...(completedServiceReport?.daily ?? []).map((item) => ["Concluídos por dia", item.date, item.completedCount]),
-    ], outputContext("Visão geral", 6 + (completedServiceReport?.daily.length ?? 0), { totalLabel: "linhas gerenciais", subtotals: [{ label: "indicadores", value: 6 }, { label: "dias com conclusão", value: completedServiceReport?.daily.length ?? 0 }] }));
+    ], outputContext("Visão geral", 9 + (completedServiceReport?.daily.length ?? 0), { totalLabel: "linhas gerenciais", subtotals: [{ label: "indicadores", value: 9 }, { label: "dias com conclusão", value: completedServiceReport?.daily.length ?? 0 }] }));
     if (activeTab === "automation") {
       const rows: ReportOutputCell[][] = [
         ["Resumo", "Automação comprovada", report.participationEvidence?.automationProven ?? 0, "", "", "", "", ""],
@@ -2395,11 +2441,14 @@ export default function AppReportsPage() {
       ];
       return exportReportRows("automacao-completa.csv", ["Seção", "Identificação", "Quantidade / contato", "Perfil de automação", "Escolha operacional / autoridade", "Escolha de departamento", "Participação comprovada", "Início"], rows, outputContext("Automação", rows.length, { totalLabel: "linhas gerenciais", subtotals: [{ label: "ciclos", value: report.conversations?.length ?? 0 }] }));
     }
-    if (activeTab === "sla") return exportReportRows("sla.csv", ["Indicador", "Valor"], [
-      ["Aguardando primeira resposta", getSlaOperational(report).waitingFirstResponse], ["Em atendimento", getSlaOperational(report).inProgress],
-      ["Aguardando cliente", getSlaOperational(report).waitingUser], ["Fechados", getSlaOperational(report).closed],
-      ["Primeira resposta média", formatSeconds(report.avgFirstResponseTimeSec)], ["Resolução média", formatSeconds(report.avgResolutionTimeSec)],
-      ["Pontos fora do SLA", report.slaBreaches],
+    if (activeTab === "sla") return exportReportRows("sla.csv", ["Referência temporal", "Indicador", "Valor"], [
+      ["Estado na consulta", "Aguardando primeira resposta agora", slaOperational.waitingFirstResponse],
+      ["Estado na consulta", "Em atendimento agora", slaOperational.inProgress],
+      ["Estado na consulta", "Aguardando cliente agora", slaOperational.waitingUser],
+      ["Estado na consulta", "Fechados agora", slaOperational.closed],
+      ["Conversas iniciadas no período", "Primeira resposta média", formatSeconds(report.avgFirstResponseTimeSec)],
+      ["Conversas iniciadas no período", "Resolução média", formatSeconds(report.avgResolutionTimeSec)],
+      ["Conversas iniciadas no período", "Pontos fora do SLA", reportSlaBreaches(report)],
     ], outputContext("SLA de atendimento", 7, { totalLabel: "indicadores" }));
     if (activeTab === "agents") {
       const assignedDetails = (report.conversations ?? []).filter((item) => item.assignedUserIds.length > 0 && (!userId || item.assignedUserIds.includes(userId)));
@@ -2411,7 +2460,7 @@ export default function AppReportsPage() {
         ...(completedServiceReport?.byDepartmentAgent ?? []).map((item) => ["Concluídos por setor/atendente", item.agentName, item.departmentName, "", "", item.completedCount, "", ""]),
         ...assignedDetails.map((item) => [
           "Conversa atribuída — detalhe", item.protocol, item.departmentName ?? "Sem setor / legado", item.contactPhone ?? "Indisponível",
-          item.assignedUserIds.map((id) => userNameById.get(id) ?? "Usuário removido").join(", "), item.channelName, formatDateTime(item.startedAt), "Atribuída",
+          reportAssigneeNames(item, userNameById), item.channelName, formatDateTime(item.startedAt), "Atribuída",
         ]),
         ...(completedServiceReport?.details ?? []).map((item) => [
           "Atendimento concluído — detalhe", item.protocol, item.departmentName, `${item.contactName ?? "Indisponível"} / ${item.contactPhone ?? "Indisponível"}`,
@@ -2507,6 +2556,11 @@ export default function AppReportsPage() {
         ],
     dataReference: options?.dataReference ?? (report?.dataAsOf ? formatDateTime(report.dataAsOf) : "Indisponível"),
     generatedAt: formatDateTime(new Date().toISOString()),
+    temporalBasis: activeTab !== "exports" ? REPORT_TEMPORAL_BASIS[activeTab]
+      : reportName === "Acessos/Sessões" ? REPORT_TEMPORAL_BASIS.sessions
+        : /concluídos/i.test(reportName) ? "Ciclos encerrados no período, por hora, setor e responsável do fechamento."
+          : REPORT_TEMPORAL_BASIS.conversations,
+    timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     total,
     totalLabel: options?.totalLabel ?? "linhas",
     subtotals: options?.subtotals,
@@ -2777,7 +2831,10 @@ export default function AppReportsPage() {
         className="grid gap-4"
       >
         <section className="report-info-panel rounded-lg border border-sky-300/20 bg-sky-500/10 p-3 text-xs text-sky-50">
-          Fotografia capturada em {formatDateTime(report?.dataAsOf ?? report?.generatedAt ?? null)}. Os valores não são atualizados continuamente; altere um filtro ou recarregue a página para obter nova fotografia.
+          {REPORT_TEMPORAL_BASIS[activeTab]}
+          {(activeTab === "overview" || activeTab === "conversations" || activeTab === "sla") && (
+            <span className="mt-1 block">Referência do relatório {formatDateTime(report?.dataAsOf)} ({Intl.DateTimeFormat().resolvedOptions().timeZone}).</span>
+          )}
           {conversationAuthorityFiltersNotApplicable ? <span className="mt-1 block text-amber-100">Os filtros Atendente = Automação e Escolha inicial não se aplicam a esta autoridade independente e não alteram os dados desta aba.</span> : null}
         </section>
         {activeTab !== "exports" ? (
@@ -2809,14 +2866,14 @@ export default function AppReportsPage() {
               <KpiCard label="Resolução média" value={formatSeconds(report?.avgResolutionTimeSec ?? null)} tone="ok" />
               <KpiCard
                 label="Pontos fora do SLA"
-                value={report?.slaBreaches ?? "-"}
+                value={reportSlaBreaches(report)}
                 tone={(report?.slaBreaches ?? 0) > 0 ? "risk" : "ok"}
                 detail="Usa a fórmula atual do relatório."
               />
               <KpiCard label="Atribuições humanas registradas" value={report?.humanAssignmentCount ?? report?.humanTransferCount ?? "-"} tone="neutral" detail="Transferências comprovadas são apresentadas separadamente quando há evento específico." />
             </section>
             <section className="report-info-panel rounded-lg border border-sky-300/20 bg-sky-500/10 p-3 text-sm text-sky-50">
-              A visão geral resume o período selecionado. As abas detalham conversas, SLA de atendimento, atendentes, sessões e exportações sem alterar as métricas originais.
+              Os números com “agora” descrevem o estado na consulta. Os demais seguem suas datas de referência no período selecionado.
             </section>
             <ReportSection
               title="Atendimentos concluídos por dia"
@@ -2856,8 +2913,8 @@ export default function AppReportsPage() {
         {activeTab === "conversations" ? (
           <>
             <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <KpiCard label="Volume" value={report?.totalConversations ?? "-"} tone="info" />
-              <KpiCard label="Automatizadas" value={report?.automatedConversations ?? "-"} tone="neutral" />
+              <KpiCard label="Conversas iniciadas no período" value={report?.totalConversations ?? "-"} tone="info" />
+              <KpiCard label="Ciclos com automação comprovada" value={report?.automatedConversations ?? "-"} tone="neutral" />
               <KpiCard label="Canais" value={report?.byChannel?.length ?? 0} tone="neutral" />
               <KpiCard label="Setores" value={report?.byDepartment.length ?? 0} tone="neutral" />
             </section>
@@ -2951,8 +3008,9 @@ export default function AppReportsPage() {
                           <td className="px-3 py-2">{item.departmentChoice?.optionLabel ?? "Indisponível"}</td>
                           <td className="px-3 py-2">
                             <span className={`inline-flex rounded-full border px-2 py-1 text-xs ${getReportStatusTone(item.status)}`}>
-                              {getConversationStatusUxLabel(item.status as Parameters<typeof getConversationStatusUxLabel>[0])}
+                              {item.status ? getConversationStatusUxLabel(item.status as Parameters<typeof getConversationStatusUxLabel>[0]) : "Indisponível"}
                             </span>
+                            <span className="ml-1 text-xs text-white/55">{reportStatusReference(item.statusReference)}</span>
                           </td>
                           <td className="px-3 py-2">{formatDateTime(item.startedAt)}</td>
                         </tr>
@@ -2994,7 +3052,7 @@ export default function AppReportsPage() {
               <KpiCard label="Média resolução" value={formatSeconds(slaOperational.avgResolutionTimeSec)} tone="ok" />
               <KpiCard
                 label="Pontos fora do SLA"
-                value={report?.slaBreaches ?? "-"}
+                value={reportSlaBreaches(report)}
                 tone={(report?.slaBreaches ?? 0) > 0 ? "risk" : "ok"}
                 detail="Mantém a fórmula existente."
               />
@@ -3009,7 +3067,7 @@ export default function AppReportsPage() {
           <>
             <ReportSection
               title="Atividade dos atendentes"
-              description="Mensagens enviadas por atendente. Considera apenas mensagens humanas com autoria persistida no envio."
+              description="Mensagens humanas enviadas no período em conversas elegíveis, com autoria persistida no envio."
             >
               {report?.agentMessageActivity?.length ? (
                 <div className="overflow-x-auto">
@@ -3043,7 +3101,7 @@ export default function AppReportsPage() {
             </section>
             <ReportSection
               title="Conversas atribuídas por atendente"
-              description="Reflete a distribuição operacional de conversas, não a quantidade de mensagens enviadas."
+              description="Conversas únicas por atendente com atribuição comprovada no ciclo. Uma conversa pode constar para mais de um atendente."
             >
               {assignedConversations.length ? (
                 <div className="overflow-x-auto">
@@ -3100,7 +3158,7 @@ export default function AppReportsPage() {
                         <tr key={`assigned:${item.conversationId}:${item.cycleId ?? item.startedAt}`} className="border-t border-white/10">
                           <td className="px-3 py-2 font-mono text-xs">{item.protocol}</td>
                           <td className="px-3 py-2">{item.contactPhone ?? "Indisponível"}</td>
-                          <td className="px-3 py-2">{item.assignedUserIds.map((id) => userNameById.get(id) ?? "Usuário removido").join(", ")}</td>
+                          <td className="px-3 py-2">{reportAssigneeNames(item, userNameById)}</td>
                           <td className="px-3 py-2">{item.channelName}</td>
                           <td className="px-3 py-2">{formatDateTime(item.startedAt)}</td>
                         </tr>
@@ -3145,7 +3203,7 @@ export default function AppReportsPage() {
             </ReportSection>
             <ReportSection
               title="Detalhamento dos atendimentos concluídos"
-              description="Identidade do contato somente quando comprovada e ativa; anonimizações e dados históricos ausentes permanecem indisponíveis."
+              description="Ciclos encerrados no período, com setor e responsável no fechamento. Identidades ausentes ou anonimizadas permanecem indisponíveis."
             >
               {completedServiceReport?.details.length ? (
                 <div className="overflow-x-auto">
@@ -3167,7 +3225,7 @@ export default function AppReportsPage() {
             <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <KpiCard label="Média CSAT" value={formatScore(satisfactionReport?.summary.averageScore ?? null)} tone="ok" />
               <KpiCard label="Pesquisas enviadas" value={satisfactionReport?.summary.sent ?? "-"} tone="info" />
-              <KpiCard label="Respostas recebidas" value={satisfactionReport?.summary.responded ?? "-"} tone="neutral" />
+              <KpiCard label="Respostas das pesquisas do recorte" value={satisfactionReport?.summary.responded ?? "-"} tone="neutral" />
               <KpiCard label="Taxa de resposta" value={formatPercent(satisfactionReport?.summary.responseRate ?? null)} tone="neutral" />
             </section>
             <div className="report-section rounded-lg border border-white/10 bg-white/5 p-4">
