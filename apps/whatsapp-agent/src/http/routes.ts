@@ -13678,7 +13678,7 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           reportData.scopedActivityWaIds.has(item.conversation.waId) || reportScope.requestedUserId || participantFilter || effectiveInitialChoiceFilter
             ? [[item.conversation.waId, new Map((reportData.serviceCyclesByConversationId.get(item.conversationId) ?? [])
                 .filter((cycle) => cycleSelection.eligibleCycleKeys.has(reportCycleKey(item.conversationId, cycle.cycleId)))
-                .map((cycle) => [cycle.cycleId, cycle.protocol]))] as const]
+                .map((cycle) => [cycle.cycleId, cycle]))] as const]
             : []
         )),
       });
@@ -13709,6 +13709,8 @@ async function handleRequestWithCampaignAdmission(req: IncomingMessage, res: Ser
           departmentNameById: reportData.departmentNameById,
           locationByCycle: reportData.locationByCycle,
           timingBlocked: reportData.timingBlocked,
+          departmentScoped: reportData.scoped,
+          legacyClosureCoverage: reportData.legacyClosureCoverage,
           agentMessageActivity,
           automationChoices,
           cycleAuthorities,
@@ -28892,6 +28894,7 @@ type ReportCycleLocation = {
   queueId: string | null;
   status: string | null;
   statusReference: "current" | "closure" | null;
+  departmentAuthority: "closure" | "current" | "conversation" | "unavailable";
 };
 
 function buildReportRuntimeStateMap(
@@ -29215,6 +29218,7 @@ async function loadConversationReportData(
   const locationByCycle = new Map<string, ReportCycleLocation>();
   const timingBlocked = new Set<string>();
   const scopedActivityWaIds = new Set<string>();
+  const legacyClosureCoverage = { retained: 0, omittedWithoutAuthority: 0 };
   const selectedMetrics = metrics.filter((item) => {
     const id = item.conversationId;
     const waId = item.conversation.waId;
@@ -29240,21 +29244,36 @@ async function loadConversationReportData(
         const protocol = (event.payloadJson as { protocol?: unknown } | null)?.protocol;
         return typeof protocol === "string" && normalizeConversationProtocol(protocol) === cycle.protocol;
       });
-      const historical = Boolean(snapshot && consistentHistory &&
-        snapshot.protocol === cycle.protocol && terminal?.closedAt?.getTime() === snapshot.closedAt.getTime() &&
-        terminal.closedAt >= terminal.startedAt);
+      const confirmedClosure = Boolean(consistentHistory && terminal?.closedAt &&
+        terminal.protocol === cycle.protocol && terminal.closedAt >= terminal.startedAt);
+      const historical = Boolean(snapshot && confirmedClosure &&
+        snapshot.protocol === cycle.protocol && terminal?.closedAt?.getTime() === snapshot.closedAt.getTime());
       const active = !snapshot && !terminal?.closedAt && live?.cycleId === cycle.cycleId && live.protocol === cycle.protocol;
+      // Preserve the legacy conversation-level grant only for an unambiguous
+      // single closed cycle. It proves neither the closing department nor queue.
+      const conversationDepartment = item.conversation.departmentId;
+      const previouslyScoped = scoped && (!departmentScope ||
+        Boolean(conversationDepartment && departmentScope.includes(conversationDepartment))) &&
+        (!options.requestedQueueId || runtime?.queueId === options.requestedQueueId);
+      const legacyClosed = !snapshot && confirmedClosure && previouslyScoped && !options.requestedQueueId &&
+        all.length === 1 && !live && Boolean(conversationDepartment) &&
+        (!runtime?.departmentId || runtime.departmentId === conversationDepartment);
       const location: ReportCycleLocation = historical && snapshot
         ? { departmentId: snapshot.departmentId, queueId: snapshot.queueId, status: cycle.closedAt ? "CLOSED" : null,
-            statusReference: cycle.closedAt ? "closure" : null }
+            statusReference: cycle.closedAt ? "closure" : null, departmentAuthority: "closure" }
         : active
-          ? { departmentId: runtime?.departmentId ?? item.conversation.departmentId, queueId: runtime?.queueId ?? null,
-              status: runtime?.status ?? null, statusReference: "current" }
-          : { departmentId: scoped ? null : item.conversation.departmentId, queueId: null,
-              status: cycle.closedAt ? "CLOSED" : null, statusReference: cycle.closedAt ? "closure" : null };
-      if (scoped && ((!historical && !active) ||
+          ? { departmentId: runtime?.departmentId ?? conversationDepartment, queueId: runtime?.queueId ?? null,
+              status: runtime?.status ?? null, statusReference: "current", departmentAuthority: "current" }
+          : { departmentId: !scoped || legacyClosed ? conversationDepartment : null, queueId: null,
+              status: cycle.closedAt ? "CLOSED" : null, statusReference: cycle.closedAt ? "closure" : null,
+              departmentAuthority: (!scoped || legacyClosed) && conversationDepartment ? "conversation" : "unavailable" };
+      if (scoped && ((!historical && !active && !legacyClosed) ||
         (departmentScope && (!location.departmentId || !departmentScope.includes(location.departmentId))) ||
-        (options.requestedQueueId && location.queueId !== options.requestedQueueId))) return false;
+        (options.requestedQueueId && location.queueId !== options.requestedQueueId))) {
+        if (previouslyScoped && !snapshot && terminal?.closedAt) legacyClosureCoverage.omittedWithoutAuthority++;
+        return false;
+      }
+      if (legacyClosed) legacyClosureCoverage.retained++;
       locationByCycle.set(key, location);
       return true;
     });
@@ -29318,6 +29337,7 @@ async function loadConversationReportData(
     locationByCycle,
     timingBlocked,
     scopedActivityWaIds,
+    legacyClosureCoverage,
     scoped,
     contactIdentityByConversationId,
     leadIdentityByWaId,
@@ -29334,7 +29354,7 @@ async function loadConversationReportAgentMessageActivity(
     until?: Date | null;
     requestedUserId: string | null;
     allowedWaIds?: string[] | null;
-    cycleKeysByWaId?: Map<string, Map<string, string>>;
+    cycleKeysByWaId?: Map<string, Map<string, ServiceCycleHistory>>;
   }
 ) {
   const waIdFilter = options.allowedWaIds ? Array.from(new Set(options.allowedWaIds)) : null;
@@ -29352,6 +29372,7 @@ async function loadConversationReportAgentMessageActivity(
     select: {
       waId: true,
       rawPayload: true,
+      createdAt: true,
     },
   });
   const countsByUserId = new Map<string, number>();
@@ -29359,7 +29380,8 @@ async function loadConversationReportAgentMessageActivity(
     const allowedCycleIds = options.cycleKeysByWaId?.get(outbound.waId);
     if (allowedCycleIds) {
       const cycle = getServiceCycleSnapshot(outbound.rawPayload);
-      if (!cycle || allowedCycleIds.get(cycle.cycleId) !== cycle.protocol) continue;
+      const authority = cycle ? allowedCycleIds.get(cycle.cycleId) : undefined;
+      if (!cycle || authority?.protocol !== cycle.protocol || !reportCycleContains(authority, outbound.createdAt)) continue;
     }
     const actor = extractOutboundActorPayload(outbound.rawPayload);
     if (!actor?.userId) continue;
@@ -29425,6 +29447,8 @@ async function buildConversationReportSummary(prisma: ReturnType<typeof getPrism
   departmentNameById: Map<string, string>;
   locationByCycle: Map<string, ReportCycleLocation>;
   timingBlocked: Set<string>;
+  departmentScoped: boolean;
+  legacyClosureCoverage: { retained: number; omittedWithoutAuthority: number };
   agentMessageActivity: Array<{ userId: string; userName: string | null; outboundMessages: number }>;
   automationChoices: Map<string, ConversationReportAutomationChoice>;
   cycleAuthorities: Map<string, ConversationReportCycleAuthority>;
@@ -29436,7 +29460,10 @@ async function buildConversationReportSummary(prisma: ReturnType<typeof getPrism
   contactIdentityByConversationId: Awaited<ReturnType<typeof loadCompletedServiceContacts>>;
 }) {
   const totalConversations = options.filteredMetrics.length;
+  const cycleFiltered = Boolean(options.departmentScoped || options.requestedUserId ||
+    options.participantFilter || options.initialChoiceFilterApplied);
   const timingMetrics = options.filteredMetrics.filter((item) => {
+    if (!cycleFiltered) return true;
     if (options.timingBlocked.has(item.conversationId)) return false;
     const cycles = options.serviceCyclesByConversationId.get(item.conversationId) ?? [];
     return cycles.every((cycle) => options.eligibleCycleKeys.has(reportCycleKey(item.conversationId, cycle.cycleId)));
@@ -29523,16 +29550,20 @@ async function buildConversationReportSummary(prisma: ReturnType<typeof getPrism
       responseCount: number;
     }
   >();
+  let departmentOmitted = 0;
   for (const item of options.filteredMetrics) {
     const cycles = options.serviceCyclesByConversationId.get(item.conversationId) ?? [];
-    const locations = cycles.flatMap((cycle) => {
+    const locations = !options.departmentScoped ? [] : cycles.flatMap((cycle) => {
       const key = reportCycleKey(item.conversationId, cycle.cycleId);
       const location = options.locationByCycle.get(key);
       return location && options.eligibleCycleKeys.has(key) ? [location] : [];
     });
     const departments = new Set(locations.map((location) => location.departmentId));
     // Conversation totals cannot be allocated to more than one historical sector.
-    if (departments.size > 1) continue;
+    if (departments.size > 1) {
+      departmentOmitted++;
+      continue;
+    }
     const bucket = getReportDepartmentBucket(item, options.stateByWaId, options.departmentNameById, locations[0]);
     const key = bucket.key;
     const current = byDepartmentMap.get(key) ?? {
@@ -29611,6 +29642,7 @@ async function buildConversationReportSummary(prisma: ReturnType<typeof getPrism
       humanTransferCount: authority?.transferCount ?? 0,
       status: location ? location.status : (cycle ? null : runtimeState?.status ?? null),
       statusReference: location ? location.statusReference : (cycle || !runtimeState?.status ? null : "current" as const),
+      departmentAuthority: location?.departmentAuthority ?? (item.conversation.departmentId ? "conversation" as const : "unavailable" as const),
       startedAt: (cycle?.startedAt ?? item.startedAt).toISOString(),
       closedAt: cycle ? cycle.closedAt?.toISOString() ?? null
         : item.closedAt?.toISOString() ?? null,
@@ -29672,6 +29704,12 @@ async function buildConversationReportSummary(prisma: ReturnType<typeof getPrism
     avgFirstResponseTimeSec,
     avgResolutionTimeSec,
     timingMetricConversationCount: timingMetrics.length,
+    departmentCoverage: {
+      scope: options.departmentScoped ? "authorized_cycles" as const : "conversation" as const,
+      counted: totalConversations - departmentOmitted,
+      omitted: departmentOmitted,
+    },
+    legacyClosureCoverage: options.legacyClosureCoverage,
     slaOperational: { ...slaOperational, currentStateAvailable },
     slaBreaches,
     agentMessageActivity: options.agentMessageActivity,
@@ -29829,6 +29867,7 @@ function buildConversationReportCsv(options: {
       "initialChoiceEvidence",
       "departmentChoice",
       "statusReference",
+      "departmentAuthority",
     ].join(","),
     ...options.metrics.flatMap((item) => {
       const runtimeState = options.stateByWaId.get(item.conversation.waId);
@@ -29877,6 +29916,7 @@ function buildConversationReportCsv(options: {
           csvCell(initialChoiceEvidenceForAuthority(authority)),
           csvCell(departmentChoice?.optionLabel ?? null),
           csvCell(location ? location.statusReference : !cycle && runtimeState?.status ? "current" : null),
+          csvCell(location?.departmentAuthority ?? (item.conversation.departmentId ? "conversation" : "unavailable")),
         ].join(",")];
       });
     }),
@@ -29965,6 +30005,10 @@ function reportCycleKey(conversationId: string, cycleId: string) {
   return `${conversationId}:${cycleId}`;
 }
 
+function reportCycleContains(cycle: ServiceCycleHistory, at: Date) {
+  return cycle.startedAt <= at && (!cycle.closedAt || cycle.closedAt >= at);
+}
+
 function cycleAt(
   cycles: ServiceCycleHistory[],
   at: Date
@@ -30028,7 +30072,7 @@ async function loadConversationReportCycleAuthorities(
         status: MessageStatus.SENT,
         createdAt: { gte: authorityFrom, lte: authorityUntil },
       },
-      select: { waId: true, rawPayload: true },
+      select: { waId: true, rawPayload: true, createdAt: true },
     }),
   ]);
   const authorityFor = (conversationId: string, cycleId: string) => {
@@ -30097,7 +30141,8 @@ async function loadConversationReportCycleAuthorities(
     const cycle = getServiceCycleSnapshot(outbound.rawPayload);
     if (!conversationId || !actor?.userId || !cycle?.cycleId) continue;
     if (params.scoped && !params.cyclesByConversationId.get(conversationId)?.some((entry) =>
-      entry.cycleId === cycle.cycleId && entry.protocol === cycle.protocol)) continue;
+      entry.cycleId === cycle.cycleId && entry.protocol === cycle.protocol &&
+      reportCycleContains(entry, outbound.createdAt))) continue;
     authorityFor(conversationId, cycle.cycleId)?.humanUserIds.add(actor.userId);
   }
   return authorities;

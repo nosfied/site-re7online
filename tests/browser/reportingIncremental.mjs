@@ -35,6 +35,7 @@ const fixtureConversations = Array.from({ length: 137 }, (_, index) => {
     protocol: `CVT-FIXTURE${String(index + 1).padStart(4, '0')}`,
     contactPhone: index === 0 ? '5511999999999' : null,
     channel: 'whatsapp', channelName: 'WhatsApp', departmentId: 'department-a', departmentName: 'Atendimento',
+    departmentAuthority: index === 0 ? 'conversation' : 'closure',
     assignedUserIds: index === 1 ? ['historical-admin', 'unavailable'] : [],
     assignedUsers: index === 1 ? [{ id: 'historical-admin', name: 'Administrador histórico' }, { id: 'unavailable', name: null }] : [],
     automationParticipation: index === 1 ? 'mixed' : 'insufficient',
@@ -54,6 +55,9 @@ const conversationReport = {
   dedupe: false, channel: null, userId: null, departmentId: null, queueId: null, participant: null, initialChoiceId: null,
   generatedAt, dataAsOf: generatedAt, totalConversations: 137, totalCycles: 137, automatedConversations: 137,
   avgFirstResponseTimeSec: 45, avgResolutionTimeSec: 240, slaBreaches: 0,
+  timingMetricConversationCount: 136,
+  departmentCoverage: { scope: 'authorized_cycles', counted: 2, omitted: 135 },
+  legacyClosureCoverage: { retained: 1, omittedWithoutAuthority: 2 },
   slaOperational: { currentStateAvailable: true, waitingFirstResponse: 0, inProgress: 1, waitingUser: 0, closed: 1, avgFirstResponseTimeSec: 45, avgResolutionTimeSec: 240 },
   automationClassification: { automationOnly: 0, mixed: 1, humanOnly: 0, insufficient: 136 },
   participationEvidence: { automationProven: 2, humanProven: 2, bothProven: 1, automationWithoutHumanEvidence: 1, humanWithoutAutomationEvidence: 1, neitherProven: 134 },
@@ -348,6 +352,10 @@ try {
   await until(() => fs.existsSync(path.join(downloadDir, 'conversas-completo.csv')), 'conversations csv');
   const conversationsCsv = fs.readFileSync(path.join(downloadDir, 'conversas-completo.csv'), 'utf8');
   assert.match(conversationsCsv, /Total — ciclos/); assert.match(conversationsCsv, /Subtotal — conversas/); assert.match(conversationsCsv, /Estado na consulta/); assert.match(conversationsCsv, /Canal/); assert.match(conversationsCsv, /Concluídos por setor/);
+  assert.match(conversationsCsv, /Cobertura por setor: 2 de 137 conversas/);
+  assert.match(conversationsCsv, /Subtotal agrupado por setor","2"/);
+  assert.match(conversationsCsv, /Ciclos legados preservados na seleção de escopo da conversa: 1/);
+  assert.equal(await evaluate(`document.body.innerText.includes('Cobertura por setor: 2 de 137 conversas') && document.body.innerText.includes('Cadastro da conversa')`), true);
   assert.match(conversationsCsv, /automationFirstChoiceIdentityAuthority/); assert.match(conversationsCsv, /initialChoiceEvidence/); assert.match(conversationsCsv, /automationParticipation/);
   assert.match(conversationsCsv, /Solicitar atendimento/); assert.match(conversationsCsv, /Atendimento institucional/); assert.match(conversationsCsv, /explicit_stable_id/); assert.match(conversationsCsv, /5511999999999/); assert.match(conversationsCsv, /CVT-FIXTURE0001/); assert.doesNotMatch(conversationsCsv, /Campanha Fixture/);
   const conversationOperationRequests = report.requests.slice(conversationOperationRequestStart).filter(item => item.startsWith('GET /app/reports/conversations'));
@@ -412,7 +420,7 @@ try {
   await until(() => fs.existsSync(path.join(downloadDir, 'sla.csv')), 'sla csv');
   const slaCsv = fs.readFileSync(path.join(downloadDir, 'sla.csv'), 'utf8'); assert.match(slaCsv, /Total — indicadores/); assert.match(slaCsv, /Pontos fora do SLA/); assert.match(slaCsv, /Não aplicável/); assert.match(slaCsv, /Critério temporal/); assert.doesNotMatch(slaCsv, /CVT-FIXTURE0001/);
   const slaPrint = await openPrintAndRead(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.includes('Imprimir')).click();return true})()`, 'sla print');
-  assert.match(slaPrint.text, /Pontos fora do SLA/i); assert.match(slaPrint.text, /Não aplicável/); assert.doesNotMatch(slaPrint.text, /CVT-FIXTURE0001/);
+  assert.match(slaPrint.text, /Pontos fora do SLA/i); assert.match(slaPrint.text, /Não aplicável/); assert.match(slaPrint.text, /Cobertura de tempos e SLA: 136 de 137 conversas/); assert.doesNotMatch(slaPrint.text, /CVT-FIXTURE0001/);
   pass('SLA separates observed zero and an inapplicable current state on screen, CSV and print');
   await evaluate(`(()=>{const label=[...document.querySelectorAll('label')].find(x=>x.querySelector('span')?.textContent.trim()==='Atendente');const select=label.querySelector('select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(select,'');select.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
 
@@ -531,6 +539,7 @@ try {
   assert.deepEqual(satisfactionScreenParity.agent.rows[1].slice(-5), ['1','0','1','0','0']);
   assert.deepEqual(satisfactionScreenParity.agent.footer.slice(-5), ['1','0','1','0','1']);
   await assertSingleActiveOutputPair('satisfaction exposes one CSV/print pair');
+  await until(() => evaluate(`document.querySelector('[data-report-output-actions="active-tab"] button')?.disabled === false`), 'satisfaction CSV authority ready');
   await evaluate(`(()=>{const section=[...document.querySelectorAll('section')].find(x=>x.innerText.includes('Saídas deste recorte'));[...section.querySelectorAll('button')].find(x=>x.textContent.trim()==='Exportar CSV').click();return true})()`);
   await until(() => fs.existsSync(path.join(downloadDir, 'satisfaction-report.csv')), 'satisfaction csv');
   const satisfactionCsv = fs.readFileSync(path.join(downloadDir, 'satisfaction-report.csv'), 'utf8'); assert.match(satisfactionCsv, /Total — respostas/); assert.match(satisfactionCsv, /5 Muito Satisfeito/); assert.match(satisfactionCsv, /"Por atendente","Gestora Fixture","2","2","100%","3,0","1","0","0","0","1"/); assert.match(satisfactionCsv, /"Total — por atendente","Autoridade do recorte","3","3","100%","3,0","1","0","1","0","1"/); assert.match(satisfactionCsv, /"Por setor","Comercial","2","2","100%","4,0","1","0","1","0","0"/); assert.match(satisfactionCsv, /CVT-SAT1/); assert.match(satisfactionCsv, /Comentário, com ""aspas""/); assert.match(satisfactionCsv, /e quebra de linha/); assert.doesNotMatch(satisfactionCsv, /Campanha Fixture/);

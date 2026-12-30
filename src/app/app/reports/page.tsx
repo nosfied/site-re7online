@@ -280,6 +280,31 @@ function getSlaOperational(report: ConversationReportResponse | null) {
   };
 }
 
+function reportDepartmentCount(report: ConversationReportResponse) {
+  return report.departmentCoverage?.counted ?? report.byDepartment.reduce((sum, row) => sum + row.conversations, 0);
+}
+
+function reportCoverageNotes(report: ConversationReportResponse | null) {
+  if (!report) return [];
+  const notes: string[] = [];
+  const timing = report.timingMetricConversationCount;
+  if (typeof timing === "number" && timing < report.totalConversations) {
+    notes.push(`Cobertura de tempos e SLA: ${timing} de ${report.totalConversations} conversas. Tempos de conversas parcialmente elegíveis não são atribuídos a ciclos isolados.`);
+  }
+  const departments = report.departmentCoverage;
+  if (departments?.omitted) {
+    notes.push(`Cobertura por setor: ${departments.counted} de ${report.totalConversations} conversas. ${departments.omitted} sem setor único no recorte autorizado.`);
+  }
+  const legacy = report.legacyClosureCoverage;
+  if (legacy?.retained) {
+    notes.push(`Ciclos legados preservados na seleção de escopo da conversa: ${legacy.retained}. O setor do cadastro não comprova o setor no fechamento.`);
+  }
+  if (legacy?.omittedWithoutAuthority) {
+    notes.push(`Ciclos encerrados excluídos na seleção de escopo, antes dos demais filtros, por falta de autoridade histórica: ${legacy.omittedWithoutAuthority}.`);
+  }
+  return notes;
+}
+
 function reportSlaBreaches(report: ConversationReportResponse | null) {
   if (!report || (report.totalConversations > 0 && report.timingMetricConversationCount === 0)) return "Indisponível";
   return report.slaBreaches;
@@ -1734,7 +1759,7 @@ export default function AppReportsPage() {
       report.byDepartment.map((item) => [item.departmentName ?? "Sem setor / legado", item.conversations, formatSeconds(item.avgResponseTimeSec)]),
       3,
       "Não há dados por setor no período selecionado.",
-      [{ value: "Total de conversas", colSpan: 2 }, { value: report.totalConversations }]
+      [{ value: "Subtotal agrupado por setor", colSpan: 2 }, { value: reportDepartmentCount(report) }]
     );
     const statusRows = printTableRows(
       [
@@ -1798,7 +1823,9 @@ export default function AppReportsPage() {
         item.protocol,
         item.contactPhone ?? "Indisponível",
         item.channelName,
-        item.departmentName ?? "-",
+        item.departmentName
+          ? item.departmentAuthority === "conversation" ? `${item.departmentName} · Cadastro da conversa` : item.departmentName
+          : "Indisponível",
         initialChoiceEvidenceLabel(item),
         item.departmentChoice?.optionLabel ?? "Indisponível",
         item.status
@@ -2120,6 +2147,9 @@ export default function AppReportsPage() {
               </div>
             </section>
 
+            <section class="section print-scope print-scope-overview print-scope-conversations print-scope-automation print-scope-sla print-scope-agents">
+              ${reportCoverageNotes(report).map((note) => `<div class="note">${escapeHtml(note)}</div>`).join("")}
+            </section>
             <section class="section print-scope print-scope-overview">
               <div class="section-header">
                 <h2>Resumo executivo</h2>
@@ -2347,6 +2377,7 @@ export default function AppReportsPage() {
           limitations: [
             ...(before.conversation.notes ?? []),
             ...before.completed.notes,
+            ...reportCoverageNotes(before.conversation),
             "Fotografia comprovada por readback antes e depois do CSV HTTP; não constitui atomicidade transacional entre requisições independentes.",
           ],
         }
@@ -2359,6 +2390,7 @@ export default function AppReportsPage() {
         ["Estado na consulta", "Fechadas agora", operational.closed, ""],
         ...(before.conversation.byChannel ?? []).map((item) => ["Canal", item.channelName, item.conversations, ""]),
         ...before.conversation.byDepartment.map((item) => ["Setor", item.departmentName ?? "Sem setor / legado", item.conversations, formatSeconds(item.avgResponseTimeSec)]),
+        ["Setor", "Subtotal agrupado por setor", reportDepartmentCount(before.conversation), "Conversas com agrupamento no recorte"],
         ...before.completed.byDepartment.map((item) => ["Concluídos por setor", item.name, item.completedCount, "Autoridade independente de atendimentos concluídos"]),
       ];
       const managementCsv = serializeCsvRows([
@@ -2475,7 +2507,7 @@ export default function AppReportsPage() {
           { label: assignedTotal.label.toLocaleLowerCase("pt-BR"), value: assignedTotal.value },
           { label: "ciclos/protocolos atribuídos detalhados", value: assignedDetails.length },
           { label: "atendimentos concluídos", value: completedServiceReport?.totalCompleted ?? 0 },
-        ], limitations: assignedTotal.detail ? [assignedTotal.detail] : [] })
+        ], limitations: [...reportCoverageNotes(report), ...(assignedTotal.detail ? [assignedTotal.detail] : [])] })
       );
     }
   };
@@ -2564,7 +2596,7 @@ export default function AppReportsPage() {
     total,
     totalLabel: options?.totalLabel ?? "linhas",
     subtotals: options?.subtotals,
-    limitations: options?.limitations,
+    limitations: options?.limitations ?? (["overview", "automation", "sla", "agents"].includes(activeTab) ? reportCoverageNotes(report) : undefined),
   });
   const activeOutputContext = outputContext(
     REPORT_TABS.find((item) => item.id === activeTab)?.label ?? "Relatório",
@@ -2837,6 +2869,8 @@ export default function AppReportsPage() {
           )}
           {conversationAuthorityFiltersNotApplicable ? <span className="mt-1 block text-amber-100">Os filtros Atendente = Automação e Escolha inicial não se aplicam a esta autoridade independente e não alteram os dados desta aba.</span> : null}
         </section>
+        {["overview", "conversations", "automation", "sla", "agents"].includes(activeTab) &&
+          reportCoverageNotes(report).map((note) => <p key={note} className="text-xs text-white/70">{note}</p>)}
         {activeTab !== "exports" ? (
           <section className="report-section flex flex-col gap-3 rounded-lg border border-white/10 bg-white/5 p-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -2962,7 +2996,7 @@ export default function AppReportsPage() {
                           </tr>
                         ))}
                       </tbody>
-                      <ReportTableFooter cells={[{ value: "Total" }, { value: report.totalConversations, align: "right" }, { value: "—", align: "right" }]} />
+                      <ReportTableFooter cells={[{ value: "Subtotal agrupado por setor" }, { value: reportDepartmentCount(report), align: "right" }, { value: "—", align: "right" }]} />
                     </table>
                   </div>
                 ) : (
@@ -3003,7 +3037,9 @@ export default function AppReportsPage() {
                           <td className="px-3 py-2 font-mono text-xs">{item.protocol}</td>
                           <td className="px-3 py-2">{item.contactPhone ?? "Indisponível"}</td>
                           <td className="px-3 py-2">{item.channelName}</td>
-                          <td className="px-3 py-2">{item.departmentName ?? "-"}</td>
+                          <td className="px-3 py-2">{item.departmentName ?? "Indisponível"}
+                            {item.departmentName && item.departmentAuthority === "conversation" &&
+                              <span className="block text-xs text-white/55">Cadastro da conversa</span>}</td>
                           <td className="px-3 py-2">{initialChoiceEvidenceLabel(item)}</td>
                           <td className="px-3 py-2">{item.departmentChoice?.optionLabel ?? "Indisponível"}</td>
                           <td className="px-3 py-2">

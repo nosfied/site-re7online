@@ -24,6 +24,7 @@ import {
   TrainingContentType,
 } from "@prisma/client";
 import type { ConversationState } from "../conversation/conversation.types.js";
+import { withServiceCycleSnapshot } from "../conversation/serviceCycle.js";
 import { getDepartmentAvailability, getNextDepartmentOpenAt } from "../departments/businessHours.js";
 import { syncUserDepartmentMemberships } from "../users/departmentMemberships.js";
 import { createDepartmentWithOperationalQueue } from "../departments/operationalQueue.js";
@@ -10283,6 +10284,23 @@ test("conversation reports bind supervisor history and attribution to the author
       event("conversation.protocol.started", "successor", successorStart, { cycleId: successorId, protocol: successor, issuedAt: successorStart.toISOString() }),
       event("conversation.assigned", "successor-assignment", successorStart, { cycleId: successorId, protocol: successor, toUserId: supervisor.id }),
     ] });
+    if (index === 0) {
+      const started = { cycleId, protocol, issuedAt: start.toISOString(), source: "web_session" };
+      const next = { cycleId: successorId, protocol: successor, issuedAt: successorStart.toISOString(), source: "web_session" };
+      for (const [label, number, at, author, serviceCycle] of [
+        ["allowed", waId, new Date(start.getTime() + 20_000), businessAdmin, started],
+        ["successor", waId, new Date(successorStart.getTime() + 20_000), supervisor, next],
+        ["bad-protocol", waId, new Date(start.getTime() + 25_000), supervisor, { ...started, protocol: successor }],
+        ["wrong-identity", waId + "7", new Date(start.getTime() + 28_000), supervisor, started],
+        ["late-replay", waId, new Date(successorStart.getTime() + 25_000), supervisor, started],
+      ] as const) {
+        await prisma.outboundMessage.create({ data: {
+          clientId: businessClientId, waId: number, messageId: cycleId + label, type: MessageType.TEXT,
+          status: MessageStatus.SENT, createdAt: at,
+          rawPayload: withServiceCycleSnapshot({ actor: { source: "human_inbox", userId: author.id } }, serviceCycle),
+        } });
+      }
+    }
     if (item.historical) await prisma.completedServiceSnapshot.create({ data: {
       clientId: businessClientId, conversationId: conversation.id, cycleId,
       protocol: item.suffix === "mismatch" ? successor : protocol, closedAt: close, departmentId: item.historical,
@@ -10295,6 +10313,7 @@ test("conversation reports bind supervisor history and attribution to the author
   type Report = {
     conversations: Array<{ protocol: string; departmentId: string; status: string; assignedUsers: Array<{ id: string; name: string }> }>;
     avgFirstResponseTimeSec: number | null;
+    agentMessageActivity: Array<{ userId: string; outboundMessages: number }>;
     slaOperational: { currentStateAvailable: boolean };
   };
   const expected = cases.flatMap((item, index) => item.expected ? [`CVT-123456789AB${index}`] : []);
@@ -10302,6 +10321,8 @@ test("conversation reports bind supervisor history and attribution to the author
   assert.equal(list.status, 200);
   assert.deepEqual(list.body.conversations.map((item) => item.protocol).sort(), expected);
   assert.equal(list.body.avgFirstResponseTimeSec, null);
+  assert.deepEqual(list.body.agentMessageActivity.map(({ userId, outboundMessages }) => ({ userId, outboundMessages })),
+    [{ userId: businessAdmin.id, outboundMessages: 1 }]);
   assert.ok(list.body.conversations.every((row) => row.departmentId === allowed.id && row.status === "CLOSED"));
   assert.ok(list.body.conversations.every((row) => row.assignedUsers.some((person) => person.id === businessAdmin.id && person.name === businessAdmin.name)));
   const filteredPath = basePath + `&departmentId=${allowed.id}&queueId=${queue.id}&userId=${businessAdmin.id}&participant=automation&initialChoiceId=${choice}`;
@@ -10325,6 +10346,80 @@ test("conversation reports bind supervisor history and attribution to the author
   const revoked = await request<Report>("GET", basePath, supervisor);
   assert.equal(revoked.status, 200);
   assert.deepEqual(revoked.body.conversations, []);
+});
+
+test("conversation reports preserve legacy history and declare partial department and timing coverage", async () => {
+  const since = new Date("2033-09-01T00:00:00Z");
+  const until = new Date("2033-10-01T00:00:00Z");
+  const first = new Date("2033-09-03T10:00:00Z");
+  const second = new Date("2033-09-04T10:00:00Z");
+  const future = new Date("2033-10-02T10:00:00Z");
+  const [dept, other] = await Promise.all(["original", "successor"].map((label) =>
+    prisma.department.create({ data: { clientId: businessClientId, name: label, slug: prefix + "-legacy-" + label } })));
+  const supervisor = await createUser({ clientId: businessClientId, role: "SUPERVISOR", suffix: "legacy-report" });
+  await assignUserDepartments({ clientId: businessClientId, userId: supervisor.id, departmentIds: [dept.id, other.id] });
+
+  for (const [index, option] of [
+    { seconds: 20, cycles: [{ opened: first, department: null }] },
+    { seconds: 40, cycles: [{ opened: first, department: dept.id }, { opened: second, department: other.id }] },
+    { seconds: 60, cycles: [{ opened: first, department: dept.id }, { opened: future, department: other.id }] },
+    { seconds: 80, cycles: [{ opened: first, department: null }, { opened: second, department: null }] },
+  ].entries()) {
+    const waId = `551198770000${index}`;
+    const conversation = await prisma.conversation.create({ data: {
+      clientId: businessClientId, waId, waIdCanonical: waId, channel: "whatsapp", departmentId: dept.id,
+    } });
+    await prisma.conversationMetrics.create({ data: {
+      clientId: businessClientId, conversationId: conversation.id, startedAt: first, firstResponseTimeSec: option.seconds,
+    } });
+    for (const [ordinal, cycle] of option.cycles.entries()) {
+      const protocol = `CVT-323456789A${index}${ordinal}`;
+      const cycleId = `${prefix}-legacy-${index}-${ordinal}`;
+      const closedAt = new Date(cycle.opened.getTime() + 60_000);
+      await prisma.event.createMany({ data: [
+        { clientId: businessClientId, conversationId: conversation.id, eventName: "conversation.protocol.started",
+          requestId: cycleId + "-start", createdAt: cycle.opened, payloadJson: { cycleId, protocol, issuedAt: cycle.opened.toISOString() } },
+        { clientId: businessClientId, conversationId: conversation.id, eventName: "conversation.protocol.closed",
+          requestId: cycleId + "-close", createdAt: closedAt, payloadJson: { cycleId, protocol, closedAt: closedAt.toISOString() } },
+      ] });
+      if (cycle.department) await prisma.completedServiceSnapshot.create({ data: {
+        clientId: businessClientId, conversationId: conversation.id, cycleId, protocol, closedAt, departmentId: cycle.department,
+      } });
+    }
+  }
+
+  type Report = {
+    conversations: Array<{ protocol: string; departmentAuthority: string; departmentId: string; status: string }>;
+    totalConversations: number;
+    timingMetricConversationCount: number;
+    avgFirstResponseTimeSec: number | null;
+    departmentCoverage: { scope: string; counted: number; omitted: number };
+    legacyClosureCoverage: { retained: number; omittedWithoutAuthority: number };
+  };
+  const query = `/app/reports/conversations?from=${since.toISOString()}&to=${until.toISOString()}`;
+  const admin = await request<Report>("GET", query, businessAdmin);
+  assert.equal(admin.status, 200);
+  assert.equal(admin.body.totalConversations, 4);
+  assert.equal(admin.body.timingMetricConversationCount, 4);
+  assert.equal(admin.body.avgFirstResponseTimeSec, 50);
+  assert.deepEqual(admin.body.departmentCoverage, { scope: "conversation", counted: 4, omitted: 0 });
+  assert.ok(admin.body.conversations.some((row) => row.protocol === "CVT-323456789A31"));
+
+  const scoped = await request<Report>("GET", query, supervisor);
+  assert.equal(scoped.status, 200);
+  assert.equal(scoped.body.totalConversations, 3);
+  assert.equal(scoped.body.timingMetricConversationCount, 2);
+  assert.equal(scoped.body.avgFirstResponseTimeSec, 30);
+  assert.deepEqual(scoped.body.departmentCoverage, { scope: "authorized_cycles", counted: 2, omitted: 1 });
+  assert.deepEqual(scoped.body.legacyClosureCoverage, { retained: 1, omittedWithoutAuthority: 2 });
+  assert.deepEqual(scoped.body.conversations.find((row) => row.protocol === "CVT-323456789A00")?.departmentAuthority, "conversation");
+  assert.equal(scoped.body.conversations.some((row) => row.protocol === "CVT-323456789A21"), false);
+  assert.equal(scoped.body.conversations.some((row) => row.protocol === "CVT-323456789A30"), false);
+  const csv = await requestText("GET", query.replace("/conversations?", "/conversations/export?"), supervisor);
+  assert.equal(csv.status, 200);
+  assert.match(csv.text, /departmentAuthority/);
+  assert.match(csv.text, /CVT-323456789A00.*conversation/);
+  assert.doesNotMatch(csv.text, /CVT-323456789A3[01]/);
 });
 
 test("app reports scope supervisors to all active department memberships", async () => {

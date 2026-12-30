@@ -2431,6 +2431,37 @@ esse predicado. A rota nominal não pode depender de produzir negativa para
 usar a resolução schema 5. Qualquer divergência material entre a prova
 2/2 e a topologia real deve ser resolvida antes da ativação.
 
+**Readback da revisão de composição API/frontend (#534)**
+
+911A9708 e 36B94C6D comprovam promoção 2/2 com worker preservado. As
+autoridades publicadas não comprovam coexistência de ambos os overlays
+no verificador externo pós-marker. O caso normal 2/2 comprova o cache
+sob a autoridade do #502, sem materializar o overlay privado na
+candidata. 4E comprova a rota própria de frontend. O #502 autentica
+journal, lock e cache antes do save, quando o marker ainda está
+ausente. O materializador e o wrapper reutilizam esse contrato.
+
+No finalize nominal, após save único e marker, o driver chama
+generation-retirement.py execute. A reabertura do handoff usa o
+canonicalVerifierSha256 original. O contrato pré-save não se aplica
+nessa fronteira. Em fixture 2/2 do verificador real, cache isolado e
+overlay privado isolado passaram. Ambos no mesmo root instalado
+foram recusados por legacy_overlay_conflict. O predicado de
+coexistência do #532 exige três componentes também quando a
+persistência está autenticada.
+
+A limitação está comprovada **se a topologia futura contiver os dois
+overlays na fronteira pós-marker**. A presença real dos dois exige
+readback posterior da candidata. Se coexistirem, interrompa a
+qualificação antes de autorizar a ativação. Para parecer próprio, a
+menor direção é estender a validação combinada existente ao
+conjunto físico 2/2 explicitamente autenticado, conservando prova
+de persistência privada, confinamento do cache, marker, índice e
+identidade do verificador vinculada ao handoff; então reproduzir
+prepare, finalize e retirement nominais com ambos e as closures
+existentes. Nenhum código de deploy foi alterado. Nenhum journal
+produtivo foi criado para obter essa prova.
+
 CODE_REVIEW_PASS, COMPOSITION_QUALIFIED, PHYSICAL_INPUTS_READY e
 EXECUTION_AUTHORIZED são independentes. Esta rodada prepara a revisão
 e identifica as provas restantes; hashes e receipts são produzidos nas
