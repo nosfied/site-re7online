@@ -2467,6 +2467,55 @@ pendente. Admission e closure privilegiada V5 conservam suas provas
 canônicas próprias, com fixtures independentes. Os hashes, identidades físicas e
 autorizações da futura geração seguem sujeitos aos gates de cada fase.
 
+**Readback residual da mesma geração 2/2 — CI 1725**
+
+O resultado 2/2 da CI conserva retirement zero-action, lock livre e consume
+do sucessor. O journal `ebb01bb1…940b` permanece
+`DEPLOYED_RETENTION_INCOMPLETE` e o receipt de retirement é
+`7850a079…e51a`. O ensaio privilegiado V5 da mesma CI produziu receipt
+`6e104807…ca93` em outra fixture. O job não publicou artefatos da geração
+2/2 e a fixture local encerrou sua área temporária.
+
+Na regressão 2/2, o handoff usa um descritor simplificado do builder
+exportado. A verificação do descritor permite provar o retirement sem
+representar a closure como concluída. A projeção literal do contrato da
+fixture, reaberta isoladamente em `disposable-builder-lifecycle.py::validate_contract`,
+foi negada por `disposable_contract_schema`. Para a closure V5 nominal, o
+consumidor exige o contrato V2 e o report de admission V4 vinculado ao
+lifecycle, além do capacity contract e dos cinco artefatos físicos conferidos
+no export receipt. Os dois resultados da CI não autenticam essa união para
+a mesma geração. Um receipt de transporte histórico de outra geração
+também não autentica o pacote da prova isolada.
+
+A prova integral da mesma geração foi concluída no receptor experimental
+isolado em `immutable-be668703-external-20261230T233435Z`, com target
+`be6687038836b28c1ffa72487a5d8f007f11a4e2` e tree
+`6175bdf98ea2492320b561c613147ba7ef18b7e2`. A composição API/frontend
+preservou o worker e vinculou, sob a mesma identidade, admission V4,
+contrato/lifecycle V2 do builder, build e export únicos, cinco artefatos
+transferidos e verificados, instalação inerte e handoff schema 4 com o
+verificador físico autenticado.
+
+O driver consumido passou por preflight, activate, acceptance schema 2
+com Inbox 14/14 e finalize nominal V2 com os dois overlays. O journal
+histórico `e64b38387…e728` conserva `DEPLOYED_RETENTION_INCOMPLETE`.
+O finalize registrou save único, marker, dump e retirement zero-action,
+com lock livre. O control plane sucessor experimental foi consumido em
+`SANITIZED`, preservando o binding original da transação.
+
+A closure V5 posterior registrou `SANITIZED/CLOSURE_RECORDED`, com dois
+efeitos verificados, raízes e registro Git da worktree ausentes, locks
+livres e os cinco artefatos exportados íntegros. O receipt terminal
+`2bad12dacb45503bd517f0d10aa4d58f07440b8f452e7271ff767d74dc266264`
+e o manifesto consolidado
+`5eb80302fa71eb1ad8220ddf41593fa899b63cdba20288a4e85755f6c932f7c2`
+estão na custódia privada da geração.
+
+`COMPOSITION_QUALIFIED` está comprovado para a cadeia isolada 2/2 da
+mesma geração. A CI 1725 permanece vinculada ao HEAD aprovado, e a
+prontidão física e a autorização de eventual implantação produtiva
+continuam sujeitas aos gates da geração efetiva.
+
 `CODE_REVIEW_PASS`, `COMPOSITION_QUALIFIED`, `PHYSICAL_INPUTS_READY` e
 `EXECUTION_AUTHORIZED` são independentes. A integração e qualificação
 física da futura candidata requerem suas próprias decisões.
