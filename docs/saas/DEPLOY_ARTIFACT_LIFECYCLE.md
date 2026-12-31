@@ -1,5 +1,31 @@
 # Ciclo de vida dos artefatos de implantação
 
+## Encerramento produtivo 55554CCC — 31/12/2026
+
+Esta execução aplica o delta P00-D dos relatórios A1/A2/A3 ao target
+`55554cccc69739aecbd8f523b8cadb11761297b7` (CI 1727, 4/4). O pacote físico
+e a promoção foram API/frontend. O worker 44144D3E conservou identidade,
+configuração PM2 e zero reinícios. A [autoridade estruturada](CURRENT_STATE.json)
+vincula os hashes integrais.
+
+- **Admission → handoff** — V4 aprovada, build único, export, transferência
+  única e instalação inerte. O handoff schema 4 ligou Gate V5 e o verificador
+  `37736a3b…c5bd` desde a origem.
+- **Preflight → finalize** — Ativação única, acceptance V2 Inbox 14/14 e
+  verificação da ausência de cache no preparo e no consumo. O wrapper rematerializado
+  do control plane original vinculou o driver consumido, sem sucessor Git nessa
+  rota nominal. Um save, marker e dump autenticados, retirement zero-action e
+  lock liberado. O journal produtivo permanece `DEPLOYED_RETENTION_INCOMPLETE`.
+- **Grafo** — 55554CCC selecionada por API/frontend e 44144D3E pelo worker.
+  44144D3E também é o retorno imediato de API/frontend. O mapa histórico
+  do worker e os retornos duráveis e transitivos seguem nas autoridades próprias.
+- **Closures** — Builder V5 `962d67b2…6ff`, com 2/2 efeitos e
+  2.518.491.136 bytes alocados e 75.942 inodes retirados da raiz descartável. Os
+  cinco artefatos exportados conferidos. Wrapper `add9bb6a…748`, com cinco
+  controles custodiados. Ambas as worktrees e seus registros Git estão ausentes.
+  Os receipts completam a retenção administrativa, preservando os bytes do
+  journal e do receipt de retirement.
+
 ## Encerramento do saneamento e retenção local — 27/12/2026
 
 O [estado canônico](CURRENT_STATE.md#saneamento-da-vps-concluído--27122026)

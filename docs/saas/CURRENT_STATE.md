@@ -1,15 +1,37 @@
 # Estado canônico do Converta
 
+## 55554CCC — API e frontend ativos e encerramento registrado
+
+A geração `immutable-55554ccc-external-20261231T133212Z` está ativa em API e frontend.
+O worker permanece em 44144D3E, PID 1942327 e zero reinícios. Target e control
+plane `55554cccc69739aecbd8f523b8cadb11761297b7`, tree
+`6e17597f3f95920b6cbca27cc2647d977270ed3f`, CI 1727 com quatro checks aprovados.
+A [autoridade estruturada](CURRENT_STATE.json) é `apiFrontend55554cccActive20261231`.
+
+O acceptance V2 confirmou Inbox **14/14**. O finalize nominal registrou um save,
+marker e dump autenticados, retirement com zero comandos e zero paths removidos,
+e lock ausente. O journal conserva literalmente `DEPLOYED_RETENTION_INCOMPLETE`.
+Os receipts posteriores registram o builder e o wrapper em
+`SANITIZED / CLOSURE_RECORDED`. O grafo final inclui 55554CCC e 44144D3E.
+44144D3E é a seleção do worker e o retorno imediato da API e do frontend.
+A [P00-D](DEPLOY_ARTIFACT_LIFECYCLE.md#encerramento-produtivo-55554ccc--31122026)
+vincula os resultados e as custódias.
+
+A correção A1/A2/A3 do #534 está implantada e tecnicamente verificada. A
+revalidação humana no Demo após a correção continua pendente, assim como a
+confirmação HTTP dos dois casos naturais do CRA-PR e o aceite contratual.
+
 ## 44144D3E — seleção integral ativa e encerramento registrado
 
-A geração `immutable-44144d3e-external-20261227T213105Z` está ativa em API,
-frontend e worker. O target de aplicação é
+Nesta fotografia histórica, a geração
+`immutable-44144d3e-external-20261227T213105Z` estava ativa em API, frontend
+e worker. O target de aplicação é
 `44144d3ee7da3b2997df72ceb3de2d76df0e4249`; a transação conserva o control plane
 original `66beab7f994e3546c0da4a340f1e022deba0cb7b`. O acceptance schema 2
 `8c87ed5d…3100` passou com continuidade do Inbox **14/14**, receipt
 `7973b63a…d549`. Os campos legados de deployment preservam a fotografia que seus
-validadores autenticam. A seleção vigente deriva de `integral44144d3eActive20261227`
-no [estado estruturado](CURRENT_STATE.json).
+validadores autenticam. A autoridade histórica é
+`integral44144d3eActive20261227` no [estado estruturado](CURRENT_STATE.json).
 
 O finalize V2 registrou `saveCount=1`, marker DEPLOYED `0874d64e…5e63`,
 dump PM2 `b4630ceb…47ab` e lock ausente. O journal histórico `2283309b…3f37`
@@ -735,8 +757,8 @@ O campo legado `activeDeploymentRecord` permanece apontando para o registro
 7F8870F4 exclusivamente por compatibilidade com consumidores schema 9. Ele não é
 a autoridade da seleção vigente. Esta fotografia histórica permanece em
 `frontendOnly3e1e46f9Active20261212`. A seleção vigente deriva de
-`currentSelectionAuthorityKey=integral44144d3eActive20261227`, com API, frontend
-e worker em 44144D3E, conforme o início deste documento.
+`apiFrontend55554cccActive20261231` no estado estruturado, com API e frontend
+em 55554CCC e worker em 44144D3E, conforme o início deste documento.
 
 O saneamento estrutural SHA-bound autorizado após o encerramento B6 terminou nos
 lotes documentados acima. Os dez roots sem Git e os archives sem autoridade de

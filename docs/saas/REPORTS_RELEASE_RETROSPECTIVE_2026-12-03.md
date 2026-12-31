@@ -26,8 +26,11 @@ e o aceite contratual seguem independentes.
 
 Os PRs #486, #495, #506, #507 e #525 preservam unidades, evidência de
 participação e compatibilidade das saídas. O espaço inicial da impressão
-continua não bloqueante. A candidata está em revisão; competências e
-implantação terminal 44144D3E permanecem preservadas.
+continua não bloqueante. O #534 foi implantado na 55554CCC em API/frontend.
+A CI 1727 confirmou 31 cenários de relatórios no navegador e as regressões
+de autoria, escopo do supervisor e histórico legado. A revalidação humana
+no Demo após a correção permanece pendente. As competências encerradas
+e o worker 44144D3E foram preservados.
 
 ### Revisão consolidada do PR #534
 
