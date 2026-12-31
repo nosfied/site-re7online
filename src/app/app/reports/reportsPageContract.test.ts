@@ -36,7 +36,7 @@ test("each active report tab exposes one integral CSV/native print pair while co
   assert.ok(pageSource.includes('handleGeneratePdf("consolidated")'));
   assert.ok(pageSource.includes("exportReportRows"));
   assert.ok(pageSource.includes("Total filtrado:"));
-  assert.ok(pageSource.includes("Fotografia capturada em"));
+  assert.ok(pageSource.includes("Referência do relatório"));
   assert.ok(pageSource.includes("abrangem todos os registros, não apenas a página visível"));
   assert.ok(pageSource.includes('exportReportRows("automacao-completa.csv"'));
   assert.ok(pageSource.includes('"conversas-completo.csv"'));

@@ -157,7 +157,7 @@ jobs:
             --inside-namespace
       - name: Prove combined overlays in nominal and post-terminal retirement
         run: |
-          for scenario in normal-v2-3of3-overlays post-terminal-v2-3of3-overlays post-terminal-v2-3of3-overlays-uncertain; do
+          for scenario in normal-v2-2of2-overlays normal-v2-3of3-overlays post-terminal-v2-3of3-overlays post-terminal-v2-3of3-overlays-uncertain; do
             sudo -E unshare -mn -- \
               python3 -B scripts/ci/verify-normal-consumed-finalize-isolated.py \
               --pm2 "$RUNNER_TEMP/re7-pm2-definition-tools/node_modules/.bin/pm2" \
@@ -359,7 +359,7 @@ jobs:
             src/whatsapp/webhookApiWebWindow.test.ts
           node --import tsx --test --test-name-pattern "chatbot handoff opens a new human service cycle" \
             src/web-session/webSessionInbound.test.ts
-          node --import tsx --test --test-name-pattern "conversation reports separate human message activity" \
+          node --import tsx --test --test-name-pattern "conversation reports separate human message activity|conversation reports bind supervisor history|conversation reports preserve legacy history" \
             src/http/campaignsFeatureRoutes.test.ts
       - name: Backend durable-operation and multi-tenant tests
         run: |

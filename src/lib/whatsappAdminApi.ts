@@ -402,7 +402,10 @@ export type ConversationReportConversationItem = {
   departmentId: string | null;
   departmentName: string | null;
   assignedUserIds: string[];
+  assignedUsers?: Array<{ id: string; name: string | null }>;
   status: string | null;
+  statusReference?: "current" | "closure" | null;
+  departmentAuthority?: "closure" | "current" | "conversation" | "unavailable";
   startedAt: string;
   closedAt: string | null;
   automationChoice: {
@@ -473,7 +476,10 @@ export type ConversationReportResponse = {
   avgFirstResponseTimeSec: number | null;
   avgResolutionTimeSec: number | null;
   timingMetricConversationCount?: number;
+  departmentCoverage?: { scope: "conversation" | "authorized_cycles"; counted: number; omitted: number };
+  legacyClosureCoverage?: { retained: number; omittedWithoutAuthority: number };
   slaOperational?: {
+    currentStateAvailable?: boolean;
     waitingFirstResponse: number;
     inProgress: number;
     waitingUser: number;

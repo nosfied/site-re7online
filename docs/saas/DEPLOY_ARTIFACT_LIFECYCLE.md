@@ -2407,6 +2407,119 @@ permanece válida para o código operacional. Essa prova e os precedentes
 hashes dos outputs dependem da integração e dos readbacks de cada fase.
 A autorização desta atualização documental termina na revisão independente.
 
+**Delta P00-D prospectivo dos relatórios A1/A2/A3**
+
+O classificador aponta API e frontend, pacote físico API/frontend, worker
+44144D3E preservado e nenhuma migration. Use a rota API/frontend de
+911A9708/36B94C6D, o perfil fixed-current do #502 e a prova
+NORMAL_V2_TWO_COMPONENT_PHYSICAL_COMPOSITION_PASS. Use 4E para frontend
+e cache, 23DF/12A para preservação por componente, 9B1B/D3C32FE1 para
+sucessão e closure V5. O encerramento da 44144D3E conserva seus bindings.
+
+| Fronteira | Delta a recapturar na linha existente |
+| --- | --- |
+| qualification → admission | Vincular aplicação e control plane efetivos ao classificador. Recapturar topologia e retornos do worker preservado. Confrontar o grafo e usar a projeção histórica do #530 somente se o perfil efetivo a exigir. Autenticar paths e custódias no host consumidor antes de admission V4. |
+| open → build → verify → export → transfer → install | Após admission autorizada, reabrir lifecycle e worktree do alvo, autenticar o efeito único de cada fase e manter instalação inerte. O handoff vincula verificador, manifesto, índice e persistência durável. |
+| preflight → activate | Autenticar driver, wrapper, lock, runtime manifest e estados físicos. Confirmar worker preservado e retornos. Qualificar antecipadamente a disponibilidade de sucessor legítimo para finalize V2, mesmo com cache ausente. |
+| acceptance → finalize → retirement | Inbox 14/14 e readback A1/A2/A3 no Demo com os casos existentes. Reabrir cache no consumo nominal, separar persistência privada e cache, autenticar save único, dump, marker, grafo e receipt. |
+| closure | Usar autoridade V5 no host correto com autenticação privilegiada. Conferir custódias, modos, árvore física e consume; autenticar receipt terminal e ausência de worktrees e locks. |
+
+**Extensão nominal de coexistência API/frontend (#534)**
+
+Na baseline, o verificador combinado do #532 aceita 3/3. A prova isolada
+do perfil 2/2 mostrou cache e overlay privado aceitos separadamente e a
+negativa `legacy_overlay_conflict` quando ambos estão no mesmo root.
+911A9708 e 36B94C6D comprovam a promoção 2/2 com worker preservado.
+O #502 cobre a autenticação pré-save via journal, lock, runtime
+manifest e cache authority. Após o marker, o retirement reabre o handoff
+e aplica o verificador físico nele vinculado.
+
+Na candidata, a mesma verificação combinada admite o conjunto físico
+exato `api,frontend`, com contrato de `api-runtime/.data`, Gate V5, manifesto
+e índice autenticados, marker íntegro e cache na política
+`NEXT_IMAGE_CACHE_V1`. O marker nominal do driver API/frontend usa a
+composição padrão quando omite `components`. O perfil combinado 2/2
+exige o `controlPlane` do marker fixed-current, pois o marker histórico
+frontend-only também omite `components`. Se o campo estiver presente,
+deve declarar a composição exata. As rotas históricas de overlay isolado e a recuperação schema 5 para
+3/3 conservam seus contratos.
+
+Inclua o blob corrigido em todas as etapas de preparação que consomem
+`converta-release.py`. Qualifique o mesmo blob no produtor do pacote,
+verify e install, e vincule seu SHA literal a
+`canonicalVerifierSha256` no handoff schema 4. Na VPS, autentique os
+bytes do verificador irmão do retirement tool efetivo que reabre esse
+handoff. O target identifica aplicação e pacote. O control plane
+identifica driver consumido e executáveis operacionais. Um sucessor
+documental para cache V2 conserva o binding original da transação e
+o SHA do verificador. Para esta candidata a extensão integra o mesmo
+delta Git. Em perfis com autoridades distintas, compare a igualdade
+dos blobs antes de emitir o handoff e antes da autorização de activate.
+
+A regressão `normal-v2-2of2-overlays` usa o produtor existente para o
+pacote e a instalação isolada. Usa o handoff com o SHA do verificador
+que será executado, preflight, activate, acceptance V2, cache criado
+depois de activate, authority de finalize V2 e retirement zero-action.
+O ensaio também consome as worktrees de controle necessárias, autentica
+os controles custodiados e confirma a ausência física e Git do sucessor.
+A fixture de handoff representa builder exportado e dívida de retenção
+pendente. Admission e closure privilegiada V5 conservam suas provas
+canônicas próprias, com fixtures independentes. Os hashes, identidades físicas e
+autorizações da futura geração seguem sujeitos aos gates de cada fase.
+
+**Readback residual da mesma geração 2/2 — CI 1725**
+
+O resultado 2/2 da CI conserva retirement zero-action, lock livre e consume
+do sucessor. O journal `ebb01bb1…940b` permanece
+`DEPLOYED_RETENTION_INCOMPLETE` e o receipt de retirement é
+`7850a079…e51a`. O ensaio privilegiado V5 da mesma CI produziu receipt
+`6e104807…ca93` em outra fixture. O job não publicou artefatos da geração
+2/2 e a fixture local encerrou sua área temporária.
+
+Na regressão 2/2, o handoff usa um descritor simplificado do builder
+exportado. A verificação do descritor permite provar o retirement sem
+representar a closure como concluída. A projeção literal do contrato da
+fixture, reaberta isoladamente em `disposable-builder-lifecycle.py::validate_contract`,
+foi negada por `disposable_contract_schema`. Para a closure V5 nominal, o
+consumidor exige o contrato V2 e o report de admission V4 vinculado ao
+lifecycle, além do capacity contract e dos cinco artefatos físicos conferidos
+no export receipt. Os dois resultados da CI não autenticam essa união para
+a mesma geração. Um receipt de transporte histórico de outra geração
+também não autentica o pacote da prova isolada.
+
+A prova integral da mesma geração foi concluída no receptor experimental
+isolado em `immutable-be668703-external-20261230T233435Z`, com target
+`be6687038836b28c1ffa72487a5d8f007f11a4e2` e tree
+`6175bdf98ea2492320b561c613147ba7ef18b7e2`. A composição API/frontend
+preservou o worker e vinculou, sob a mesma identidade, admission V4,
+contrato/lifecycle V2 do builder, build e export únicos, cinco artefatos
+transferidos e verificados, instalação inerte e handoff schema 4 com o
+verificador físico autenticado.
+
+O driver consumido passou por preflight, activate, acceptance schema 2
+com Inbox 14/14 e finalize nominal V2 com os dois overlays. O journal
+histórico `e64b38387…e728` conserva `DEPLOYED_RETENTION_INCOMPLETE`.
+O finalize registrou save único, marker, dump e retirement zero-action,
+com lock livre. O control plane sucessor experimental foi consumido em
+`SANITIZED`, preservando o binding original da transação.
+
+A closure V5 posterior registrou `SANITIZED/CLOSURE_RECORDED`, com dois
+efeitos verificados, raízes e registro Git da worktree ausentes, locks
+livres e os cinco artefatos exportados íntegros. O receipt terminal
+`2bad12dacb45503bd517f0d10aa4d58f07440b8f452e7271ff767d74dc266264`
+e o manifesto consolidado
+`5eb80302fa71eb1ad8220ddf41593fa899b63cdba20288a4e85755f6c932f7c2`
+estão na custódia privada da geração.
+
+`COMPOSITION_QUALIFIED` está comprovado para a cadeia isolada 2/2 da
+mesma geração. A CI 1725 permanece vinculada ao HEAD aprovado, e a
+prontidão física e a autorização de eventual implantação produtiva
+continuam sujeitas aos gates da geração efetiva.
+
+`CODE_REVIEW_PASS`, `COMPOSITION_QUALIFIED`, `PHYSICAL_INPUTS_READY` e
+`EXECUTION_AUTHORIZED` são independentes. A integração e qualificação
+física da futura candidata requerem suas próprias decisões.
+
 Para retirement externo, a linha P00-D registra separadamente composição física,
 componentes selecionados, perfil operacional e fronteira pré/pós-save. A
 composição `api,frontend` não identifica por si só frontend-only: o perfil

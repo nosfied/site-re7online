@@ -196,6 +196,8 @@
 
 ## Qualificação operacional e rotas reutilizáveis
 
+- [Homologação de relatórios no Demo de 30/12 e correção A1/A2/A3](REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md#homologação-controlada-no-demo--30122026)
+  — aceite humano com ressalvas, validação multitenant e confirmação CRA-PR separada.
 - [Metodologia operacional vigente](CURRENT_STATE.md#metodologia-operacional-vigente--reutilização-e-qualificação-p00-d)
   — aplica `REUSE_FIRST`, `CONSUMER_VERIFIED`, `PHYSICAL_READY` e
   `EXECUTE_ONCE`, sem criar mecanismo novo.

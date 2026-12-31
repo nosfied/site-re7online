@@ -562,62 +562,13 @@ class DeployFixture(unittest.TestCase):
             self.inputs, control_plane=commit,
             runtime_manifest_sha256=sha(self.runtime_manifest))
 
-        controls_root = self.base / "deploy-control"; controls_root.mkdir()
-        worktree = controls_root / commit[:12]
-        contract = self.base / "control-contract.private.json"
-        authority = hashlib.sha256((commit + "\n").encode()).hexdigest()
-        equivalence = hashlib.sha256((json.dumps({
-            "commit": commit, "repository": str(source_repo), "tree": tree},
-            sort_keys=True, separators=(",", ":")) + "\n").encode()).hexdigest()
-        put(contract, {"schemaVersion": 1, "generationId": "control-" + commit[:12],
-            "reservationRoot": str(controls_root), "preparationArtifacts": [{
-                "path": str(worktree), "scope": "deploy-control:" + commit,
-                "owner": "fixture", "budgetBytes": 16 * 1024 * 1024,
-                "budgetInodes": 1000, "protection": "DERIVED_WITH_AUTHORITY",
-                "authority": {"path": str(source_repo), "sha256": authority},
-                "terminalDisposition": "SANITIZE_AFTER_USE",
-                "equivalenceSha256": equivalence,
-                "operation": {"name": "materialize-deploy-control-worktree",
-                              "kind": "git-worktree", "artifactIndex": 0,
-                              "predictedBytes": 16 * 1024 * 1024,
-                              "predictedInodes": 1000}}]})
+        worktree, materialized = self.materialize_fixture_control(
+            source_repo, commit, tree, "deploy-control")
+        custody = self.base / "consumed-control"
+        self.consume_fixture_control(source_repo, commit, worktree, materialized,
+                                     control_names, custody)
         tool = ROOT / "scripts/deploy-control-worktree-materialize.py"
         environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-        materialized_run = subprocess.run([
-            sys.executable, "-B", str(tool), "materialize",
-            "--repository", str(source_repo), "--destination", str(worktree),
-            "--commit", commit, "--contract", str(contract),
-            "--contract-sha256", sha(contract)], check=True, capture_output=True,
-            text=True, env=environment)
-        materialized = json.loads(materialized_run.stdout)
-        lifecycle_path = Path(materialized["lifecyclePath"])
-        materialization = lifecycle_path.parent / "materialization-receipt.private.json"
-        custody = self.base / "consumed-control"; custody.mkdir(mode=0o700)
-        consume_request = self.base / "consume-request.private.json"
-        control_entries = [{"source": "scripts/" + name,
-                            "destination": "scripts/" + name,
-                            "sha256": sha(source_repo / "scripts" / name)}
-                           for name in control_names]
-        put(consume_request, {
-            "schemaVersion": 3, "kind": "DEPLOY_CONTROL_MATERIALIZE_CONTROLS",
-            "operationId": "control-" + commit[:12], "controlPath": str(worktree),
-            "controlCommit": commit,
-            "materializationReceiptSha256": sha(materialization),
-            "outputRoot": str(custody), "controls": control_entries,
-            "derivedCopies": [], "driverExecution": {
-                "source": "scripts/converta-deploy.py",
-                "destination": "scripts/converta-deploy.py",
-                "authorityDestination": "consumed-control-plane-authority.private.json"}})
-        consumed = subprocess.run([
-            sys.executable, "-B", str(tool), "consume",
-            "--lifecycle", str(lifecycle_path), "--lifecycle-sha256", sha(lifecycle_path),
-            "--materialization-receipt", str(materialization),
-            "--materialization-receipt-sha256", sha(materialization),
-            "--request", str(consume_request), "--request-sha256", sha(consume_request),
-            "--owner", "fixture", "--reason", "preflight fixture"],
-            check=True, capture_output=True, text=True, env=environment)
-        self.assertEqual(json.loads(consumed.stdout)["state"], "SANITIZED")
-        self.assertFalse(worktree.exists())
         consumed_authority = custody / "consumed-control-plane-authority.private.json"
         execution = custody / "consumed-control-plane-execution.private.json"
         subprocess.run([
@@ -657,6 +608,87 @@ class DeployFixture(unittest.TestCase):
             stable=self.stable, lock=self.lock, dump=self.dump, pm2=self.pm2,
             clock=lambda: 1234567890.0)
         result.failpoints = set()
+        return result
+
+    def materialize_fixture_control(self, source_repo, commit, tree, label):
+        controls_root = self.base / label; controls_root.mkdir()
+        worktree = controls_root / commit[:12]
+        contract = controls_root / "control-contract.private.json"
+        authority = hashlib.sha256((commit + "\n").encode()).hexdigest()
+        equivalence = hashlib.sha256((json.dumps({
+            "commit": commit, "repository": str(source_repo), "tree": tree},
+            sort_keys=True, separators=(",", ":")) + "\n").encode()).hexdigest()
+        put(contract, {"schemaVersion": 1, "generationId": "control-" + commit[:12],
+            "reservationRoot": str(controls_root), "preparationArtifacts": [{
+                "path": str(worktree), "scope": "deploy-control:" + commit,
+                "owner": "fixture", "budgetBytes": 16 * 1024 * 1024,
+                "budgetInodes": 1000, "protection": "DERIVED_WITH_AUTHORITY",
+                "authority": {"path": str(source_repo), "sha256": authority},
+                "terminalDisposition": "SANITIZE_AFTER_USE",
+                "equivalenceSha256": equivalence,
+                "operation": {"name": "materialize-deploy-control-worktree",
+                              "kind": "git-worktree", "artifactIndex": 0,
+                              "predictedBytes": 16 * 1024 * 1024,
+                              "predictedInodes": 1000}}]})
+        tool = ROOT / "scripts/deploy-control-worktree-materialize.py"
+        environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+        materialized_run = subprocess.run([
+            sys.executable, "-B", str(tool), "materialize",
+            "--repository", str(source_repo), "--destination", str(worktree),
+            "--commit", commit, "--contract", str(contract),
+            "--contract-sha256", sha(contract)], check=True, capture_output=True,
+            text=True, env=environment)
+        materialized = json.loads(materialized_run.stdout)
+        return worktree, materialized
+
+    def consume_fixture_control(self, source_repo, commit, worktree, materialized,
+                                control_names, custody, *, bind_driver=True):
+        tool = ROOT / "scripts/deploy-control-worktree-materialize.py"
+        environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+        lifecycle_path = Path(materialized["lifecyclePath"])
+        materialization = lifecycle_path.parent / "materialization-receipt.private.json"
+        custody.mkdir(mode=0o700)
+        consume_request = custody.parent / f"{custody.name}-request.private.json"
+        control_entries = [{"source": "scripts/" + name,
+                            "destination": "scripts/" + name,
+                            "sha256": sha(source_repo / "scripts" / name)}
+                           for name in control_names]
+        request = {
+            "schemaVersion": 3 if bind_driver else 1,
+            "kind": "DEPLOY_CONTROL_MATERIALIZE_CONTROLS",
+            "operationId": "control-" + commit[:12], "controlPath": str(worktree),
+            "controlCommit": commit,
+            "materializationReceiptSha256": sha(materialization),
+            "outputRoot": str(custody), "controls": control_entries,
+        }
+        if bind_driver:
+            request.update(derivedCopies=[], driverExecution={
+                "source": "scripts/converta-deploy.py",
+                "destination": "scripts/converta-deploy.py",
+                "authorityDestination": "consumed-control-plane-authority.private.json"})
+        put(consume_request, request)
+        consumed = subprocess.run([
+            sys.executable, "-B", str(tool), "consume",
+            "--lifecycle", str(lifecycle_path), "--lifecycle-sha256", sha(lifecycle_path),
+            "--materialization-receipt", str(materialization),
+            "--materialization-receipt-sha256", sha(materialization),
+            "--request", str(consume_request), "--request-sha256", sha(consume_request),
+            "--owner", "fixture", "--reason", "preflight fixture"],
+            check=True, capture_output=True, text=True, env=environment)
+        result = json.loads(consumed.stdout)
+        self.assertEqual(result["state"], "SANITIZED")
+        self.assertFalse(worktree.exists())
+        registrations = subprocess.check_output(
+            ["git", "-C", str(source_repo), "worktree", "list", "--porcelain"], text=True)
+        self.assertNotIn(f"worktree {worktree}\n", registrations)
+        for entry in control_entries:
+            self.assertEqual(sha(custody / entry["destination"]), entry["sha256"])
+        terminal = custody / "deploy-control-terminal-receipt.private.json"
+        self.assertEqual(sha(terminal), result["terminalReceiptSha256"])
+        self.assertEqual(json.loads(terminal.read_text())["outcome"], "TERMINAL_SUCCESS")
+        lifecycle = json.loads(lifecycle_path.read_text())
+        self.assertEqual((lifecycle["state"], lifecycle["event"]),
+                         ("SANITIZED", "CLOSURE_RECORDED"))
         return result
 
     def enable_durable_persistence(self, *, root_present: bool = True,
@@ -906,13 +938,16 @@ class DeployFixture(unittest.TestCase):
         candidate_runner = (self.releases / self.candidate /
                             "api-runtime/dist/inbox/readStateReconciliationBatch.js")
         candidate_runner.parent.mkdir(parents=True, exist_ok=True)
+        candidate_runner.parent.chmod(0o755)
         candidate_runner.write_text("// authenticated fixture runner\n")
+        candidate_runner.chmod(0o644)
         candidate_store = (self.releases / self.candidate /
                            "api-runtime/dist/inbox/readStateStore.js")
         store_fixture = ("export function resolveInboxReadStateRoot(o={}) {"
                          "const v=(o.configuredRoot||process.env.INBOX_READ_STATE_ROOT||'').trim();"
                          "if(!v||!v.startsWith('/')) throw new Error('root_required');return v;}\n")
         candidate_store.write_text(store_fixture)
+        candidate_store.chmod(0o644)
         rollback_store = (self.releases / self.rollback /
                           "api-runtime/dist/inbox/readStateStore.js")
         rollback_store.parent.mkdir(parents=True, exist_ok=True)

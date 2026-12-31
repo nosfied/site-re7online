@@ -30,7 +30,9 @@ de API/frontend/worker, respectivamente. A projeção histórica conserva
 23DF/80E/CA636 por componente; os retornos duráveis C282/80E/4E permanecem
 distintos. O readback depois dos consumes confirmou a seleção, a identidade
 PM2, o dump e o grafo. A homologação humana de mídia segue `NOT_PERFORMED`,
-e os aceites residuais CRA-PR permanecem no backlog.
+e os aceites do detalhe por contato e do consolidado no Demo foram registrados
+em 30/12 com ressalvas. A correção A1/A2/A3 e as confirmações específicas
+CRA-PR permanecem no backlog existente.
 
 ## Inbox — compatibilidade de mídia e mensagens de erro
 

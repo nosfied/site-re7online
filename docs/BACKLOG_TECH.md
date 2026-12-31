@@ -85,10 +85,11 @@ autoridade completa do atendente selecionado ou declara-se o alcance limitado à
 linhas exibidas. A frente não altera API,
 worker, algoritmo contratual, billing, schema, migration, configuração nem os
 fechamentos CRA-PR: setembro 15/0, outubro 208/0 e novembro 221/256, total exato
-R$ 162,4756752. O aceite agregado por atendente segue preservado. Continuam
-pendentes os aceites humanos do detalhamento de atendimentos concluídos por
-contato e da apresentação gerencial consolidada, conforme o
-[roteiro CRA-PR](bids/2026/cra-pr/READINESS_NOTES.md#homologação-residual-cra-pr--roteiro-de-26122026).
+R$ 162,4756752. O aceite agregado por atendente segue preservado. Em 30/12, o Owner aceitou
+o detalhe por contato e a apresentação consolidada no Demo com ressalvas.
+A correção A1/A2/A3 permanece nesta frente, conforme a [homologação controlada](saas/REPORTS_RELEASE_RETROSPECTIVE_2026-12-03.md#homologação-controlada-no-demo--30122026).
+A confirmação HTTP de dois casos naturais do CRA-PR e o aceite formal
+do Conselho seguem independentes.
 
 ## P1 imediato — CRA-PR: relatórios, automação e medição contratual — 02/12/2026
 

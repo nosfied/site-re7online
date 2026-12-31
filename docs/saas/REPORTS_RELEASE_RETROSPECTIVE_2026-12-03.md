@@ -1,5 +1,67 @@
 # Relatórios gerenciais — retrospectiva da geração 95FD82B9 e continuidade 9B1B0FA7
 
+## Homologação controlada no Demo — 30/12/2026
+
+No recorte 11h07–11h30 UTC−03, houve três conversas, três ciclos Visual Flow
+e dois fechamentos com responsáveis distintos. A Web Session processou as 16
+entradas; repetir a opção de Registro no mesmo ciclo preservou uma escolha
+inicial. O Owner aceitou o detalhe por contato e o consolidado no Demo com
+ressalvas. O cenário Meta do #525, a consulta HTTP dos dois casos do CRA-PR
+e o aceite contratual seguem independentes.
+
+- **A1 — Escopo histórico.** No perfil supervisor, Fiscalização retornou nenhum
+  ciclo e um concluído. Antes da leitura de ciclos, Conversas exigia setor no
+  cadastro da conversa, que estava nulo. A candidata confere snapshot e
+  eventos do mesmo ciclo, setor e fila autorizados. Autoria, escolhas,
+  situação e métricas não atribuíveis a ciclos autorizados ficam fora.
+- **A2 — Responsável.** O responsável ADMIN ativo ficava fora do catálogo do
+  supervisor, e o detalhe mostrava «Usuário removido» na tela e nas saídas.
+  A candidata resolve nomes somente para responsáveis em linhas autorizadas
+  do tenant. O catálogo e o RBAC de usuários permanecem preservados.
+- **A3 — Referência temporal.** Os quadros distinguem a hora da consulta de
+  início, evento, fechamento, criação de pesquisa, login e competência.
+  Tela, CSV e impressão carregam as referências. Filtros incompatíveis
+  com contagem atual exibem «Não aplicável»; zero observado continua zero.
+  A data de geração não certifica atomicidade.
+
+Os PRs #486, #495, #506, #507 e #525 preservam unidades, evidência de
+participação e compatibilidade das saídas. O espaço inicial da impressão
+continua não bloqueante. A candidata está em revisão; competências e
+implantação terminal 44144D3E permanecem preservadas.
+
+### Revisão consolidada do PR #534
+
+- **R1.** O histórico sem snapshot mantém protocolo, início e encerramento
+  quando há um único ciclo fechado consistente, o cadastro já autoriza a
+  conversa e nenhuma autoridade de estado contradiz esse vínculo. O setor
+  permanece identificado como setor do cadastro, sem prova de setor ou fila
+  no fechamento. Histórico multiciclo ambíguo sem essa prova não amplia
+  acesso. O relatório informa as exclusões no escopo documentado. O caso
+  se aplica ao legado anterior aos snapshots, como o recorte de novembro
+  do CRA-PR com 199 protocolos operacionais e nenhum snapshot, mantido
+  como evidência histórica. A prova reproduziu as duas rotas em
+  PostgreSQL isolado; o recorte produtivo não foi reaberto nem recontado.
+- **R2.** O agregado ADMIN sem filtros por ciclo preserva o universo e a
+  unidade de métricas por conversa, inclusive com ciclo fora do recorte.
+  A seleção histórica parcial exclui tempos que não podem ser isolados.
+  O subtotal setorial usa apenas conversas agrupáveis. A cobertura expõe
+  denominador integral, numerador disponível e exclusões na API, tela,
+  CSV e impressão.
+- **R3.** Outbounds persistidos na fixture cobrem autoria no ciclo aceito,
+  ciclo sucessor fora do setor, identidade divergente, protocolo inválido
+  para aquele ciclo e gravação posterior ao encerramento. A atividade só
+  incorpora a mensagem ligada ao ciclo autorizado e à sua janela.
+- **R4.** A falha local do CSV de concluídos é reproduzível na baseline.
+  A fixture lega telefone e lead sem a identidade de canal exigida para
+  resolver contato. A saída indisponível é coerente com o contrato de
+  privacidade; a expectativa da fixture está desatualizada. Em Satisfação,
+  o Chrome alcançava o botão com a autoridade ainda carregando. Na
+  baseline foi observado o botão desabilitado imediatamente antes do
+  clique. A verificação passa a aguardar a habilitação pelo consumidor
+  real, sem mudar timeout, dados sintéticos ou exportador. A suíte de
+  navegador concluiu 31 verificações no checkout corrigido. A limitação
+  histórica registrada no aceite funcional permanece preservada.
+
 ## Auditoria residual CRA-PR — 22/12/2026
 
 A evidência externa sanitizada de novembro confirmou paridade dos 199 protocolos
