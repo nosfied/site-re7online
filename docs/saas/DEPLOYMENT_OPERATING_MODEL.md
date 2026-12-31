@@ -1,14 +1,18 @@
 # Modelo operacional canônico de implantação do Converta
 
-**Status: CANÔNICO / 44144D3E 3/3 / ACEITE TÉCNICO V2 / ENCERRAMENTO REGISTRADO**
+**Status: CANÔNICO / API E FRONTEND 55554CCC / WORKER 44144D3E / ENCERRAMENTO REGISTRADO**
 
-A seleção vigente é 44144D3E em API, frontend e worker, com Inbox 14/14.
-O finalize V2 registrou `saveCount=1`, marker DEPLOYED e lock ausente. O
-journal histórico mantém `DEPLOYED_RETENTION_INCOMPLETE`. O
-[estado canônico](CURRENT_STATE.md#44144d3e--seleção-integral-ativa-e-encerramento-registrado) vincula
-a resolução complementar zero-action e as closures do builder e dos control planes.
+A seleção vigente combina API e frontend 55554CCC com worker 44144D3E.
+O acceptance V2 confirmou Inbox 14/14. O finalize registrou um save, marker
+DEPLOYED, retirement zero-action e lock ausente. O journal mantém
+`DEPLOYED_RETENTION_INCOMPLETE`. Os receipts administrativos posteriores
+registram as closures. O [estado canônico](CURRENT_STATE.md#55554ccc--api-e-frontend-ativos-e-encerramento-registrado)
+vincula as evidências. 44144D3E é o retorno imediato de API e frontend.
 
-Na fotografia anterior, API 12A12FA1, frontend 4E565C5B e worker B6B1935E
+A [fotografia integral 44144D3E](CURRENT_STATE.md#44144d3e--seleção-integral-ativa-e-encerramento-registrado)
+preserva a resolução complementar e as closures daquela transação.
+
+Antes da implantação integral 44144D3E, API 12A12FA1, frontend 4E565C5B e worker B6B1935E
 estavam ativos, e 23DF6798 era o retorno imediato autenticado da API 12A.
 Na fotografia B6, API e worker estavam em B6 e o frontend em 4E. CA636CC1
 era predecessora e retorno imediato de API e worker, e 80E058BE era o

@@ -1,7 +1,12 @@
 # Índice documental vigente
 
+- [55554CCC: seleção API/frontend e encerramento registrado](CURRENT_STATE.md#55554ccc--api-e-frontend-ativos-e-encerramento-registrado)
+  — worker 44144D3E preservado, Inbox 14/14 e closures autenticadas. A
+  [P00-D](DEPLOY_ARTIFACT_LIFECYCLE.md#encerramento-produtivo-55554ccc--31122026)
+  liga o handoff, o finalize e os receipts terminais.
+
 - [44144D3E: seleção integral e encerramento registrado](CURRENT_STATE.md#44144d3e--seleção-integral-ativa-e-encerramento-registrado)
-  — API, frontend e worker ativos, Inbox 14/14, save único e closures registradas.
+  — fotografia histórica integral, Inbox 14/14, save único e closures registradas.
   A [trilha de custódia e sucessão V2](DEPLOY_ARTIFACT_LIFECYCLE.md#44144d3e--custódia-entre-hosts-e-sucessão-documental-v2)
   registra a base física, a resolução zero-action e as closures autenticadas.
 

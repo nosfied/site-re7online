@@ -1945,7 +1945,11 @@ def main() -> None:
             api_12a_transaction = api_12a.get("transaction", {})
             api_12a_retirement = api_12a_transaction.get("retirement", {})
             api_12a_closures = api_12a.get("administrativeClosures", {})
-            last_12a_change = last_change.get("previousOperationalStatePreserved", {})
+            reports_key = "apiFrontend55554cccActive20261231"
+            reports_selected = state.get("currentSelectionAuthorityKey") == reports_key
+            last_441_change = (last_change.get("previousOperationalStatePreserved", {})
+                               if reports_selected else last_change)
+            last_12a_change = last_441_change.get("previousOperationalStatePreserved", {})
             api_12a_historical_valid = (
                 api_23df_active_valid and
                 api_12a.get("historicalSnapshot") is True and
@@ -2036,35 +2040,37 @@ def main() -> None:
             successors_441 = closure_441.get("successorControlPlanes", {})
             integral_441_terminal_valid = (
                 api_12a_historical_valid and
-                state.get("currentSelectionAuthorityKey") == "integral44144d3eActive20261227" and
-                state.get("currentProductionSelection") ==
-                integral_441.get("productionSelection") == last_change.get("productionSelection") ==
+                (state.get("currentSelectionAuthorityKey") == "integral44144d3eActive20261227" or
+                 (reports_selected and integral_441.get("historicalSnapshot") is True and
+                  integral_441.get("supersededBy") == reports_key)) and
+                (reports_selected or state.get("currentProductionSelection") == "44144D3E_3_OF_3") and
+                integral_441.get("productionSelection") == last_441_change.get("productionSelection") ==
                 "44144D3E_3_OF_3" and
-                integral_441.get("releaseId") == last_change.get("releaseId") ==
+                integral_441.get("releaseId") == last_441_change.get("releaseId") ==
                 "immutable-44144d3e-external-20261227T213105Z" and
-                integral_441.get("targetCommit") == last_change.get("targetCommit") ==
+                integral_441.get("targetCommit") == last_441_change.get("targetCommit") ==
                 "44144d3ee7da3b2997df72ceb3de2d76df0e4249" and
                 integral_441.get("controlPlane") == "66beab7f994e3546c0da4a340f1e022deba0cb7b" and
                 integral_441.get("components") == dict.fromkeys(
                     ("api", "frontend", "worker"), integral_441["releaseId"]) and
                 integral_441.get("transactionPredecessors") == api_12a.get("components") and
                 integral_441.get("productionPreserved") is True and
-                last_change.get("state") == integral_441.get("state") ==
+                last_441_change.get("state") == integral_441.get("state") ==
                 "ACTIVE_ACCEPTED_FINALIZED_RETIREMENT_ZERO_ACTION_ADMINISTRATIVE_CLOSURES_RECORDED" and
                 prefinalize_441.get("journalStateLiteral") == "AWAITING_ACCEPTANCE" and
                 prefinalize_441.get("journalSha256") ==
                 "f69d442f0e12d37c3ece967bdd17cc2e37b57eb8d1470c8c75149b0404db9ce1" and
                 prefinalize_441.get("saveCount") == 0 and
                 txn_441.get("journalStateLiteral") == "DEPLOYED_RETENTION_INCOMPLETE" and
-                txn_441.get("journalSha256") == last_change.get("journalSha256") ==
+                txn_441.get("journalSha256") == last_441_change.get("journalSha256") ==
                 "2283309b68b5857a2408eb63d3fa7409593074cb14022469a0c7153536a83f37" and
                 txn_441.get("productiveJournalRewritten") is False and
-                txn_441.get("saveCount") == last_change.get("saveCount") == 1 and
-                txn_441.get("markerPresent") is last_change.get("markerPresent") is True and
-                txn_441.get("markerSha256") == last_change.get("markerSha256") and
-                txn_441.get("dumpSha256") == last_change.get("dumpSha256") and
+                txn_441.get("saveCount") == last_441_change.get("saveCount") == 1 and
+                txn_441.get("markerPresent") is last_441_change.get("markerPresent") is True and
+                txn_441.get("markerSha256") == last_441_change.get("markerSha256") and
+                txn_441.get("dumpSha256") == last_441_change.get("dumpSha256") and
                 txn_441.get("finalizeExecuted") is True and
-                txn_441.get("lock", {}).get("state") == last_change.get("lockState") == "ABSENT" and
+                txn_441.get("lock", {}).get("state") == last_441_change.get("lockState") == "ABSENT" and
                 integral_441.get("immediateRollbackReleases") == api_12a.get("components") and
                 retirement_441.get("state") == "POST_TERMINAL_RETIREMENT_RESOLVED" and
                 retirement_441.get("receiptStateLiteral") == "DEPLOYED_RETENTION_INCOMPLETE" and
@@ -2073,7 +2079,7 @@ def main() -> None:
                 retirement_441.get("attemptedCommands") == retirement_441.get("completedCommands") == 0 and
                 retirement_441.get("complementaryResolutionLockReleased") is True and
                 retirement_441.get("resolutionReceiptSha256") ==
-                last_change.get("retirementResolutionReceiptSha256") and
+                last_441_change.get("retirementResolutionReceiptSha256") and
                 closure_441.get("originalControlPlane") == "SANITIZED_CLOSURE_RECORDED" and
                 closure_441.get("normalizedControls") == 3 and
                 closure_441.get("privateCustodiesPreserved") is True and
@@ -2099,13 +2105,63 @@ def main() -> None:
                 acceptance_441.get("inboxPermanentRequirementsPassed") == "14/14" and
                 acceptance_441.get("humanAcceptance") == "NOT_PERFORMED" and
                 integral_441.get("finalizeV2Succession", {}).get("finalizeRequestPublished") is True)
+            reports_active = state.get(reports_key, {})
+            reports_txn = reports_active.get("transaction", {})
+            reports_closures = reports_active.get("administrativeClosures", {})
+            reports_builder = reports_closures.get("builder", {})
+            reports_wrapper = reports_closures.get("wrapperControlPlane", {})
+            reports_components = reports_active.get("components", {})
+            reports_terminal_valid = (
+                reports_selected and integral_441_terminal_valid and
+                state.get("currentProductionSelection") == reports_active.get("productionSelection") ==
+                last_change.get("productionSelection") == "API_FRONTEND_55554CCC_WORKER_44144D3E" and
+                reports_active.get("state") == last_change.get("state") ==
+                "ACTIVE_ACCEPTED_FINALIZED_RETIREMENT_ZERO_ACTION_ADMINISTRATIVE_CLOSURES_RECORDED" and
+                reports_active.get("releaseId") == last_change.get("releaseId") ==
+                reports_components.get("api") == reports_components.get("frontend") ==
+                "immutable-55554ccc-external-20261231T133212Z" and
+                reports_components.get("worker") == integral_441.get("releaseId") and
+                reports_active.get("targetCommit") == last_change.get("targetCommit") ==
+                reports_active.get("controlPlane") == "55554cccc69739aecbd8f523b8cadb11761297b7" and
+                reports_active.get("promotion") == ["api", "frontend"] and
+                reports_active.get("migration") is False and
+                reports_active.get("productionPreserved") is True and
+                reports_active.get("immediateRollbackReleases") ==
+                dict.fromkeys(("api", "frontend"), reports_components["worker"]) and
+                reports_txn.get("journalStateLiteral") == "DEPLOYED_RETENTION_INCOMPLETE" and
+                reports_txn.get("productiveJournalRewritten") is False and
+                reports_txn.get("journalSha256") == last_change.get("journalSha256") and
+                reports_txn.get("dumpSha256") == last_change.get("dumpSha256") and
+                reports_txn.get("markerSha256") == last_change.get("markerSha256") and
+                reports_txn.get("saveCount") == last_change.get("saveCount") == 1 and
+                reports_txn.get("markerPresent") is last_change.get("markerPresent") is True and
+                reports_txn.get("lockState") == last_change.get("lockState") == "ABSENT" and
+                reports_txn.get("retirement", {}).get("commands") ==
+                reports_txn.get("retirement", {}).get("removedPaths") == [] and
+                reports_txn.get("retirement", {}).get("receiptSha256") ==
+                last_change.get("retirementReceiptSha256") and
+                reports_closures.get("privateCustodiesPreserved") is True and
+                reports_builder.get("state") == "SANITIZED_CLOSURE_RECORDED" and
+                reports_builder.get("commandsAttempted") == reports_builder.get("commandsCompleted") == 2 and
+                reports_builder.get("rootAndWorktreeRegistrationAbsent") is True and
+                reports_builder.get("exportedCustodyPreserved") is True and
+                reports_wrapper.get("state") == "SANITIZED_CLOSURE_RECORDED_TERMINAL_SUCCESS" and
+                reports_wrapper.get("worktreeAndRegistrationAbsent") is True and
+                reports_wrapper.get("custodiedControls") == 5 and
+                reports_active.get("acceptance", {}).get("schemaVersion") == 2 and
+                reports_active.get("acceptance", {}).get("inboxPermanentRequirementsPassed") == "14/14" and
+                all(SHA256.fullmatch(value or "") for value in (
+                    reports_active.get("releaseGraphSha256"), reports_txn.get("journalSha256"),
+                    reports_txn.get("dumpSha256"), reports_txn.get("markerSha256"),
+                    last_change.get("retirementReceiptSha256"),
+                    reports_builder.get("terminalReceiptSha256"), reports_wrapper.get("terminalReceiptSha256"))))
             current_change_valid = (
                 last_change.get("state") == "RETENTION_CLOSURE_DOCUMENTED" or
                 frontend_active_valid or
                 d3_active_valid or
                 cb2_failed_pre_save_valid or
                 frontend_3e_active_valid or
-                integral_441_terminal_valid or
+                ((not reports_selected and integral_441_terminal_valid) or reports_terminal_valid) or
                 (last_change.get("state") ==
                  "ROLLED_BACK_PRODUCTION_RESTORED_LOCK_DISPOSITION_PENDING_AUTHORIZATION" and
                  last_change.get("transactionStateSha256") ==
